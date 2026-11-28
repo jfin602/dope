@@ -4,7 +4,7 @@ import { link, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat
 import { hostname } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentRun, AgentRunEvent, AgentTask, CandidateDelta, id, integer, parseAgentRun, parseAgentRunEvent, parseAgentTask, parseCandidateDelta, projectPath } from '../contracts';
+import { AgentRun, AgentRunEvent, AgentTask, CandidateDelta, id, integer, parseAgentRun, parseAgentRunEvent, parseAgentTask, parseCandidateDelta, projectPath, sourceBasisId } from '../contracts';
 import { canTransitionAgentRun } from '../state';
 import { AgentTaskSequence, assertUnstartedStackSupersession, canTransitionSequence, parseAgentTaskSequence } from '../sequence';
 import { ProposedAction, parseProposedAction } from '../proposed-action';
@@ -137,7 +137,7 @@ export class AgentStore implements AgentTranscriptStorage {
             run.grantRevision !== session.grantRevision || run.provenance?.connectionId !== session.connectionId ||
             run.provenance.modelId !== session.modelId || session.revision !== 0 ||
             session.status !== 'running' || session.messages.length ||
-            session.segments.length !== 1 || segment.basisHead !== run.basis?.head ||
+            session.segments.length !== 1 || !run.basis || segment.basisHead !== sourceBasisId(run.basis) ||
             !task || !run.executionMode ||
             segment.executionMode !== run.executionMode ||
             segment.executionMode !== (task.executionMode ?? 'isolated') ||
@@ -210,7 +210,8 @@ export class AgentStore implements AgentTranscriptStorage {
                 const task = run && await this.readTask(root, run.taskId);
                 if (!source?.endedAt || !run || !['pending', 'running'].includes(run.status) ||
                     run.taskId !== newSegment.taskId || run.grantId !== newSegment.grantId ||
-                    run.grantRevision !== newSegment.grantRevision || run.basis?.head !== newSegment.basisHead ||
+                    run.grantRevision !== newSegment.grantRevision || !run.basis ||
+                    sourceBasisId(run.basis) !== newSegment.basisHead ||
                     run.createdAt !== newSegment.startedAt ||
                     !run.executionMode || !task ||
                     newSegment.executionMode !== run.executionMode ||

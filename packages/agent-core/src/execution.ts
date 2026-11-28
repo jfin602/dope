@@ -1,5 +1,6 @@
 import type { ExecutionGrant, WorkMCPObservationReceipt } from './authority';
 import type { WorkDocumentRead } from './contracts';
+import type { ValidationTarget } from './contracts';
 
 /** Ephemeral provider observations. The runtime decides what bounded subset to persist. */
 export type AgentExecutionEvent =
@@ -32,6 +33,8 @@ export interface AgentExecutionRequest {
     /** Trusted delegated mutation scope; the model cannot supply this list. */
     authorizedPaths?: readonly string[];
     reservedPaths?: readonly string[];
+    /** Exact Start Work validation targets; model calls may select only their ordinal ID. */
+    validationTargets?: readonly ValidationTarget[];
     /** Prior broker-observed ranges. Adapter must verify current bytes before relying on them. */
     priorDocumentReads?: readonly WorkDocumentRead[];
     /** Checked owner snapshot to retain across native Pi compaction; never a grant. */

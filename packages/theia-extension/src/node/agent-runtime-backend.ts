@@ -15,6 +15,7 @@ import { captureSequenceEvidence, checkedTasksRoot, snapshotTaskStack, readStack
     TaskStackSnapshotError, sequenceBlockReason, stackSourceDrift, verifyManualGate } from '@dope/agent-core/lib/node/sequence-reconciliation';
 import type { ManualGateReconciliation } from '@dope/agent-core/lib/node/sequence-reconciliation';
 import { agentState, assertDirtyBasis, captureDirtyBasis, safeGit } from '@dope/agent-core/lib/node/dirty-basis';
+import { captureSourceBasis } from '@dope/agent-core/lib/node/source-evidence';
 import { checkpointSequence as commitCheckpoint, verifyCommittedCheckpoint } from '@dope/agent-core/lib/node/sequence-checkpoint';
 import type { AgentRuntimeClient, AgentRuntimeService, DiscoveredTaskStack, OpenTaskStackResult } from '@dope/contracts/lib/agent-runtime-service';
 import type { WorkItemLaunchRequest } from '@dope/contracts/lib/agent-runtime-service';
@@ -76,12 +77,9 @@ export class AgentRuntimeBackend implements AgentRuntimeService {
             this.releaseEditorGuard = this.execution?.registerEditorGuard(root,
                 path => this.client.hasUnsavedEditor(pathToFileURL(join(root, path)).toString()),
                 path => this.client.refreshDirectEditor(pathToFileURL(join(root, path)).toString()));
-            try {
-                for (const sequence of await this.store.listSequences(root)) await this.reconcileStoredSequence(root, sequence);
-            } catch (error) {
-                this.root = undefined;
-                throw error;
-            }
+            // Ordinary Work attachment owns only the project handle and saved Work.
+            // Sequence reconciliation belongs to the Phase Stack entry points; a
+            // malformed or unavailable stack must not invalidate this handle.
             return { projectHandle: handle };
         })();
         this.attaching = { root, promise };
@@ -113,9 +111,14 @@ export class AgentRuntimeBackend implements AgentRuntimeService {
         return this.store.createTask(this.active(handle), task);
     }
     async previewWorktree(handle: string) {
-        const basis = await captureDirtyBasis(this.active(handle));
+        const root = this.active(handle);
+        const source = await captureSourceBasis(root);
+        if (source.folder) return { clean: !Object.keys(source.folder.files).length,
+            fingerprint: source.folder.fingerprint, sourceKind: 'folder' as const,
+            paths: Object.keys(source.folder.files).sort() };
+        const basis = await captureDirtyBasis(root);
         return { clean: basis.paths.length === 0, fingerprint: dirtyFingerprint(basis), head: basis.head,
-            paths: basis.paths.map(item => item.path) };
+            sourceKind: 'git' as const, paths: basis.paths.map(item => item.path) };
     }
     async commitWorktree(handle: string, fingerprint: string, message: string): Promise<void> {
         const root = this.active(handle);
@@ -728,6 +731,13 @@ export class AgentRuntimeBackend implements AgentRuntimeService {
         if (!this.execution) throw new Error('Agent execution unavailable');
         const root = this.active(handle);
         if (checkpointProjects.has(root)) throw new Error('Project checkpoint in progress');
+        const source = await captureSourceBasis(root);
+        if (source.folder) {
+            if (acceptedDirtyFingerprint !== source.folder.fingerprint)
+                throw new Error('Folder source changed since Start review');
+            return this.execution.start(root, folderUri, taskId, grant, hostedProjectDataAuthorized,
+                undefined, source.folder);
+        }
         const dirty = await captureDirtyBasis(root);
         if (dirty.paths.length && dirtyFingerprint(dirty) !== acceptedDirtyFingerprint)
             throw new Error('Review changed project files before starting Work');
@@ -744,6 +754,13 @@ export class AgentRuntimeBackend implements AgentRuntimeService {
         const task = await this.store.readTask(root, taskId);
         if (!task || !await this.workItemResumeAllowed(root, task))
             throw new Error('WorkItem project or delegation basis changed');
+        const source = await captureSourceBasis(root);
+        if (source.folder) {
+            if (acceptedDirtyFingerprint !== source.folder.fingerprint)
+                throw new Error('Folder source changed since Start review');
+            return this.execution.startWorkSession(root, folderUri, taskId, grant,
+                hostedProjectDataAuthorized, undefined, source.folder);
+        }
         const dirty = await captureDirtyBasis(root);
         if (dirty.paths.length && dirtyFingerprint(dirty) !== acceptedDirtyFingerprint)
             throw new Error('Review changed project files before starting Work');
@@ -763,6 +780,15 @@ export class AgentRuntimeBackend implements AgentRuntimeService {
         const originalTask = session && await this.store.readTask(root, session.taskId);
         if (!originalTask || !await this.workItemResumeAllowed(root, originalTask))
             throw new Error('WorkItem project or delegation basis changed');
+        const source = await captureSourceBasis(root);
+        if (source.folder) {
+            if (source.folder.fingerprint !== acceptedDirtyFingerprint ||
+                expectedSourceHead !== source.folder.fingerprint)
+                throw new Error('Folder source changed since continuation review');
+            return this.execution.continueWorkSession(root, folderUri, sessionId, previousRunId,
+                newTaskId, grant, hostedProjectDataAuthorized, expectedSourceHead,
+                discardUnverifiedCandidate, undefined, source.folder);
+        }
         const dirty = await captureDirtyBasis(root);
         if (dirty.paths.length && dirtyFingerprint(dirty) !== acceptedDirtyFingerprint)
             throw new Error('Review changed project files before continuing Work');

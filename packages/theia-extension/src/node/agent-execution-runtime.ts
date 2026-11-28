@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { AGENT_SCHEMA_VERSION, checkEffect, createBlockedProposedAction, isModelCapacityFailure, parseAgentTask, parseExecutionGrant, parseWorkMCPObservationReceipt, projectPath, verifiedNoEffectWorkSegment } from '@dope/agent-core';
+import { AGENT_SCHEMA_VERSION, checkEffect, createBlockedProposedAction, isModelCapacityFailure, parseAgentTask, parseExecutionGrant, parseWorkMCPObservationReceipt, projectPath, sourceBasisId, verifiedNoEffectWorkSegment } from '@dope/agent-core';
 import type { AgentExecutionAdapter, AgentExecutionEvent, AgentExecutionHandle, AgentModelPolicy, AgentRun,
     AgentRunEvent, AgentTask, ExecutionGrant, ExecutionProvenance, AgentExecutionRequest, AgentTranscriptInput,
-    WorkDocumentRead, WorkSession } from '@dope/agent-core';
+    WorkDocumentRead, WorkSession, FolderBasis } from '@dope/agent-core';
 import { AgentStore } from '@dope/agent-core/lib/node/agent-store';
 import { captureGitBasis, captureGitFinal } from '@dope/agent-core/lib/node/git-evidence';
+import { assertSourceBasis, captureSourceBasis } from '@dope/agent-core/lib/node/source-evidence';
+import { captureFolderEvidence } from '@dope/agent-core/lib/node/folder-evidence';
 import { ExecutionWorkspace, PromotionFailure } from '@dope/agent-core/lib/node/execution-workspace';
 import { DirectWorkJournal } from '@dope/agent-core/lib/node/direct-work-journal';
 import type { DirectChange } from '@dope/agent-core/lib/node/direct-work-journal';
@@ -12,6 +14,7 @@ import { preflightLocalToolSandbox } from '@dope/agent-core/lib/node/local-tool-
 import type { LocalSandboxPreflight } from '@dope/agent-core/lib/node/local-tool-sandbox';
 import type { LocalProcessCommand } from '@dope/agent-core/lib/node/local-tool-broker';
 import { CandidateValidationRunner } from '@dope/agent-core/lib/node/candidate-validation';
+import { WORK_TOOL_CATALOG_REVISION } from '@dope/agent-core/lib/work-tool-selection';
 import { AcceptedDirtyBasis, assertDirtyBasis, captureDirtyBasis } from '@dope/agent-core/lib/node/dirty-basis';
 import type { AIInventoryController } from './ai-registry-backend';
 import type { AIRoleRoutingService } from './ai-role-routing';
@@ -21,11 +24,13 @@ import { appliedMapImpact } from './agent-map-impact';
 import { providerSetup } from './provider-setup';
 import { projectWorkTaskContract } from './work-task-contract';
 import { verifyRecoveryReads, workRecoveryContext } from './work-recovery';
+import { verifiedBenignDirectListDenial } from './work-no-effect-recovery';
 import type { PlanningStore } from '@dope/visual-planning/lib/node/planning-store';
 import type { RoadmapStore } from '@dope/project-intelligence/lib/node/roadmap-store';
 import type { DirectWorkReview } from '@dope/contracts/lib/agent-runtime-service';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+import { lstat } from 'node:fs/promises';
 
 interface Active {
     root: string; run?: AgentRun; task?: AgentTask; handle?: AgentExecutionHandle; workspace?: ExecutionWorkspace; grant?: ExecutionGrant;
@@ -190,15 +195,28 @@ export class AgentExecutionRuntime {
         });
         const uncertain = review.changes.some(change => change.result === 'uncertain' || change.result === 'prepared') ||
             review.reverts.some(item => item.result === 'uncertain' || item.result === 'prepared');
-        const basis = await captureGitBasis(root).catch(() => undefined);
-        const dirty = await captureDirtyBasis(root).catch(() => undefined);
+        const basis = run.basis?.folder ? undefined : await captureGitBasis(root).catch(() => undefined);
+        const dirty = run.basis?.folder ? undefined : await captureDirtyBasis(root).catch(() => undefined);
         const applied = new Map<string, string | null>(run.acceptedDirty?.paths.map(item => [item.path, item.hash]) ?? []);
         for (const item of review.inherited) applied.set(item.path, item.after);
         for (const change of completed) applied.set(change.path, change.after);
-        const exactSource = !!dirty && dirty.paths.length === applied.size && dirty.paths.every(item =>
+        let exactSource = !!dirty && dirty.paths.length === applied.size && dirty.paths.every(item =>
             applied.get(item.path) === item.hash);
+        if (run.basis?.folder) {
+            const current = await captureFolderEvidence(root).catch(() => undefined);
+            const original = run.basis.folder;
+            const changed = new Map(completed.map(change => [change.path, change]));
+            exactSource = !!current && current.rootDevice === original.rootDevice &&
+                current.rootInode === original.rootInode && current.gitControl === original.gitControl &&
+                Object.keys(current.files).length === new Set([...Object.keys(original.files),
+                    ...[...changed.keys()].filter(path => !original.files[path])]).size &&
+                Object.entries(current.files).every(([path, state]) => changed.has(path) ?
+                    state.hash === changed.get(path)!.after :
+                    JSON.stringify(state) === JSON.stringify(original.files[path]));
+        }
         const validationCurrent = !uncertain && !review.conflicts.length &&
-            !review.reverts.some(item => item.result === 'reverted') && basis?.head === run.basis?.head &&
+            !review.reverts.some(item => item.result === 'reverted') &&
+            (run.basis?.folder ? exactSource : basis?.head === run.basis?.head) &&
             exactSource &&
             !!run.validationResults.length && run.validationResults.every(result => result.owner === 'dope' &&
                 result.status === 'passed' && result.candidateFingerprint === run.candidateFingerprint);
@@ -303,8 +321,8 @@ export class AgentExecutionRuntime {
                 if (run.reviewDecision.kind !== decision) throw new Error('Candidate review already decided');
                 return run;
             }
-            if (run.status !== 'blocked' || !run.basis?.head || !run.candidateDelta ||
-                !run.executionWorkspace || run.executionWorkspace.basisHead !== run.basis.head)
+            if (run.status !== 'blocked' || !run.basis || !sourceBasisId(run.basis) || !run.candidateDelta ||
+                !run.executionWorkspace || run.executionWorkspace.basisHead !== sourceBasisId(run.basis))
                 throw new Error('Candidate review is not ready');
             const task = await this.store.readTask(root, run.taskId);
             if (!task || !['direct', 'work-item', 'phase-stack'].includes(task.origin.kind) ||
@@ -328,18 +346,21 @@ export class AgentExecutionRuntime {
                     result.kind === target.kind && result.label === target.label &&
                     result.status === 'passed' && result.candidateFingerprint === candidateFingerprint)))
                 throw new Error('Required candidate validation is missing or stale');
-            const authoritative = await captureGitBasis(root);
             const acceptedDirty = task.origin.kind === 'phase-stack' ?
                 (await this.store.listSequences(root)).find(sequence => sequence.taskId === task.id &&
                     sequence.runIds?.includes(run.id))?.acceptedDirty : run.acceptedDirty;
-            if (authoritative.head !== run.basis.head ||
-                (acceptedDirty ? acceptedDirty.head !== run.basis.head : !authoritative.clean))
-                throw new Error('Authoritative Git basis changed before review decision');
+            if (run.basis.folder) await assertSourceBasis(root, run.basis);
+            else {
+                const authoritative = await captureGitBasis(root);
+                if (authoritative.head !== run.basis.head ||
+                    (acceptedDirty ? acceptedDirty.head !== run.basis.head : !authoritative.clean))
+                    throw new Error('Authoritative Git basis changed before review decision');
+            }
             if (acceptedDirty) await assertDirtyBasis(root, acceptedDirty);
             const savedRoot = await this.store.reviewCandidateRoot(root, run.id);
             if (!savedRoot) throw new Error('Frozen review candidate missing');
             workspace = await ExecutionWorkspace.restoreReview(root, savedRoot, run.candidateDelta,
-                candidateFingerprint, acceptedDirty);
+                candidateFingerprint, acceptedDirty, run.basis.folder);
             const within = (parent: string, child: string): boolean => child === parent || child.startsWith(`${parent}/`);
             const scope = task.origin.kind === 'work-item' ? task.origin.scope :
                 task.origin.kind === 'phase-stack' ? phaseStackReviewScope(task.instructions) : undefined;
@@ -370,8 +391,8 @@ export class AgentExecutionRuntime {
                 }
                 outcome = { code: 'other', summary: 'Candidate promotion failed; inspect applied files' };
             }
-            const evidence = await captureGitFinal(root, run.basis).catch(() => undefined);
-            if (!evidence || evidence.final.headChanged) {
+            const evidence = run.basis.folder ? undefined : await captureGitFinal(root, run.basis).catch(() => undefined);
+            if (!run.basis.folder && (!evidence || evidence.final.headChanged)) {
                 status = 'failed';
                 outcome = { code: 'other', summary: 'Git evidence changed or could not be captured after review' };
             }
@@ -381,7 +402,12 @@ export class AgentExecutionRuntime {
                 ...(authorityDecision ? { authorityDecision } : {}),
                 ...(appliedFiles ? { appliedFiles } : {}),
                 ...(evidence ? { finalGit: evidence.final, changedFiles: evidence.changedFiles,
-                    changeSummary: evidence.changeSummary } : {}),
+                    changeSummary: evidence.changeSummary } : run.basis.folder ? {
+                    changedFiles: appliedFiles ?? [],
+                    changeSummary: { version: AGENT_SCHEMA_VERSION, filesChanged: appliedFiles?.length ?? 0,
+                        insertions: 0, deletions: 0,
+                        summary: 'Folder candidate promotion recorded; no Git diff available', truncated: false }
+                } : {}),
                 ...(outcome ? { outcome } : {}) });
             await this.recordMapImpact(root, decided);
             return decided;
@@ -653,26 +679,27 @@ export class AgentExecutionRuntime {
     }
 
     async start(root: string, folderUri: string, taskId: string, offeredGrant: ExecutionGrant,
-        hostedAuthorized: boolean, acceptedDirty?: AcceptedDirtyBasis): Promise<AgentRun> {
-        return this.startInternal(root, folderUri, taskId, offeredGrant, hostedAuthorized, false, acceptedDirty);
+        hostedAuthorized: boolean, acceptedDirty?: AcceptedDirtyBasis, folderBasis?: FolderBasis): Promise<AgentRun> {
+        return this.startInternal(root, folderUri, taskId, offeredGrant, hostedAuthorized, false, acceptedDirty,
+            undefined, false, undefined, folderBasis);
     }
 
     async startWorkSession(root: string, folderUri: string, taskId: string, offeredGrant: ExecutionGrant,
-        hostedAuthorized: boolean, acceptedDirty?: AcceptedDirtyBasis): Promise<AgentRun> {
+        hostedAuthorized: boolean, acceptedDirty?: AcceptedDirtyBasis, folderBasis?: FolderBasis): Promise<AgentRun> {
         return this.startInternal(root, folderUri, taskId, offeredGrant, hostedAuthorized, false, acceptedDirty,
-            undefined, true);
+            undefined, true, undefined, folderBasis);
     }
 
     async continueWorkSession(root: string, folderUri: string, sessionId: string, previousRunId: string,
         newTaskId: string, offeredGrant: ExecutionGrant, hostedAuthorized: boolean,
         expectedSourceHead: string, discardUnverifiedCandidate: boolean,
-        acceptedDirty?: AcceptedDirtyBasis): Promise<AgentRun> {
-        if (!/^[a-f0-9]{40}$/u.test(expectedSourceHead) ||
+        acceptedDirty?: AcceptedDirtyBasis, folderBasis?: FolderBasis): Promise<AgentRun> {
+        if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(expectedSourceHead) ||
             typeof discardUnverifiedCandidate !== 'boolean')
             throw new Error('Verified Work continuation basis required');
         return this.startInternal(root, folderUri, newTaskId, offeredGrant, hostedAuthorized, false,
             acceptedDirty, undefined, true, { sessionId, previousRunId, expectedSourceHead,
-                discardUnverifiedCandidate });
+                discardUnverifiedCandidate }, folderBasis);
     }
 
     private async workContinuationContext(root: string, session: WorkSession): Promise<string> {
@@ -744,7 +771,7 @@ export class AgentExecutionRuntime {
             run.taskContract.instructionsHash !== createHash('sha256').update(task.instructions).digest('hex')))
             return unavailable('Stored Task Contract no longer matches accepted task');
         if (!task || !['direct', 'work-item'].includes(task.origin.kind) ||
-            !run.basis?.head || !run.basis.clean || !run.executionWorkspace ||
+            !run.basis || !sourceBasisId(run.basis) || !run.basis.clean || !run.executionWorkspace ||
             !run.candidateDelta?.effects.length || !run.candidateFingerprint || !run.provenance)
             return unavailable('Original task, source, or candidate evidence is incomplete');
         if (run.candidateDelta.effects.some(effect => !['create', 'modify'].includes(effect.kind)))
@@ -758,10 +785,9 @@ export class AgentExecutionRuntime {
         catch { return unavailable('Archived candidate directory is unsafe'); }
         if (!saved) return unavailable('Archived candidate bytes are missing');
         try {
-            const basis = await captureGitBasis(root);
-            if (!basis.clean || basis.head !== run.basis.head)
-                return unavailable('Authoritative source basis changed');
-            const workspace = await ExecutionWorkspace.restorePartial(root, saved, run.candidateDelta, run.candidateFingerprint);
+            await assertSourceBasis(root, run.basis);
+            const workspace = await ExecutionWorkspace.restorePartial(root, saved, run.candidateDelta,
+                run.candidateFingerprint, run.basis.folder);
             await workspace.dispose();
             const uncertainCommands: string[] = [];
             let transcriptIncomplete = false;
@@ -798,7 +824,7 @@ export class AgentExecutionRuntime {
         resume?: { runId: string; expectedFingerprint: string; newTask: AgentTask },
         persistentWork = false,
         followUp?: { sessionId: string; previousRunId: string; expectedSourceHead: string;
-            discardUnverifiedCandidate: boolean }): Promise<AgentRun> {
+            discardUnverifiedCandidate: boolean }, folderBasis?: FolderBasis): Promise<AgentRun> {
         if (this.disposed) throw new Error('Agent Runtime disposed');
         if (await this.store.root(folderUri) !== root) throw new Error('Accepted project root does not match attached project');
         const prior = this.active.get(root);
@@ -818,6 +844,7 @@ export class AgentExecutionRuntime {
             if (existing.some(run => ['running', 'cancelling', 'blocked'].includes(run.status)))
                 throw new Error('A mutation run requires restart reconciliation before another start');
             let sourceRun: AgentRun | undefined;
+            let benignDirectDenial = false;
             let priorWorkSession: WorkSession | undefined;
             let followUpSourceTask: AgentTask | undefined;
             let inheritedDirect: { path: string; after: string;
@@ -853,11 +880,19 @@ export class AgentExecutionRuntime {
                     (sourceRun.executionMode !== 'direct' && sourceRun.status === 'cancelled' && !followUp.discardUnverifiedCandidate &&
                         !!sourceRun.candidateDelta?.effects.length))
                     throw new Error('Work continuation requires reviewed predecessor or explicit recovery decision');
+                if (sourceRun.executionMode === 'direct' && sourceRun.status === 'failed' &&
+                    sourceRun.outcome?.code === 'authority-denied') {
+                    benignDirectDenial = await verifiedBenignDirectListDenial(this.store, root,
+                        sourceRun, priorWorkSession);
+                    if (!benignDirectDenial)
+                        throw new Error('Direct Work authority denial requires independent source recovery');
+                }
                 const inherited = new Map<string, typeof inheritedDirect[number]>();
                 for (const segment of priorWorkSession.segments) {
                     const priorRun = await this.store.readRun(root, segment.runId);
                     if (!priorRun) throw new Error('Prior Work segment missing');
                     if (priorRun.executionMode !== 'direct') continue;
+                    if (benignDirectDenial && priorRun.id === sourceRun.id) continue;
                     if (!priorRun.directJournal) throw new Error('Direct Work journal missing');
                     const review = await DirectWorkJournal.review(root, join(root, priorRun.directJournal.path));
                     if (review.changes.some(change => ['prepared', 'uncertain'].includes(change.result)))
@@ -870,18 +905,34 @@ export class AgentExecutionRuntime {
                     }
                 }
                 inheritedDirect = [...inherited.values()];
-                const dirty = await captureDirtyBasis(root);
-                const originalRun = await this.store.readRun(root, priorWorkSession.runId);
-                const ownerBasis = new Map(originalRun?.acceptedDirty?.paths.map(item => [item.path, item]) ?? []);
-                if (dirty.paths.some(item => !inherited.has(item.path) &&
-                    JSON.stringify(ownerBasis.get(item.path)) !== JSON.stringify(item)) ||
-                    [...ownerBasis.keys()].some(path => !inherited.has(path) &&
-                        !dirty.paths.some(item => item.path === path)))
-                    throw new Error('Owner source changes require reconciliation before another Work segment');
-                for (const item of dirty.paths) {
-                    const expected = inherited.get(item.path);
-                    if (!expected) continue;
-                    if (item.hash !== expected.after) throw new Error('Prior Direct Work source changed');
+                if (folderBasis) {
+                    // The fresh Start review explicitly binds the complete current folder.
+                    // Still require every inherited agent effect to retain its exact
+                    // after-state identity before carrying it into a new segment.
+                    for (const item of inherited.values()) {
+                        const state = folderBasis.files[item.path];
+                        const info = await lstat(join(root, projectPath(item.path)), { bigint: true }).catch(() => undefined);
+                        if (!state || state.hash !== item.after ||
+                            info?.dev !== BigInt(item.afterIdentity.device) ||
+                            info?.ino !== BigInt(item.afterIdentity.inode) ||
+                            info?.mtimeNs.toString() !== item.afterIdentity.mtimeNs ||
+                            info?.ctimeNs.toString() !== item.afterIdentity.ctimeNs)
+                            throw new Error('Prior Direct Work source changed');
+                    }
+                } else {
+                    const dirty = await captureDirtyBasis(root);
+                    const originalRun = await this.store.readRun(root, priorWorkSession.runId);
+                    const ownerBasis = new Map(originalRun?.acceptedDirty?.paths.map(item => [item.path, item]) ?? []);
+                    if (dirty.paths.some(item => !inherited.has(item.path) &&
+                        JSON.stringify(ownerBasis.get(item.path)) !== JSON.stringify(item)) ||
+                        [...ownerBasis.keys()].some(path => !inherited.has(path) &&
+                            !dirty.paths.some(item => item.path === path)))
+                        throw new Error('Owner source changes require reconciliation before another Work segment');
+                    for (const item of dirty.paths) {
+                        const expected = inherited.get(item.path);
+                        if (!expected) continue;
+                        if (item.hash !== expected.after) throw new Error('Prior Direct Work source changed');
+                    }
                 }
             }
             if (resume) {
@@ -890,6 +941,7 @@ export class AgentExecutionRuntime {
                     throw new Error(preview.reason ?? 'Candidate resume evidence changed');
                 resumeEvidence = preview;
                 sourceRun = await this.store.readRun(root, resume.runId);
+                folderBasis = sourceRun?.basis?.folder;
                 const proposed = parseAgentTask(resume.newTask);
                 const original = preview.task;
                 if (task || proposed.id !== taskId || proposed.id === original.id ||
@@ -903,6 +955,7 @@ export class AgentExecutionRuntime {
             const executionMode = task.executionMode ?? 'isolated';
             if (executionMode === 'direct') for (const previous of existing) {
                 if (previous.executionMode !== 'direct' || !previous.directJournal) continue;
+                if (benignDirectDenial && previous.id === sourceRun?.id) continue;
                 const review = await DirectWorkJournal.review(root, join(root, previous.directJournal.path));
                 if (review.changes.some(change => ['prepared', 'uncertain'].includes(change.result)) ||
                     review.reverts.some(item => ['prepared', 'uncertain'].includes(item.result)))
@@ -938,13 +991,12 @@ export class AgentExecutionRuntime {
                 throw new Error('Persistent Work requires an embedded local Pi session');
             if (executionMode === 'direct' && selected.adapter.id !== 'pi-local-work')
                 throw new Error('Direct Work requires the brokered local Pi runtime');
-            if (executionMode === 'direct' && (!task.completion.requireValidationPass ||
-                !task.completion.validation.length || task.completion.validation.some(target => !target.command?.trim())))
-                throw new Error('Direct Work requires Dope-owned validation');
+            if (executionMode === 'direct' && task.completion.validation.some(target => !target.command?.trim()))
+                throw new Error('Direct Work validation command is invalid');
             if (followUp && selected.adapter.id !== 'pi-local-work')
                 throw new Error('A new Work segment requires an eligible local Pi model');
             if (selected.adapter.id === 'pi-local-work' && (!grant.toolSelection ||
-                grant.toolSelection.catalogRevision !== 4 ||
+                grant.toolSelection.catalogRevision !== WORK_TOOL_CATALOG_REVISION ||
                 grant.toolSelection.grantId !== grant.id ||
                 grant.toolSelection.executionMode !== executionMode))
                 throw new Error('Local Pi Work requires a reviewed tool selection');
@@ -960,16 +1012,20 @@ export class AgentExecutionRuntime {
             if (selected.provenance.runtimeKind === 'local' && task.controls.reasoningEffort)
                 throw new Error('Local Coding Agent does not support reasoning effort controls');
             if (this.disposed || active.stopping) throw new Error('Agent Runtime stopped before execution');
-            const basis = await captureGitBasis(root);
-            if (!basis.head) throw new Error('Phase 8B requires a committed Git HEAD');
-            if (followUp && basis.head !== followUp.expectedSourceHead)
-                throw new Error('Work continuation source HEAD changed');
+            const basis = folderBasis ? await captureSourceBasis(root) : await captureGitBasis(root);
+            if (folderBasis && (!basis.folder || basis.folder.fingerprint !== folderBasis.fingerprint))
+                throw new Error('Folder source changed since Start approval');
+            if (!basis.head && !basis.folder) throw new Error('Phase 8B requires a committed Git HEAD');
+            const sourceId = sourceBasisId(basis)!;
+            if (followUp && sourceId !== followUp.expectedSourceHead)
+                throw new Error(basis.folder ? 'Work continuation folder source changed' :
+                    'Work continuation source HEAD changed');
             if (acceptedDirty) {
                 if (acceptedDirty.head !== basis.head) throw new Error('Dirty basis requires matching HEAD');
                 await assertDirtyBasis(root, acceptedDirty);
             } else if (!basis.clean) throw new Error('Phase 8B requires a clean project worktree');
-            const taskContract = await projectWorkTaskContract(root, task, grant, basis.head,
-                this.planning, this.roadmap, followUpSourceTask);
+            const taskContract = await projectWorkTaskContract(root, task, grant, sourceId,
+                this.planning, this.roadmap, followUpSourceTask, basis.folder ? 'folder' : 'git');
             if (resume) {
                 if (!sourceRun?.candidateDelta || !sourceRun.candidateFingerprint)
                     throw new Error('Original candidate evidence missing');
@@ -983,15 +1039,14 @@ export class AgentExecutionRuntime {
                 const saved = await this.store.partialCandidateRoot(root, resume.runId);
                 if (!saved) throw new Error('Archived candidate bytes missing');
                 active.workspace = await ExecutionWorkspace.restorePartial(root, saved,
-                    sourceRun.candidateDelta, sourceRun.candidateFingerprint);
+                    sourceRun.candidateDelta, sourceRun.candidateFingerprint, sourceRun.basis?.folder);
                 await active.workspace.assertActiveBasis(root, active.workspace.root);
-                if ((await captureGitBasis(root)).head !== sourceRun.basis?.head)
-                    throw new Error('Original source HEAD changed');
+                if (sourceRun.basis) await assertSourceBasis(root, sourceRun.basis);
                 await this.store.createTask(root, task);
-            } else active.workspace = await ExecutionWorkspace.create(root, acceptedDirty);
+            } else active.workspace = await ExecutionWorkspace.create(root, acceptedDirty, basis.folder);
             const runId = randomUUID();
             if (executionMode === 'direct') {
-                active.directJournal = await DirectWorkJournal.create(root, basis.head, task.id, runId, grant,
+                active.directJournal = await DirectWorkJournal.create(root, basis.folder ?? basis.head!, task.id, runId, grant,
                     task.origin.kind === 'work-item' ? { authorizedPaths: task.origin.scope.delegablePaths,
                         reservedPaths: task.origin.scope.humanReservedPaths } : undefined,
                     inheritedDirect, acceptedDirty);
@@ -1024,7 +1079,9 @@ export class AgentExecutionRuntime {
             if (persistentWork) {
                 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
                 const segment = { runId: active.run.id, taskId: task.id, grantId: grant.id,
-                    grantRevision: grant.revision, basisHead: basis.head, startedAt: now, executionMode,
+                    grantRevision: grant.revision, basisHead: sourceId,
+                    sourceKind: basis.folder ? 'folder' as const : 'git' as const,
+                    startedAt: now, executionMode,
                     connectionId: selected.provenance.connectionId, modelId: selected.provenance.modelId,
                     toolSelectionHash: digest(grant.toolSelection ?? null),
                     sandboxHash: digest({ adapter: selected.adapter.id, sandbox: 'local-tool-sandbox', executionMode }),
@@ -1069,7 +1126,7 @@ export class AgentExecutionRuntime {
             const continuation = followUp && sourceRun && active.run ?
                 `\n\nThis is a new immutable AgentRun segment ${active.run.id} in Work session ${followUp.sessionId}. ` +
                 `Prior run ${sourceRun.id} ended ${sourceRun.status}. Its tool calls and messages were not replayed. ` +
-                `The current source HEAD ${basis.head} and this segment's ${executionMode} mode are authoritative. ` +
+                `The current source ${basis.folder ? 'folder fingerprint' : 'HEAD'} ${sourceId} and this segment's ${executionMode} mode are authoritative. ` +
                 `Inspect the source before editing; previously applied Direct changes remain in the project only when verified.` +
                 savedConversation :
                 resume && sourceRun && active.run ?
@@ -1088,6 +1145,7 @@ export class AgentExecutionRuntime {
             const request: AgentExecutionRequest = { projectRoot: root, executionRoot: active.workspace.root,
                 executionMode,
                 grant, taskId: task.id, runId: active.run!.id,
+                validationTargets: task.completion.validation.map(target => ({ ...target })),
                 workingPaths: task.origin.kind === 'work-item' ? task.origin.scope.workingSet :
                     task.origin.kind === 'phase-stack' ? phaseStackReviewScope(task.instructions)?.delegablePaths : undefined,
                 authorizedPaths: task.origin.kind === 'work-item' ? task.origin.scope.delegablePaths :
@@ -1481,15 +1539,23 @@ export class AgentExecutionRuntime {
                 let finalStatus = status, finalCode = code, finalSummary = summary;
                 let evidence: Awaited<ReturnType<typeof captureGitFinal>> | undefined;
                 try {
-                    if (!active.run.basis) throw new Error('Missing starting Git basis');
-                    evidence = await captureGitFinal(active.root, active.run.basis);
-                    if (evidence.final.headChanged) {
-                        finalStatus = 'failed'; finalCode = 'other'; finalSummary = 'Git HEAD changed during AgentRun';
+                    if (!active.run.basis) throw new Error('Missing starting source basis');
+                    if (active.run.basis.folder) {
+                        const current = await captureFolderEvidence(active.root);
+                        const source = active.run.basis.folder;
+                        if (current.rootDevice !== source.rootDevice || current.rootInode !== source.rootInode ||
+                            current.gitControl !== source.gitControl)
+                            throw new Error('Folder source identity changed during AgentRun');
+                        if (!active.directJournal) await assertSourceBasis(active.root, active.run.basis);
+                    } else {
+                        evidence = await captureGitFinal(active.root, active.run.basis);
+                        if (evidence.final.headChanged) {
+                            finalStatus = 'failed'; finalCode = 'other'; finalSummary = 'Git HEAD changed during AgentRun';
+                        }
                     }
                 } catch (error) {
                     finalStatus = 'failed'; finalCode = 'other'; finalSummary =
-                        error instanceof Error && error.message.includes('Git HEAD changed') ?
-                            'Git HEAD changed during AgentRun evidence capture' : 'Git evidence could not be captured';
+                        error instanceof Error ? error.message : 'Source evidence could not be captured';
                 }
                 for (const commandId of active.transcriptCommands) {
                     await this.transcript(active, { kind: 'command-finish', at: '', commandId, status: 'interrupted' });
@@ -1509,7 +1575,15 @@ export class AgentExecutionRuntime {
                         appliedFiles: [...new Set(active.directJournal!.changes.filter(change =>
                             change.result === 'completed').map(change => change.path))].sort() } : {}),
                     ...(evidence ? { finalGit: evidence.final, changedFiles: evidence.changedFiles,
-                        changeSummary: evidence.changeSummary } : {}),
+                        changeSummary: evidence.changeSummary } : run.basis?.folder ? {
+                        changedFiles: [...new Set(active.directJournal?.changes.filter(change =>
+                            change.result === 'completed').map(change => change.path) ?? run.appliedFiles ?? [])].sort(),
+                        changeSummary: { version: AGENT_SCHEMA_VERSION,
+                            filesChanged: active.directJournal ? new Set(active.directJournal.changes.filter(change =>
+                                change.result === 'completed').map(change => change.path)).size : run.appliedFiles?.length ?? 0,
+                            insertions: 0, deletions: 0,
+                            summary: 'Folder source effects recorded by Work; no Git diff available', truncated: false }
+                    } : {}),
                     ...(finalCode ? { outcome: { code: finalCode, summary: finalSummary } } : {}) }));
                 const saved = active.workSessionId ?
                     await this.store.readWorkSession(active.root, active.workSessionId) : undefined;

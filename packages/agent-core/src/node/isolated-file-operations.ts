@@ -208,7 +208,8 @@ export async function brokerIsolatedFileOperation(request: AgentExecutionRequest
             input.expectedSourceHash !== null && !/^[a-f0-9]{64}$/u.test(input.expectedSourceHash)) return denied();
         const wirePayload = input.kind === 'write' && input.expectedSourceHash !== undefined ?
             { content: input.content, expectedSourceHash: input.expectedSourceHash } : payload;
-        const sandbox = await launchLocalSandboxedTool({ workspaceRoot: workspace.root },
+        const sandbox = await launchLocalSandboxedTool({ workspaceRoot: workspace.root,
+            requireGitControl: workspace.requiresGitControl },
             ['/usr/bin/python3', '-c', ISOLATED_FILE_SCRIPT, input.kind, path,
                 Buffer.from(JSON.stringify(wirePayload), 'utf8').toString('base64'), String(LOCAL_TOOL_LIMITS.editBytes)],
             5000, signal);

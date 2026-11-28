@@ -208,6 +208,8 @@ test('Work discovers default Prompt Stacks and reopens completed history without
     } as unknown as AgentRuntimeService;
     const controller = new WorkSelectionController(runtime, () => {});
     await controller.attach('file:///project');
+    for (let attempt = 0; attempt < 20 && !controller.phase.evidence; attempt++)
+        await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(controller.phase.tasksRoot, 'docs/tasks/');
     assert.equal(scans, 1);
     assert.deepEqual(controller.phase.stacks.map(item => item.folderName), ['c4-dope-phase-stack-smoke']);
@@ -234,6 +236,24 @@ test('Work discovers default Prompt Stacks and reopens completed history without
     assert.equal(scans, 2);
     assert.equal(opens, 0);
     assert.equal(creates, 0);
+});
+
+test('Phase Stack evidence failure leaves ordinary Work attached', async () => {
+    const runtime = {
+        async attach() { return { projectHandle: 'handle' }; },
+        async listTasks() { return [task]; }, async listRuns() { return [run]; },
+        async listTaskStacks() { return []; }, async listSequences() { return []; },
+        async sequenceEvidence() { throw new Error('root package.json is absent'); },
+        async codingAgentReady() { return true; }
+    } as unknown as AgentRuntimeService;
+    const controller = new WorkSelectionController(runtime, () => {});
+    await controller.attach('file:///empty');
+    for (let attempt = 0; attempt < 20 && !controller.phase.message.includes('discovery failed'); attempt++)
+        await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(controller.attachState, 'attached');
+    assert.equal(controller.handle, 'handle');
+    assert.equal(controller.tasks.length, 1);
+    assert.match(controller.phase.message, /Phase Stack discovery failed.*package\.json/);
 });
 
 test('refreshing the selected run keeps its transcript visible until the new snapshot arrives', async () => {

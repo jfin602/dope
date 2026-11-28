@@ -13,7 +13,8 @@ const digest = (value: unknown): string => createHash('sha256').update(
 /** Start-time snapshot from canonical owners. The snapshot is evidence, never an execution grant. */
 export async function projectWorkTaskContract(root: string, task: AgentTask, grant: ExecutionGrant,
     sourceHead: string, planning?: Pick<PlanningStore, 'read'>,
-    roadmap?: Pick<RoadmapStore, 'read'>, followUpSourceTask?: AgentTask): Promise<TaskContractSnapshot> {
+    roadmap?: Pick<RoadmapStore, 'read'>, followUpSourceTask?: AgentTask,
+    sourceKind: 'git' | 'folder' = 'git'): Promise<TaskContractSnapshot> {
     if (await realpath(root) !== root || grant.taskId !== task.id || grant.projectRoot !== task.projectRoot)
         throw new Error('Task Contract project or grant mismatch');
     let acceptance: TaskContractSnapshot['acceptance'] = 'unknown';
@@ -97,5 +98,6 @@ export async function projectWorkTaskContract(root: string, task: AgentTask, gra
         grant: { id: grant.id, revision: grant.revision, acceptedAt: grant.acceptedAt,
             permissionsHash: digest(grant.mcpObservation || grant.toolSelection ?
                 { permissions: grant.permissions, mcpObservation: grant.mcpObservation,
-                    toolSelection: grant.toolSelection } : grant.permissions) }, sourceHead };
+                    toolSelection: grant.toolSelection } : grant.permissions) }, sourceHead,
+        ...(sourceKind === 'folder' ? { sourceKind } : {}) };
 }

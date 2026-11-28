@@ -268,9 +268,12 @@ function isolatedExtension() {
 // unrestricted command schema cannot satisfy the Work effect ceiling.
 const WORK_TOOLS = {
   run_command: { kind: Type.Union([Type.Literal('test'), Type.Literal('build')]), commandId: Type.String() },
-  read_command_output: { handle: Type.String(), offset: Type.Integer(), maxBytes: Type.Integer() }
+  read_command_output: { handle: Type.String(), offset: Type.Integer(), maxBytes: Type.Integer() },
+  inspect_repository: { operation: Type.Union([Type.Literal('search'), Type.Literal('paths'), Type.Literal('status'), Type.Literal('diff')]),
+    query: Type.Optional(Type.String()), path: Type.Optional(Type.String()) },
+  run_validation: { targetId: Type.String() }
 };
-const WORK_CATALOG_REVISION = 4;
+const WORK_CATALOG_REVISION = 5;
 const PI_WORK_SCHEMA_HASHES = Object.freeze({
   read: '134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441',
   write: 'e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833',
@@ -279,7 +282,9 @@ const PI_WORK_SCHEMA_HASHES = Object.freeze({
 });
 const WORK_ADAPTER_SCHEMA_HASHES = Object.freeze({
   run_command: '1899c5839e68fff80875e8fac665418167014806c11b9d01b175985ae3f917f7',
-  read_command_output: 'e348a67f7d8edb7f5559b125ff141746efac1299b9dd6d3cd83ce2cb4afce07c'
+  read_command_output: 'e348a67f7d8edb7f5559b125ff141746efac1299b9dd6d3cd83ce2cb4afce07c',
+  inspect_repository: 'e2860a6a7269aefdad8ba983e46b41480a3cab695d1360ee52bbc79d30b1aaa8',
+  run_validation: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884'
 });
 const WORK_REGISTRATION_HASHES = Object.freeze({ ...PI_WORK_SCHEMA_HASHES, ...WORK_ADAPTER_SCHEMA_HASHES });
 const PI_WORK_DEFINITIONS = Object.freeze(Object.fromEntries([
@@ -595,7 +600,11 @@ function workTools() {
   const adapters = [...Object.entries(WORK_TOOLS).filter(([name]) => selectedWorkToolNames.includes(name)),
     ...mcpChatTools.map(tool => [tool.name, {}])].map(([name, properties]) => ({
     name, label: name, description: mcpChatTools.find(tool => tool.name === name)?.description ??
-      (name === 'read_command_output' ?
+      (name === 'inspect_repository' ?
+        'Search literal content or paths in the bounded read-only Work view, or inspect Work-view status/diff. operation is search, paths, status, or diff. query is required for search and paths; optional path scopes within the project.' :
+      name === 'run_validation' ?
+        'Run an exact Start Work validation target by targetId (validation-1, validation-2, etc.) in a disposable verified snapshot. This is diagnostic only; Dope runs final validation separately.' :
+      name === 'read_command_output' ?
         'Read a retained page of a completed approved command result by its returned handle. offset is a nonnegative UTF-8 byte offset; maxBytes is an integer from 1 to 4096. This does not rerun the command.' :
         'Run an approved test or build command by its granted commandId in the selected Work mode. kind must be test or build.'),
     parameters: Type.Object(properties, { additionalProperties: false }),

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFile } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -10,7 +10,7 @@ import { makeWorkToolSelection, workToolRegistration, WORK_PI_VERSION,
     WORK_TOOL_CATALOG_REVISION } from '../../packages/agent-core/lib/work-tool-selection.js';
 import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution-workspace.js';
 import { DirectWorkJournal } from '../../packages/agent-core/lib/node/direct-work-journal.js';
-import { PiWorkExecutionAdapter, piFileArgumentDetail, projectPathForPiFile } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
+import { PiWorkExecutionAdapter, canonicalPiListPath, piFileArgumentDetail, projectPathForPiFile } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
 import { dispatch } from '../../packages/pi-runtime/worker.mjs';
 
 const execute = promisify(execFile);
@@ -49,6 +49,235 @@ test('Pi Work absolute file paths resolve only inside the exact execution worksp
         `${workspace.root}/src/./main.ts`, 'src/../main.ts', '', '~/file', 'C:\\file',
         `${workspace.root}/src\\main.ts`, `${workspace.root}/src\u0000main.ts`])
         assert.throws(() => projectPathForPiFile(path, workspace), /Pi file path/u, path);
+});
+
+test('Pi list directory spelling stays narrow and retains strict file paths', () => {
+    const workspace = { root: '/tmp/dope-execution-test/work' };
+    assert.equal(canonicalPiListPath('.', workspace), '.');
+    assert.equal(canonicalPiListPath('scripts', workspace), 'scripts');
+    assert.equal(canonicalPiListPath('scripts/', workspace), 'scripts');
+    for (const path of ['scripts//', 'scripts/../', './.dope/', '.dope/', '.git/',
+        '/tmp/outside/', 'scripts/./', 'scripts\\', 'a'.repeat(512) + '/', ''])
+        assert.throws(() => canonicalPiListPath(path, workspace), /Pi file path/u, path);
+    assert.throws(() => projectPathForPiFile('scripts/', workspace), /Pi file path/u);
+});
+
+for (const mode of ['isolated', 'direct'] as const)
+test(`Pi ${mode} Work inspects source and reruns exact approved script after a brokered edit`, async () => {
+    const project = await mkdtemp(join(tmpdir(), `dope-pi-repository-${mode}-`));
+    let workspace: ExecutionWorkspace | undefined;
+    const observations: any[] = [];
+    try {
+        await mkdir(join(project, 'src')); await mkdir(join(project, 'scripts'));
+        await writeFile(join(project, 'src/file.txt'), 'symbolNeedle FAIL\n');
+        await writeFile(join(project, 'scripts/check-phase01.sh'),
+            '#!/bin/sh\ngrep -q PASS src/file.txt || { echo expected-PASS; exit 1; }\necho validation-passed\n');
+        await chmod(join(project, 'scripts/check-phase01.sh'), 0o755);
+        await execute('git', ['init', '-q', project]);
+        await writeFile(join(project, '.git', 'protected-canary'), 'protected-canary\n');
+        await execute('git', ['add', 'src/file.txt', 'scripts/check-phase01.sh'], { cwd: project });
+        await execute('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'basis'], { cwd: project });
+        const head = (await execute('git', ['rev-parse', 'HEAD'], { cwd: project })).stdout.trim();
+        workspace = await ExecutionWorkspace.create(project);
+        const grant = selectedGrant(project, `repository-${mode}`, `repository-task-${mode}`, 'model',
+            ['inspect_repository', 'run_validation', 'edit'], mode);
+        const journal = mode === 'direct' ? await DirectWorkJournal.create(project, head,
+            `repository-task-${mode}`, `repository-run-${mode}`, grant) : undefined;
+        if (journal) workspace.bindDirectBasis(journal);
+        const host: any = { async start() {}, async runWork(_prompt: string,
+            onTool: (call: any) => Promise<any>) {
+            let id = 0;
+            const call = (name: string, args: unknown) => brokerCall(onTool,
+                { id: ++id, name, arguments: args });
+            assert.match((await call('inspect_repository', { operation: 'search', query: 'symbolNeedle' })).output,
+                /src\/file.txt:1/);
+            assert.match((await call('inspect_repository', { operation: 'paths', query: 'check-phase01' })).output,
+                /scripts\/check-phase01.sh/);
+            assert.match((await call('inspect_repository', { operation: 'status' })).output,
+                /no Work-view changes/);
+            const unknown = await call('run_validation', { targetId: 'validation-999' });
+            assert.equal(unknown.status, 'failed');
+            assert.match(unknown.output, /VALIDATION_UNAVAILABLE/);
+            const missing = await call('run_validation', { targetId: 'validation-2' });
+            assert.equal(missing.status, 'failed');
+            assert.doesNotMatch(missing.output, /"status":"passed"/);
+            const failed = await call('run_validation', { targetId: 'validation-1' });
+            assert.equal(failed.status, 'failed');
+            assert.match(failed.output, /expected-PASS/);
+            assert.equal((await call('edit', { path: 'src/file.txt', edits: [
+                { oldText: 'FAIL', newText: 'PASS' }] })).status, 'completed');
+            assert.match((await call('inspect_repository', { operation: 'status' })).output,
+                /modify src\/file.txt/);
+            const diff = await call('inspect_repository', { operation: 'diff' });
+            assert.equal(diff.status, 'completed');
+            assert.match(diff.output, /src\/file.txt/);
+            assert.match(diff.output, /\+symbolNeedle PASS/);
+            const passed = await call('run_validation', { targetId: 'validation-1' });
+            assert.equal(passed.status, 'completed');
+            assert.match(passed.output, /validation-passed/);
+            assert.match(passed.output, /finalValidationRequired/);
+            return { modelId: 'model', text: 'Validation repaired.' };
+        }, dispose() {} };
+        const adapter = new PiWorkExecutionAdapter({ async bind() {
+            return { endpoint: 'http://127.0.0.1:9/v1', registryRevision: 1 };
+        }, async assertWorkSelection() {} } as any,
+        { create: () => host, release() {} } as any, () => workspace!, () => [], undefined,
+        journal ? () => ({ journal, unsaved: async () => false, refresh: async () => true }) : undefined);
+        const run = await adapter.start({ projectRoot: project, executionRoot: workspace.root,
+            executionMode: mode, grant, taskId: `repository-task-${mode}`, runId: `repository-run-${mode}`,
+            connectionId: 'local', registrationId: 'local', modelId: 'model',
+            validationTargets: [{ kind: 'test', label: 'Required validation', command: 'scripts/check-phase01.sh' },
+                { kind: 'test', label: 'Missing validation', command: 'scripts/missing.sh' }],
+            prompt: 'Inspect, edit and validate.', onEvent: event => observations.push(event) });
+        await run.result;
+        assert.equal(await readFile(join(project, 'src/file.txt'), 'utf8'),
+            mode === 'direct' ? 'symbolNeedle PASS\n' : 'symbolNeedle FAIL\n');
+        assert.equal(await readFile(join(workspace.root, 'src/file.txt'), 'utf8'), 'symbolNeedle PASS\n');
+        assert.ok(observations.some(event => event.kind === 'work-observation' &&
+            event.toolName === 'run_validation' && event.phase === 'completed' &&
+            event.brokerInvoked === true && event.effectExecuted === true));
+        assert.ok(observations.some(event => event.kind === 'work-observation' &&
+            event.toolName === 'inspect_repository' && event.phase === 'completed' &&
+            event.brokerInvoked === true && event.effectExecuted === false));
+        assert.ok(observations.some(event => event.kind === 'work-observation' &&
+            event.toolName === 'run_validation' && event.phase === 'recoverable' &&
+            event.brokerInvoked === false && event.effectExecuted === false));
+        assert.doesNotMatch(JSON.stringify(observations), /protected-canary/);
+    } finally { await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
+});
+
+test('Pi repository and validation adapters terminally deny forged shell, Git, and unsafe path arguments', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'dope-pi-repository-denial-'));
+    let workspace: ExecutionWorkspace | undefined;
+    const observations: any[] = [];
+    try {
+        await writeFile(join(project, 'file.txt'), 'safe\n');
+        await execute('git', ['init', '-q', project]);
+        await execute('git', ['add', 'file.txt'], { cwd: project });
+        await execute('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'basis'], { cwd: project });
+        workspace = await ExecutionWorkspace.create(project);
+        const grant = selectedGrant(project, 'denial-grant', 'denial-task', 'model',
+            ['inspect_repository', 'run_validation']);
+        const host: any = { async start() {}, async runWork(_prompt: string,
+            onTool: (call: any) => Promise<any>) {
+            for (const [id, name, args] of [
+                [1, 'inspect_repository', { operation: 'git', query: 'commit' }],
+                [2, 'inspect_repository', { operation: 'status', command: 'git reset --hard' }],
+                [3, 'inspect_repository', { operation: 'search', query: 'safe', path: '../outside' }],
+                [4, 'inspect_repository', { operation: 'search', query: 'safe', command: 'curl example.invalid' }],
+                [5, 'run_validation', { targetId: 'validation-1', command: 'rm -rf .' }]
+            ] as const) await assert.rejects(brokerCall(onTool,
+                { id, name, arguments: args }), /denied/);
+            return { modelId: 'model', text: 'Denied.' };
+        }, dispose() {} };
+        const adapter = new PiWorkExecutionAdapter({ async bind() {
+            return { endpoint: 'http://127.0.0.1:9/v1', registryRevision: 1 };
+        }, async assertWorkSelection() {} } as any,
+        { create: () => host, release() {} } as any, () => workspace!, () => []);
+        await assert.rejects(adapter.start({ projectRoot: project, executionRoot: workspace.root,
+            grant, taskId: 'denial-task', connectionId: 'local', registrationId: 'local', modelId: 'model',
+            validationTargets: [], prompt: 'Inspect.', onEvent() {} }), /validation target is unavailable/);
+        const run = await adapter.start({ projectRoot: project, executionRoot: workspace.root,
+            grant, taskId: 'denial-task', connectionId: 'local', registrationId: 'local', modelId: 'model',
+            validationTargets: [{ kind: 'test', label: 'approved', command: 'scripts/check.sh' }],
+            prompt: 'Inspect.', onEvent: event => observations.push(event) });
+        await assert.rejects(run.result, /denied/);
+        for (let id = 1; id <= 5; id++) {
+            const terminal = observations.filter(event => event.kind === 'work-observation' &&
+                event.toolId === `pi-${id}` && ['completed', 'failed', 'recoverable', 'denied', 'cancelled'].includes(event.phase));
+            assert.equal(terminal.length, 1);
+            assert.equal(terminal[0].phase, 'denied');
+            assert.equal(terminal[0].brokerInvoked, false);
+            assert.equal(terminal[0].effectExecuted, false);
+        }
+        assert.equal(await readFile(join(project, 'file.txt'), 'utf8'), 'safe\n');
+    } finally { await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
+});
+
+test('Pi ls trailing slash reaches the broker with the same listing', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'dope-pi-list-slash-'));
+    let workspace: ExecutionWorkspace | undefined;
+    const events: any[] = [];
+    try {
+        await mkdir(join(project, 'scripts'));
+        await writeFile(join(project, 'scripts', 'check.sh'), 'ok\n');
+        await execute('git', ['init', '-q', project]);
+        await execute('git', ['add', 'scripts/check.sh'], { cwd: project });
+        await execute('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'basis'], { cwd: project });
+        workspace = await ExecutionWorkspace.create(project);
+        const grant = selectedGrant(project, 'list-grant', 'list-task', 'model', ['ls', 'read', 'write']);
+        const host: any = { async start() {}, async runWork(_prompt: string,
+            onTool: (call: any) => Promise<any>) {
+            const call = (id: number, name: string, path: string, extra = {}) =>
+                brokerCall(onTool, { id, name, arguments: { path, ...extra } });
+            const root = await call(1, 'ls', '.');
+            const plain = await call(2, 'ls', 'scripts');
+            const slash = await call(3, 'ls', 'scripts/');
+            assert.equal(root.status, 'completed');
+            assert.match(root.output, /scripts\//);
+            assert.deepEqual(slash, plain);
+            const malformed = await brokerCall(onTool, { id: 4, name: 'ls',
+                arguments: { path: 'scripts' }, argumentError: true });
+            assert.equal(malformed.status, 'failed');
+            assert.match(malformed.output, /^INVALID_ARGUMENTS:/);
+            return { modelId: 'model', text: 'Listed.' };
+        }, dispose() {} };
+        const adapter = new PiWorkExecutionAdapter({ async bind() {
+            return { endpoint: 'http://127.0.0.1:9/v1', registryRevision: 1 };
+        }, async assertWorkSelection() {} } as any,
+        { create: () => host, release() {} } as any, () => workspace!, () => []);
+        const run = await adapter.start({ projectRoot: project, executionRoot: workspace.root,
+            grant, taskId: 'list-task', connectionId: 'local', registrationId: 'local',
+            modelId: 'model', prompt: 'List.', onEvent: event => events.push(event) });
+        await run.result;
+        assert.ok(events.some(event => event.kind === 'work-observation' && event.toolId === 'pi-3' &&
+            event.phase === 'completed' && event.brokerInvoked === true && event.effectExecuted === false &&
+            JSON.parse(event.detail).path === 'scripts'));
+        assert.ok(events.some(event => event.kind === 'work-observation' && event.toolId === 'pi-4' &&
+            event.phase === 'recoverable' && event.brokerInvoked === false && event.effectExecuted === false));
+        assert.equal(await readFile(join(workspace.root, 'scripts', 'check.sh'), 'utf8'), 'ok\n');
+    } finally { await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
+});
+
+test('Pi ls trailing slash cannot list through a symlink', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'dope-pi-list-link-'));
+    let workspace: ExecutionWorkspace | undefined;
+    const events: any[] = [];
+    try {
+        await mkdir(join(project, 'scripts'));
+        await writeFile(join(project, 'scripts', 'check.sh'), 'ok\n');
+        await execute('git', ['init', '-q', project]);
+        await execute('git', ['add', 'scripts/check.sh'], { cwd: project });
+        await execute('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'basis'], { cwd: project });
+        workspace = await ExecutionWorkspace.create(project);
+        const grant = selectedGrant(project, 'link-grant', 'link-task', 'model', ['ls']);
+        const host: any = { async start() {}, async runWork(_prompt: string,
+            onTool: (call: any) => Promise<any>) {
+            await symlink('/tmp', join(workspace!.root, 'scripts', 'escape'));
+            const response = await brokerCall(onTool, { id: 1, name: 'ls', arguments: {
+                path: 'scripts/escape/' } });
+            assert.notEqual(response.status, 'completed');
+            await rm(join(workspace!.root, 'scripts', 'escape'));
+            return { modelId: 'model', text: '' };
+        }, dispose() {} };
+        const adapter = new PiWorkExecutionAdapter({ async bind() {
+            return { endpoint: 'http://127.0.0.1:9/v1', registryRevision: 1 };
+        }, async assertWorkSelection() {} } as any,
+        { create: () => host, release() {} } as any, () => workspace!, () => []);
+        const run = await adapter.start({ projectRoot: project, executionRoot: workspace.root,
+            grant, taskId: 'link-task', connectionId: 'local', registrationId: 'local',
+            modelId: 'model', prompt: 'List.', onEvent: event => events.push(event) });
+        await run.result;
+        const terminal = events.filter(event => event.kind === 'work-observation' && event.toolId === 'pi-1' &&
+            ['completed', 'failed', 'recoverable', 'denied', 'cancelled'].includes(event.phase));
+        assert.equal(terminal.length, 1);
+        assert.notEqual(terminal[0].phase, 'completed');
+        assert.equal(terminal[0].effectExecuted, false);
+    } finally { await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
 });
 
 test('Pi Work Direct write updates canonical source only through the broker', async () => {
@@ -343,12 +572,12 @@ test('Pi Work model-selected read/edit/test stays in a disposable candidate unti
         assert.ok(pointerBytes > 0 && toolBytes > 0);
         console.log(`P3 small-context fixture: pointerBytes=${pointerBytes} toolBytes=${toolBytes} calls=${turn - 1} elapsedMs=${Date.now() - startedAt}`);
         assert.ok(events.some(event => /AGENTS AGENTS.md: Dope brokered read/.test(event.summary)));
-        assert.match(scopedPrompt, /Dope execution reference: task task-1; source HEAD [a-f0-9]{40}; candidate SHA-256 [a-f0-9]{64}/);
+        assert.match(scopedPrompt, /Dope execution reference: task task-1; source Git HEAD [a-f0-9]{40}; candidate SHA-256 [a-f0-9]{64}/);
         assert.match(scopedPrompt, /approved command IDs and kinds: failing-sample \(test\), sample \(test\)/);
         assert.equal(await readFile(join(workspace.root, 'README.md'), 'utf8'), 'candidate change\n');
         assert.equal(await readFile(join(project, 'README.md'), 'utf8'), original);
         assert.ok(events.some(event => event.kind === 'file-changed'));
-        assert.ok(events.some(event => /^Pi source HEAD [a-f0-9]{40}; candidate SHA-256 [a-f0-9]{64}$/.test(event.summary)));
+        assert.ok(events.some(event => /^Pi source Git HEAD [a-f0-9]{40}; candidate SHA-256 [a-f0-9]{64}$/.test(event.summary)));
         assert.ok(events.some(event => /^Pi candidate SHA-256 [a-f0-9]{64}; delta SHA-256 [a-f0-9]{64}$/.test(event.summary)));
         assert.ok(events.some(event => event.kind === 'command-completed' && event.status === 'completed'));
         assert.ok(events.some(event => event.kind === 'command-completed' && event.status === 'failed'));
@@ -403,6 +632,8 @@ test('Pi Work broker rejects a forged unselected edit before candidate mutation'
         const events: any[] = [];
         const host: any = { async start() {}, async runWork(_prompt: string,
             onTool: (call: any) => Promise<any>) {
+            await assert.rejects(brokerCall(onTool, { id: 2, name: 'inspect_repository',
+                arguments: { operation: 'search', query: 'forged' } }), /denied/);
             await assert.rejects(brokerCall(onTool, { id: 1, name: 'write', arguments: {
                 path: 'forged.txt', content: 'forged' }, contract: { revision: 4,
                 piVersion: '1.4.0', schemaHash: 'e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833' } }), /denied/);
@@ -420,6 +651,8 @@ test('Pi Work broker rejects a forged unselected edit before candidate mutation'
         await assert.rejects(run.result, /denied/);
         await assert.rejects(readFile(join(workspace.root, 'forged.txt')), { code: 'ENOENT' });
         assert.ok(events.some(event => event.kind === 'work-observation' && event.toolName === 'write' &&
+            event.phase === 'denied' && event.brokerInvoked === false));
+        assert.ok(events.some(event => event.kind === 'work-observation' && event.toolName === 'inspect_repository' &&
             event.phase === 'denied' && event.brokerInvoked === false));
     } finally { await workspace?.dispose(); await rm(parent, { recursive: true, force: true }); }
 });

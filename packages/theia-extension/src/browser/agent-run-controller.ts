@@ -169,11 +169,11 @@ export class AgentRunController {
     }
     authorizeHostedProjectData(authorized: boolean): void { this.hostedProjectDataAuthorized = authorized; this.changed(); }
     get canStart(): boolean { return Boolean((this.executionMode !== 'direct' ||
-        this.resolved?.locality === 'local' && this.validationCommand.trim()) &&
+        this.resolved?.locality === 'local') &&
         (this.resolved?.locality !== 'hosted' || this.hostedProjectDataAuthorized) && this.handle && this.project && this.resolved &&
         (this.resolved?.locality !== 'local' || !this.tools ||
             !this.tools.resolve(this.project ?? '', 'direct', hasApprovedWorkCommand(this.validationCommand),
-                this.mcpAccepted).unavailable.length) &&
+                this.mcpAccepted, !!this.validationCommand.trim()).unavailable.length) &&
         this.objective.trim() && this.instructions.trim() && !this.busy && !this.runs.some(run =>
             ['pending', 'running', 'blocked', 'cancelling'].includes(run.status))); }
     async start(continueDirty = false): Promise<AgentRun | undefined> {
@@ -191,8 +191,6 @@ export class AgentRunController {
             if (!review.clean && !continueDirty) {
                 this.worktreeReview = review; return;
             }
-            if (this.executionMode === 'direct' && !this.validationCommand.trim())
-                throw new Error('Direct Work requires a Dope validation command.');
             this.worktreeReview = undefined;
             const shown = this.resolved!;
             const fresh = (await this.resolvePolicyTarget(this.policy)).target;
@@ -235,13 +233,13 @@ export class AgentRunController {
                 acceptedAt: new Date().toISOString(), ...(fresh.locality === 'local' && this.tools ?
                     { toolSelection: this.tools.snapshot(this.project, 'direct', task.id, 1, fresh,
                         hasApprovedWorkCommand(this.validationCommand), !!mcpScope, grantId,
-                        task.executionMode ?? 'direct') } : {}) };
+                        task.executionMode ?? 'direct', !!this.validationCommand.trim()) } : {}) };
             const grant = mcpScope ? createMCPObservationExecutionGrant({ ...grantInput,
                 mcpObservation: mcpScope }) : createDefaultExecutionGrant(grantInput);
             const start = fresh.locality === 'local' ? this.runtime.startWorkSession.bind(this.runtime) :
                 this.runtime.start.bind(this.runtime);
             const run = await start(this.handle, this.project, task.id, grant, hostedAuthorized,
-                continueDirty && !review.clean ? review.fingerprint : undefined);
+                review.sourceKind === 'folder' || continueDirty && !review.clean ? review.fingerprint : undefined);
             this.selected = run; this.accepted = false; this.hostedProjectDataAuthorized = false; this.mcpAccepted = false;
             this.forkedFromRunId = undefined;
             await this.refresh();

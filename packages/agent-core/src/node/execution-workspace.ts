@@ -1,26 +1,32 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { constants } from 'node:fs';
-import { cp, lstat, mkdir, mkdtemp, open, readdir, readlink, realpath, rename, rm } from 'node:fs/promises';
+import { chmod, cp, lstat, mkdir, mkdtemp, open, readdir, readlink, realpath, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { AGENT_SCHEMA_VERSION, projectPath } from '../contracts';
-import type { AuthorityDecision, CandidateDelta, CandidateEffect } from '../contracts';
+import type { AuthorityDecision, CandidateDelta, CandidateEffect, FolderBasis } from '../contracts';
 import { checkEffect, parseExecutionGrant } from '../authority';
 import type { ExecutionGrant } from '../authority';
 import { captureGitBasis } from './git-evidence';
 import { AcceptedDirtyBasis, assertDirtyBasis } from './dirty-basis';
+import { assertFolderEvidence } from './folder-evidence';
 
 const execute = promisify(execFile);
 const MAX_FILES = 50_000;
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 const MAX_DEPENDENCY_BYTES = 2 * 1024 * 1024 * 1024;
-const protectedPath = (path: string): boolean => path.split('/').some(part =>
-    part === '.git' || part === '.codex' || part === '.dope' || part === '.ssh' ||
-    part === '.aws' || part === '.npmrc' || part === '.yarnrc' || part === '.env' ||
-    part.startsWith('.env.') || part.endsWith('.pem') || part.endsWith('.key'));
+const protectedPath = (path: string): boolean => path.split('/').some(raw => {
+    const part = raw.toLowerCase();
+    return ['.git', '.dope', '.codex', '.agents', '.ssh', '.aws', '.config', '.gnupg', '.kube',
+        '.docker', '.azure', 'node_modules', 'secrets', 'secret', 'credentials', 'private',
+        '.npmrc', '.yarnrc', '.yarnrc.yml', '.netrc', '.pypirc', '.gitconfig', '.git-credentials',
+        'id_rsa', 'id_ed25519', 'credentials.json'].includes(part) || part === '.env' ||
+        part.startsWith('.env.') || part.startsWith('secret.') || part.startsWith('token.') ||
+        part.startsWith('credential.') || ['.pem', '.key', '.p12', '.pfx'].some(suffix => part.endsWith(suffix));
+});
 const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT';
 
 type FileState = { hash: string; size: number };
@@ -204,9 +210,12 @@ class AuthoritativeToolExecutor {
 /** The clone has independent Git objects and no worktree/control link to the developer project. */
 export class ExecutionWorkspace {
     private directBasis?: { assertActive(): Promise<void> };
+    get sourceLabel(): string { return this.folderBasis ? 'folder fingerprint' : 'Git HEAD'; }
+    get requiresGitControl(): boolean { return !this.folderBasis; }
     private constructor(readonly projectRoot: string, readonly root: string,
         private readonly parent: string, private readonly basis: Map<string, FileState>, readonly head: string,
-        readonly id: string, private readonly acceptedDirty?: AcceptedDirtyBasis) {}
+        readonly id: string, private readonly acceptedDirty?: AcceptedDirtyBasis,
+        private readonly folderBasis?: FolderBasis) {}
 
     /** A broker call must still belong to this disposable clone and its accepted source basis. */
     async assertActiveBasis(projectRoot: string, executionRoot: string): Promise<void> {
@@ -215,6 +224,7 @@ export class ExecutionWorkspace {
             await realpath(this.root) !== this.root)
             throw new Error('Execution workspace identity changed');
         if (this.directBasis) { await this.directBasis.assertActive(); return; }
+        if (this.folderBasis) { await assertFolderEvidence(this.projectRoot, this.folderBasis); return; }
         const current = await captureGitBasis(this.projectRoot);
         if (current.head !== this.head) throw new Error('Authoritative Git basis changed');
         if (this.acceptedDirty) await assertDirtyBasis(this.projectRoot, this.acceptedDirty);
@@ -227,9 +237,53 @@ export class ExecutionWorkspace {
         this.directBasis = basis;
     }
 
-    static async create(projectRoot: string, acceptedDirty?: AcceptedDirtyBasis): Promise<ExecutionWorkspace> {
+    static async create(projectRoot: string, acceptedDirty?: AcceptedDirtyBasis,
+        folderBasis?: FolderBasis): Promise<ExecutionWorkspace> {
         if (!isAbsolute(projectRoot) || await realpath(projectRoot) !== projectRoot)
             throw new Error('Execution workspace requires canonical project root');
+        if (folderBasis) {
+            if (acceptedDirty) throw new Error('Folder source cannot use Git dirty basis');
+            await assertFolderEvidence(projectRoot, folderBasis);
+            const parent = await mkdtemp(join(tmpdir(), 'dope-execution-'));
+            const root = join(parent, 'work');
+            try {
+                await mkdir(root);
+                await mkdir(join(root, '.dope'));
+                for (const [path, state] of Object.entries(folderBasis.directories)
+                    .sort(([a], [b]) => a.split('/').length - b.split('/').length || a.localeCompare(b))) {
+                    if (protectedPath(path)) continue;
+                    const target = await safeTarget(root, path, 'absent');
+                    await mkdir(target, { recursive: true, mode: state.mode });
+                    await chmod(target, state.mode);
+                }
+                for (const [path, state] of Object.entries(folderBasis.files)) {
+                    if (protectedPath(path)) continue;
+                    const source = await safeTarget(projectRoot, path, 'file');
+                    const handle = await open(source, constants.O_RDONLY | constants.O_NOFOLLOW);
+                    let bytes: Buffer;
+                    try {
+                        const info = await handle.stat();
+                        if (!info.isFile() || info.nlink !== 1 || info.size !== state.size ||
+                            (info.mode & 0o777) !== state.mode || info.dev !== state.device ||
+                            info.ino !== state.inode || info.mtimeMs !== state.mtimeMs ||
+                            info.ctimeMs !== state.ctimeMs)
+                            throw new Error('Folder source changed during workspace creation');
+                        bytes = await handle.readFile();
+                        if (createHash('sha256').update(bytes).digest('hex') !== state.hash)
+                            throw new Error('Folder source changed during workspace creation');
+                    } finally { await handle.close(); }
+                    const target = await safeTarget(root, path, 'absent');
+                    await mkdir(join(target, '..'), { recursive: true });
+                    const output = await open(target, constants.O_WRONLY | constants.O_CREAT |
+                        constants.O_EXCL | constants.O_NOFOLLOW, state.mode || 0o600);
+                    try { await output.writeFile(bytes); await output.chmod(state.mode); }
+                    finally { await output.close(); }
+                }
+                await assertFolderEvidence(projectRoot, folderBasis);
+                return new ExecutionWorkspace(projectRoot, root, parent, await scan(root),
+                    folderBasis.fingerprint, randomUUID(), undefined, folderBasis);
+            } catch (error) { await rm(parent, { recursive: true, force: true }); throw error; }
+        }
         if (acceptedDirty) await assertDirtyBasis(projectRoot, acceptedDirty);
         const parent = await mkdtemp(join(tmpdir(), 'dope-execution-'));
         const root = join(parent, 'work');
@@ -317,8 +371,8 @@ export class ExecutionWorkspace {
     /** Rebuild the held candidate on an independent clone. The saved files are checked
      * against the frozen delta before the complete workspace fingerprint is compared. */
     static async restoreReview(projectRoot: string, savedRoot: string, delta: CandidateDelta,
-        fingerprint: string, acceptedDirty?: AcceptedDirtyBasis): Promise<ExecutionWorkspace> {
-        const workspace = await ExecutionWorkspace.create(projectRoot, acceptedDirty);
+        fingerprint: string, acceptedDirty?: AcceptedDirtyBasis, folderBasis?: FolderBasis): Promise<ExecutionWorkspace> {
+        const workspace = await ExecutionWorkspace.create(projectRoot, acceptedDirty, folderBasis);
         try {
             for (const effect of delta.effects) {
                 if (effect.kind !== 'create' && effect.kind !== 'modify' || !effect.after)
@@ -339,8 +393,8 @@ export class ExecutionWorkspace {
 
     /** Partial archives are evidence, never review candidates. Rebuild only in a new clone. */
     static async restorePartial(projectRoot: string, savedRoot: string, delta: CandidateDelta,
-        fingerprint: string): Promise<ExecutionWorkspace> {
-        const workspace = await ExecutionWorkspace.create(projectRoot);
+        fingerprint: string, folderBasis?: FolderBasis): Promise<ExecutionWorkspace> {
+        const workspace = await ExecutionWorkspace.create(projectRoot, undefined, folderBasis);
         let total = 0;
         try {
             if (!delta.effects.length) throw new Error('Partial candidate has no changes');
@@ -372,10 +426,10 @@ export class ExecutionWorkspace {
         } catch (error) { await workspace.dispose(); throw error; }
     }
 
-    async delta(): Promise<CandidateDelta> {
+    async delta(options: { skipIgnoreCheck?: boolean } = {}): Promise<CandidateDelta> {
         const current = await scan(this.root);
-        const ignored = await ignoredNewPaths(this.root, [...current.keys()].filter(path =>
-            !this.basis.has(path) && !protectedPath(path)));
+        const ignored = this.folderBasis || options.skipIgnoreCheck ? new Set<string>() : await ignoredNewPaths(this.root,
+            [...current.keys()].filter(path => !this.basis.has(path) && !protectedPath(path)));
         const effects: CandidateEffect[] = [];
         for (const [path, before] of this.basis) {
             const after = current.get(path);
@@ -392,8 +446,8 @@ export class ExecutionWorkspace {
      * identifies only the candidate that can be reviewed and promoted. */
     async freezeCandidate(): Promise<{ delta: CandidateDelta; fingerprint: string }> {
         const current = await scan(this.root);
-        const ignored = await ignoredNewPaths(this.root, [...current.keys()].filter(path =>
-            !this.basis.has(path) && !protectedPath(path)));
+        const ignored = this.folderBasis ? new Set<string>() : await ignoredNewPaths(this.root,
+            [...current.keys()].filter(path => !this.basis.has(path) && !protectedPath(path)));
         for (const path of ignored) {
             const target = await safeTarget(this.root, path, 'file');
             await rm(target);
@@ -458,9 +512,12 @@ export class ExecutionWorkspace {
         if (delta.version !== AGENT_SCHEMA_VERSION || JSON.stringify(delta) !== JSON.stringify(await this.delta()))
             throw new Error('Candidate delta changed before promotion');
         if (await realpath(this.projectRoot) !== this.projectRoot) throw new Error('Project root changed');
-        const env = { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_OPTIONAL_LOCKS: '0' };
-        const { stdout } = await execute('git', ['rev-parse', 'HEAD'], { cwd: this.projectRoot, env });
-        if (stdout.trim() !== this.head) throw new Error('Project Git identity changed');
+        if (this.folderBasis) await assertFolderEvidence(this.projectRoot, this.folderBasis);
+        else {
+            const env = { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_OPTIONAL_LOCKS: '0' };
+            const { stdout } = await execute('git', ['rev-parse', 'HEAD'], { cwd: this.projectRoot, env });
+            if (stdout.trim() !== this.head) throw new Error('Project Git identity changed');
+        }
         const blocked: AuthorityDecision['blocked'] = [];
         for (const effect of delta.effects) {
             const kind = `project-${effect.kind}` as const;
@@ -476,7 +533,8 @@ export class ExecutionWorkspace {
                 if (await fileHash(target) !== effect.before) throw new Error('Authoritative project basis changed');
             }
         }
-        if (this.acceptedDirty) await assertDirtyBasis(this.projectRoot, this.acceptedDirty);
+        if (this.folderBasis) await assertFolderEvidence(this.projectRoot, this.folderBasis);
+        else if (this.acceptedDirty) await assertDirtyBasis(this.projectRoot, this.acceptedDirty);
         else if (!(await captureGitBasis(this.projectRoot)).clean)
             throw new Error('Authoritative project changed during execution');
         if (blocked.length) return { decision: { allowed: false, blocked }, applied: [] };

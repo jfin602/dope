@@ -55,7 +55,15 @@ export interface ChangeSummary {
     version: typeof AGENT_SCHEMA_VERSION; filesChanged: number; insertions: number;
     deletions: number; summary: string; truncated: boolean;
 }
-export interface GitBasis { head: string | null; clean: boolean; metadataChanged?: boolean }
+export interface FolderBasis {
+    kind: 'folder'; fingerprint: string; rootDevice: number; rootInode: number; gitControl: boolean;
+    directories: Record<string, { device: number; inode: number; mode: number }>;
+    files: Record<string, { hash: string; size: number; mode: number;
+        device: number; inode: number; mtimeMs: number; ctimeMs: number }>;
+}
+/** Legacy Git runs have no folder field. A folder basis never claims a Git HEAD. */
+export interface GitBasis { head: string | null; clean: boolean; metadataChanged?: boolean; folder?: FolderBasis }
+export const sourceBasisId = (basis: GitBasis): string | null => basis.folder?.fingerprint ?? basis.head;
 export interface GitFinal {
     head: string | null; clean: boolean; headChanged: boolean; metadataChanged: boolean;
     statuses: { code: string; path: string; previousPath?: string }[]; truncated: boolean;
@@ -124,6 +132,7 @@ export interface TaskContractSnapshot {
     roadmap: { projectId: string; phaseId: string; approvalId: string; sourceRevision: number;
         sourceHash: string; links: { gateId: string; criterionId: string; expectedResult: string }[] } | 'unknown';
     grant: { id: string; revision: number; acceptedAt: string; permissionsHash: string }; sourceHead: string;
+    sourceKind?: 'git' | 'folder';
 }
 export interface AgentRunEvent {
     version: typeof AGENT_SCHEMA_VERSION; runId: string; sequence: number; at: string;
@@ -392,7 +401,7 @@ export const RUN_STATUSES = freeze(['pending', 'running', 'blocked', 'cancelling
 export function parseAgentRunStatus(value: unknown): AgentRunStatus { return select(value, RUN_STATUSES); }
 function parseTaskContract(value: unknown): TaskContractSnapshot {
     const x = record(value, ['taskId', 'taskHash', 'objective', 'instructionsHash', 'acceptance',
-        'validation', 'planning', 'roadmap', 'grant', 'sourceHead']);
+        'validation', 'planning', 'roadmap', 'grant', 'sourceHead', 'sourceKind']);
     const grant = record(x.grant, ['id', 'revision', 'acceptedAt', 'permissionsHash']);
     const planning = x.planning === 'unknown' ? 'unknown' as const : (() => {
         const p = record(x.planning, ['projectId', 'mapId', 'mapRevision', 'workItemId', 'workItemHash']);
@@ -419,7 +428,8 @@ function parseTaskContract(value: unknown): TaskContractSnapshot {
         }), planning, roadmap,
         grant: { id: id(grant.id), revision: integer(grant.revision), acceptedAt: timestamp(grant.acceptedAt),
             permissionsHash: hash(grant.permissionsHash) },
-        sourceHead: id(x.sourceHead) });
+        sourceHead: id(x.sourceHead),
+        ...(x.sourceKind === undefined ? {} : { sourceKind: select(x.sourceKind, ['git', 'folder'] as const) }) });
 }
 function parseWorkDocumentRead(value: unknown): WorkDocumentRead {
     const x = record(value, ['path', 'section', 'question', 'sourceHash', 'contentHash', 'offset', 'endOffset', 'fileBytes']);
@@ -439,7 +449,37 @@ export function parseAgentRun(value: unknown): AgentRun {
         'validationBasis', 'candidateDelta', 'candidateFingerprint', 'resumedFrom', 'candidateReview', 'reviewDecision', 'authorityDecision', 'appliedFiles', 'executionWorkspace', 'capacityRetries', 'taskContract', 'documentReads', 'mcpObservations', 'contextCompactions', 'executionMode', 'directJournal', 'directApplied', 'directReverts']);
     if (projectPath(x.projectRoot, true) !== '.') throw new Error('Invalid project root');
     const status = parseAgentRunStatus(x.status);
-    const basis = x.basis === undefined ? undefined : record(x.basis, ['head', 'clean', 'metadataChanged']);
+    const basis = x.basis === undefined ? undefined : record(x.basis, ['head', 'clean', 'metadataChanged', 'folder']);
+    const folder = basis?.folder === undefined ? undefined : (() => {
+        const item = record(basis.folder, ['kind', 'fingerprint', 'rootDevice', 'rootInode', 'gitControl', 'directories', 'files']);
+        if (item.kind !== 'folder' || basis.head !== null || basis.clean !== true ||
+            !Number.isSafeInteger(item.rootDevice) || !Number.isSafeInteger(item.rootInode) ||
+            (item.rootDevice as number) < 0 || (item.rootInode as number) < 0 ||
+            typeof item.gitControl !== 'boolean')
+            throw new Error('Invalid folder source basis');
+        const entries = record(item.files, Object.keys(item.files as object));
+        const rawDirectories = record(item.directories, Object.keys(item.directories as object));
+        if (Object.keys(entries).length + Object.keys(rawDirectories).length > 250)
+            throw new Error('Folder source basis exceeds limits');
+        const directories: FolderBasis['directories'] = Object.create(null);
+        for (const [path, value] of Object.entries(rawDirectories)) {
+            const directory = record(value, ['device', 'inode', 'mode']);
+            directories[projectPath(path)] = { device: integer(directory.device),
+                inode: integer(directory.inode), mode: integer(directory.mode, 0o777) };
+        }
+        const files: FolderBasis['files'] = Object.create(null);
+        for (const [path, value] of Object.entries(entries)) {
+            const file = record(value, ['hash', 'size', 'mode', 'device', 'inode', 'mtimeMs', 'ctimeMs']);
+            files[projectPath(path)] = { hash: hash(file.hash), size: integer(file.size, 32 * 1024 * 1024),
+                mode: integer(file.mode, 0o777), device: integer(file.device), inode: integer(file.inode),
+                mtimeMs: Number(file.mtimeMs), ctimeMs: Number(file.ctimeMs) };
+            if (!Number.isFinite(files[path].mtimeMs) || !Number.isFinite(files[path].ctimeMs))
+                throw new Error('Invalid folder file identity');
+        }
+        return { kind: 'folder' as const, fingerprint: hash(item.fingerprint),
+            rootDevice: item.rootDevice as number, rootInode: item.rootInode as number,
+            gitControl: item.gitControl, directories, files };
+    })();
     const taskContract = x.taskContract === undefined ? undefined : parseTaskContract(x.taskContract);
     const acceptedDirty = x.acceptedDirty === undefined ? undefined : record(x.acceptedDirty, ['head', 'paths']);
     const dirtyPaths = acceptedDirty === undefined ? undefined : array(acceptedDirty.paths, 500, value => {
@@ -464,8 +504,10 @@ export function parseAgentRun(value: unknown): AgentRun {
         return { result: select(compact.result, ['succeeded', 'failed'] as const),
             reason: select(compact.reason, ['threshold', 'overflow', 'manual'] as const) };
     });
-    if (taskContract && (taskContract.taskId !== x.taskId || taskContract.grant.id !== x.grantId ||
-        taskContract.grant.revision !== x.grantRevision || taskContract.sourceHead !== basis?.head))
+    if (taskContract && (taskContract.sourceKind === 'folder' !== Boolean(folder) ||
+        taskContract.taskId !== x.taskId || taskContract.grant.id !== x.grantId ||
+        taskContract.grant.revision !== x.grantRevision || taskContract.sourceHead !==
+            (folder?.fingerprint ?? basis?.head)))
         throw new Error('Task Contract does not match run basis');
     const recovery = x.recovery === undefined ? undefined : record(x.recovery, ['adapterId', 'handle']);
     const outcome = x.outcome === undefined ? undefined : record(x.outcome, ['code', 'summary']);
@@ -475,7 +517,7 @@ export function parseAgentRun(value: unknown): AgentRun {
         directJournal.path !== `.dope/agent/direct-journals/${directJournal.id}.json`))
         throw new Error('Direct journal identity mismatch');
     if (x.directApplied !== undefined && !directJournal) throw new Error('Direct effects require a journal');
-    if (executionWorkspace && (!basis || executionWorkspace.basisHead !== basis.head))
+    if (executionWorkspace && (!basis || executionWorkspace.basisHead !== (folder?.fingerprint ?? basis.head)))
         throw new Error('Execution workspace basis does not match run');
     const changedFiles = array(x.changedFiles, 500, item => projectPath(item));
     if (new Set(changedFiles).size !== changedFiles.length) throw new Error('Duplicate changed file');
@@ -558,6 +600,7 @@ export function parseAgentRun(value: unknown): AgentRun {
         }) }),
         ...(x.provenance === undefined ? {} : { provenance: parseExecutionProvenance(x.provenance) }),
         ...(basis === undefined ? {} : { basis: { head: basis.head === null ? null : id(basis.head),
+            ...(folder ? { folder } : {}),
             clean: bool(basis.clean), ...(basis.metadataChanged === undefined ? {} :
                 { metadataChanged: bool(basis.metadataChanged) }) } }),
         ...(acceptedDirty === undefined ? {} : { acceptedDirty: {

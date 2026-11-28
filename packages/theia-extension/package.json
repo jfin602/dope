@@ -9,7 +9,7 @@
     "src"
   ],
   "scripts": {
-    "build": "tsc -p . && cp src/browser/dope.css src/browser/clipboard-history.css lib/browser/"
+    "build": "tsc -p . && cp src/browser/dope.css src/browser/clipboard-history.css lib/browser/ && cp -R src/browser/fonts lib/browser/"
   },
   "theiaExtensions": [
     {

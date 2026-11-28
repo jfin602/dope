@@ -223,7 +223,8 @@ export async function brokerLocalRead(request: AgentExecutionRequest, untrusted:
     const ranged = call.name === 'read' ? call.arguments.offset !== undefined : false;
     try {
         const candidateHash = ranged ? await workspace!.fingerprint() : undefined;
-        const sandbox = await launchLocalSandboxedTool({ workspaceRoot: request.executionRoot },
+        const sandbox = await launchLocalSandboxedTool({ workspaceRoot: request.executionRoot,
+            requireGitControl: workspace!.requiresGitControl },
             ['/usr/bin/python3', '-c', READ_SCRIPT, call.name, call.arguments.path, String(limit),
                 call.name === 'read' && ranged ? String(call.arguments.offset) : 'legacy'], 5000, signal);
         if (signal?.aborted) return result(call, 'cancelled');
@@ -309,7 +310,8 @@ export async function brokerLocalEdit(request: AgentExecutionRequest,
             return result(call, 'denied');
         await workspace.assertActiveBasis(request.projectRoot, request.executionRoot);
         if (signal?.aborted) return result(call, 'cancelled');
-        const sandbox = await launchLocalSandboxedTool({ workspaceRoot: workspace.root },
+        const sandbox = await launchLocalSandboxedTool({ workspaceRoot: workspace.root,
+            requireGitControl: workspace.requiresGitControl },
             ['/usr/bin/python3', '-c', EDIT_SCRIPT, call.arguments.operation,
                 call.arguments.path, Buffer.from(call.arguments.content, 'utf8').toString('base64'),
                 String(LOCAL_TOOL_LIMITS.editBytes)], 5000, signal);
@@ -358,7 +360,8 @@ export async function brokerLocalProcess(request: AgentExecutionRequest,
                 '--test-reporter-destination=/tmp/dope-test-report');
         const command = approved.kind === 'test' ?
             ['/usr/bin/python3', '-c', TEST_REPORT, JSON.stringify(nodeCommand)] : nodeCommand;
-        const sandbox = await launchLocalSandboxedTool({ workspaceRoot: workspace.root },
+        const sandbox = await launchLocalSandboxedTool({ workspaceRoot: workspace.root,
+            requireGitControl: workspace.requiresGitControl },
             ['/usr/bin/prlimit', '--as=4294967296', '--cpu=30', '--nofile=128', '--nproc=64',
                 '--fsize=67108864', '--', ...command],
             approved.timeoutMs ?? 30_000, signal);

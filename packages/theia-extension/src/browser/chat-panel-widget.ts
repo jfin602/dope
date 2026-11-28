@@ -1558,7 +1558,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         return button;
     }
     private renderWorkTools(project: string, taskKey: string, locality: 'local' | 'hosted' | undefined,
-        commandsAvailable: boolean, externalOffered = false, externalAvailable = false): HTMLElement {
+        commandsAvailable: boolean, externalOffered = false, externalAvailable = false,
+        validationAvailable = false): HTMLElement {
         const section = document.createElement('section'); section.className = 'dope-work-tools';
         section.tabIndex = -1;
         const heading = document.createElement('h3'); heading.textContent = 'Tools for this Work'; section.append(heading);
@@ -1567,16 +1568,18 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             note.textContent = 'This hosted provider cannot enforce individual Dope tool choices. Its existing sandbox and Work review still apply.';
             section.append(note); return section;
         }
-        const resolved = this.workTools.resolve(project, taskKey, commandsAvailable, externalAvailable);
+        const resolved = this.workTools.resolve(project, taskKey, commandsAvailable, externalAvailable, validationAvailable);
         const choice = this.workTools.choice(project, taskKey);
         const groups = document.createElement('div'); groups.className = 'dope-work-tool-groups';
         for (const group of [
             { id: 'Inspect', name: 'Inspect' }, { id: 'Edit', name: 'Edit' },
-            { id: 'Commands', name: 'Commands' }, ...this.workTools.groups()]) {
+            { id: 'Commands', name: 'Commands' }, { id: 'Repository', name: 'Repository' },
+            { id: 'Validation', name: 'Validation' }, ...this.workTools.groups()]) {
             const label = document.createElement('label'); label.className = 'dope-work-tool-row';
             const box = document.createElement('input'); box.type = 'checkbox';
             box.checked = choice.groups.includes(group.id);
-            box.disabled = group.id === 'Commands' && !commandsAvailable && !box.checked;
+            box.disabled = (group.id === 'Commands' && !commandsAvailable ||
+                group.id === 'Validation' && !validationAvailable) && !box.checked;
             box.onchange = () => {
                 const next = this.workTools.choice(project, taskKey);
                 next.groups = box.checked ? [...new Set([...next.groups, group.id])] :
@@ -1588,7 +1591,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         }
         section.append(groups);
         const list = document.createElement('div'); list.className = 'dope-work-tool-list';
-        for (const tool of workToolCatalogFor({ locality, commandsAvailable,
+        for (const tool of workToolCatalogFor({ locality, commandsAvailable, validationAvailable,
             externalOffered, externalConsent: externalAvailable })) {
             const label = document.createElement('label'); label.className = 'dope-work-tool-row';
             const box = document.createElement('input'); box.type = 'checkbox';
@@ -1623,8 +1626,14 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         const effective = document.createElement('small');
         effective.textContent = `Effective tools: ${resolved.tools.join(', ') || 'none'}`;
         section.append(effective);
+        if (resolved.tools.includes('inspect_repository')) { const note = document.createElement('small');
+            note.textContent = 'Repository inspection searches literal text and paths in a bounded read-only Work view; status and diff describe that view, not Git history.';
+            section.append(note); }
+        if (resolved.tools.includes('run_validation')) { const note = document.createElement('small');
+            note.textContent = 'Validation runs only the exact task command approved at Start Work in a disposable snapshot. Dope still performs final validation.';
+            section.append(note); }
         if (!commandsAvailable) { const note = document.createElement('small');
-            note.textContent = 'Command tools need an approved node validation command.';
+            note.textContent = 'Legacy run_command needs an approved Node test/build. Exact task validation uses the separate Validation tool.';
             section.append(note); }
         if (resolved.unavailable.length) { const unavailable = document.createElement('p');
             unavailable.className = 'dope-work-warning';
@@ -1716,21 +1725,20 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                 'The agent edits a separate copy. Your project stays unchanged until you review and accept the candidate.';
             directUnavailable.textContent = controller.resolved?.locality === 'hosted' && controller.executionMode === 'direct' ?
                 'Direct Work is unavailable for this hosted model. Select Isolated Work to continue.' : '';
-            validationLabel.firstChild!.textContent = controller.executionMode === 'direct' ?
-                'Validation command (required)' : 'Validation command (optional)';
+            validationLabel.firstChild!.textContent = 'Validation command (optional)';
             validation.setAttribute('aria-label', validationLabel.firstChild!.textContent ?? 'Validation command');
             syncStart(); };
         validation.value = controller.validationCommand;
-        validation.setAttribute('aria-label', controller.executionMode === 'direct' ?
-            'Validation command (required)' : 'Validation command (optional)');
+        validation.setAttribute('aria-label', 'Validation command (optional)');
         const validationLabel = document.createElement('label'); validationLabel.className = 'dope-work-validation-label';
-        validationLabel.append(controller.executionMode === 'direct' ? 'Validation command (required)' :
-            'Validation command (optional)', validation);
+        validationLabel.append('Validation command (optional)', validation);
         let toolSection = this.renderWorkTools(controller.project ?? '', 'direct', controller.resolved?.locality,
-            hasApprovedWorkCommand(controller.validationCommand), !!controller.mcpOffer, controller.mcpAccepted);
+            hasApprovedWorkCommand(controller.validationCommand), !!controller.mcpOffer, controller.mcpAccepted,
+            !!controller.validationCommand.trim());
         validation.oninput = () => { controller.setValidation(validation.value, false);
             const next = this.renderWorkTools(controller.project ?? '', 'direct', controller.resolved?.locality,
-                hasApprovedWorkCommand(controller.validationCommand), !!controller.mcpOffer, controller.mcpAccepted);
+                hasApprovedWorkCommand(controller.validationCommand), !!controller.mcpOffer, controller.mcpAccepted,
+                !!controller.validationCommand.trim());
             toolSection.replaceWith(next); toolSection = next;
             syncStart(); };
         const mcpLabel = document.createElement('label'); mcpLabel.className = 'dope-work-grant';
@@ -1786,9 +1794,10 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         start.hidden = !!dirty && !dirty.clean;
         const dirtyPanel = document.createElement('section'); dirtyPanel.className = 'dope-work-dirty-review';
         if (dirty && !dirty.clean) {
-            const title = document.createElement('strong'); title.textContent = 'Uncommitted project changes';
+            const title = document.createElement('strong'); title.textContent = dirty.sourceKind === 'folder' ?
+                'Existing folder files' : 'Uncommitted project changes';
             const detail = document.createElement('p');
-            detail.textContent = `${dirty.paths.length} changed file${dirty.paths.length === 1 ? '' : 's'}. ` +
+            detail.textContent = `${dirty.paths.length} ${dirty.sourceKind === 'folder' ? 'existing' : 'changed'} file${dirty.paths.length === 1 ? '' : 's'}. ` +
                 'Work can use this exact snapshot. Existing changes stay in your project.';
             const paths = document.createElement('ul'); paths.className = 'dope-work-dirty-paths';
             for (const path of dirty.paths) { const item = document.createElement('li'); item.textContent = path;
@@ -1797,10 +1806,12 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             commit.setAttribute('aria-label', 'Commit message'); commit.value = controller.commitMessage;
             commit.oninput = () => { controller.commitMessage = commit.value; };
             const actions = document.createElement('div'); actions.className = 'dope-work-dirty-actions';
-            actions.append(this.button('Continue without commit', () => void launch(() => controller.start(true)), controller.busy),
-                this.button('Commit listed changes and start', () => void launch(() => controller.commitWorktree()), controller.busy),
-                this.button('Cancel', () => controller.cancelWorktreeReview(), controller.busy));
-            dirtyPanel.append(title, detail, paths, commit, actions);
+            actions.append(this.button(dirty.sourceKind === 'folder' ? 'Use these files and start' : 'Continue without commit',
+                () => void launch(() => controller.start(true)), controller.busy));
+            if (dirty.sourceKind !== 'folder') actions.append(this.button('Commit listed changes and start',
+                () => void launch(() => controller.commitWorktree()), controller.busy));
+            actions.append(this.button('Cancel', () => controller.cancelWorktreeReview(), controller.busy));
+            dirtyPanel.append(title, detail, paths, ...(dirty.sourceKind === 'folder' ? [] : [commit]), actions);
         }
         form.onsubmit = event => { event.preventDefault(); void submit(); };
         settings.append(...(unavailable ? [readiness] : []), modeLabel, modeDetail, directUnavailable, toolSection, validationLabel,
@@ -2147,7 +2158,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             return;
         }
         if (!work && this.composingWork) { this.renderWorkComposer(); return; }
-        if (work && (controller.message || controller.phase.message)) {
+        if (work && (controller.message || work.kind === 'sequence' && controller.phase.message)) {
             const status = document.createElement('p'); status.setAttribute('role', 'status');
             status.textContent = (controller.message || controller.phase.message).replaceAll('Phase Stack', 'Prompt Stack');
             this.content.append(status);
@@ -2318,6 +2329,11 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             const sourceNote = document.createElement('p');
             sourceNote.textContent = 'Discovered source is a preview only. Opening a stack does not approve or run it.';
             stackBody.append(sourceNote);
+            if (controller.phase.message) {
+                const stackStatus = document.createElement('p'); stackStatus.setAttribute('role', 'status');
+                stackStatus.textContent = controller.phase.message.replaceAll('Phase Stack', 'Prompt Stack');
+                stackBody.append(stackStatus);
+            }
             const root = document.createElement('input'); root.type = 'text'; root.value = controller.phase.tasksRoot;
             root.setAttribute('aria-label', 'Tasks folder');
             root.onchange = () => controller.phase.setTasksRoot(root.value);
@@ -2605,7 +2621,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                         modeReason.textContent = 'Direct Work is unavailable here because this Prompt Stack requires held candidate review and a separate Git checkpoint. Select Isolated Work explicitly.';
                         decision.append(modeLabel, modeReason);
                         decision.append(this.renderWorkTools(phase.project ?? '', `sequence:${sequence.id}`,
-                            phase.resolvedTarget?.locality, hasApprovedWorkCommand(phase.validationCommand)));
+                            phase.resolvedTarget?.locality, hasApprovedWorkCommand(phase.validationCommand),
+                            false, false, !!phase.validationCommand.trim()));
                         if (phase.resolvedTarget?.locality === 'hosted') {
                             const hostedLabel = document.createElement('label');
                             const hosted = document.createElement('input'); hosted.type = 'checkbox';
@@ -2798,6 +2815,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                             for (const tool of workToolCatalogFor({ locality: 'local',
                                 commandsAvailable: controller.selectedTask?.completion.validation.some(item =>
                                     hasApprovedWorkCommand(item.command, item.kind)) ?? false,
+                                validationAvailable: controller.selectedTask?.completion.validation.some(item => !!item.command?.trim()),
                                 externalOffered: false, externalConsent: false })) {
                                 const label = document.createElement('label'); label.className = 'dope-work-tool-row';
                                 const check = document.createElement('input'); check.type = 'checkbox';
@@ -2977,7 +2995,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     const facts = [
                         `Task: ${resume.task.objective}`,
                         `Original run: ${run.id} · ${run.status}`,
-                        `Source HEAD: ${run.basis?.head ?? 'unknown'}`,
+                        `Source ${run.basis?.folder ? 'folder fingerprint' : 'Git HEAD'}: ${run.basis?.folder?.fingerprint ?? run.basis?.head ?? 'unknown'}`,
                         `Verified candidate: ${resume.candidateFingerprint}`,
                         `Change counts: ${resume.effects?.effects.filter(effect => effect.kind === 'create').length ?? 0} created, ` +
                             `${resume.effects?.effects.filter(effect => effect.kind === 'modify').length ?? 0} modified`,
@@ -2994,7 +3012,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                         item.textContent = fact; section.append(item); }
                     section.append(this.renderWorkTools(controller.project ?? '', `resume:${run.id}`,
                         controller.resumeTarget?.locality,
-                        resume.task.completion.validation.some(item => hasApprovedWorkCommand(item.command))));
+                        resume.task.completion.validation.some(item => hasApprovedWorkCommand(item.command)),
+                        false, false, resume.task.completion.validation.some(item => !!item.command?.trim())));
                     if (controller.resumeTarget?.locality === 'hosted') {
                         const hostedApproval = document.createElement('label'); hostedApproval.className = 'dope-work-grant';
                         const hosted = document.createElement('input'); hosted.type = 'checkbox';
@@ -3051,6 +3070,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     const state = document.createElement('p'); state.setAttribute('role', 'status');
                     state.textContent = run.status === 'running' ? 'Direct changes appear in the open project as the agent works.' :
                         controller.directReview?.uncertain ? 'Some writes have uncertain attribution. Inspect the source before another action.' :
+                        !controller.selectedTask?.completion.validation.length ? 'Project tests are not configured or run. Review source and journal effects.' :
                         controller.directReview?.validationCurrent ? 'Required validation applies to the current source.' :
                         'Validation is missing, failed or no longer applies to the current source.';
                     section.append(state);
@@ -3221,7 +3241,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     section.append(this.renderWorkTools(controller.project ?? '', `task:${task.id}`,
                         controller.startTarget?.locality,
                         task.completion.validation.some(item => hasApprovedWorkCommand(item.command)),
-                        !!controller.startMCPOffer, controller.startMCPAccepted));
+                        !!controller.startMCPOffer, controller.startMCPAccepted,
+                        task.completion.validation.some(item => !!item.command?.trim())));
                     if (controller.startMCPOffer) {
                         const mcpLabel = document.createElement('label'); mcpLabel.className = 'dope-work-grant';
                         const mcp = document.createElement('input'); mcp.type = 'checkbox';
@@ -3250,9 +3271,10 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     if (controller.startWorktreeReview && !controller.startWorktreeReview.clean) {
                         const dirty = controller.startWorktreeReview;
                         const panel = document.createElement('section'); panel.className = 'dope-work-dirty-review';
-                        const title = document.createElement('strong'); title.textContent = 'Uncommitted project changes';
+                        const title = document.createElement('strong'); title.textContent = dirty.sourceKind === 'folder' ?
+                            'Existing folder files' : 'Uncommitted project changes';
                         const text = document.createElement('p'); text.textContent =
-                            `${dirty.paths.length} changed files. Work can use this exact snapshot.`;
+                            `${dirty.paths.length} ${dirty.sourceKind === 'folder' ? 'existing' : 'changed'} files. Work can use this exact snapshot.`;
                         const paths = document.createElement('ul'); paths.className = 'dope-work-dirty-paths';
                         for (const path of dirty.paths) { const item = document.createElement('li'); item.textContent = path;
                             paths.append(item); }
@@ -3260,11 +3282,12 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                         commit.setAttribute('aria-label', 'Commit message'); commit.value = controller.startCommitMessage;
                         commit.oninput = () => { controller.startCommitMessage = commit.value; };
                         const actions = document.createElement('div'); actions.className = 'dope-work-dirty-actions';
-                        actions.append(this.button('Continue without commit', () => void controller.startSelectedWorkItemTask(true).then(finishStart),
-                            controller.startBusy),
-                            this.button('Commit listed changes and start', () => void controller.commitStartWorktree().then(finishStart)),
-                            this.button('Cancel', () => controller.cancelStartWorktreeReview()));
-                        panel.append(title, text, paths, commit, actions); section.append(panel);
+                        actions.append(this.button(dirty.sourceKind === 'folder' ? 'Use these files and start' : 'Continue without commit',
+                            () => void controller.startSelectedWorkItemTask(true).then(finishStart), controller.startBusy));
+                        if (dirty.sourceKind !== 'folder') actions.append(this.button('Commit listed changes and start',
+                            () => void controller.commitStartWorktree().then(finishStart)));
+                        actions.append(this.button('Cancel', () => controller.cancelStartWorktreeReview()));
+                        panel.append(title, text, paths, ...(dirty.sourceKind === 'folder' ? [] : [commit]), actions); section.append(panel);
                     } else primary('Start WorkItem task', () => {
                         void controller.startSelectedWorkItemTask().then(finishStart);
                     }, !reason && view.actions.includes('start'));

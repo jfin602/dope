@@ -98,12 +98,14 @@ export class PhaseStackController {
             // independent Git/model evidence needed by the Work composer.
             if (!this.evidence) await this.bounded(this.refresh());
             await this.bounded(this.resolveModel());
-            if (serial === this.serial && !this.evidence) throw new Error('Work evidence unavailable');
+            if (serial === this.serial && !this.evidence)
+                throw new Error(this.message || 'Phase Stack sequence evidence unavailable');
         } catch (error) { if (serial === this.serial) {
             ++this.serial;
             this.handle = undefined; this.busy = false; this.refreshing = false;
             this.message = error instanceof Error && error.message === 'attach-timeout' ?
-                'Work connection did not respond. Retry to attach again.' : 'Phase Stack could not attach to this project.';
+                'Phase Stack discovery did not respond. Retry the connection.' :
+                `Phase Stack discovery failed: ${error instanceof Error ? error.message : 'unknown error'}`;
             this.changed();
         } }
     }
@@ -159,7 +161,9 @@ export class PhaseStackController {
             if (serial !== this.serial || this.handle !== handle) return;
             const view = JSON.stringify([this.sequences, this.evidence, this.codingAgentReady, this.run, this.message]);
             if (view !== this.lastView) { this.lastView = view; this.changed(); }
-        } catch { if (serial === this.serial) { this.message = 'Sequence evidence could not be read. Execution is unavailable.'; this.evidence = undefined; this.changed(); } }
+        } catch (error) { if (serial === this.serial) {
+            this.message = `Phase Stack sequence evidence could not be read: ${error instanceof Error ? error.message : 'unknown error'}`;
+            this.evidence = undefined; this.changed(); } }
         finally { if (serial === this.serial) this.refreshing = false; }
     }
     async select(folderName: string): Promise<AgentTaskSequence | undefined> {
@@ -252,7 +256,7 @@ export class PhaseStackController {
         if (this.resolveTarget && !this.resolvedTarget) return this.targetReason;
         if (this.resolvedTarget?.locality === 'local' && this.tools) {
             const unavailable = this.tools.resolve(this.project ?? '', `sequence:${this.selected.id}`,
-                hasApprovedWorkCommand(this.validationCommand)).unavailable;
+                hasApprovedWorkCommand(this.validationCommand), false, !!this.validationCommand.trim()).unavailable;
             if (unavailable.length) return `Review unavailable Work tools: ${unavailable.join('; ')}`;
         }
         if (this.resolvedTarget?.locality === 'hosted' && !this.hostedProjectDataAuthorized)
@@ -276,7 +280,7 @@ export class PhaseStackController {
             (this.resolvedTarget?.locality !== 'hosted' || this.hostedProjectDataAuthorized) &&
             (this.resolvedTarget?.locality !== 'local' || !this.tools ||
                 !this.tools.resolve(this.project ?? '', `sequence:${s.id}`,
-                    hasApprovedWorkCommand(this.validationCommand)).unavailable.length) &&
+                    hasApprovedWorkCommand(this.validationCommand), false, !!this.validationCommand.trim()).unavailable.length) &&
             this.validationCommand.trim().length > 0 && this.validationCommand.trim().length <= 160 && !this.busy);
     }
     async start(): Promise<void> {
@@ -308,7 +312,7 @@ export class PhaseStackController {
                 acceptedAt: new Date().toISOString(),
                 ...(shown?.locality === 'local' && this.tools ? { toolSelection: this.tools.snapshot(this.project!,
                     `sequence:${id}`, task.id, 1, shown, hasApprovedWorkCommand(command), false,
-                    grantId, task.executionMode ?? 'isolated') } : {}) });
+                    grantId, task.executionMode ?? 'isolated', !!command.trim()) } : {}) });
             this.acceptedGrant = false;
             this.run = await this.runtime.startSequence(this.handle!, this.project!, id, grant,
                 shown?.locality === 'hosted' && this.hostedProjectDataAuthorized);

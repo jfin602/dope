@@ -38,7 +38,7 @@ test('groups, individual overrides and command dependency resolve with denial pr
 test('trusted Work catalog includes the reviewed MCP observation with project and consent reasons', () => {
     const unavailable = workToolCatalogFor({ locality: 'local', commandsAvailable: false,
         externalOffered: false, externalConsent: false });
-    assert.equal(unavailable.length, 11);
+    assert.equal(unavailable.length, 13);
     assert.ok(unavailable.every(tool => !['read_file', 'list_files', 'edit_file'].includes(tool.id)));
     assert.ok(unavailable.every(tool => tool.projectScope !== 'isolated-candidate'));
     for (const id of ['find', 'grep', 'bash', 'powershell'])
@@ -47,6 +47,8 @@ test('trusted Work catalog includes the reviewed MCP observation with project an
     assert.match(unavailable.find(tool => tool.id === 'mcp_godot_server_info')?.unavailableReason ?? '',
         /inactive for this project/);
     assert.match(unavailable.find(tool => tool.id === 'run_command')?.unavailableReason ?? '', /approved task command/);
+    assert.equal(unavailable.find(tool => tool.id === 'inspect_repository')?.available, true);
+    assert.match(unavailable.find(tool => tool.id === 'run_validation')?.unavailableReason ?? '', /validation target/);
     const offered = workToolCatalogFor({ locality: 'local', commandsAvailable: true,
         externalOffered: true, externalConsent: true });
     assert.equal(offered.find(tool => tool.id === 'mcp_godot_server_info')?.available, true);
@@ -81,6 +83,27 @@ test('optional validation leaves command tools out while preserving simple expli
     prefs.saveChoice(project, 'direct', { groups: [], allow: ['read', 'run_command'], deny: [] });
     assert.deepEqual(prefs.resolve(project, 'direct', false).tools, ['read']);
     assert.deepEqual(prefs.resolve(project, 'direct', true).tools, ['read', 'run_command']);
+});
+
+test('repository and exact validation are opt-in, independently available, and frozen by schema', () => {
+    const prefs = new WorkToolPreferences(memory());
+    assert.deepEqual(prefs.resolve(project, 'direct', false, false, true).tools,
+        ['read', 'ls', 'write', 'edit'], 'existing presets do not acquire new tools');
+    prefs.saveChoice(project, 'direct', { groups: ['Repository', 'Validation'], allow: [], deny: [] });
+    assert.deepEqual(prefs.resolve(project, 'direct', false, false, true).tools,
+        ['inspect_repository', 'run_validation']);
+    assert.match(prefs.resolve(project, 'direct', false, false, false).unavailable.join(' '),
+        /run_validation: no exact task validation target/);
+    const selection = prefs.snapshot(project, 'direct', 'task-a', 1, target,
+        false, false, 'grant-a', 'direct', true);
+    assert.deepEqual(selection.tools.map(tool => tool.id), ['inspect_repository', 'run_validation']);
+    assert.throws(() => parseWorkToolSelection({ ...selection, tools: [
+        { ...selection.tools[0], schemaHash: '0'.repeat(64) }, selection.tools[1]] }),
+    /Unknown or changed/);
+    const prior = { ...selection, catalogRevision: 4, tools: [] };
+    assert.deepEqual(parseWorkToolSelection(prior).tools, []);
+    assert.throws(() => parseWorkToolSelection({ ...prior, tools: selection.tools }),
+        /Unknown or changed/);
 });
 
 test('a saved legacy file choice requires review before a new Work approval', () => {

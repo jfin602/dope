@@ -267,7 +267,7 @@ test('Work waits for a journal-completing broker call when the session result ar
     const requestId = host.nextId;
     host.acceptOutput(JSON.stringify({ id: requestId, tool: { id: 1, name: 'read',
       arguments: { path: 'fixture.txt' }, piCallIdHash: 'a'.repeat(64),
-      contract: { revision: 4,
+      contract: { revision: 5,
         schemaHash: '134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441',
         piVersion: '1.4.0' } } }) + '\n');
     host.acceptOutput(JSON.stringify({ id: requestId, ok: true,
@@ -1817,14 +1817,14 @@ test('Pi Work registers pinned Pi schemas and relays only selected whole-operati
     const opened = await dispatch({ type: 'open', mode: 'work', cwd, model,
       workToolNames: ['read', 'write', 'edit', 'ls'] });
     assert.deepEqual(opened.tools.slice().sort(), ['edit', 'ls', 'read', 'write']);
-    assert.equal(opened.workCatalogRevision, 4);
+    assert.equal(opened.workCatalogRevision, 5);
     const answer = await dispatch({ type: 'work', id: 83, prompt: 'Write a file.' });
     assert.equal(answer.text, 'Done.');
     assert.equal(forwarded.length, 1);
     assert.equal(forwarded[0].name, 'write');
     assert.deepEqual(forwarded[0].arguments, { path: 'src/main.ts', content: 'const n = 1;\n' });
     assert.deepEqual(forwarded[0].contract, {
-      revision: 4, schemaHash: 'e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833',
+      revision: 5, schemaHash: 'e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833',
       piVersion: '1.4.0' });
   } finally {
     process.stdout.write = originalWrite;
@@ -1891,7 +1891,12 @@ test('Pi Work registers only selected tools and rejects stale or dependent choic
     const opened = await dispatch({ type: 'open', mode: 'work', cwd, model,
       workToolNames: ['read', 'ls'] });
     assert.deepEqual(opened.tools.slice().sort(), ['ls', 'read']);
-    assert.equal(opened.workCatalogRevision, 4);
+    assert.equal(opened.workCatalogRevision, 5);
+    await dispatch({ type: 'close' });
+    const inspection = await dispatch({ type: 'open', mode: 'work', cwd, model,
+      workProcessAvailable: false, workToolNames: ['inspect_repository', 'run_validation'] });
+    assert.deepEqual(inspection.tools.slice().sort(), ['inspect_repository', 'run_validation'],
+      'bounded inspection and exact validation do not expose legacy run_command');
     await dispatch({ type: 'close' });
     await assert.rejects(dispatch({ type: 'open', mode: 'work', cwd, model,
       workToolNames: ['future_tool'] }), /Invalid Pi Work tool selection/);

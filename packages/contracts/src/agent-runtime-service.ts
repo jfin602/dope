@@ -38,7 +38,8 @@ export interface CandidateResumePreview {
     candidateFingerprint?: string; effects?: AgentRun['candidateDelta'];
     outcome?: AgentRun['outcome']; uncertainCommands?: string[]; transcriptIncomplete?: boolean;
 }
-export interface WorktreeReview { clean: boolean; fingerprint: string; paths: string[]; head?: string }
+export interface WorktreeReview { clean: boolean; fingerprint: string; paths: string[];
+    sourceKind?: 'git' | 'folder'; head?: string }
 export interface DirectWorkReview {
     files: { path: string; operation: 'create' | 'modify'; before: string | null; after: string;
         diff: string; conflict: boolean; reverted: boolean }[];

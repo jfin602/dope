@@ -59,6 +59,34 @@ test('activation scope is removed on theme change', () => {
   }
 });
 
+test('jfin.dev faces are bundled for Dope Dark chrome without changing editor font tokens', () => {
+  const fontDir = join(root, 'packages/theia-extension/src/browser/fonts');
+  for (const name of [
+    'ibm-plex-sans-latin-wght-normal.woff2',
+    'ibm-plex-mono-latin-500-normal.woff2',
+    'ibm-plex-mono-latin-600-normal.woff2',
+    'ibm-plex-mono-latin-700-normal.woff2',
+  ]) {
+    assert.ok(readFileSync(join(fontDir, name)).length > 10000, name);
+    assert.match(css, new RegExp(`fonts/${name.replaceAll('.', '\\.')}`));
+  }
+  for (const family of ['sans', 'mono']) {
+    assert.match(readFileSync(join(fontDir, `ibm-plex-${family}-license.txt`), 'utf8'), /SIL Open Font License, Version 1\.1/);
+  }
+  assert.match(css, /--dope-ui-font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;/);
+  assert.match(css, /--dope-ui-heading-font-family: "IBM Plex Mono", ui-monospace, monospace;/);
+  assert.match(css, /body\.dope-dark :is\([\s\S]*?\.lm-MenuBar,[\s\S]*?\.lm-Menu,[\s\S]*?\.dope-chat-panel button[\s\S]*?\) \{\s*font-family: var\(--dope-ui-font-family\);/);
+  assert.match(css, /body\.dope-dark #theia-statusBar \.element,[\s\S]*?body\.dope-dark #quick-input-container input \{\s*font-family: var\(--dope-ui-font-family\);/);
+  assert.match(css, /\.theia-TreeNodeSegment\[id\]/, 'tree captions receive the interface face');
+  assert.doesNotMatch(css, /\s\.theia-TreeNodeSegment,/, 'icon containers retain the codicon face');
+  const chromeRule = css.slice(css.indexOf('/* Workbench chrome only'), css.indexOf('body.dope-dark #theia-statusBar'));
+  assert.doesNotMatch(chromeRule, /#[\w-]+/, 'ID specificity would override the later heading face');
+  assert.ok(css.indexOf('--dope-ui-heading-font-family);') > css.indexOf('body.dope-dark #theia-statusBar'));
+  assert.doesNotMatch(css, /--theia-(?:ui|code|monospace)-font-family:\s*"IBM Plex/);
+  assert.doesNotMatch(css, /body\.dope-dark\s*\{[^}]*(?:^|\n)\s*font-family:/m);
+  assert.doesNotMatch(css, /body\.dope-dark :is\([^)]*(?:\.monaco-editor|\.xterm|\.dope-chat-message-content|\.dope-native-document-formatted)/);
+});
+
 test('restrained-orange palette is centralized and widget rules consume semantic tokens', () => {
   const themeStart = css.indexOf('.dope-dark {');
   assert.ok(themeStart > 0);

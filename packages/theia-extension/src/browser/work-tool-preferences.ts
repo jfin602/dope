@@ -90,18 +90,20 @@ export class WorkToolPreferences {
         const saved = this.read(); saved.groups = saved.groups.filter(group => group.id !== id);
         this.write(saved);
     }
-    resolve(project: string, task: string, commandsAvailable: boolean, externalAvailable = false) {
+    resolve(project: string, task: string, commandsAvailable: boolean, externalAvailable = false,
+        validationAvailable = false) {
         const saved = this.read();
         const choice = this.choice(project, task);
-        const resolved = resolveWorkTools(choice, this.groups(), commandsAvailable, externalAvailable);
+        const resolved = resolveWorkTools(choice, this.groups(), commandsAvailable, externalAvailable, validationAvailable);
         if (this.needsLegacyReview(saved, project, task))
             resolved.unavailable.push('Saved Work group/default preference requires fresh tool review');
         return resolved;
     }
     snapshot(project: string, task: string, taskId: string, grantRevision: number,
         target: { connectionId: string; modelId: string }, commandsAvailable: boolean,
-        externalAvailable = false, grantId?: string, executionMode?: 'direct' | 'isolated') {
-        const resolved = this.resolve(project, task, commandsAvailable, externalAvailable);
+        externalAvailable = false, grantId?: string, executionMode?: 'direct' | 'isolated',
+        validationAvailable = false) {
+        const resolved = this.resolve(project, task, commandsAvailable, externalAvailable, validationAvailable);
         if (resolved.unavailable.length) throw new Error(`Review unavailable Work tools: ${resolved.unavailable.join('; ')}`);
         return makeWorkToolSelection({ projectUri: project, taskId, grantRevision, grantId, executionMode,
             connectionId: target.connectionId, modelId: target.modelId }, resolved.tools);

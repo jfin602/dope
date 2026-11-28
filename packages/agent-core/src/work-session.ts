@@ -33,6 +33,8 @@ export interface WorkSessionMessage {
 export interface WorkSessionSegment {
     runId: string; taskId: string; grantId: string; grantRevision: number;
     basisHead: string; startedAt: string;
+    /** Folder segments use a SHA-256 tree fingerprint; legacy segments are Git HEADs. */
+    sourceKind?: 'git' | 'folder';
     /** Required for new segments. Absence on saved segments is preserved as legacy evidence. */
     executionMode?: ExecutionMode;
     /** Present for new segments; older saved segments retain their original run/task evidence. */
@@ -79,8 +81,9 @@ export function parseWorkSession(value: unknown): WorkSession {
         throw new Error('Invalid Work session');
     const segments = x.segments.map(raw => {
         const s = record(raw, ['runId', 'taskId', 'grantId', 'grantRevision', 'basisHead', 'startedAt',
-            'connectionId', 'modelId', 'toolSelectionHash', 'sandboxHash', 'permissions', 'prompt', 'executionMode']);
-        if (typeof s.basisHead !== 'string' || !/^[a-f0-9]{40}$/u.test(s.basisHead))
+            'connectionId', 'modelId', 'toolSelectionHash', 'sandboxHash', 'permissions', 'prompt', 'executionMode', 'sourceKind']);
+        if (typeof s.basisHead !== 'string' || (s.sourceKind === 'folder' ?
+            !/^[a-f0-9]{64}$/u.test(s.basisHead) : !/^[a-f0-9]{40}$/u.test(s.basisHead)))
             throw new Error('Invalid Work segment basis');
         const permissions = s.permissions === undefined ? undefined : record(s.permissions, EFFECT_KINDS);
         if (permissions && EFFECT_KINDS.some(kind => typeof permissions[kind] !== 'boolean' ||
@@ -88,6 +91,7 @@ export function parseWorkSession(value: unknown): WorkSession {
             throw new Error('Invalid Work segment permissions');
         return { runId: id(s.runId), taskId: id(s.taskId), grantId: id(s.grantId),
             grantRevision: integer(s.grantRevision), basisHead: s.basisHead, startedAt: timestamp(s.startedAt),
+            ...(s.sourceKind === undefined ? {} : { sourceKind: select(s.sourceKind, ['git', 'folder'] as const) }),
             ...(s.executionMode === undefined ? {} : { executionMode: select(s.executionMode, ['direct', 'isolated'] as const) }),
             ...(s.connectionId === undefined ? {} : { connectionId: id(s.connectionId) }),
             ...(s.modelId === undefined ? {} : { modelId: bounded(s.modelId, 200, 'model') }),

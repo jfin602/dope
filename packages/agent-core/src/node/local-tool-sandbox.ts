@@ -6,6 +6,8 @@ import { isAbsolute, join, relative, sep } from 'node:path';
 /** A process boundary for future Dope-authorized Local tools. This is not a grant or broker. */
 export interface LocalSandboxPolicy {
     workspaceRoot: string;
+    /** Unversioned Work has no Git control directory to mask. */
+    requireGitControl?: boolean;
     bwrapExecutable?: string;
     unshareExecutable?: string;
     /** Chat investigation only. Work candidates retain their writable mount. */
@@ -59,7 +61,8 @@ function noNetworkSocketsFilter(): Buffer {
     return buffer;
 }
 
-async function protectedEntries(root: string, requireWorkState: boolean): Promise<string[]> {
+async function protectedEntries(root: string, requireWorkState: boolean,
+    requireGitControl: boolean): Promise<string[]> {
     const masks: string[] = [];
     let count = 0;
     async function visit(directory: string): Promise<void> {
@@ -82,7 +85,7 @@ async function protectedEntries(root: string, requireWorkState: boolean): Promis
         }
     }
     await visit(root);
-    if (requireWorkState) for (const name of ['.git', '.dope']) {
+    if (requireWorkState) for (const name of requireGitControl ? ['.git', '.dope'] : ['.dope']) {
         if (!masks.includes(join(root, name) + '/'))
             throw new LocalSandboxUnavailable(`workspace ${name} mount target missing`);
     }
@@ -114,7 +117,8 @@ export async function launchLocalSandboxedTool(policy: LocalSandboxPolicy, comma
         throw new LocalSandboxUnavailable('workspace root is not canonical');
     const bwrap = await executable(policy.bwrapExecutable ?? '/usr/bin/bwrap', '/usr/bin/bwrap');
     const unshare = await executable(policy.unshareExecutable ?? '/usr/bin/unshare', '/usr/bin/unshare');
-    const masks = await protectedEntries(root, !policy.readOnlyWorkspace);
+    const masks = await protectedEntries(root, !policy.readOnlyWorkspace,
+        policy.requireGitControl !== false);
     // The current Node runtime is a trusted executable, mounted read-only at a fixed path.
     // No caller-selected host executable or private home is exposed to the namespace.
     const node = policy.readOnlyWorkspace || command.some(arg => arg.includes('/dope-node')) ?

@@ -4,9 +4,9 @@ import type { AgentRuntimeService, DirectWorkReview } from '@dope/contracts/lib/
 import type { WorkMCPObservationScope } from '@dope/agent-core/lib/authority';
 import type { CandidateResumePreview, WorktreeReview } from '@dope/contracts/lib/agent-runtime-service';
 import { createDefaultExecutionGrant, createMCPObservationExecutionGrant, makeWorkToolSelection,
-    parseAgentTask, parseExecutionGrant, verifiedNoEffectWorkSegment } from '@dope/agent-core';
+    parseAgentTask, parseExecutionGrant, sourceBasisId, verifiedNoEffectWorkSegment } from '@dope/agent-core';
 import type { EffectKind } from '@dope/agent-core/lib/authority';
-import { WORK_TOOL_CATALOG, type WorkToolId } from '@dope/agent-core/lib/work-tool-selection';
+import { WORK_TOOL_CATALOG, WORK_TOOL_CATALOG_REVISION, type WorkToolId } from '@dope/agent-core/lib/work-tool-selection';
 import { PhaseStackController } from './phase-stack-controller';
 import type { WorkSelection } from './shared-panel-state';
 import type { AgentTarget } from './agent-run-controller';
@@ -248,7 +248,8 @@ export function workReviewState(run?: AgentRun, task?: AgentTask, busy = false):
         task.reviewPolicy?.kind !== 'required' || task.id !== run.taskId || task.projectId !== run.projectId) return 'unavailable';
     if (run.reviewDecision) return run.reviewDecision.kind === 'accept' ? 'accepted' : 'rejected';
     if (busy) return 'busy';
-    if (run.status !== 'blocked' || run.candidateReview.state !== 'ready' || !run.basis?.head ||
+    if (run.status !== 'blocked' || run.candidateReview.state !== 'ready' || !run.basis ||
+        !sourceBasisId(run.basis) ||
         run.candidateReview.candidateFingerprint !== run.candidateFingerprint || !run.candidateDelta ||
         run.candidateReview.changedPaths.some((path, index) => path !== run.candidateDelta?.effects[index]?.path) ||
         run.candidateReview.changedPaths.length !== run.candidateDelta.effects.length) return 'stale';
@@ -452,15 +453,22 @@ export class WorkSelectionController {
         this.selectionState = 'idle';
         this.steering = undefined; this.actions = []; this.mapImpact = undefined; this.steeringText = '';
         this.changed();
-        await this.phase.attach(project);
-        if (serial !== this.serial || !project) return;
-        this.handle = this.phase.handle;
-        if (!this.handle) {
+        if (!project) { await this.phase.attach(undefined); return; }
+        try {
+            const attached = await this.runtime.attach(project);
+            if (serial !== this.serial) return;
+            this.handle = attached.projectHandle;
+        } catch (error) {
+            if (serial !== this.serial) return;
             this.attachState = 'unavailable';
-            this.message = this.phase.message || 'Work could not attach to this project.';
+            this.message = error instanceof Error ? `Work could not attach: ${error.message}` :
+                'Work could not attach to this project.';
             this.changed();
             return;
         }
+        // Stack discovery has its own preflight. Its absence or version policy must
+        // never hide saved Work or the standalone New Work composer.
+        void this.phase.attach(project);
         this.attachState = 'attached';
         this.changed();
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -566,7 +574,7 @@ export class WorkSelectionController {
         const segment = this.session.segments.at(-1)!;
         this.followUpTarget = undefined;
         this.followUpTargets = [];
-        this.followUpToolIds = this.selectedRun.toolSelection?.catalogRevision === 4 ?
+        this.followUpToolIds = this.selectedRun.toolSelection?.catalogRevision === WORK_TOOL_CATALOG_REVISION ?
             this.selectedRun.toolSelection.tools.map(tool => tool.id) : [];
         this.followUpPermissions = { ...(segment.permissions ?? this.session.permissionCeiling) };
         void this.refreshFollowUpTargets();
@@ -656,14 +664,17 @@ export class WorkSelectionController {
             if (review.clean && acceptDirty) throw new Error('Project changed since Work review');
             if (selectedMode === 'direct' && shown.executionMode !== 'direct' && !review.clean)
                 throw new Error('Direct Work requires a clean source after an Isolated segment. Review and checkpoint its applied files first.');
-            if (!review.head) throw new Error('Current source HEAD unavailable for new segment');
+            if (!review.head && review.sourceKind !== 'folder')
+                throw new Error('Current source identity unavailable for new segment');
             if (approvedInstructions !== this.followUpInstructions.trim() || selectedMode !== this.followUpMode ||
                 JSON.stringify(selectedToolIds) !== JSON.stringify(this.followUpToolIds) ||
                 selectedToolIds.includes('mcp_godot_server_info') ||
                 selectedToolIds.some(id => !WORK_TOOL_CATALOG.some(tool => tool.id === id)) ||
                 selectedToolIds.includes('read_command_output') && !selectedToolIds.includes('run_command') ||
                 selectedToolIds.includes('run_command') &&
-                    !task.completion.validation.some(item => hasApprovedWorkCommand(item.command, item.kind)))
+                    !task.completion.validation.some(item => hasApprovedWorkCommand(item.command, item.kind)) ||
+                selectedToolIds.includes('run_validation') &&
+                    !task.completion.validation.some(item => !!item.command?.trim()))
                 throw new Error('Selected tools require a fresh valid review.');
             const newTask = parseAgentTask({ ...task, id: crypto.randomUUID(),
                 createdAt: new Date().toISOString(), instructions: approvedInstructions,
@@ -681,9 +692,9 @@ export class WorkSelectionController {
             const grant = parseExecutionGrant({ ...base, permissions: priorPermissions });
             await this.runtime.createTask(handle, newTask);
             const run = await this.runtime.continueWorkSession(handle, project, session.id, shown.id,
-                newTask.id, grant, false, review.head,
+                newTask.id, grant, false, review.head ?? review.fingerprint,
                 this.followUpRecoveryDiscardAccepted,
-                review.clean ? undefined : review.fingerprint);
+                review.sourceKind === 'folder' || !review.clean ? review.fingerprint : undefined);
             this.cancelFollowUp();
             await this.refresh();
             await this.select({ kind: 'run', id: run.id });
@@ -899,7 +910,8 @@ export class WorkSelectionController {
                 ...(target.locality === 'local' && this.tools ? { toolSelection: this.tools.snapshot(project,
                     `resume:${run.id}`, newTask.id, 1, target,
                     newTask.completion.validation.some(item => hasApprovedWorkCommand(item.command, item.kind)), false,
-                    grantId, newTask.executionMode ?? 'isolated') } : {}) });
+                    grantId, newTask.executionMode ?? 'isolated',
+                    newTask.completion.validation.some(item => !!item.command?.trim())) } : {}) });
             const newRun = await this.runtime.resumeCandidate(handle, project, run.id,
                 preview.candidateFingerprint!, newTask, grant,
                 target.locality === 'hosted' && this.resumeHostedAuthorized);
@@ -936,7 +948,7 @@ export class WorkSelectionController {
         if (this.startTarget.locality === 'local' && this.tools) {
             const unavailable = this.tools.resolve(this.project, `task:${task.id}`,
                 task.completion.validation.some(item => hasApprovedWorkCommand(item.command, item.kind)),
-                this.startMCPAccepted).unavailable;
+                this.startMCPAccepted, task.completion.validation.some(item => !!item.command?.trim())).unavailable;
             if (unavailable.length) return `Review unavailable Work tools: ${unavailable.join('; ')}`;
         }
         if (this.startTarget?.locality === 'hosted' && !this.hostedProjectDataAuthorized)
@@ -1029,7 +1041,8 @@ export class WorkSelectionController {
                 ...(shownTarget.locality === 'local' && this.tools ? { toolSelection: this.tools.snapshot(project,
                     `task:${task.id}`, task.id, 1, shownTarget,
                     task.completion.validation.some(item => hasApprovedWorkCommand(item.command, item.kind)), !!offered,
-                    grantId, task.executionMode ?? 'isolated') } : {}) };
+                    grantId, task.executionMode ?? 'isolated',
+                    task.completion.validation.some(item => !!item.command?.trim())) } : {}) };
             const grant = offered ? createMCPObservationExecutionGrant({ ...grantInput, mcpObservation: offered }) :
                 createDefaultExecutionGrant(grantInput);
             // Consume separate hosted and MCP consent before the RPC.
@@ -1038,7 +1051,7 @@ export class WorkSelectionController {
             const start = shownTarget.locality === 'local' ? this.runtime.startWorkSession.bind(this.runtime) :
                 this.runtime.start.bind(this.runtime);
             const run = await start(handle, project, task.id, grant, hostedAuthorized,
-                continueDirty && !review.clean ? review.fingerprint : undefined);
+                review.sourceKind === 'folder' || continueDirty && !review.clean ? review.fingerprint : undefined);
             if (run.taskId !== task.id || run.projectId !== task.projectId)
                 throw new Error('AgentRun identity did not match the selected saved task. Refresh Work.');
             if (serial !== this.serial || handle !== this.handle || project !== this.project) return run;

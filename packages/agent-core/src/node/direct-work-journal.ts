@@ -4,8 +4,9 @@ import { constants } from 'node:fs';
 import { lstat, mkdir, open, readFile, realpath, rename } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { checkEffect, parseExecutionGrant, type ExecutionGrant } from '../authority';
-import { projectPath, type AcceptedDirtyBasis } from '../contracts';
+import { projectPath, type AcceptedDirtyBasis, type FolderBasis } from '../contracts';
 import { assertDirtyBasis, captureDirtyBasis, parseAcceptedDirtyBasis } from './dirty-basis';
+import { assertFolderEvidence, captureFolderEvidence } from './folder-evidence';
 
 type FileIdentity = { device: number; inode: number; mtimeNs: string; ctimeNs: string };
 
@@ -19,7 +20,8 @@ export interface DirectChange {
     parents?: { path: string; before: 'existing' | 'absent'; afterIdentity?: { device: number; inode: number } }[];
     tempPath?: string;
 }
-interface Ledger { version: 1; id: string; root: string; head: string; taskId: string; runId: string;
+interface Ledger { version: 1; id: string; root: string; head: string | null; folderBasis?: FolderBasis;
+    taskId: string; runId: string;
     grantId: string; grantRevision: number; changes: DirectChange[];
     ownerBasis?: { basis: AcceptedDirtyBasis; identities: Record<string, FileIdentity | null> };
     inherited?: { path: string; after: string; afterIdentity: { device: number; inode: number; mtimeNs: string; ctimeNs: string } }[];
@@ -414,16 +416,19 @@ export class DirectWorkJournal {
     private constructor(readonly root: string, readonly path: string, private ledger: Ledger,
         private readonly grant: ExecutionGrant,
         private readonly scope?: { authorizedPaths: readonly string[]; reservedPaths: readonly string[] }) {}
-    static async create(root: string, head: string, taskId: string, runId: string,
+    static async create(root: string, source: string | FolderBasis, taskId: string, runId: string,
         offeredGrant: ExecutionGrant,
         scope?: { authorizedPaths: readonly string[]; reservedPaths: readonly string[] },
         inherited?: readonly { path: string; after: string; afterIdentity: {
             device: number; inode: number; mtimeNs: string; ctimeNs: string } }[],
         acceptedDirty?: AcceptedDirtyBasis): Promise<DirectWorkJournal> {
         const grant = parseExecutionGrant(offeredGrant);
-        if (!isAbsolute(root) || await realpath(root) !== root || grant.taskId !== taskId ||
-            !/^[a-f0-9]{40}$/u.test(head) || !runId || (await git(root, ['rev-parse', 'HEAD'])).trim() !== head)
+        if (!isAbsolute(root) || await realpath(root) !== root || grant.taskId !== taskId || !runId)
             throw new Error('Direct Work identity mismatch');
+        if (typeof source === 'string') {
+            if (!/^[a-f0-9]{40}$/u.test(source) || (await git(root, ['rev-parse', 'HEAD'])).trim() !== source)
+                throw new Error('Direct Work Git identity mismatch');
+        } else await assertFolderEvidence(root, source);
         const directory = await journalDirectory(root);
         if (acceptedDirty) await assertDirtyBasis(root, acceptedDirty);
         const identities: Record<string, FileIdentity | null> = Object.create(null);
@@ -433,7 +438,9 @@ export class DirectWorkJournal {
                 throw new Error('Reviewed owner file changed before Direct Work started');
         }
         if (acceptedDirty) await assertDirtyBasis(root, acceptedDirty);
-        const ledger: Ledger = { version: 1, id: randomUUID(), root, head, taskId, runId,
+        const ledger: Ledger = { version: 1, id: randomUUID(), root,
+            head: typeof source === 'string' ? source : null,
+            ...(typeof source === 'string' ? {} : { folderBasis: source }), taskId, runId,
             grantId: grant.id, grantRevision: grant.revision, changes: [],
             ...(acceptedDirty ? { ownerBasis: { basis: acceptedDirty, identities } } : {}),
             ...(inherited?.length ? { inherited: [...inherited] } : {}) };
@@ -453,7 +460,37 @@ export class DirectWorkJournal {
         if (!journalInfo.isFile() || journalInfo.isSymbolicLink() || journalInfo.nlink !== 1 ||
             await readFile(this.path, 'utf8') !== JSON.stringify(this.ledger))
             throw new Error('Direct Work journal changed');
-        if (await realpath(this.root) !== this.root || (await git(this.root, ['rev-parse', 'HEAD'])).trim() !== this.ledger.head)
+        if (await realpath(this.root) !== this.root) throw new Error('Direct Work source identity changed');
+        if (this.ledger.folderBasis) {
+            const source = this.ledger.folderBasis;
+            const current = await captureFolderEvidence(this.root);
+            if (current.rootDevice !== source.rootDevice || current.rootInode !== source.rootInode ||
+                current.gitControl !== source.gitControl)
+                throw new Error('Direct Work folder identity changed');
+            const expected: FolderBasis['files'] = Object.assign(Object.create(null), source.files);
+            const expectedDirectories: FolderBasis['directories'] = Object.assign(Object.create(null), source.directories);
+            for (const change of this.ledger.changes.filter(item => item.result === 'completed')) {
+                for (const parent of change.parents ?? []) if (parent.before === 'absent') {
+                    if (!parent.afterIdentity) throw new Error('Direct Work parent identity missing');
+                    expectedDirectories[parent.path] = { device: parent.afterIdentity.device,
+                        inode: parent.afterIdentity.inode, mode: 0o700 };
+                }
+                const before = expected[change.path];
+                if (!change.afterIdentity) throw new Error('Direct Work after-state identity missing');
+                const after = current.files[change.path];
+                if (!after) throw new Error('Direct Work after-state missing');
+                expected[change.path] = { hash: change.after,
+                    size: Buffer.from(change.afterBytes, 'base64').length,
+                    mode: before?.mode ?? 0o600,
+                    device: change.afterIdentity.device, inode: change.afterIdentity.inode,
+                    mtimeMs: after.mtimeMs, ctimeMs: after.ctimeMs };
+            }
+            if (JSON.stringify(Object.entries(current.files).sort()) !==
+                JSON.stringify(Object.entries(expected).sort()) ||
+                JSON.stringify(Object.entries(current.directories).sort()) !==
+                JSON.stringify(Object.entries(expectedDirectories).sort()))
+                throw new Error('Concurrent or dirty owner source changes');
+        } else if ((await git(this.root, ['rev-parse', 'HEAD'])).trim() !== this.ledger.head)
             throw new Error('Direct Work source identity changed');
         if (this.ledger.changes.some(change => change.result === 'prepared' || change.result === 'uncertain'))
             throw new Error('Direct Work journal requires reconciliation');
@@ -461,7 +498,8 @@ export class DirectWorkJournal {
         const inherited = new Set(this.ledger.inherited?.map(item => item.path) ?? []);
         const owner = this.ledger.ownerBasis;
         const own = new Set([...(owner?.basis.paths.map(item => item.path) ?? []), ...inherited, ...completed]);
-        const dirty = await captureDirtyBasis(this.root);
+        const dirty = this.ledger.folderBasis ? { paths: [] as Awaited<ReturnType<typeof captureDirtyBasis>>['paths'] } :
+            await captureDirtyBasis(this.root);
         for (const item of dirty.paths) if (!own.has(item.path))
             throw new Error('Concurrent or dirty owner source changes');
         for (const item of owner?.basis.paths ?? []) {
@@ -538,8 +576,8 @@ export class DirectWorkJournal {
         expectedState?: { identity: FileIdentity | null }, toolIdentity?: 'write' | 'edit' | 'edit_file'): Promise<DirectChange> {
         if (this.writing) throw new Error('Concurrent Direct Work operation conflict');
         this.writing = true;
-        const selectedIdentity = toolIdentity ?? (this.grant.toolSelection?.catalogRevision === 4 &&
-            this.grant.toolSelection.tools.some(tool => tool.id === 'write') ? 'write' : 'edit_file');
+        const selectedIdentity = toolIdentity ?? ((this.grant.toolSelection?.catalogRevision ?? 0) >= 4 &&
+            this.grant.toolSelection?.tools.some(tool => tool.id === 'write') ? 'write' : 'edit_file');
         try { return await this.performEdit(operation, path, content, unsaved, signal, expectedBefore, fault, expectedState, selectedIdentity); }
         finally { this.writing = false; }
     }
@@ -565,7 +603,8 @@ export class DirectWorkJournal {
         for (const parent of parents) if (parent.before === 'absent' &&
             !checkEffect(this.grant, { kind: 'workspace-write', scope: 'workspace', path: parent.path }).allowed)
             throw new Error('Direct Work parent effect denied');
-        if (await gitIgnored(this.root, path)) throw new Error('Ignored project path cannot be edited by Direct Work');
+        if (!this.ledger.folderBasis && await gitIgnored(this.root, path))
+            throw new Error('Ignored project path cannot be edited by Direct Work');
         if (await unsaved(path)) throw new Error('Unsaved editor conflicts with Direct Work');
         const before = await bytesAt(target);
         if (expectedState && !sameIdentity(await identityAt(target), expectedState.identity))
@@ -580,8 +619,9 @@ export class DirectWorkJournal {
         const ownerIdentity = this.ledger.ownerBasis?.identities[path];
         if (prior ? hash(before!) !== prior.after : inherited ? hash(before!) !== inherited.after :
             owner ? owner.code === ' D' || !before || hash(before) !== owner.hash ||
-                !sameIdentity(await identityAt(target), ownerIdentity ?? null) : (await git(this.root,
-                    ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', path])).length > 0)
+                !sameIdentity(await identityAt(target), ownerIdentity ?? null) : this.ledger.folderBasis ?
+                (this.ledger.folderBasis.files[path]?.hash ?? null) !== (before ? hash(before) : null) :
+                (await git(this.root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', path])).length > 0)
             throw new Error('Direct Work source conflict: changed or dirty');
         const expectedIdentity = prior?.afterIdentity ?? inherited?.afterIdentity ?? ownerIdentity ??
             (before ? await identityAt(target) : null);
@@ -796,7 +836,13 @@ export class DirectWorkJournal {
         try {
         const review = await this.review(root, path);
         const ledger = JSON.parse(await readFile(path, 'utf8')) as Ledger;
-        if ((await git(root, ['rev-parse', 'HEAD'])).trim() !== ledger.head)
+        if (ledger.folderBasis) {
+            const current = await captureFolderEvidence(root);
+            if (current.rootDevice !== ledger.folderBasis.rootDevice ||
+                current.rootInode !== ledger.folderBasis.rootInode ||
+                current.gitControl !== ledger.folderBasis.gitControl)
+                throw new Error('Direct Work folder identity changed; review source before reverting');
+        } else if ((await git(root, ['rev-parse', 'HEAD'])).trim() !== ledger.head)
             throw new Error('Direct Work source HEAD changed; review source before reverting');
         const results: { path: string; result: 'reverted' | 'conflict'; reason?: string }[] = [];
         for (const file of [...new Set(files)]) {
