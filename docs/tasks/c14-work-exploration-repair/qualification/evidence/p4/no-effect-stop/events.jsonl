@@ -1,0 +1,31 @@
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":1,"at":"2026-11-28T22:54:25.736Z","kind":"status","summary":"Agent run started","status":"running"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":2,"at":"2026-11-28T22:54:27.526Z","kind":"message","summary":"Provider status received"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":3,"at":"2026-11-28T22:54:28.029Z","kind":"message","summary":"Provider status received"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":4,"at":"2026-11-28T22:54:28.037Z","kind":"message","summary":"Pi session started"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":5,"at":"2026-11-28T22:54:28.045Z","kind":"message","summary":"Pi model turn running"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":6,"at":"2026-11-28T22:54:44.089Z","kind":"message","summary":"Pi ls started"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":7,"at":"2026-11-28T22:54:44.159Z","kind":"message","summary":"Pi ls ended"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":8,"at":"2026-11-28T22:54:44.163Z","kind":"message","summary":"Pi model turn ended"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":9,"at":"2026-11-28T22:54:44.166Z","kind":"message","summary":"Pi model turn running"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":10,"at":"2026-11-28T22:54:46.118Z","kind":"message","summary":"Pi ls started"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":11,"at":"2026-11-28T22:54:46.302Z","kind":"message","summary":"Pi ls ended"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":12,"at":"2026-11-28T22:54:46.307Z","kind":"message","summary":"Pi model turn ended"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":13,"at":"2026-11-28T22:54:46.311Z","kind":"message","summary":"Pi model turn running"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":14,"at":"2026-11-28T22:54:49.729Z","kind":"message","summary":"Pi ls started"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":15,"at":"2026-11-28T22:54:49.776Z","kind":"message","summary":"Pi ls ended"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":16,"at":"2026-11-28T22:54:49.779Z","kind":"message","summary":"Pi model turn ended"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":17,"at":"2026-11-28T22:54:49.781Z","kind":"message","summary":"Pi model turn running"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":18,"at":"2026-11-28T22:54:51.725Z","kind":"message","summary":"Pi read started"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":19,"at":"2026-11-28T22:54:51.962Z","kind":"message","summary":"Pi read ended"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":20,"at":"2026-11-28T22:54:51.965Z","kind":"message","summary":"Pi model turn ended"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":21,"at":"2026-11-28T22:54:51.970Z","kind":"message","summary":"Pi model turn running"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":22,"at":"2026-11-28T22:54:55.517Z","kind":"message","summary":"Provider status received"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":23,"at":"2026-11-28T22:54:55.638Z","kind":"message","summary":"Provider status received"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":24,"at":"2026-11-28T22:54:55.661Z","kind":"message","summary":"Pi model turn ended"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":25,"at":"2026-11-28T22:54:55.665Z","kind":"message","summary":"Pi model turn running"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":26,"at":"2026-11-28T22:54:57.544Z","kind":"message","summary":"Pi read started"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":27,"at":"2026-11-28T22:54:57.843Z","kind":"message","summary":"Pi read ended"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":28,"at":"2026-11-28T22:54:57.845Z","kind":"message","summary":"Pi model turn ended"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":29,"at":"2026-11-28T22:54:57.852Z","kind":"message","summary":"Pi model turn running"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":30,"at":"2026-11-28T22:55:02.649Z","kind":"status","summary":"Agent run cancelling","status":"cancelling"}
+{"version":1,"runId":"4d17ce83-9ddb-44c1-9929-fc8b055cc558","sequence":31,"at":"2026-11-28T22:55:02.734Z","kind":"status","summary":"Agent run stopped","status":"cancelled"}

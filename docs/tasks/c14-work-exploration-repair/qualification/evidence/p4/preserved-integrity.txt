@@ -1,0 +1,5 @@
+3a87441b564f0656c8963571ad01dea8b6119972dfe6630107d9584c94125b85  /home/jfin/dev/dope/docs/tasks/c14-work-exploration-repair/qualification/P3-closeout.md
+ee791c211632dbb0143e45fdbb7bba202ba3ffee1ef4a6ef49f220dab024c0d3  /home/jfin/dev/littlejs-lab-gemma-4-a4b-98e-v7-coderx-it-q4_k_m/.dope/agent/runs/e4a9a012-3544-4284-b1c2-bf0c0dd62711/transcript.jsonl
+60a210d1112bc3f1338e3820125df6bf3d4d3fba8302593e3cb67858f85a81f0  /home/jfin/dev/littlejs-lab-gemma-4-a4b-98e-v7-coderx-it-q4_k_m/.dope/agent/runs/e4a9a012-3544-4284-b1c2-bf0c0dd62711/events.jsonl
+12b1fa2bc80075ac99582e138aa2bd723452ec4b1ee7bc35a28d096b30fb1c4e  /home/jfin/dev/littlejs-lab-gemma-4-a4b-98e-v7-coderx-it-q4_k_m/.dope/agent/runs/e4a9a012-3544-4284-b1c2-bf0c0dd62711/run.json
+45c50566e26ba3853a4820ded1619a7b590016424f2e39a4dd6c367359c219ab  /home/jfin/dev/littlejs-lab-gemma-4-a4b-98e-v7-coderx-it-q4_k_m/.dope/agent/direct-journals/8d20ea24-4509-4075-aadb-86784ef1f8e8.json

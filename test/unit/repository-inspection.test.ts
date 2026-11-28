@@ -20,10 +20,19 @@ test('repository inspection accepts only bounded literal operations and safe pro
         { operation: 'search', query: 'symbol', path: 'src' });
     assert.deepEqual(parseRepositoryInspection({ operation: 'status' }),
         { operation: 'status', path: '.' });
+    assert.deepEqual(parseRepositoryInspection({ operation: 'search', query: 'symbol', path: 'src/' }),
+        { operation: 'search', query: 'symbol', path: 'src' });
+    assert.deepEqual(parseRepositoryInspection({ operation: 'search', query: 'symbol', path: './src/' }),
+        { operation: 'search', query: 'symbol', path: 'src' });
+    assert.deepEqual(parseRepositoryInspection({ operation: 'status', path: './' }),
+        { operation: 'status', path: '.' });
     for (const value of [
         { operation: 'git', query: 'commit' }, { operation: 'search', query: 'x', path: '../src' },
         { operation: 'search', query: 'x', path: 'src//file' },
-        { operation: 'search', query: 'x', path: './src' },
+        { operation: 'search', query: 'x', path: 'src/../' },
+        { operation: 'search', query: 'x', path: `${'a'.repeat(512)}/` },
+        { operation: 'search', query: 'x', path: `${'é'.repeat(256)}/` },
+        { operation: 'search', query: 'x', path: '././src' },
         { operation: 'search', query: 'x', path: '/tmp/outside' },
         { operation: 'search', query: 'x', path: '.git' },
         { operation: 'search', query: 'x', path: 'src/.env' },
@@ -94,9 +103,7 @@ test('repository inspection searches the confined Work view, truncates, and reje
         assert.equal(search.status, 'completed');
         assert.match(search.output, /src\/file.txt:1/);
         assert.doesNotMatch(search.output, /protected-canary/);
-        const directories = await inspectRepository(request, workspace,
-            { operation: 'paths', query: 'empty-directory', path: '.' });
-        assert.match(directories.output, /empty-directory\//);
+        assert.equal(parseRepositoryInspection({ operation: 'paths', query: 'empty-directory' }), undefined);
         assert.equal((await inspectRepository(request, workspace,
             { operation: 'search', query: 'canary', path: '.git' })).status, 'denied');
         const confinement = await launchLocalSandboxedTool({ workspaceRoot: workspace.root,
@@ -118,7 +125,7 @@ test('repository inspection searches the confined Work view, truncates, and reje
         assert.equal(JSON.parse(many.output).truncated, true);
         const abort = new AbortController(); abort.abort();
         assert.equal((await inspectRepository(request, workspace,
-            { operation: 'paths', query: 'match', path: 'src' }, abort.signal)).status, 'cancelled');
+            { operation: 'search', query: 'match', path: 'src' }, abort.signal)).status, 'cancelled');
         await writeFile(join(project, 'src/file.txt'), 'owner drift\n');
         assert.equal((await inspectRepository(request, workspace,
             { operation: 'status', path: '.' })).status, 'denied');

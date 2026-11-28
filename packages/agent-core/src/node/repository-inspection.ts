@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 /** Fixed, shell-free repository exploration. Git control and private paths are never mounted. */
 export interface RepositoryInspection {
-    operation: 'search' | 'paths' | 'status' | 'diff';
+    operation: 'search' | 'status' | 'diff';
     query?: string;
     path?: string;
 }
@@ -30,13 +30,6 @@ except OSError:
 found=[]; scanned=0; truncated=False
 for directory,dirs,files,dirfd in os.fwalk('.',dir_fd=fd,follow_symlinks=False):
  dirs[:]=sorted(d for d in dirs if not blocked(d) and stat.S_ISDIR(os.stat(d,dir_fd=dirfd,follow_symlinks=False).st_mode))
- if operation=='paths':
-  for name in dirs:
-   relative=os.path.relpath(os.path.join(directory,name),'.')
-   if base!='.': relative=base+'/'+relative
-   if query.lower() in relative.lower(): found.append(relative+'/')
-   if len(found)>=80: truncated=True; break
- if truncated: break
  for name in sorted(files):
   if blocked(name): continue
   info=os.stat(name,dir_fd=dirfd,follow_symlinks=False)
@@ -45,9 +38,7 @@ for directory,dirs,files,dirfd in os.fwalk('.',dir_fd=fd,follow_symlinks=False):
   if scanned>10000: truncated=True; break
   relative=os.path.relpath(os.path.join(directory,name),'.')
   if base!='.': relative=base+'/'+relative
-  if operation=='paths':
-   if query.lower() in relative.lower(): found.append(relative)
-  elif info.st_size<=262144:
+  if info.st_size<=262144:
    filefd=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=dirfd)
    try:
     if not stat.S_ISREG(os.fstat(filefd).st_mode): continue
@@ -67,20 +58,23 @@ print(json.dumps({'results':found,'truncated':truncated,'scannedFiles':scanned})
 
 function safePath(value: unknown): string | undefined {
     if (value === undefined || value === '.') return '.';
-    if (typeof value !== 'string' || !value || Buffer.byteLength(value, 'utf8') > 512 ||
-        /[\\:\u0000-\u001f\u007f]/u.test(value) || value.startsWith('/') ||
-        value.split('/').some(part => !part || part === '.' || part === '..' || privatePart(part))) return undefined;
-    return value;
+    if (typeof value !== 'string' || !value || Buffer.byteLength(value, 'utf8') > 512) return undefined;
+    const withoutSlash = value.endsWith('/') && !value.endsWith('//') ? value.slice(0, -1) : value;
+    const path = withoutSlash.startsWith('./') ? withoutSlash.slice(2) : withoutSlash;
+    if (path === '.') return '.';
+    if (!path || /[\\:\u0000-\u001f\u007f]/u.test(path) || path.startsWith('/') ||
+        path.split('/').some(part => !part || part === '.' || part === '..' || privatePart(part))) return undefined;
+    return path;
 }
 
 export function parseRepositoryInspection(value: unknown): RepositoryInspection | undefined {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
     const x = value as Record<string, unknown>;
     if (Object.keys(x).some(key => !['operation', 'query', 'path'].includes(key)) ||
-        !['search', 'paths', 'status', 'diff'].includes(String(x.operation))) return undefined;
+        !['search', 'status', 'diff'].includes(String(x.operation))) return undefined;
     const path = safePath(x.path);
     if (!path) return undefined;
-    if (x.operation === 'search' || x.operation === 'paths') {
+    if (x.operation === 'search') {
         if (typeof x.query !== 'string' || !x.query || Buffer.byteLength(x.query, 'utf8') > 128 ||
             /[\u0000-\u001f\u007f]/u.test(x.query)) return undefined;
     } else if (x.query !== undefined) return undefined;
@@ -105,7 +99,7 @@ export async function inspectRepository(request: AgentExecutionRequest, workspac
             cursor = join(cursor, part);
             const state = await lstat(cursor).catch(() => undefined);
             if (state?.isSymbolicLink() || state && !state.isDirectory() &&
-                (operation.operation === 'search' || operation.operation === 'paths')) return denied;
+                operation.operation === 'search') return denied;
         }
         if (signal?.aborted) return { status: 'cancelled', output: 'Inspection cancelled.', truncated: false };
         if (parsed.operation === 'status' || parsed.operation === 'diff') {

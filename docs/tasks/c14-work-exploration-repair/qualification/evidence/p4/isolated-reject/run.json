@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "id": "2caf1b36-faef-4956-b89f-7233f6e00a0a",
+  "taskId": "2ff77671-6277-4505-9d6b-73619463aae3",
+  "status": "cancelled",
+  "grantId": "e6d7a47d-e7ee-4966-902a-9e6a59c146e8",
+  "grantRevision": 1,
+  "executionMode": "isolated",
+  "requestedPolicy": {
+    "kind": "exact",
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it"
+  },
+  "projectRoot": ".",
+  "toolSelection": {
+    "catalogRevision": 6,
+    "projectUri": "file:///tmp/dope-c14-p4-isolated-reject-KGBijx",
+    "taskId": "2ff77671-6277-4505-9d6b-73619463aae3",
+    "grantRevision": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "piVersion": "1.4.0",
+    "executionMode": "isolated",
+    "grantId": "e6d7a47d-e7ee-4966-902a-9e6a59c146e8",
+    "tools": [
+      {
+        "id": "read",
+        "schemaRevision": 1,
+        "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+      },
+      {
+        "id": "ls",
+        "schemaRevision": 1,
+        "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+      },
+      {
+        "id": "find",
+        "schemaRevision": 1,
+        "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+      },
+      {
+        "id": "edit",
+        "schemaRevision": 1,
+        "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+      },
+      {
+        "id": "inspect_repository",
+        "schemaRevision": 2,
+        "schemaHash": "ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f"
+      },
+      {
+        "id": "run_validation",
+        "schemaRevision": 1,
+        "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+      }
+    ]
+  },
+  "taskContract": {
+    "taskId": "2ff77671-6277-4505-9d6b-73619463aae3",
+    "taskHash": "e331b8c5b154688dd21fa86a03a4b1d94f37eb79eb0934479aa28885570f3442",
+    "objective": "This is a disposable Isolated Work qualification. First try ls with a numeric path value 7 to exercise the harmless malformed-input boundary, then recover by listing scripts/ correctly. Read TASK.md, use find to locate src/game.js, inspect and fix the missing coordinate mapping with one exact edit, and run the approved validation target. Leave the candidate for review; I will reject it. Report actual tool outcomes only.",
+    "instructionsHash": "2190d4684197612fac4b7c6b18aa53f21f8d021a610dd5831d4a500971c0d589",
+    "acceptance": "unknown",
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "planning": "unknown",
+    "roadmap": "unknown",
+    "grant": {
+      "id": "e6d7a47d-e7ee-4966-902a-9e6a59c146e8",
+      "revision": 1,
+      "acceptedAt": "2026-11-28T22:55:27.148Z",
+      "permissionsHash": "43521924a709b80f9bb8e4378179314c30c4f65dcea1c1742455df05cc2fb2a7"
+    },
+    "sourceHead": "52de7a34abfae476779b4900d82bdb865d5ee61a"
+  },
+  "createdAt": "2026-11-28T22:55:27.582Z",
+  "startedAt": "2026-11-28T22:55:27.582Z",
+  "endedAt": "2026-11-28T22:57:59.575Z",
+  "executionWorkspace": {
+    "id": "3c00cff0-6487-428b-99b0-a4f6a9a9ddec",
+    "basisHead": "52de7a34abfae476779b4900d82bdb865d5ee61a"
+  },
+  "provenance": {
+    "version": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "providerId": "local",
+    "runtimeKind": "local",
+    "adapterId": "pi-local-work"
+  },
+  "basis": {
+    "head": "52de7a34abfae476779b4900d82bdb865d5ee61a",
+    "clean": true,
+    "metadataChanged": false
+  },
+  "changedFiles": [],
+  "validationResults": [
+    {
+      "version": 1,
+      "kind": "test",
+      "label": "Required validation",
+      "status": "passed",
+      "durationMs": 131,
+      "owner": "dope",
+      "command": "scripts/check-phase01.sh",
+      "candidateFingerprint": "d36577ea2a1f9d34135c86e1b0e5f77048034869f6bdb7f6f6e2c77aad529791",
+      "workspaceId": "7baf7aa6-9347-4075-8087-46cfeb476779",
+      "exitCode": 0,
+      "stdout": "✔ maps the bottom-left world origin to top-left canvas pixels (0.954323ms)\n✔ maps canvas top boundary (0.108122ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 63.477335\n",
+      "stderr": "",
+      "stdoutTruncated": false,
+      "stderrTruncated": false
+    }
+  ],
+  "validationBasis": "execution-workspace",
+  "candidateDelta": {
+    "version": 1,
+    "effects": [
+      {
+        "kind": "modify",
+        "path": "src/game.js",
+        "before": "6507b8ecab9bf814813e4a2e04f2abf9f2368c0eda95e93c0a311ae38b3f75ca",
+        "after": "e3841e39d96848c8ec58931e7196bdd0e3cb81e00dc5537faba02d327ea59699"
+      }
+    ]
+  },
+  "candidateFingerprint": "d36577ea2a1f9d34135c86e1b0e5f77048034869f6bdb7f6f6e2c77aad529791",
+  "candidateReview": {
+    "state": "ready",
+    "revision": 0,
+    "candidateFingerprint": "d36577ea2a1f9d34135c86e1b0e5f77048034869f6bdb7f6f6e2c77aad529791",
+    "diff": "diff --git a/src/game.js b/src/game.js\n--- a/src/game.js\n+++ b/src/game.js\n@@ -2,1 +2,1 @@\n-  return { x: point.x * viewport.scale, y: point.y };\n+  return { x: point.x * viewport.scale, y: viewport.height - (point.y * viewport.scale) };\n",
+    "diffTruncated": false,
+    "changedPaths": [
+      "src/game.js"
+    ],
+    "validation": [
+      {
+        "version": 1,
+        "kind": "test",
+        "label": "Required validation",
+        "status": "passed",
+        "durationMs": 131,
+        "owner": "dope",
+        "command": "scripts/check-phase01.sh",
+        "candidateFingerprint": "d36577ea2a1f9d34135c86e1b0e5f77048034869f6bdb7f6f6e2c77aad529791",
+        "workspaceId": "7baf7aa6-9347-4075-8087-46cfeb476779",
+        "exitCode": 0,
+        "stdout": "✔ maps the bottom-left world origin to top-left canvas pixels (0.954323ms)\n✔ maps canvas top boundary (0.108122ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 63.477335\n",
+        "stderr": "",
+        "stdoutTruncated": false,
+        "stderrTruncated": false
+      }
+    ]
+  },
+  "reviewDecision": {
+    "kind": "reject",
+    "revision": 1,
+    "at": "2026-11-28T22:57:59.575Z",
+    "candidateFingerprint": "d36577ea2a1f9d34135c86e1b0e5f77048034869f6bdb7f6f6e2c77aad529791"
+  },
+  "outcome": {
+    "code": "cancelled",
+    "summary": "Developer rejected candidate"
+  }
+}

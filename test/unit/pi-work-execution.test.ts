@@ -10,7 +10,7 @@ import { makeWorkToolSelection, workToolRegistration, WORK_PI_VERSION,
     WORK_TOOL_CATALOG_REVISION } from '../../packages/agent-core/lib/work-tool-selection.js';
 import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution-workspace.js';
 import { DirectWorkJournal } from '../../packages/agent-core/lib/node/direct-work-journal.js';
-import { PiWorkExecutionAdapter, canonicalPiListPath, piFileArgumentDetail, projectPathForPiFile } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
+import { PiWorkExecutionAdapter, canonicalPiListPath, parsePiFindOperation, parsePiRepositoryInspection, piFileArgumentDetail, projectPathForPiFile } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
 import { dispatch } from '../../packages/pi-runtime/worker.mjs';
 
 const execute = promisify(execFile);
@@ -35,6 +35,9 @@ test('Pi Work file diagnostics distinguish absolute paths without retaining priv
         { fields: ['path', 'limit'], path: '.', pathStatus: 'project-relative', limit: 12 });
     assert.deepEqual(piFileArgumentDetail({ path: 'src/main.ts', content: 'private source' }),
         { fields: ['path', 'content'], path: 'src/main.ts', pathStatus: 'project-relative', contentBytes: 14 });
+    assert.deepEqual(piFileArgumentDetail({ path: './src/main.ts' }),
+        { fields: ['path'], path: './src/main.ts', pathStatus: 'project-relative' });
+    assert.equal(piFileArgumentDetail({ path: './.git/config' }).pathStatus, 'protected');
     assert.deepEqual(piFileArgumentDetail({ path: '.git/private-secret', content: 'x' }),
         { fields: ['path', 'content'], pathStatus: 'protected', contentBytes: 1 });
 });
@@ -44,6 +47,7 @@ test('Pi Work absolute file paths resolve only inside the exact execution worksp
     assert.equal(projectPathForPiFile(workspace.root, workspace), '.');
     assert.equal(projectPathForPiFile(`${workspace.root}/src/main.ts`, workspace), 'src/main.ts');
     assert.equal(projectPathForPiFile('src/main.ts', workspace), 'src/main.ts');
+    assert.equal(projectPathForPiFile('./src/main.ts', workspace), 'src/main.ts');
     for (const path of ['/tmp/elsewhere', `${workspace.root}-sibling`, '/project/src/main.ts',
         `${workspace.root}/../elsewhere`, `${workspace.root}//src`, `${workspace.root}/`,
         `${workspace.root}/src/./main.ts`, 'src/../main.ts', '', '~/file', 'C:\\file',
@@ -56,10 +60,42 @@ test('Pi list directory spelling stays narrow and retains strict file paths', ()
     assert.equal(canonicalPiListPath('.', workspace), '.');
     assert.equal(canonicalPiListPath('scripts', workspace), 'scripts');
     assert.equal(canonicalPiListPath('scripts/', workspace), 'scripts');
+    assert.equal(canonicalPiListPath('./scripts/', workspace), 'scripts');
+    assert.equal(canonicalPiListPath(`${workspace.root}/scripts/`, workspace), 'scripts');
+    assert.equal(canonicalPiListPath(`${workspace.root}/`, workspace), '.');
     for (const path of ['scripts//', 'scripts/../', './.dope/', '.dope/', '.git/',
-        '/tmp/outside/', 'scripts/./', 'scripts\\', 'a'.repeat(512) + '/', ''])
+        '/tmp/outside/', `${workspace.root}-sibling/scripts/`, `${workspace.root}/src/../`,
+        'scripts/./', 'scripts\\', 'a'.repeat(512) + '/', 'é'.repeat(256) + '/', ''])
         assert.throws(() => canonicalPiListPath(path, workspace), /Pi file path/u, path);
     assert.throws(() => projectPathForPiFile('scripts/', workspace), /Pi file path/u);
+});
+
+test('Pi Find directory paths share list canonicalization without widening file paths', () => {
+    const workspace = { root: '/tmp/dope-execution-test/work' };
+    const expected = { pattern: '*.ts', path: 'scripts', limit: 1000 };
+    for (const path of ['scripts', 'scripts/', './scripts/', `${workspace.root}/scripts`, `${workspace.root}/scripts/`])
+        assert.deepEqual(parsePiFindOperation({ pattern: '*.ts', path }, workspace), expected);
+    for (const path of ['.', './', workspace.root, `${workspace.root}/`])
+        assert.equal(parsePiFindOperation({ pattern: '*.ts', path }, workspace)?.path, '.');
+    for (const path of ['scripts//', 'scripts/../', '.git/', '/tmp/outside',
+        `${workspace.root}-sibling/scripts`, `${workspace.root}/src/../scripts`,
+        'scripts\\', 'scripts\u0000', ''])
+        assert.throws(() => parsePiFindOperation({ pattern: '*.ts', path }, workspace), /Pi file path/u, path);
+    assert.equal(parsePiFindOperation({ pattern: '../*', path: 'scripts/' }, workspace), undefined);
+    assert.equal(parsePiFindOperation({ pattern: '*.ts', path: '.dope' }, workspace), undefined);
+    assert.throws(() => projectPathForPiFile('scripts/', workspace), /Pi file path/u);
+});
+
+test('Pi repository inspection scopes use the same safe directory spellings', () => {
+    const workspace = { root: '/tmp/dope-execution-test/work' };
+    for (const path of ['scripts', 'scripts/', './scripts/', `${workspace.root}/scripts/`])
+        assert.deepEqual(parsePiRepositoryInspection({ operation: 'search', query: 'needle', path }, workspace),
+            { operation: 'search', query: 'needle', path: 'scripts' });
+    assert.equal(parsePiRepositoryInspection({ operation: 'paths', path: 'scripts/' }, workspace), undefined);
+    assert.throws(() => parsePiRepositoryInspection({ operation: 'search', query: 'needle', path: '.git/' }, workspace),
+        /Pi file path/u);
+    assert.throws(() => parsePiRepositoryInspection({ operation: 'status', path: '/tmp/outside/' }, workspace),
+        /Pi file path/u);
 });
 
 for (const mode of ['isolated', 'direct'] as const)
@@ -81,7 +117,7 @@ test(`Pi ${mode} Work inspects source and reruns exact approved script after a b
         const head = (await execute('git', ['rev-parse', 'HEAD'], { cwd: project })).stdout.trim();
         workspace = await ExecutionWorkspace.create(project);
         const grant = selectedGrant(project, `repository-${mode}`, `repository-task-${mode}`, 'model',
-            ['inspect_repository', 'run_validation', 'edit'], mode);
+            ['inspect_repository', 'find', 'run_validation', 'edit'], mode);
         const journal = mode === 'direct' ? await DirectWorkJournal.create(project, head,
             `repository-task-${mode}`, `repository-run-${mode}`, grant) : undefined;
         if (journal) workspace.bindDirectBasis(journal);
@@ -92,8 +128,19 @@ test(`Pi ${mode} Work inspects source and reruns exact approved script after a b
                 { id: ++id, name, arguments: args });
             assert.match((await call('inspect_repository', { operation: 'search', query: 'symbolNeedle' })).output,
                 /src\/file.txt:1/);
-            assert.match((await call('inspect_repository', { operation: 'paths', query: 'check-phase01' })).output,
+            for (const path of ['scripts/', './scripts/', `${workspace!.root}/scripts/`]) {
+                const scoped = await call('inspect_repository',
+                    { operation: 'search', query: 'validation-passed', path });
+                assert.equal(scoped.status, 'completed');
+                assert.match(scoped.output, /scripts\/check-phase01.sh/);
+            }
+            assert.match((await call('find', { pattern: '*check-phase01*' })).output,
                 /scripts\/check-phase01.sh/);
+            for (const path of ['scripts/', './scripts/', `${workspace!.root}/scripts`, `${workspace!.root}/scripts/`]) {
+                const found = await call('find', { pattern: 'check-phase01.sh', path });
+                assert.equal(found.status, 'completed');
+                assert.match(found.output, /check-phase01.sh/);
+            }
             assert.match((await call('inspect_repository', { operation: 'status' })).output,
                 /no Work-view changes/);
             const unknown = await call('run_validation', { targetId: 'validation-999' });
@@ -105,7 +152,7 @@ test(`Pi ${mode} Work inspects source and reruns exact approved script after a b
             const failed = await call('run_validation', { targetId: 'validation-1' });
             assert.equal(failed.status, 'failed');
             assert.match(failed.output, /expected-PASS/);
-            assert.equal((await call('edit', { path: 'src/file.txt', edits: [
+            assert.equal((await call('edit', { path: './src/file.txt', edits: [
                 { oldText: 'FAIL', newText: 'PASS' }] })).status, 'completed');
             assert.match((await call('inspect_repository', { operation: 'status' })).output,
                 /modify src\/file.txt/);
@@ -159,7 +206,7 @@ test('Pi repository and validation adapters terminally deny forged shell, Git, a
             'commit', '-qm', 'basis'], { cwd: project });
         workspace = await ExecutionWorkspace.create(project);
         const grant = selectedGrant(project, 'denial-grant', 'denial-task', 'model',
-            ['inspect_repository', 'run_validation']);
+            ['inspect_repository', 'run_validation', 'read', 'ls', 'write', 'edit']);
         const host: any = { async start() {}, async runWork(_prompt: string,
             onTool: (call: any) => Promise<any>) {
             for (const [id, name, args] of [
@@ -167,7 +214,13 @@ test('Pi repository and validation adapters terminally deny forged shell, Git, a
                 [2, 'inspect_repository', { operation: 'status', command: 'git reset --hard' }],
                 [3, 'inspect_repository', { operation: 'search', query: 'safe', path: '../outside' }],
                 [4, 'inspect_repository', { operation: 'search', query: 'safe', command: 'curl example.invalid' }],
-                [5, 'run_validation', { targetId: 'validation-1', command: 'rm -rf .' }]
+                [5, 'run_validation', { targetId: 'validation-1', command: 'rm -rf .' }],
+                [6, 'inspect_repository', { operation: 'paths', query: 'file' }],
+                [7, 'find', { pattern: '*.txt' }],
+                [8, 'read', { path: null }],
+                [9, 'ls', { path: null }],
+                [10, 'write', { path: null, content: 'bad' }],
+                [11, 'edit', { path: null, edits: [{ oldText: 'safe', newText: 'bad' }] }]
             ] as const) await assert.rejects(brokerCall(onTool,
                 { id, name, arguments: args }), /denied/);
             return { modelId: 'model', text: 'Denied.' };
@@ -184,7 +237,7 @@ test('Pi repository and validation adapters terminally deny forged shell, Git, a
             validationTargets: [{ kind: 'test', label: 'approved', command: 'scripts/check.sh' }],
             prompt: 'Inspect.', onEvent: event => observations.push(event) });
         await assert.rejects(run.result, /denied/);
-        for (let id = 1; id <= 5; id++) {
+        for (let id = 1; id <= 11; id++) {
             const terminal = observations.filter(event => event.kind === 'work-observation' &&
                 event.toolId === `pi-${id}` && ['completed', 'failed', 'recoverable', 'denied', 'cancelled'].includes(event.phase));
             assert.equal(terminal.length, 1);
@@ -223,6 +276,10 @@ test('Pi ls trailing slash reaches the broker with the same listing', async () =
                 arguments: { path: 'scripts' }, argumentError: true });
             assert.equal(malformed.status, 'failed');
             assert.match(malformed.output, /^INVALID_ARGUMENTS:/);
+            const omitted = await brokerCall(onTool, { id: 5, name: 'ls', arguments: {} });
+            assert.deepEqual(omitted, root);
+            assert.deepEqual(await call(6, 'ls', './scripts/'), plain);
+            assert.deepEqual(await call(7, 'ls', `${workspace!.root}/scripts/`), plain);
             return { modelId: 'model', text: 'Listed.' };
         }, dispose() {} };
         const adapter = new PiWorkExecutionAdapter({ async bind() {

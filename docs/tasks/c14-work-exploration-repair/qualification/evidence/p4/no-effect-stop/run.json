@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "id": "4d17ce83-9ddb-44c1-9929-fc8b055cc558",
+  "taskId": "014305c7-6b93-4399-9b6b-ef7d54e5f1c7",
+  "status": "cancelled",
+  "grantId": "9cb3feb9-272e-42b7-a48b-5692c32fbffd",
+  "grantRevision": 1,
+  "executionMode": "isolated",
+  "requestedPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "projectRoot": ".",
+  "toolSelection": {
+    "catalogRevision": 6,
+    "projectUri": "file:///tmp/dope-c14-p4-isolated-reject-KGBijx",
+    "taskId": "014305c7-6b93-4399-9b6b-ef7d54e5f1c7",
+    "grantRevision": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "piVersion": "1.4.0",
+    "executionMode": "isolated",
+    "grantId": "9cb3feb9-272e-42b7-a48b-5692c32fbffd",
+    "tools": [
+      {
+        "id": "read",
+        "schemaRevision": 1,
+        "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+      },
+      {
+        "id": "ls",
+        "schemaRevision": 1,
+        "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+      },
+      {
+        "id": "find",
+        "schemaRevision": 1,
+        "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+      },
+      {
+        "id": "edit",
+        "schemaRevision": 1,
+        "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+      },
+      {
+        "id": "inspect_repository",
+        "schemaRevision": 2,
+        "schemaHash": "ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f"
+      },
+      {
+        "id": "run_validation",
+        "schemaRevision": 1,
+        "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+      }
+    ]
+  },
+  "taskContract": {
+    "taskId": "014305c7-6b93-4399-9b6b-ef7d54e5f1c7",
+    "taskHash": "65b6f3176a3ad6557551020b9104e0bf0a6af730bbeda6d3017982d9cdcf5e83",
+    "objective": "This is a disposable Isolated Work qualification. First try ls with a numeric path value 7 to exercise the harmless malformed-input boundary, then recover by listing scripts/ correctly. Read TASK.md, use find to locate src/game.js, inspect and fix the missing coordinate mapping with one exact edit, and run the approved validation target. Leave the candidate for review; I will reject it. Report actual tool outcomes only.",
+    "instructionsHash": "9313ef363cd1f6398776589412e0600d4c643f7b7c15ce764ecd7a81a8c7a49c",
+    "acceptance": "unknown",
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "planning": "unknown",
+    "roadmap": "unknown",
+    "grant": {
+      "id": "9cb3feb9-272e-42b7-a48b-5692c32fbffd",
+      "revision": 1,
+      "acceptedAt": "2026-11-28T22:54:25.395Z",
+      "permissionsHash": "6c6998b9bb34d8969c8de468d51bbc3d4237cb5d40cb4a58751086e0af6d47db"
+    },
+    "sourceHead": "52de7a34abfae476779b4900d82bdb865d5ee61a"
+  },
+  "createdAt": "2026-11-28T22:54:25.720Z",
+  "startedAt": "2026-11-28T22:54:25.720Z",
+  "endedAt": "2026-11-28T22:55:02.723Z",
+  "executionWorkspace": {
+    "id": "670138ff-b317-482d-856d-6e5cf5cfd212",
+    "basisHead": "52de7a34abfae476779b4900d82bdb865d5ee61a"
+  },
+  "provenance": {
+    "version": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "providerId": "local",
+    "runtimeKind": "local",
+    "adapterId": "pi-local-work",
+    "policyRevision": 40
+  },
+  "basis": {
+    "head": "52de7a34abfae476779b4900d82bdb865d5ee61a",
+    "clean": true,
+    "metadataChanged": false
+  },
+  "changedFiles": [],
+  "validationResults": [
+    {
+      "version": 1,
+      "kind": "test",
+      "label": "Required validation",
+      "status": "cancelled",
+      "owner": "dope",
+      "command": "scripts/check-phase01.sh",
+      "reason": "Validation cancelled"
+    }
+  ],
+  "finalGit": {
+    "head": "52de7a34abfae476779b4900d82bdb865d5ee61a",
+    "clean": true,
+    "headChanged": false,
+    "metadataChanged": false,
+    "statuses": [],
+    "truncated": false
+  },
+  "changeSummary": {
+    "version": 1,
+    "filesChanged": 0,
+    "insertions": 0,
+    "deletions": 0,
+    "summary": "0 task files changed; 0 bounded text insertions, 0 deletions; 0 untracked bytes",
+    "truncated": false
+  },
+  "validationBasis": "execution-workspace",
+  "candidateDelta": {
+    "version": 1,
+    "effects": []
+  },
+  "candidateFingerprint": "8f1fddbb5d5ceb251f1814e53b178a81a47e64eac01e37b0eaa89e620af171e1",
+  "outcome": {
+    "code": "cancelled",
+    "summary": "Agent run stopped"
+  }
+}

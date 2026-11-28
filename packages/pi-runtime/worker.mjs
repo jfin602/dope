@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { Type } from 'typebox';
 import {
   createAgentSession, createExtensionRuntime, createReadToolDefinition, createWriteToolDefinition,
-  createEditToolDefinition, createLsToolDefinition, ModelRuntime, SessionManager, SettingsManager
+  createEditToolDefinition, createLsToolDefinition, createFindToolDefinition, ModelRuntime, SessionManager, SettingsManager
 } from '@earendil-works/pi-coding-agent';
 
 const version = JSON.parse(readFileSync(new URL('./node_modules/@earendil-works/pi-coding-agent/package.json', import.meta.url), 'utf8')).version;
@@ -269,27 +269,29 @@ function isolatedExtension() {
 const WORK_TOOLS = {
   run_command: { kind: Type.Union([Type.Literal('test'), Type.Literal('build')]), commandId: Type.String() },
   read_command_output: { handle: Type.String(), offset: Type.Integer(), maxBytes: Type.Integer() },
-  inspect_repository: { operation: Type.Union([Type.Literal('search'), Type.Literal('paths'), Type.Literal('status'), Type.Literal('diff')]),
+  inspect_repository: { operation: Type.Union([Type.Literal('search'), Type.Literal('status'), Type.Literal('diff')]),
     query: Type.Optional(Type.String()), path: Type.Optional(Type.String()) },
   run_validation: { targetId: Type.String() }
 };
-const WORK_CATALOG_REVISION = 5;
+const WORK_CATALOG_REVISION = 6;
 const PI_WORK_SCHEMA_HASHES = Object.freeze({
   read: '134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441',
   write: 'e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833',
   edit: '55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc',
-  ls: 'ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c'
+  ls: 'ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c',
+  find: 'fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632'
 });
 const WORK_ADAPTER_SCHEMA_HASHES = Object.freeze({
   run_command: '1899c5839e68fff80875e8fac665418167014806c11b9d01b175985ae3f917f7',
   read_command_output: 'e348a67f7d8edb7f5559b125ff141746efac1299b9dd6d3cd83ce2cb4afce07c',
-  inspect_repository: 'e2860a6a7269aefdad8ba983e46b41480a3cab695d1360ee52bbc79d30b1aaa8',
+  inspect_repository: 'ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f',
   run_validation: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884'
 });
 const WORK_REGISTRATION_HASHES = Object.freeze({ ...PI_WORK_SCHEMA_HASHES, ...WORK_ADAPTER_SCHEMA_HASHES });
 const PI_WORK_DEFINITIONS = Object.freeze(Object.fromEntries([
   createReadToolDefinition('/dope-broker-only'), createWriteToolDefinition('/dope-broker-only'),
-  createEditToolDefinition('/dope-broker-only'), createLsToolDefinition('/dope-broker-only')
+  createEditToolDefinition('/dope-broker-only'), createLsToolDefinition('/dope-broker-only'),
+  createFindToolDefinition('/dope-broker-only', { operations: { exists: () => true, glob: () => [] } })
 ].map(definition => [definition.name, definition])));
 function attestPiWorkDefinition(name) {
   const definition = PI_WORK_DEFINITIONS[name];
@@ -300,10 +302,10 @@ function attestPiWorkDefinition(name) {
 }
 function checkedPiWorkArgs(name, params) {
   const fields = { read: ['path', 'offset', 'limit'], write: ['path', 'content'],
-    edit: ['path', 'edits'], ls: ['path', 'limit'] }[name];
+    edit: ['path', 'edits'], ls: ['path', 'limit'], find: ['pattern', 'path', 'limit'] }[name];
   if (!fields || !params || typeof params !== 'object' || Array.isArray(params) ||
       Object.keys(params).some(key => !fields.includes(key)) ||
-      (name !== 'ls' && !Object.hasOwn(params, 'path')))
+      (!['ls', 'find'].includes(name) && !Object.hasOwn(params, 'path')))
     throw new Error('Invalid Pi Work arguments');
   if (params.path !== undefined && (typeof params.path !== 'string' || !params.path ||
       Buffer.byteLength(params.path, 'utf8') > 512)) throw new Error('Invalid Pi Work path');
@@ -312,6 +314,10 @@ function checkedPiWorkArgs(name, params) {
     throw new Error('Invalid Pi Work read range');
   if (name === 'ls' && params.limit !== undefined && (!Number.isSafeInteger(params.limit) ||
       params.limit < 1 || params.limit > 100)) throw new Error('Invalid Pi Work list limit');
+  if (name === 'find' && (typeof params.pattern !== 'string' || !params.pattern ||
+      Buffer.byteLength(params.pattern, 'utf8') > 256 ||
+      params.limit !== undefined && (!Number.isSafeInteger(params.limit) ||
+        params.limit < 1 || params.limit > 1000))) throw new Error('Invalid Pi Work find arguments');
   if (name === 'write' && (typeof params.content !== 'string' ||
       Buffer.byteLength(params.content, 'utf8') > 65536)) throw new Error('Invalid Pi Work content');
   if (name === 'edit' && (!Array.isArray(params.edits) || params.edits.length < 1 ||
@@ -601,7 +607,7 @@ function workTools() {
     ...mcpChatTools.map(tool => [tool.name, {}])].map(([name, properties]) => ({
     name, label: name, description: mcpChatTools.find(tool => tool.name === name)?.description ??
       (name === 'inspect_repository' ?
-        'Search literal content or paths in the bounded read-only Work view, or inspect Work-view status/diff. operation is search, paths, status, or diff. query is required for search and paths; optional path scopes within the project.' :
+        'Search literal content in the bounded read-only Work view, or inspect Work-view status/diff. operation is search, status, or diff. query is required for search; optional path scopes within the project.' :
       name === 'run_validation' ?
         'Run an exact Start Work validation target by targetId (validation-1, validation-2, etc.) in a disposable verified snapshot. This is diagnostic only; Dope runs final validation separately.' :
       name === 'read_command_output' ?
@@ -642,6 +648,7 @@ function workTools() {
         description: name === 'read' ?
           'Read text file contents through Dope. Use offset/limit for line ranges. A call scans at most 64KB and returns at most 16KB.' :
           name === 'ls' ? 'List directory contents through Dope. Returns sorted entries with / for directories. Includes permitted dotfiles. At most 100 entries.' :
+          name === 'find' ? definition.description :
           `${definition.description} Dope checks and records the whole operation.`,
         promptSnippet: definition.promptSnippet,
         promptGuidelines: [...(definition.promptGuidelines ?? [])],
@@ -652,6 +659,34 @@ function workTools() {
           let params, argumentError = false;
           try { params = checkedPiWorkArgs(name, untrusted); }
           catch { params = {}; argumentError = true; }
+          if (name === 'find' && !argumentError) {
+            // Pi owns result formatting. A single Dope operation supplies both of
+            // its callbacks, so there is no path to Pi's fd/download branch.
+            const id = ++nextToolId;
+            const answer = new Promise((resolve, reject) => pendingTools.set(id,
+              { resolve, reject, requestId: workRequestId, name }));
+            const onAbort = () => { pendingTools.get(id)?.reject(new Error('Dope Work tool cancelled')); pendingTools.delete(id); };
+            signal?.addEventListener('abort', onAbort, { once: true });
+            process.stdout.write(`${JSON.stringify({ id: workRequestId, tool: { id, name, arguments: params,
+              piCallIdHash: hash(String(piToolCallId ?? id)), argumentError: false,
+              contract: { revision: WORK_CATALOG_REVISION, schemaHash: PI_WORK_SCHEMA_HASHES.find,
+                piVersion: version } } })}\n`);
+            try {
+              const response = await answer;
+              if (response.status !== 'completed') return { content: [{ type: 'text', text:
+                `${response.status}: ${response.output || 'Dope Work authority rejected the operation.'}` }] };
+              const payload = JSON.parse(response.output);
+              if (typeof payload.exists !== 'boolean' || !Array.isArray(payload.results) ||
+                  payload.results.some(path => typeof path !== 'string'))
+                throw new Error('Invalid Dope find result');
+              const definition = createFindToolDefinition('/dope-broker-only', { operations: {
+                exists: () => payload.exists,
+                glob: () => payload.results
+              } });
+              return await definition.execute(piToolCallId, params, signal, undefined,
+                { cwd: '/dope-broker-only' });
+            } finally { signal?.removeEventListener('abort', onAbort); pendingTools.delete(id); }
+          }
           const id = ++nextToolId;
           const answer = new Promise((resolve, reject) => pendingTools.set(id,
             { resolve, reject, requestId: workRequestId, name }));

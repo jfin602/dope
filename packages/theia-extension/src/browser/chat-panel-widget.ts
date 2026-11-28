@@ -1572,7 +1572,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         const choice = this.workTools.choice(project, taskKey);
         const groups = document.createElement('div'); groups.className = 'dope-work-tool-groups';
         for (const group of [
-            { id: 'Inspect', name: 'Inspect' }, { id: 'Edit', name: 'Edit' },
+            { id: 'Inspect', name: 'Inspect' }, { id: 'Discovery', name: 'Discovery' }, { id: 'Edit', name: 'Edit' },
             { id: 'Commands', name: 'Commands' }, { id: 'Repository', name: 'Repository' },
             { id: 'Validation', name: 'Validation' }, ...this.workTools.groups()]) {
             const label = document.createElement('label'); label.className = 'dope-work-tool-row';
@@ -1627,7 +1627,10 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         effective.textContent = `Effective tools: ${resolved.tools.join(', ') || 'none'}`;
         section.append(effective);
         if (resolved.tools.includes('inspect_repository')) { const note = document.createElement('small');
-            note.textContent = 'Repository inspection searches literal text and paths in a bounded read-only Work view; status and diff describe that view, not Git history.';
+            note.textContent = 'Repository inspection searches literal content in a bounded read-only Work view; status and diff describe that view, not Git history.';
+            section.append(note); }
+        if (resolved.tools.includes('find')) { const note = document.createElement('small');
+            note.textContent = 'Find matches file and directory glob patterns in the selected Work view.';
             section.append(note); }
         if (resolved.tools.includes('run_validation')) { const note = document.createElement('small');
             note.textContent = 'Validation runs only the exact task command approved at Start Work in a disposable snapshot. Dope still performs final validation.';

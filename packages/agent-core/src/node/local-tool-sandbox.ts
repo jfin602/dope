@@ -12,6 +12,8 @@ export interface LocalSandboxPolicy {
     unshareExecutable?: string;
     /** Chat investigation only. Work candidates retain their writable mount. */
     readOnlyWorkspace?: boolean;
+    /** Fixed Work find scanner may read ignore rules without exposing other dotfiles. */
+    allowGitignore?: boolean;
 }
 
 export interface LocalSandboxResult {
@@ -62,7 +64,7 @@ function noNetworkSocketsFilter(): Buffer {
 }
 
 async function protectedEntries(root: string, requireWorkState: boolean,
-    requireGitControl: boolean): Promise<string[]> {
+    requireGitControl: boolean, allowGitignore = false): Promise<string[]> {
     const masks: string[] = [];
     let count = 0;
     async function visit(directory: string): Promise<void> {
@@ -70,7 +72,8 @@ async function protectedEntries(root: string, requireWorkState: boolean,
             if (++count > MAX_ENTRIES) throw new LocalSandboxUnavailable('workspace scan limit exceeded');
             const path = join(directory, entry.name);
             const name = entry.name.toLowerCase();
-            const chatPrivate = !requireWorkState && (name.startsWith('.') ||
+            const chatPrivate = !requireWorkState && ((name.startsWith('.') &&
+                !(allowGitignore && name === '.gitignore')) ||
                 /^(?:secrets?|credentials?|private)(?:[._-]|$)/u.test(name));
             if (PRIVATE_NAMES.has(name) || chatPrivate) {
                 // The mount targets must already exist. Never create a mount target in the candidate.
@@ -118,7 +121,7 @@ export async function launchLocalSandboxedTool(policy: LocalSandboxPolicy, comma
     const bwrap = await executable(policy.bwrapExecutable ?? '/usr/bin/bwrap', '/usr/bin/bwrap');
     const unshare = await executable(policy.unshareExecutable ?? '/usr/bin/unshare', '/usr/bin/unshare');
     const masks = await protectedEntries(root, !policy.readOnlyWorkspace,
-        policy.requireGitControl !== false);
+        policy.requireGitControl !== false, policy.allowGitignore === true);
     // The current Node runtime is a trusted executable, mounted read-only at a fixed path.
     // No caller-selected host executable or private home is exposed to the namespace.
     const node = policy.readOnlyWorkspace || command.some(arg => arg.includes('/dope-node')) ?

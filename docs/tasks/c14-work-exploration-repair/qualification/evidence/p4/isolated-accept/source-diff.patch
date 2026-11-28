@@ -1,0 +1,9 @@
+diff --git a/src/game.js b/src/game.js
+index 618235f..b06c7dc 100644
+--- a/src/game.js
++++ b/src/game.js
+@@ -1,3 +1,3 @@
+ export function worldToCanvas(point, viewport) {
+-  return { x: point.x * viewport.scale, y: point.y };
++  return { x: point.x * viewport.scale, y: viewport.height - (point.y * viewport.scale) };
+ }

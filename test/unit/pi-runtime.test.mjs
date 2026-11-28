@@ -67,6 +67,7 @@ test('a different local model keeps its prior serialized sampling defaults', asy
   }
 });
 import { PiRuntimeHost, PiWorkerFailure, resolvePiWorkerPath } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
+import { WORK_TOOL_REGISTRY, WORK_TOOL_CATALOG_REVISION, WORK_PI_VERSION } from '../../packages/agent-core/lib/work-tool-selection.js';
 import { PiConversationLease } from '../../packages/theia-extension/lib/node/pi-conversation-runtime.js';
 import { ORDINARY_CHAT_RESPONSE_INSTRUCTION, SPECIALIZED_TURN_OUTPUT_INSTRUCTION } from '../../packages/theia-extension/lib/node/chat-context-composer.js';
 import { parseDocumentationSkillReview } from '../../packages/theia-extension/lib/node/documentation-skill-review.js';
@@ -267,7 +268,7 @@ test('Work waits for a journal-completing broker call when the session result ar
     const requestId = host.nextId;
     host.acceptOutput(JSON.stringify({ id: requestId, tool: { id: 1, name: 'read',
       arguments: { path: 'fixture.txt' }, piCallIdHash: 'a'.repeat(64),
-      contract: { revision: 5,
+      contract: { revision: WORK_TOOL_CATALOG_REVISION,
         schemaHash: '134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441',
         piVersion: '1.4.0' } } }) + '\n');
     host.acceptOutput(JSON.stringify({ id: requestId, ok: true,
@@ -1817,14 +1818,14 @@ test('Pi Work registers pinned Pi schemas and relays only selected whole-operati
     const opened = await dispatch({ type: 'open', mode: 'work', cwd, model,
       workToolNames: ['read', 'write', 'edit', 'ls'] });
     assert.deepEqual(opened.tools.slice().sort(), ['edit', 'ls', 'read', 'write']);
-    assert.equal(opened.workCatalogRevision, 5);
+    assert.equal(opened.workCatalogRevision, WORK_TOOL_CATALOG_REVISION);
     const answer = await dispatch({ type: 'work', id: 83, prompt: 'Write a file.' });
     assert.equal(answer.text, 'Done.');
     assert.equal(forwarded.length, 1);
     assert.equal(forwarded[0].name, 'write');
     assert.deepEqual(forwarded[0].arguments, { path: 'src/main.ts', content: 'const n = 1;\n' });
     assert.deepEqual(forwarded[0].contract, {
-      revision: 5, schemaHash: 'e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833',
+      revision: WORK_TOOL_CATALOG_REVISION, schemaHash: 'e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833',
       piVersion: '1.4.0' });
   } finally {
     process.stdout.write = originalWrite;
@@ -1891,7 +1892,7 @@ test('Pi Work registers only selected tools and rejects stale or dependent choic
     const opened = await dispatch({ type: 'open', mode: 'work', cwd, model,
       workToolNames: ['read', 'ls'] });
     assert.deepEqual(opened.tools.slice().sort(), ['ls', 'read']);
-    assert.equal(opened.workCatalogRevision, 5);
+    assert.equal(opened.workCatalogRevision, WORK_TOOL_CATALOG_REVISION);
     await dispatch({ type: 'close' });
     const inspection = await dispatch({ type: 'open', mode: 'work', cwd, model,
       workProcessAvailable: false, workToolNames: ['inspect_repository', 'run_validation'] });
@@ -1908,6 +1909,38 @@ test('Pi Work registers only selected tools and rejects stale or dependent choic
     await dispatch({ type: 'close' });
     await rm(cwd, { recursive: true, force: true });
   }
+});
+
+test('Pi host delivers selected repository inspection and validation calls to the Work broker', async () => {
+  const host = new PiRuntimeHost('/unused');
+  const calls = [];
+  host.workSessionTools = new Set(['inspect_repository', 'run_validation']);
+  host.child = { exitCode: null, killed: false, kill() { this.killed = true; },
+    stdin: { writableLength: 0, write(line, callback) {
+      const frame = JSON.parse(line);
+      if (frame.type === 'tool-result') queueMicrotask(() => host.acceptOutput(JSON.stringify({
+        id: frame.id, ok: true, data: { received: true,
+          requestId: frame.requestId, toolId: frame.toolId } }) + '\n'));
+      callback?.(); return true;
+    } } };
+  try {
+    const turn = host.request({ type: 'work' }, () => {}, async call => {
+      calls.push(call.name);
+      return { status: 'completed', output: 'broker result' };
+    });
+    const requestId = host.nextId;
+    for (const [index, name] of ['inspect_repository', 'run_validation'].entries()) {
+      const tool = WORK_TOOL_REGISTRY.find(item => item.id === name);
+      host.acceptOutput(JSON.stringify({ id: requestId, tool: { id: index + 1, name,
+        arguments: {}, contract: { revision: WORK_TOOL_CATALOG_REVISION,
+          schemaHash: tool.schemaHash, piVersion: WORK_PI_VERSION } } }) + '\n');
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(host.lastConfirmed?.toolId, index + 1);
+    }
+    host.acceptOutput(JSON.stringify({ id: requestId, ok: true, data: { text: 'done' } }) + '\n');
+    assert.equal((await turn).text, 'done');
+    assert.deepEqual(calls, ['inspect_repository', 'run_validation']);
+  } finally { host.dispose(); }
 });
 
 test('Pi Work compacts between distinct tool turns, then continues without replaying effects', async () => {

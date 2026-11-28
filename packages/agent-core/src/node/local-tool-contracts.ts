@@ -113,7 +113,10 @@ function identifier(value: unknown): string {
 }
 
 function relativePath(value: unknown, allowRoot = false): string {
-    const path = boundedText(value, LOCAL_TOOL_LIMITS.pathBytes);
+    const rawPath = boundedText(value, LOCAL_TOOL_LIMITS.pathBytes);
+    const withoutSlash = allowRoot && rawPath.endsWith('/') && !rawPath.endsWith('//') ?
+        rawPath.slice(0, -1) : rawPath;
+    const path = withoutSlash.startsWith('./') ? withoutSlash.slice(2) : withoutSlash;
     if (allowRoot && path === '.') return path;
     const segments = path.split('/');
     if (!path || path.startsWith('/') || path.startsWith('~') || path.includes('\\') ||

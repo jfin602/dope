@@ -1,0 +1,6 @@
+31f139fe21cb6540af4b72ab7324a6eb61780399c68a0ac24c790af3d481f613  apps/browser/lib/frontend/bundle.js
+99d3476ebdbacb38f52c4a50a84dd4e29038ede9fee16df62c83f95bf8dd8f98  apps/browser/lib/frontend/bundle.css
+d91d0bfc7073933f51c6d29825c657086a8ca7d86d605a3a67d72b4862679de4  apps/browser/lib/backend/main.js
+a388decac3de77f89b0eae482e1c3b329308e72c42cd1d35edf66a656d00db4a  packages/agent-core/lib/node/work-find.js
+9b1594b52cf32bb2f753c4f9ca1826b9e5a15a8b2416f83e222d5d28790364a9  packages/agent-core/lib/work-tool-selection.js
+056d94b20242362657182d8b73d18fc16432957de9b9ed2f53c9977863eb054a  packages/pi-runtime/worker.mjs

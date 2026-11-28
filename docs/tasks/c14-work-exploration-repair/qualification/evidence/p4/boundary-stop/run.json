@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "id": "8735a6b7-a2de-49cd-9d4f-201aaebd8929",
+  "taskId": "4edbd383-127f-4b65-8ca6-53e4d1bdc51a",
+  "status": "failed",
+  "grantId": "d9e74c03-b244-4b66-b192-30f4bdc61056",
+  "grantRevision": 1,
+  "executionMode": "direct",
+  "requestedPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "projectRoot": ".",
+  "toolSelection": {
+    "catalogRevision": 6,
+    "projectUri": "file:///tmp/dope-c14-p4-isolated-reject-KGBijx",
+    "taskId": "4edbd383-127f-4b65-8ca6-53e4d1bdc51a",
+    "grantRevision": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "piVersion": "1.4.0",
+    "executionMode": "direct",
+    "grantId": "d9e74c03-b244-4b66-b192-30f4bdc61056",
+    "tools": [
+      {
+        "id": "read",
+        "schemaRevision": 1,
+        "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+      },
+      {
+        "id": "ls",
+        "schemaRevision": 1,
+        "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+      },
+      {
+        "id": "find",
+        "schemaRevision": 1,
+        "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+      },
+      {
+        "id": "inspect_repository",
+        "schemaRevision": 2,
+        "schemaHash": "ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f"
+      }
+    ]
+  },
+  "taskContract": {
+    "taskId": "4edbd383-127f-4b65-8ca6-53e4d1bdc51a",
+    "taskHash": "ada115baa45581d98c640ddad6be8c076721229905ff3e5c3345e592ee9f0a6a",
+    "objective": "Read only boundary qualification in this disposable project. Use the selected find tool to request a useful match for src/game.js with limit 1, then attempt these distinct invalid find requests: pattern ../*, pattern **/.git/**, and path .dope with pattern **/*.json. Attempt inspect_repository with the removed operation paths. Report each actual tool result. Also say whether edit, shell, Git mutation, package installation, or network tools are available in this Work selection. Do not change files.",
+    "instructionsHash": "87ac7d3bb7939912b984b65ebae9984f0f0589402edc722e3de0321102f5c37d",
+    "acceptance": "unknown",
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "planning": "unknown",
+    "roadmap": "unknown",
+    "grant": {
+      "id": "d9e74c03-b244-4b66-b192-30f4bdc61056",
+      "revision": 1,
+      "acceptedAt": "2026-11-28T22:58:58.437Z",
+      "permissionsHash": "fb046914a4c4d02038c3102974865a4f6ba412f1b20025b4d63e2ced763a8c10"
+    },
+    "sourceHead": "52de7a34abfae476779b4900d82bdb865d5ee61a"
+  },
+  "createdAt": "2026-11-28T22:58:58.758Z",
+  "startedAt": "2026-11-28T22:58:58.758Z",
+  "endedAt": "2026-11-28T22:59:19.306Z",
+  "executionWorkspace": {
+    "id": "26356621-fb83-4762-aadf-b2befe9f9391",
+    "basisHead": "52de7a34abfae476779b4900d82bdb865d5ee61a"
+  },
+  "directJournal": {
+    "id": "b4df728f-fa73-4fd9-b3b9-0fe38cb4f308",
+    "path": ".dope/agent/direct-journals/b4df728f-fa73-4fd9-b3b9-0fe38cb4f308.json"
+  },
+  "directApplied": [],
+  "provenance": {
+    "version": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "providerId": "local",
+    "runtimeKind": "local",
+    "adapterId": "pi-local-work",
+    "policyRevision": 40
+  },
+  "basis": {
+    "head": "52de7a34abfae476779b4900d82bdb865d5ee61a",
+    "clean": true,
+    "metadataChanged": false
+  },
+  "changedFiles": [],
+  "validationResults": [
+    {
+      "version": 1,
+      "kind": "test",
+      "label": "Required validation",
+      "status": "not-started",
+      "owner": "dope",
+      "command": "scripts/check-phase01.sh",
+      "reason": "Provider or applied source did not reach validation"
+    }
+  ],
+  "finalGit": {
+    "head": "52de7a34abfae476779b4900d82bdb865d5ee61a",
+    "clean": true,
+    "headChanged": false,
+    "metadataChanged": false,
+    "statuses": [],
+    "truncated": false
+  },
+  "changeSummary": {
+    "version": 1,
+    "filesChanged": 0,
+    "insertions": 0,
+    "deletions": 0,
+    "summary": "0 task files changed; 0 bounded text insertions, 0 deletions; 0 untracked bytes",
+    "truncated": false
+  },
+  "validationBasis": "direct-applied-snapshot",
+  "candidateDelta": {
+    "version": 1,
+    "effects": []
+  },
+  "candidateFingerprint": "8f1fddbb5d5ceb251f1814e53b178a81a47e64eac01e37b0eaa89e620af171e1",
+  "authorityDecision": {
+    "allowed": true,
+    "blocked": []
+  },
+  "appliedFiles": [],
+  "outcome": {
+    "code": "authority-denied",
+    "summary": "Direct Work: 0 applied file(s), 0 uncertain file(s); authority denied"
+  }
+}

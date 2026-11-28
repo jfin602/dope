@@ -21,6 +21,19 @@ test('Local tool requests have bounded, exact adapter-only shapes', () => {
             output: '', truncated: false }).status, status);
 });
 
+test('Local directory listing canonicalizes one trailing separator and keeps file paths strict', () => {
+    for (const path of ['scripts/', './scripts/', './']) {
+        const call = parse([{ id: 'list-1', name: 'list', arguments: { path, maxEntries: 1 } }])[0];
+        assert.equal(call.arguments.path, path === './' ? '.' : 'scripts');
+    }
+    assert.equal(parse([{ ...read, arguments: { ...read.arguments, path: './src/main.ts' } }])[0]
+        .arguments.path, 'src/main.ts');
+    for (const path of ['scripts//', 'scripts/../', '.git/', `${'a'.repeat(512)}/`,
+        `${'é'.repeat(256)}/`])
+        assert.throws(() => parse([{ id: 'list-1', name: 'list', arguments: { path, maxEntries: 1 } }]));
+    assert.throws(() => parse([{ ...read, arguments: { ...read.arguments, path: 'src/main.ts/' } }]));
+});
+
 test('reject malformed, mixed, truncated, oversized, unknown, and repeated calls', () => {
     for (const json of ['{', '[]', '{}', JSON.stringify([read]) + '{}',
         JSON.stringify([read]).slice(0, -1), JSON.stringify({ calls: [read] })])
@@ -50,7 +63,7 @@ test('reject malformed, mixed, truncated, oversized, unknown, and repeated calls
 });
 
 test('deny absolute, traversal, protected and private path forms in every path tool', () => {
-    for (const path of ['/etc/passwd', '../out', 'src/../out', 'src//out', './src/a',
+    for (const path of ['/etc/passwd', '../out', 'src/../out', 'src//out', '././src/a',
         'C:/private', 'src\\other', '~/secret', '.git/config', 'src/.dope/state',
         '.env', 'src/.env.local', '.ssh/id_rsa', '.npmrc', 'credentials.json', 'src/\nother']) {
         for (const call of [read, { id: 'list-1', name: 'list', arguments: { path, maxEntries: 1 } },

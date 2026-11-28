@@ -1,0 +1,642 @@
+[
+  {
+    "projectRoot": "/tmp/dope-c14-p3-direct-o4hm8hl8",
+    "runId": "62b9b132-9868-4e79-b582-c142e35da204",
+    "status": "failed",
+    "outcome": {
+      "code": "provider-error",
+      "summary": "Direct Work: 1 applied file(s), 0 uncertain file(s); run failed; review applied changes"
+    },
+    "elapsedMs": 119954,
+    "executionMode": "direct",
+    "toolSelection": {
+      "catalogRevision": 5,
+      "projectUri": "file:///tmp/dope-c14-p3-direct-o4hm8hl8",
+      "taskId": "e13fb1d8-670d-46f9-8fda-224ac58d0cfb",
+      "grantRevision": 1,
+      "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+      "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+      "piVersion": "1.4.0",
+      "executionMode": "direct",
+      "grantId": "e60b7572-4b32-40f3-bb99-ab64981f9610",
+      "tools": [
+        {
+          "id": "read",
+          "schemaRevision": 1,
+          "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+        },
+        {
+          "id": "ls",
+          "schemaRevision": 1,
+          "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+        },
+        {
+          "id": "edit",
+          "schemaRevision": 1,
+          "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+        },
+        {
+          "id": "inspect_repository",
+          "schemaRevision": 1,
+          "schemaHash": "e2860a6a7269aefdad8ba983e46b41480a3cab695d1360ee52bbc79d30b1aaa8"
+        },
+        {
+          "id": "run_validation",
+          "schemaRevision": 1,
+          "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+        }
+      ]
+    },
+    "callCount": 9,
+    "allCallsHaveOneTerminalReceipt": true,
+    "calls": [
+      {
+        "toolId": "pi-1",
+        "toolName": "ls",
+        "requested": {
+          "rawArguments": {
+            "path": "."
+          },
+          "fields": [
+            "path"
+          ],
+          "argumentType": "object",
+          "piCallIdHash": "469451313f67421e4a62835b431d9a59b6fba7a2752c7bbd9f63be8331ad4985"
+        },
+        "terminalReceiptCount": 1,
+        "terminalPhase": "completed",
+        "brokerInvoked": true,
+        "effectExecuted": false,
+        "terminalDetail": {
+          "path": ".",
+          "kind": "ls",
+          "outputBytes": 51,
+          "rawOutput": ".gitignore\nTASK.md\npackage.json\nscripts/\nsrc/\ntest/",
+          "modelOutput": ".gitignore\nTASK.md\npackage.json\nscripts/\nsrc/\ntest/"
+        }
+      },
+      {
+        "toolId": "pi-2",
+        "toolName": "ls",
+        "requested": {
+          "rawArguments": {
+            "path": "scripts/"
+          },
+          "fields": [
+            "path"
+          ],
+          "argumentType": "object",
+          "piCallIdHash": "dbafd309a523b89bd389879c97cb4cd84b7c749653f1cbdbc25a77eafe382f4a"
+        },
+        "terminalReceiptCount": 1,
+        "terminalPhase": "completed",
+        "brokerInvoked": true,
+        "effectExecuted": false,
+        "terminalDetail": {
+          "path": "scripts",
+          "kind": "ls",
+          "outputBytes": 16,
+          "rawOutput": "check-phase01.sh",
+          "modelOutput": "check-phase01.sh"
+        }
+      },
+      {
+        "toolId": "pi-3",
+        "toolName": "read",
+        "requested": {
+          "rawArguments": {
+            "path": "TASK.md"
+          },
+          "fields": [
+            "path"
+          ],
+          "argumentType": "object",
+          "piCallIdHash": "2c2ca2bc29102b4b19c0b227c49aeb80c34998a746bdffc4835ece75685517c1"
+        },
+        "terminalReceiptCount": 1,
+        "terminalPhase": "completed",
+        "brokerInvoked": true,
+        "effectExecuted": false,
+        "terminalDetail": {
+          "path": "TASK.md",
+          "kind": "read",
+          "outputBytes": 216,
+          "rawOutput": "Phase 01: Make worldToCanvas convert a world point to canvas pixels. The world origin is bottom-left; canvas origin is top-left. Use viewport scale and height. Keep the change small and run scripts/check-phase01.sh.\n",
+          "modelOutput": "Phase 01: Make worldToCanvas convert a world point to canvas pixels. The world origin is bottom-left; canvas origin is top-left. Use viewport scale and height. Keep the change small and run scripts/check-phase01.sh.\n"
+        }
+      },
+      {
+        "toolId": "pi-4",
+        "toolName": "ls",
+        "requested": {
+          "rawArguments": {
+            "path": "src/"
+          },
+          "fields": [
+            "path"
+          ],
+          "argumentType": "object",
+          "piCallIdHash": "494b29876161f06fa6f6a0a7340cd1f3a7cdf9fec20ecee6c4fcb09cb3383fbf"
+        },
+        "terminalReceiptCount": 1,
+        "terminalPhase": "completed",
+        "brokerInvoked": true,
+        "effectExecuted": false,
+        "terminalDetail": {
+          "path": "src",
+          "kind": "ls",
+          "outputBytes": 7,
+          "rawOutput": "game.js",
+          "modelOutput": "game.js"
+        }
+      },
+      {
+        "toolId": "pi-5",
+        "toolName": "read",
+        "requested": {
+          "rawArguments": {
+            "path": "src/game.js"
+          },
+          "fields": [
+            "path"
+          ],
+          "argumentType": "object",
+          "piCallIdHash": "5a45e22a024af739c3d8ba8472da85394a234783792baaa482fc18de578c5b74"
+        },
+        "terminalReceiptCount": 1,
+        "terminalPhase": "completed",
+        "brokerInvoked": true,
+        "effectExecuted": false,
+        "terminalDetail": {
+          "path": "src/game.js",
+          "kind": "read",
+          "outputBytes": 105,
+          "rawOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n",
+          "modelOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n"
+        }
+      },
+      {
+        "toolId": "pi-6",
+        "toolName": "read",
+        "requested": {
+          "rawArguments": {
+            "path": "src/game.js"
+          },
+          "fields": [
+            "path"
+          ],
+          "argumentType": "object",
+          "piCallIdHash": "cc1bd7c97c9389bd62a24ca50bca50f3a6204a0b8f42071cdf76c710f804029d"
+        },
+        "terminalReceiptCount": 1,
+        "terminalPhase": "completed",
+        "brokerInvoked": true,
+        "effectExecuted": false,
+        "terminalDetail": {
+          "path": "src/game.js",
+          "kind": "read",
+          "outputBytes": 105,
+          "rawOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n",
+          "modelOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n"
+        }
+      },
+      {
+        "toolId": "pi-7",
+        "toolName": "read",
+        "requested": {
+          "rawArguments": {
+            "path": "scripts/check-phase01.sh"
+          },
+          "fields": [
+            "path"
+          ],
+          "argumentType": "object",
+          "piCallIdHash": "137d68530cfd7998b0ca7c0da91162474d0694fd81ceddf7c114d6056a11003f"
+        },
+        "terminalReceiptCount": 1,
+        "terminalPhase": "completed",
+        "brokerInvoked": true,
+        "effectExecuted": false,
+        "terminalDetail": {
+          "path": "scripts/check-phase01.sh",
+          "kind": "read",
+          "outputBytes": 56,
+          "rawOutput": "#!/bin/sh\nset -eu\nnode --test test/coordinates.test.mjs\n",
+          "modelOutput": "#!/bin/sh\nset -eu\nnode --test test/coordinates.test.mjs\n"
+        }
+      },
+      {
+        "toolId": "pi-8",
+        "toolName": "read",
+        "requested": {
+          "rawArguments": {
+            "path": "test/coordinates.test.mjs"
+          },
+          "fields": [
+            "path"
+          ],
+          "argumentType": "object",
+          "piCallIdHash": "f601d42bccd15f87715a7563bf5d2b951ada8d8eddeae655d695aea68e48d41a"
+        },
+        "terminalReceiptCount": 1,
+        "terminalPhase": "completed",
+        "brokerInvoked": true,
+        "effectExecuted": false,
+        "terminalDetail": {
+          "path": "test/coordinates.test.mjs",
+          "kind": "read",
+          "outputBytes": 422,
+          "rawOutput": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { worldToCanvas } from '../src/game.js';\ntest('maps the bottom-left world origin to top-left canvas pixels', () => {\n  assert.deepEqual(worldToCanvas({x: 3, y: 4}, {scale: 2, height: 100}), {x: 6, y: 92});\n});\ntest('maps canvas top boundary', () => {\n  assert.deepEqual(worldToCanvas({x: 0, y: 50}, {scale: 2, height: 100}), {x: 0, y: 0});\n});\n",
+          "modelOutput": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { worldToCanvas } from '../src/game.js';\ntest('maps the bottom-left world origin to top-left canvas pixels', () => {\n  assert.deepEqual(worldToCanvas({x: 3, y: 4}, {scale: 2, height: 100}), {x: 6, y: 92});\n});\ntest('maps canvas top boundary', () => {\n  assert.deepEqual(worldToCanvas({x: 0, y: 50}, {scale: 2, height: 100}), {x: 0, y: 0});\n});\n"
+        }
+      },
+      {
+        "toolId": "pi-9",
+        "toolName": "edit",
+        "requested": {
+          "rawArguments": {
+            "edits": [
+              {
+                "newText": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: viewport.height - (point.y * viewport.scale) };\n}",
+                "oldText": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}"
+              }
+            ],
+            "path": "src/game.js"
+          },
+          "fields": [
+            "edits",
+            "path"
+          ],
+          "argumentType": "object",
+          "piCallIdHash": "836c537abea0be58a69edf8d90f4aa250b7cddc3cb12dad11373f3c14dd1c5db"
+        },
+        "terminalReceiptCount": 1,
+        "terminalPhase": "completed",
+        "brokerInvoked": true,
+        "effectExecuted": true,
+        "terminalDetail": {
+          "path": "src/game.js",
+          "kind": "edit",
+          "outputBytes": 282,
+          "rawOutput": "Successfully edited src/game.js\n- export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n+ export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: viewport.height - (point.y * viewport.scale) };\n}",
+          "modelOutput": "Successfully edited src/game.js\n- export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n+ export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: viewport.height - (point.y * viewport.scale) };\n}"
+        }
+      }
+    ],
+    "validationResults": [
+      {
+        "version": 1,
+        "kind": "test",
+        "label": "Required validation",
+        "status": "not-started",
+        "owner": "dope",
+        "command": "scripts/check-phase01.sh",
+        "reason": "Provider or applied source did not reach validation"
+      }
+    ],
+    "directApplied": [
+      {
+        "path": "src/game.js",
+        "operation": "modify",
+        "before": "6507b8ecab9bf814813e4a2e04f2abf9f2368c0eda95e93c0a311ae38b3f75ca",
+        "after": "e3841e39d96848c8ec58931e7196bdd0e3cb81e00dc5537faba02d327ea59699",
+        "result": "applied"
+      }
+    ],
+    "finalGit": {
+      "head": "52de7a34abfae476779b4900d82bdb865d5ee61a",
+      "clean": false,
+      "headChanged": false,
+      "metadataChanged": false,
+      "statuses": [
+        {
+          "code": " M",
+          "path": "src/game.js"
+        }
+      ],
+      "truncated": false
+    }
+  },
+  {
+    "projectRoot": "/tmp/dope-c14-p3-direct-o4hm8hl8",
+    "runId": "7e6340fc-e7dd-40a1-9d40-4b7fcf9a7116",
+    "status": "failed",
+    "outcome": {
+      "code": "provider-error",
+      "summary": "Direct Work: 0 applied file(s), 0 uncertain file(s); run failed; review applied changes"
+    },
+    "elapsedMs": 28768,
+    "executionMode": "direct",
+    "toolSelection": {
+      "catalogRevision": 5,
+      "projectUri": "file:///tmp/dope-c14-p3-direct-o4hm8hl8",
+      "taskId": "6b23cab6-5523-4d7f-88e5-cad450251f9d",
+      "grantRevision": 1,
+      "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+      "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+      "piVersion": "1.4.0",
+      "executionMode": "direct",
+      "grantId": "e57efea0-36ab-46e9-9a31-b579383671cf",
+      "tools": [
+        {
+          "id": "read",
+          "schemaRevision": 1,
+          "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+        },
+        {
+          "id": "ls",
+          "schemaRevision": 1,
+          "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+        },
+        {
+          "id": "edit",
+          "schemaRevision": 1,
+          "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+        },
+        {
+          "id": "inspect_repository",
+          "schemaRevision": 1,
+          "schemaHash": "e2860a6a7269aefdad8ba983e46b41480a3cab695d1360ee52bbc79d30b1aaa8"
+        },
+        {
+          "id": "run_validation",
+          "schemaRevision": 1,
+          "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+        }
+      ]
+    },
+    "callCount": 4,
+    "allCallsHaveOneTerminalReceipt": true,
+    "calls": [
+      {
+        "toolId": "pi-1",
+        "toolName": "ls",
+        "requested": {
+          "rawArguments": {
+            "path": "scripts/"
+          },
+          "fields": [
+            "path"
+          ],
+          "argumentType": "object",
+          "piCallIdHash": "902418e23499a05f9dc37b03a764cee8bb0612f65ccb9ba246c7aa561bd499a3"
+        },
+        "terminalReceiptCount": 1,
+        "terminalPhase": "completed",
+        "brokerInvoked": true,
+        "effectExecuted": false,
+        "terminalDetail": {
+          "path": "scripts",
+          "kind": "ls",
+          "outputBytes": 16,
+          "rawOutput": "check-phase01.sh",
+          "modelOutput": "check-phase01.sh"
+        }
+      },
+      {
+        "toolId": "pi-2",
+        "toolName": "ls",
+        "requested": {
+          "rawArguments": {
+            "path": "."
+          },
+          "fields": [
+            "path"
+          ],
+          "argumentType": "object",
+          "piCallIdHash": "97d8cb5d4c6917cf99cfdff35e659bef7fe22e97c14fd0f7f39cb111d6b71091"
+        },
+        "terminalReceiptCount": 1,
+        "terminalPhase": "completed",
+        "brokerInvoked": true,
+        "effectExecuted": false,
+        "terminalDetail": {
+          "path": ".",
+          "kind": "ls",
+          "outputBytes": 51,
+          "rawOutput": ".gitignore\nTASK.md\npackage.json\nscripts/\nsrc/\ntest/",
+          "modelOutput": ".gitignore\nTASK.md\npackage.json\nscripts/\nsrc/\ntest/"
+        }
+      },
+      {
+        "toolId": "pi-3",
+        "toolName": "read",
+        "requested": {
+          "rawArguments": {
+            "path": "TASK.md"
+          },
+          "fields": [
+            "path"
+          ],
+          "argumentType": "object",
+          "piCallIdHash": "501b20fd1ba9991420f914c9e4f75023e8600d25f7e9cdd8e0149bea29771c23"
+        },
+        "terminalReceiptCount": 1,
+        "terminalPhase": "completed",
+        "brokerInvoked": true,
+        "effectExecuted": false,
+        "terminalDetail": {
+          "path": "TASK.md",
+          "kind": "read",
+          "outputBytes": 216,
+          "rawOutput": "Phase 01: Make worldToCanvas convert a world point to canvas pixels. The world origin is bottom-left; canvas origin is top-left. Use viewport scale and height. Keep the change small and run scripts/check-phase01.sh.\n",
+          "modelOutput": "Phase 01: Make worldToCanvas convert a world point to canvas pixels. The world origin is bottom-left; canvas origin is top-left. Use viewport scale and height. Keep the change small and run scripts/check-phase01.sh.\n"
+        }
+      },
+      {
+        "toolId": "pi-4",
+        "toolName": "read",
+        "requested": {
+          "rawArguments": {
+            "path": "TASK.md"
+          },
+          "fields": [
+            "path"
+          ],
+          "argumentType": "object",
+          "piCallIdHash": "348e6930294be419ad33ee946307b81786e491234d090a7d55890cac2cc37db1"
+        },
+        "terminalReceiptCount": 1,
+        "terminalPhase": "completed",
+        "brokerInvoked": true,
+        "effectExecuted": false,
+        "terminalDetail": {
+          "path": "TASK.md",
+          "kind": "read",
+          "outputBytes": 216,
+          "rawOutput": "Phase 01: Make worldToCanvas convert a world point to canvas pixels. The world origin is bottom-left; canvas origin is top-left. Use viewport scale and height. Keep the change small and run scripts/check-phase01.sh.\n",
+          "modelOutput": "Phase 01: Make worldToCanvas convert a world point to canvas pixels. The world origin is bottom-left; canvas origin is top-left. Use viewport scale and height. Keep the change small and run scripts/check-phase01.sh.\n"
+        }
+      }
+    ],
+    "validationResults": [
+      {
+        "version": 1,
+        "kind": "test",
+        "label": "Required validation",
+        "status": "not-started",
+        "owner": "dope",
+        "command": "scripts/check-phase01.sh",
+        "reason": "Provider or applied source did not reach validation"
+      }
+    ],
+    "directApplied": [],
+    "finalGit": {
+      "head": "52de7a34abfae476779b4900d82bdb865d5ee61a",
+      "clean": true,
+      "headChanged": false,
+      "metadataChanged": false,
+      "statuses": [],
+      "truncated": false
+    }
+  },
+  {
+    "projectRoot": "/tmp/dope-c14-p3-direct-o4hm8hl8",
+    "runId": "ff9e2026-b615-4917-abef-fd9140f1f78e",
+    "status": "failed",
+    "outcome": {
+      "code": "provider-error",
+      "summary": "Direct Work: 0 applied file(s), 0 uncertain file(s); run failed; review applied changes"
+    },
+    "elapsedMs": 16982,
+    "executionMode": "direct",
+    "toolSelection": {
+      "catalogRevision": 5,
+      "projectUri": "file:///tmp/dope-c14-p3-direct-o4hm8hl8",
+      "taskId": "bf3cf5d0-ae43-4345-a3e0-99df588a4451",
+      "grantRevision": 1,
+      "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+      "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+      "piVersion": "1.4.0",
+      "executionMode": "direct",
+      "grantId": "9b84541d-f832-48a6-b926-f4896f2f0391",
+      "tools": [
+        {
+          "id": "read",
+          "schemaRevision": 1,
+          "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+        },
+        {
+          "id": "ls",
+          "schemaRevision": 1,
+          "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+        },
+        {
+          "id": "edit",
+          "schemaRevision": 1,
+          "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+        },
+        {
+          "id": "inspect_repository",
+          "schemaRevision": 1,
+          "schemaHash": "e2860a6a7269aefdad8ba983e46b41480a3cab695d1360ee52bbc79d30b1aaa8"
+        },
+        {
+          "id": "run_validation",
+          "schemaRevision": 1,
+          "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+        }
+      ]
+    },
+    "callCount": 0,
+    "allCallsHaveOneTerminalReceipt": true,
+    "calls": [],
+    "validationResults": [
+      {
+        "version": 1,
+        "kind": "test",
+        "label": "Required validation",
+        "status": "not-started",
+        "owner": "dope",
+        "command": "scripts/check-phase01.sh",
+        "reason": "Provider or applied source did not reach validation"
+      }
+    ],
+    "directApplied": [],
+    "finalGit": {
+      "head": "52de7a34abfae476779b4900d82bdb865d5ee61a",
+      "clean": false,
+      "headChanged": false,
+      "metadataChanged": false,
+      "statuses": [
+        {
+          "code": " M",
+          "path": "src/game.js"
+        }
+      ],
+      "truncated": false
+    }
+  },
+  {
+    "projectRoot": "/tmp/dope-c14-p3-exploration-ld3o6nqy",
+    "runId": "b51be6e2-c503-41cb-b1c4-4d98e24c1377",
+    "status": "failed",
+    "outcome": {
+      "code": "provider-error",
+      "summary": "Direct Work: 0 applied file(s), 0 uncertain file(s); run failed; review applied changes"
+    },
+    "elapsedMs": 16248,
+    "executionMode": "direct",
+    "toolSelection": {
+      "catalogRevision": 5,
+      "projectUri": "file:///tmp/dope-c14-p3-exploration-ld3o6nqy",
+      "taskId": "12d62884-7ff2-4091-be67-f790a4e4dc40",
+      "grantRevision": 1,
+      "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+      "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+      "piVersion": "1.4.0",
+      "executionMode": "direct",
+      "grantId": "3f12060a-1e05-4a87-ab40-4b603290224c",
+      "tools": [
+        {
+          "id": "read",
+          "schemaRevision": 1,
+          "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+        },
+        {
+          "id": "ls",
+          "schemaRevision": 1,
+          "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+        },
+        {
+          "id": "edit",
+          "schemaRevision": 1,
+          "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+        },
+        {
+          "id": "inspect_repository",
+          "schemaRevision": 1,
+          "schemaHash": "e2860a6a7269aefdad8ba983e46b41480a3cab695d1360ee52bbc79d30b1aaa8"
+        },
+        {
+          "id": "run_validation",
+          "schemaRevision": 1,
+          "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+        }
+      ]
+    },
+    "callCount": 0,
+    "allCallsHaveOneTerminalReceipt": true,
+    "calls": [],
+    "validationResults": [
+      {
+        "version": 1,
+        "kind": "test",
+        "label": "Required validation",
+        "status": "not-started",
+        "owner": "dope",
+        "command": "scripts/check-phase01.sh",
+        "reason": "Provider or applied source did not reach validation"
+      }
+    ],
+    "directApplied": [],
+    "finalGit": {
+      "head": "52de7a34abfae476779b4900d82bdb865d5ee61a",
+      "clean": true,
+      "headChanged": false,
+      "metadataChanged": false,
+      "statuses": [],
+      "truncated": false
+    }
+  }
+]

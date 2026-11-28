@@ -1,0 +1,13 @@
+{"version":1,"runId":"8735a6b7-a2de-49cd-9d4f-201aaebd8929","sequence":1,"at":"2026-11-28T22:58:58.773Z","kind":"status","summary":"Agent run started","status":"running"}
+{"version":1,"runId":"8735a6b7-a2de-49cd-9d4f-201aaebd8929","sequence":2,"at":"2026-11-28T22:59:00.254Z","kind":"message","summary":"Provider status received"}
+{"version":1,"runId":"8735a6b7-a2de-49cd-9d4f-201aaebd8929","sequence":3,"at":"2026-11-28T22:59:00.825Z","kind":"message","summary":"Provider status received"}
+{"version":1,"runId":"8735a6b7-a2de-49cd-9d4f-201aaebd8929","sequence":4,"at":"2026-11-28T22:59:00.833Z","kind":"message","summary":"Pi session started"}
+{"version":1,"runId":"8735a6b7-a2de-49cd-9d4f-201aaebd8929","sequence":5,"at":"2026-11-28T22:59:00.836Z","kind":"message","summary":"Pi model turn running"}
+{"version":1,"runId":"8735a6b7-a2de-49cd-9d4f-201aaebd8929","sequence":6,"at":"2026-11-28T22:59:16.244Z","kind":"message","summary":"Provider status received"}
+{"version":1,"runId":"8735a6b7-a2de-49cd-9d4f-201aaebd8929","sequence":7,"at":"2026-11-28T22:59:16.420Z","kind":"message","summary":"Provider status received"}
+{"version":1,"runId":"8735a6b7-a2de-49cd-9d4f-201aaebd8929","sequence":8,"at":"2026-11-28T22:59:16.423Z","kind":"message","summary":"Pi model turn ended"}
+{"version":1,"runId":"8735a6b7-a2de-49cd-9d4f-201aaebd8929","sequence":9,"at":"2026-11-28T22:59:16.426Z","kind":"message","summary":"Pi model turn running"}
+{"version":1,"runId":"8735a6b7-a2de-49cd-9d4f-201aaebd8929","sequence":10,"at":"2026-11-28T22:59:19.108Z","kind":"message","summary":"Provider status received"}
+{"version":1,"runId":"8735a6b7-a2de-49cd-9d4f-201aaebd8929","sequence":11,"at":"2026-11-28T22:59:19.120Z","kind":"message","summary":"Pi Work tool stopped at request-parse"}
+{"version":1,"runId":"8735a6b7-a2de-49cd-9d4f-201aaebd8929","sequence":12,"at":"2026-11-28T22:59:19.123Z","kind":"authority","summary":"Execution authority denied"}
+{"version":1,"runId":"8735a6b7-a2de-49cd-9d4f-201aaebd8929","sequence":13,"at":"2026-11-28T22:59:19.312Z","kind":"status","summary":"Direct Work: 0 applied file(s), 0 uncertain file(s); authority denied","status":"failed"}

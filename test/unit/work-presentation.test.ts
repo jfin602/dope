@@ -70,10 +70,12 @@ test('Prepare Work keeps editable settings above a fixed Chat-style composer', (
     assert.match(widget, /composer\.className = 'dope-chat-composer dope-work-prepare-composer'/);
     assert.match(widget, /form\.append\(settings, composer\)/);
     assert.match(widget, /controller\.setValidation\(validation\.value, false\)/);
-    assert.match(widget, /settings\.append\(\.\.\.\(unavailable \? \[readiness\] : \[\]\), toolSection, validationLabel,/);
+    assert.match(widget, /settings\.append\(\.\.\.\(unavailable \? \[readiness\] : \[\]\), modeLabel, modeDetail, directUnavailable, toolSection, validationLabel,/);
     assert.match(widget, /validationLabel\.append\('Validation command \(optional\)', validation\)/);
     assert.match(widget, /toolbar\.append\(more, modelPicker, start\)/);
     assert.match(widget, /menuAction\('Tools for this Work', 'tools', \(\) => toolSection\)/);
+    assert.match(widget, /\{ id: 'Discovery', name: 'Discovery' \}/);
+    assert.match(widget, /Find matches file and directory glob patterns in the selected Work view/);
     assert.match(widget, /this\.aiCenter\?\.openFromWork\(this\.id\)/);
     assert.match(widget, /codicon\(start\.disabled \? 'circle-slash' : 'arrow-up'\)/);
     assert.match(css, /\.dope-work-prepare-settings \{[^}]*flex: 1;[^}]*overflow: auto/);

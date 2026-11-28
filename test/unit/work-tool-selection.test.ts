@@ -41,8 +41,9 @@ test('trusted Work catalog includes the reviewed MCP observation with project an
     assert.equal(unavailable.length, 13);
     assert.ok(unavailable.every(tool => !['read_file', 'list_files', 'edit_file'].includes(tool.id)));
     assert.ok(unavailable.every(tool => tool.projectScope !== 'isolated-candidate'));
-    for (const id of ['find', 'grep', 'bash', 'powershell'])
+    for (const id of ['grep', 'bash', 'powershell'])
         assert.ok(unavailable.find(tool => tool.id === id)?.unavailableReason);
+    assert.equal(unavailable.find(tool => tool.id === 'find')?.available, true);
     assert.equal(unavailable.find(tool => tool.id === 'mcp_godot_server_info')?.available, false);
     assert.match(unavailable.find(tool => tool.id === 'mcp_godot_server_info')?.unavailableReason ?? '',
         /inactive for this project/);
@@ -104,6 +105,28 @@ test('repository and exact validation are opt-in, independently available, and f
     assert.deepEqual(parseWorkToolSelection(prior).tools, []);
     assert.throws(() => parseWorkToolSelection({ ...prior, tools: selection.tools }),
         /Unknown or changed/);
+    const archived = { ...selection, catalogRevision: 5, tools: selection.tools.map(tool =>
+        tool.id === 'inspect_repository' ? { ...tool, schemaRevision: 1,
+            schemaHash: 'e2860a6a7269aefdad8ba983e46b41480a3cab695d1360ee52bbc79d30b1aaa8' } : tool) };
+    assert.deepEqual(parseWorkToolSelection(archived).tools, archived.tools,
+        'historical selection remains readable without becoming a current grant');
+    assert.throws(() => parseWorkToolSelection({ ...archived, catalogRevision: 6 }),
+        /Unknown or changed/);
+    assert.deepEqual(resolveWorkTools({ groups: ['Discovery'], allow: [], deny: [] }, [], false).tools,
+        ['find']);
+});
+
+test('saved repository selections require fresh review after the inspection schema changes', () => {
+    const storage = memory();
+    storage.setItem('dope.work-tool-selection.v1', JSON.stringify({ revision: 2,
+        groups: [], defaults: { [project]: { groups: ['Repository'], allow: [], deny: [] } },
+        drafts: {}, reviewed: [] }));
+    const restarted = new WorkToolPreferences(storage);
+    assert.match(restarted.resolve(project, 'task-new', false).unavailable.join(' '), /fresh tool review/);
+    assert.throws(() => restarted.snapshot(project, 'task-new', 'task-new', 1, target,
+        false, false, 'grant-x', 'isolated'), /Review unavailable/);
+    restarted.saveChoice(project, 'task-new', { groups: ['Repository'], allow: [], deny: [] });
+    assert.deepEqual(restarted.resolve(project, 'task-new', false).unavailable, []);
 });
 
 test('a saved legacy file choice requires review before a new Work approval', () => {

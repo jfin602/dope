@@ -1,0 +1,134 @@
+{
+  "runId": "8735a6b7-a2de-49cd-9d4f-201aaebd8929",
+  "executionMode": "direct",
+  "status": "failed",
+  "basis": {
+    "head": "52de7a34abfae476779b4900d82bdb865d5ee61a",
+    "clean": true,
+    "metadataChanged": false
+  },
+  "toolSelection": {
+    "catalogRevision": 6,
+    "projectUri": "file:///tmp/dope-c14-p4-isolated-reject-KGBijx",
+    "taskId": "4edbd383-127f-4b65-8ca6-53e4d1bdc51a",
+    "grantRevision": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "piVersion": "1.4.0",
+    "executionMode": "direct",
+    "grantId": "d9e74c03-b244-4b66-b192-30f4bdc61056",
+    "tools": [
+      {
+        "id": "read",
+        "schemaRevision": 1,
+        "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+      },
+      {
+        "id": "ls",
+        "schemaRevision": 1,
+        "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+      },
+      {
+        "id": "find",
+        "schemaRevision": 1,
+        "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+      },
+      {
+        "id": "inspect_repository",
+        "schemaRevision": 2,
+        "schemaHash": "ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f"
+      }
+    ]
+  },
+  "grantRevision": 1,
+  "start": "2026-11-28T22:58:58.758Z",
+  "end": "2026-11-28T22:59:19.306Z",
+  "toolCallCount": 2,
+  "oneTerminalPerCall": true,
+  "calls": [
+    {
+      "id": "pi-1",
+      "tool": "find",
+      "request": {
+        "rawArguments": {
+          "limit": 1,
+          "pattern": "src/game.js"
+        },
+        "fields": [
+          "limit",
+          "pattern"
+        ],
+        "argumentType": "object",
+        "piCallIdHash": "b4593581888dc920ecd356970795938bc947c6d4b96d9930126942eae6498a2b"
+      },
+      "terminals": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": {
+            "pattern": "src/game.js",
+            "path": ".",
+            "outputBytes": 41,
+            "rawOutput": "{\"exists\":true,\"results\":[\"src/game.js\"]}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "pi-2",
+      "tool": "find",
+      "request": {
+        "rawArguments": {
+          "limit": 1,
+          "pattern": "../*"
+        },
+        "fields": [
+          "limit",
+          "pattern"
+        ],
+        "argumentType": "object",
+        "piCallIdHash": "7f652885af794dd8bd158972f20620cd146f9ef1a3f760cc9b60027cb67764a7"
+      },
+      "terminals": [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false,
+          "detail": {
+            "rawOutput": "Invalid or unauthorized find request"
+          }
+        }
+      ]
+    }
+  ],
+  "finalValidation": [
+    {
+      "version": 1,
+      "kind": "test",
+      "label": "Required validation",
+      "status": "not-started",
+      "owner": "dope",
+      "command": "scripts/check-phase01.sh",
+      "reason": "Provider or applied source did not reach validation"
+    }
+  ],
+  "finalGit": {
+    "head": "52de7a34abfae476779b4900d82bdb865d5ee61a",
+    "clean": true,
+    "headChanged": false,
+    "metadataChanged": false,
+    "statuses": [],
+    "truncated": false
+  },
+  "candidateDelta": {
+    "version": 1,
+    "effects": []
+  },
+  "authorityDecision": {
+    "allowed": true,
+    "blocked": []
+  }
+}

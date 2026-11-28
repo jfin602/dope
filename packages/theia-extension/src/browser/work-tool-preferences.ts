@@ -5,8 +5,8 @@ const key = WORK_TOOL_PREFERENCES_KEY;
 const initial: WorkToolChoice = { groups: ['Inspect', 'Edit'], allow: [], deny: [] };
 interface Saved { revision: number; groups: WorkToolCustomGroup[];
     defaults: Record<string, WorkToolChoice>; drafts: Record<string, WorkToolChoice>;
-    reviewed?: string[] }
-const blank = (): Saved => ({ revision: 2, groups: [], defaults: {}, drafts: {} });
+    reviewed?: string[]; legacyProjects?: string[]; legacyDrafts?: string[] }
+const blank = (): Saved => ({ revision: 3, groups: [], defaults: {}, drafts: {} });
 const validChoice = (value: unknown): value is WorkToolChoice => !!value && typeof value === 'object' &&
     ['groups', 'allow', 'deny'].every(field => Array.isArray((value as Record<string, unknown>)[field]) &&
         ((value as Record<string, unknown>)[field] as unknown[]).every(item => typeof item === 'string'));
@@ -45,7 +45,7 @@ export class WorkToolPreferences {
     private read(): Saved {
         try {
             const parsed = JSON.parse(this.storage.getItem(key) ?? 'null') as Saved;
-            if ([1, 2].includes(parsed?.revision) && Array.isArray(parsed.groups) &&
+            if ([1, 2, 3].includes(parsed?.revision) && Array.isArray(parsed.groups) &&
                 parsed.defaults && parsed.drafts)
                 return parsed;
         } catch { /* Invalid local preference is inert. */ }
@@ -53,10 +53,18 @@ export class WorkToolPreferences {
     }
     private write(saved: Saved): void { this.storage.setItem(key, JSON.stringify(saved)); }
     private needsLegacyReview(saved: Saved, project: string, task: string): boolean {
-        if (saved.revision !== 1) return false;
         const draft = `${project}\u0000${task}`;
-        return (Object.hasOwn(saved.drafts, draft) || Object.hasOwn(saved.defaults, project)) &&
-            !saved.reviewed?.includes(draft);
+        if (saved.revision === 3 && saved.reviewed?.includes(draft)) return false;
+        if (saved.revision === 3) return !!saved.legacyProjects?.includes(project) ||
+            !!saved.legacyDrafts?.includes(draft);
+        const choice = saved.drafts[draft] ?? saved.defaults[project];
+        if (!choice) return false;
+        if (saved.revision === 1) return true;
+        return this.affected(choice, saved);
+    }
+    private affected(choice: WorkToolChoice, saved: Saved): boolean {
+        return choice.groups.includes('Repository') || choice.allow.includes('inspect_repository') ||
+            choice.groups.some(group => saved.groups.find(item => item.id === group)?.tools.includes('inspect_repository'));
     }
     groups(): WorkToolCustomGroup[] {
         return this.read().groups.filter(group => typeof group.id === 'string' && typeof group.name === 'string' &&
@@ -71,8 +79,15 @@ export class WorkToolPreferences {
     saveChoice(project: string, task: string, choice: WorkToolChoice): void {
         if (!validChoice(choice)) throw new Error('Invalid Work tool choices');
         const saved = this.read(); const draft = `${project}\u0000${task}`;
+        if (saved.revision < 3) {
+            saved.legacyProjects = Object.entries(saved.defaults).filter(([, value]) =>
+                saved.revision === 1 || this.affected(value, saved)).map(([key]) => key);
+            saved.legacyDrafts = Object.entries(saved.drafts).filter(([, value]) =>
+                saved.revision === 1 || this.affected(value, saved)).map(([key]) => key);
+        }
         saved.drafts[draft] = choice;
-        saved.reviewed = [...new Set([...(saved.reviewed ?? []), draft])]; this.write(saved);
+        saved.reviewed = [...new Set([...(saved.revision === 3 ? saved.reviewed ?? [] : []), draft])];
+        saved.revision = 3; this.write(saved);
     }
     saveDefault(project: string, choice: WorkToolChoice): void {
         const saved = this.read(); saved.defaults[project] = choice; this.write(saved);
