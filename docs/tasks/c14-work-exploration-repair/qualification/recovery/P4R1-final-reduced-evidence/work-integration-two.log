@@ -1,0 +1,10 @@
+✔ project switch cannot let an old Prompt Stack scan suppress the new project (9.981815ms)
+✔ direct Work remains attachable when a new project has no Phase Stack folder (2.870198ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 239.935953

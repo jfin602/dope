@@ -1,0 +1,191 @@
+{
+  "recordedAt": "2026-11-29T14:38:37.776468+00:00",
+  "head": "6e68d564b51697791b658c85cd1eaa746c4d1d51",
+  "productVersion": "0.14.0",
+  "piCodingAgentVersion": "1.4.0",
+  "model": {
+    "provider": "local LM Studio",
+    "endpoint": "http://127.0.0.1:1234/v1",
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "contextTokens": 65536,
+    "codingAgentToolProbe": "passed on initial live run and after restart"
+  },
+  "selectedSourceAndBundleHashes": {
+    "package.json": "96fb6db2eaf1dc8bb2b283e841176d6e78bee4a803507aa4260eea7074c5bd95",
+    "packages/pi-runtime/worker.mjs": "addc45a81bab7a14e94c8abababcfbebc890906fec87d29520853a357bbabd18",
+    "packages/theia-extension/src/node/pi-work-execution.ts": "9b9f9888705334c0e4cb838a0e65c3017449c37f96d032dbd0c1ac68c6be7805",
+    "packages/theia-extension/src/node/pi-runtime-host.ts": "b06f08dbe3d672963652723c581b6371332124d3f66b63642a84d555742dd182",
+    "packages/agent-core/src/work-tool-selection.ts": "0a78c767747db4209fbcf255fcad2f4fa215483c100d1e6f9b284acd036dae90",
+    "packages/agent-core/src/node/work-find.ts": "49e92e19f2888d37437a4251b1d01b9e369df2d1d575244ff588dfcbb8590d35",
+    "packages/agent-core/src/node/repository-inspection.ts": "34188521e0c7f79128af096184c5f458eaa8f50f83f34b03f40af220406fb39c",
+    "packages/theia-extension/src/node/history-work-git.ts": "1e9cf8e2bc24a95c833ed64f7da6c2729f4541fcf6e8f322c4685f66db810693",
+    "packages/theia-extension/src/browser/history-widget.ts": "45fd77a14366ca7d5e35b937e35a369b5fd8cfe2ebad980cadf85d2ba78132b9",
+    "packages/theia-extension/src/node/pi-model-bridge.ts": "6cf987981fa453d91b3125d5f78d4db234f9af67e1065cfa8eb69ff86caf11e5",
+    "packages/agent-core/src/node/local-tool-sandbox.ts": "a0ab3c881c8cecc30c1ea8200e0d02ad7de1473d8632bb3c8c600686656d32d6",
+    "apps/browser/lib/backend/main.js": "1718cb2662d0e7864cf2fc68522ce9e7c5bba5c23cb608d978ba8021ca4f4c0a",
+    "apps/browser/lib/frontend/bundle.js": "93b8ed7f26018287b2542c878419eaafdc6ca2f7e2e25a2b1f099b52c03dfc68",
+    "yarn.lock": "7963dc1c264df5820fa2467b9a3449e036e9c30a58c0732b7e11167e656d9e3b"
+  },
+  "matchingRecovery4Seams": {
+    "package.json": true,
+    "packages/pi-runtime/worker.mjs": true,
+    "packages/theia-extension/src/node/pi-work-execution.ts": true,
+    "packages/theia-extension/src/node/pi-runtime-host.ts": true,
+    "packages/agent-core/src/work-tool-selection.ts": true,
+    "packages/agent-core/src/node/work-find.ts": true,
+    "packages/agent-core/src/node/repository-inspection.ts": true,
+    "packages/theia-extension/src/node/history-work-git.ts": true,
+    "packages/theia-extension/src/browser/history-widget.ts": true,
+    "packages/theia-extension/src/node/pi-model-bridge.ts": true,
+    "packages/agent-core/src/node/local-tool-sandbox.ts": true,
+    "apps/browser/lib/backend/main.js": true,
+    "apps/browser/lib/frontend/bundle.js": true,
+    "yarn.lock": true
+  },
+  "priorReportHashes": {
+    "docs/tasks/c14-work-exploration-repair/qualification/P4R1-closeout.md": "74cda7cac013b70a4fb79da1892a74c4cf9287e5af24a9e65344f97b0f63e496",
+    "docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-1-closeout.md": "c126e89179309a1c33818aea45316a560704f18289ec46604178ec3039feebd4",
+    "docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-2-closeout.md": "43a3e69a06c5ed101062b2534dbf91feb81cd2e82c96be6533b94bef2d0a04af",
+    "docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-3-closeout.md": "db7173fe9eb75c0116aced74c0447e79486a6031f22bfa296412b0898b4b61ce",
+    "docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-4-closeout.md": "6cf30193749677ce4963e1aa80d34768f51bb988d751eea7a74c8806b37188e4"
+  },
+  "runs": [
+    {
+      "id": "30a28c4a-997f-437b-b5a0-acce551f674c",
+      "status": "completed",
+      "taskId": "89996384-1bca-4c01-920e-0479e45a7dde",
+      "grantId": "33882b6d-7a3c-4e6d-8c91-779b9a606126",
+      "grantRevision": 1,
+      "executionMode": "direct",
+      "toolSelection": {
+        "catalogRevision": 6,
+        "projectUri": "file:///tmp/dope-c14-p4r1-base-l4wayd06",
+        "taskId": "89996384-1bca-4c01-920e-0479e45a7dde",
+        "grantRevision": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "piVersion": "1.4.0",
+        "executionMode": "direct",
+        "grantId": "33882b6d-7a3c-4e6d-8c91-779b9a606126",
+        "tools": [
+          {
+            "id": "read",
+            "schemaRevision": 1,
+            "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+          },
+          {
+            "id": "ls",
+            "schemaRevision": 1,
+            "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+          },
+          {
+            "id": "find",
+            "schemaRevision": 1,
+            "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+          },
+          {
+            "id": "edit",
+            "schemaRevision": 1,
+            "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+          },
+          {
+            "id": "inspect_repository",
+            "schemaRevision": 2,
+            "schemaHash": "ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f"
+          },
+          {
+            "id": "run_validation",
+            "schemaRevision": 1,
+            "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+          }
+        ]
+      },
+      "directJournal": {
+        "id": "2f591997-a9ac-433c-964e-5551bc2f8da0",
+        "path": ".dope/agent/direct-journals/2f591997-a9ac-433c-964e-5551bc2f8da0.json"
+      },
+      "validationResults": [
+        {
+          "version": 1,
+          "kind": "test",
+          "label": "Required validation",
+          "status": "passed",
+          "durationMs": 210,
+          "owner": "dope",
+          "command": "scripts/check-phase01.sh",
+          "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+          "workspaceId": "5ca1a9aa-c0f4-4e03-83aa-f047f9c7acc1",
+          "exitCode": 0,
+          "stdout": "\u2714 maps a world point into inverted canvas Y (2.117436ms)\n\u2139 tests 1\n\u2139 suites 0\n\u2139 pass 1\n\u2139 fail 0\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 90.344337\n",
+          "stderr": "",
+          "stdoutTruncated": false,
+          "stderrTruncated": false
+        }
+      ],
+      "finalGit": {
+        "head": "b1c3492155f024004ae3bb2d94064dcdaf41b6cd",
+        "clean": false,
+        "headChanged": false,
+        "metadataChanged": false,
+        "statuses": [
+          {
+            "code": " M",
+            "path": "src/game.js"
+          }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "id": "14a740a8-0ae1-4356-977c-6492b939c50d",
+      "status": "cancelled",
+      "taskId": "aaf92fab-f27a-4ea7-b4fe-b76cb8866c29",
+      "grantId": "bc3eb7a5-d3d1-4341-b372-348b4b29cc6f",
+      "grantRevision": 1,
+      "executionMode": "direct",
+      "toolSelection": {
+        "catalogRevision": 6,
+        "projectUri": "file:///tmp/dope-c14-p4r1-base-w1wh_vz0",
+        "taskId": "aaf92fab-f27a-4ea7-b4fe-b76cb8866c29",
+        "grantRevision": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "piVersion": "1.4.0",
+        "executionMode": "direct",
+        "grantId": "bc3eb7a5-d3d1-4341-b372-348b4b29cc6f",
+        "tools": [
+          {
+            "id": "read",
+            "schemaRevision": 1,
+            "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+          },
+          {
+            "id": "edit",
+            "schemaRevision": 1,
+            "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+          }
+        ]
+      },
+      "directJournal": {
+        "id": "bace8eec-c617-425e-9edf-d648ff356fae",
+        "path": ".dope/agent/direct-journals/bace8eec-c617-425e-9edf-d648ff356fae.json"
+      },
+      "validationResults": [],
+      "finalGit": {
+        "head": "671d96a30152d0d5a6cf26c78dbe1ff9b7aecb7c",
+        "clean": false,
+        "headChanged": false,
+        "metadataChanged": false,
+        "statuses": [
+          {
+            "code": " M",
+            "path": "src/game.js"
+          }
+        ],
+        "truncated": false
+      }
+    }
+  ],
+  "dirtyStatus": "M packages/pi-runtime/worker.mjs\n M test/unit/pi-runtime.test.mjs\n M test/unit/work-integration.test.ts\n?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-final-reduced-evidence/\n?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-r4-evidence/\n?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-4-closeout.md"
+}

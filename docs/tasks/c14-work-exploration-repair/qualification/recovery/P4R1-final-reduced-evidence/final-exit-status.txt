@@ -1,0 +1,13 @@
+Recorded: 2026-11-29T14:39:54.820475+00:00
+HEAD: 6e68d564b51697791b658c85cd1eaa746c4d1d51
+Version: 0.14.0
+Selected source/bundle hashes: 14/14 unchanged
+Prior reports: 5/5 unchanged
+git diff --check: PASS
+ M packages/pi-runtime/worker.mjs
+ M test/unit/pi-runtime.test.mjs
+ M test/unit/work-integration.test.ts
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-final-reduced-closeout.md
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-final-reduced-evidence/
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-r4-evidence/
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-4-closeout.md

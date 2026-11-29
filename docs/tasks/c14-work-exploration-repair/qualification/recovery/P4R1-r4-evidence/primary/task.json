@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "3d45686e-a8a2-45ed-baa8-9e43632a7584",
+  "createdAt": "2026-11-29T13:40:03.445Z",
+  "objective": "Inspect this disposable Git fixture without editing. In one real Pi turn, first call ls with the literal JSON arguments {\"path\":null}. Treat its tool feedback as authoritative. Then call ls with {\"path\":\"scripts/\"}. Also call ls for ./scripts/, find with pattern * and path scripts/ and ./scripts/, and inspect_repository search for node --test in scripts/ and ./scripts/. Report each actual tool result and do not infer a call from prose.",
+  "instructions": "Inspect this disposable Git fixture without editing. In one real Pi turn, first call ls with the literal JSON arguments {\"path\":null}. Treat its tool feedback as authoritative. Then call ls with {\"path\":\"scripts/\"}. Also call ls for ./scripts/, find with pattern * and path scripts/ and ./scripts/, and inspect_repository search for node --test in scripts/ and ./scripts/. Report each actual tool result and do not infer a call from prose.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "direct",
+  "completion": {
+    "validation": [],
+    "requireValidationPass": false
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

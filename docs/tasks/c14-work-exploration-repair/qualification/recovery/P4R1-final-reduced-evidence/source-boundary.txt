@@ -1,0 +1,28 @@
+Recorded: 2026-11-29T14:25:49Z
+6e68d564b51697791b658c85cd1eaa746c4d1d51
+## main...origin/main
+ M packages/pi-runtime/worker.mjs
+ M test/unit/pi-runtime.test.mjs
+ M test/unit/work-integration.test.ts
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-final-reduced-evidence/
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-r4-evidence/
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-4-closeout.md
+0.14.0
+1.4.0
+addc45a81bab7a14e94c8abababcfbebc890906fec87d29520853a357bbabd18  packages/pi-runtime/worker.mjs
+ef2e5bae14e309fbf480ed9a60dfaa4cb3ff5c5b692d1bd58dec8045b720bc16  test/unit/pi-runtime.test.mjs
+e8682364ce9fa334eb47e65436171ff2a4997efd5f96267b8ea172393a30a86e  test/unit/work-integration.test.ts
+2d32f56f70cd18a3e4597df84ee583d463a6d82f8524f9a5c9ec5015b1f953ec  packages/theia-extension/src/node/agent-execution-runtime.ts
+1f434dab1fc9271b6e1582a167512f5e24fbbe14f95488973a89a77f19384fd6  packages/theia-extension/src/node/agent-runtime-backend.ts
+6cf987981fa453d91b3125d5f78d4db234f9af67e1065cfa8eb69ff86caf11e5  packages/theia-extension/src/node/pi-model-bridge.ts
+6276ef4e2b4dfb77fc0e08fccf5caa93cc847e333f0bd09de2aff735ae18ce7a  packages/theia-extension/src/browser/work-selection-controller.ts
+6d66605d4ba4b950209aaf50323cad88210d4864492de98a532210793af3f22e  packages/theia-extension/src/browser/phase-stack-controller.ts
+0a78c767747db4209fbcf255fcad2f4fa215483c100d1e6f9b284acd036dae90  packages/agent-core/src/work-tool-selection.ts
+1a5859caa59a8e253785e06cc9ee41fb6f8921220aedfc2ddad16c8a4e794edf  packages/agent-core/src/node/direct-work-journal.ts
+1718cb2662d0e7864cf2fc68522ce9e7c5bba5c23cb608d978ba8021ca4f4c0a  apps/browser/lib/backend/main.js
+93b8ed7f26018287b2542c878419eaafdc6ca2f7e2e25a2b1f099b52c03dfc68  apps/browser/lib/frontend/bundle.js
+74cda7cac013b70a4fb79da1892a74c4cf9287e5af24a9e65344f97b0f63e496  docs/tasks/c14-work-exploration-repair/qualification/P4R1-closeout.md
+c126e89179309a1c33818aea45316a560704f18289ec46604178ec3039feebd4  docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-1-closeout.md
+43a3e69a06c5ed101062b2534dbf91feb81cd2e82c96be6533b94bef2d0a04af  docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-2-closeout.md
+db7173fe9eb75c0116aced74c0447e79486a6031f22bfa296412b0898b4b61ce  docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-3-closeout.md
+6cf30193749677ce4963e1aa80d34768f51bb988d751eea7a74c8806b37188e4  docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-4-closeout.md

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "runId": "30a28c4a-997f-437b-b5a0-acce551f674c",
+  "taskId": "89996384-1bca-4c01-920e-0479e45a7dde",
+  "decisionFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+  "generation": 0,
+  "recordedAt": "2026-11-29T14:23:45.282Z",
+  "reanalysisNeeded": true,
+  "paths": [
+    {
+      "path": "src/game.js",
+      "sourceFingerprint": "c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6",
+      "status": "unknown",
+      "nodeIds": [],
+      "evidenceIds": [],
+      "reason": "missing-map"
+    }
+  ]
+}

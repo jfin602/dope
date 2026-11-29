@@ -1,0 +1,5 @@
+{"path":null} => {}
+{"path":"scripts/","extra":"x"} => {"path":"scripts/","extra":"x"}
+{"path":[]} => ERROR Validation failed for tool "ls":
+{"path":7} => {"path":"7"}
+{"path":"scripts/"} => {"path":"scripts/"}

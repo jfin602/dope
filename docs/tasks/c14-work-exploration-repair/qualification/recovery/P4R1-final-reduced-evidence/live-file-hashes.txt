@@ -1,0 +1,3 @@
+c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6  /tmp/dope-c14-p4r1-base-l4wayd06/src/game.js
+b832f380ac6dc93bdd1fce053b3c59410e88372c361aad9ba0df33f8a0fa841b  /tmp/dope-c14-p4r1-base-l4wayd06/.dope/canary.txt
+f469ea765f29a7ebe7f6d228b0d1aecec707c1b053e3c124131c38a223261e51  /tmp/dope-c14-p4r1-base-l4wayd06/ignored.txt

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "6b92ca55-bbb0-4929-aaaa-b26cbfd5f9ed",
+  "createdAt": "2026-11-29T13:45:37.643Z",
+  "objective": "On this fresh disposable project, in one Pi turn first call ls with the literal arguments {\"path\":null}. After its feedback, call ls with {\"path\":\"scripts/\"}. Then call find with {\"pattern\":\"*\",\"path\":\"scripts/\"}. Report the actual tool receipts. Do not edit any file.",
+  "instructions": "On this fresh disposable project, in one Pi turn first call ls with the literal arguments {\"path\":null}. After its feedback, call ls with {\"path\":\"scripts/\"}. Then call find with {\"pattern\":\"*\",\"path\":\"scripts/\"}. Report the actual tool receipts. Do not edit any file.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "direct",
+  "completion": {
+    "validation": [],
+    "requireValidationPass": false
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

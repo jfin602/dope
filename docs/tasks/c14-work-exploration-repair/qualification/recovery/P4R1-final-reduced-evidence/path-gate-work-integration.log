@@ -1,0 +1,12 @@
+✔ Work navigation restores independent Chat and completed stack without mutation; reopened transcript starts at the beginning (548.028749ms)
+✔ project switch cannot let an old Prompt Stack scan suppress the new project (2.127218ms)
+✔ direct Work remains attachable when a new project has no Phase Stack folder (1.746341ms)
+✔ Work detail records unsupported steering and review-only action decisions with map impact evidence (2.163084ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 770.448165

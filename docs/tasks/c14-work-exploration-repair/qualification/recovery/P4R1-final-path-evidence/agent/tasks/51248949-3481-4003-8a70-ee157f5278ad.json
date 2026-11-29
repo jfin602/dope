@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "id": "51248949-3481-4003-8a70-ee157f5278ad",
+  "createdAt": "2026-11-29T15:10:29.543Z",
+  "objective": "Read-only qualification on this fresh disposable fixture. Wait for my follow-up path. Do not call tools yet. Do not edit files.",
+  "instructions": "Read-only qualification on this fresh disposable fixture. Wait for my follow-up path. Do not call tools yet. Do not edit files.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "exact",
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "direct",
+  "completion": {
+    "validation": [],
+    "requireValidationPass": false
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

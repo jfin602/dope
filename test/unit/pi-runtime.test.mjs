@@ -1835,6 +1835,63 @@ test('Pi Work registers pinned Pi schemas and relays only selected whole-operati
   }
 });
 
+test('Pi Work distinguishes explicit null from omitted list path before broker validation', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'dope-pi-null-path-'));
+  const originalFetch = globalThis.fetch;
+  const originalWrite = process.stdout.write;
+  const forwarded = [];
+  let turn = 0;
+  try {
+    process.stdout.write = function (chunk, ...args) {
+      try {
+        const frame = JSON.parse(String(chunk));
+        if (frame.tool) {
+          forwarded.push(frame.tool);
+          queueMicrotask(() => { void dispatch({ type: 'tool-result', requestId: frame.id,
+            toolId: frame.tool.id, result: frame.tool.argumentError ?
+              { status: 'failed', output: 'INVALID_ARGUMENTS' } :
+              { status: 'completed', output: frame.tool.arguments.path ? 'check-phase01.sh' : 'scripts/' } }); });
+          return true;
+        }
+      } catch { /* ordinary output */ }
+      return originalWrite.call(this, chunk, ...args);
+    };
+    globalThis.fetch = async (_url, options) => {
+      const body = JSON.parse(String(options.body));
+      assert.deepEqual(body.tools.map(tool => tool.function.name), ['ls']);
+      const call = [
+        { path: null }, {}, { path: 'scripts/' }
+      ][turn];
+      const choices = turn++ < 3 ? [
+        { index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0,
+          id: `ls-${turn}`, type: 'function', function: { name: 'ls',
+            arguments: JSON.stringify(call) } }] }, finish_reason: null },
+        { index: 0, delta: {}, finish_reason: 'tool_calls' }
+      ] : [
+        { index: 0, delta: { role: 'assistant', content: 'Done.' }, finish_reason: null },
+        { index: 0, delta: {}, finish_reason: 'stop' }
+      ];
+      return new Response(choices.map((choice, index) => `data: ${JSON.stringify({
+        id: `null-path-${turn}-${index}`, object: 'chat.completion.chunk', created: 1,
+        model: 'offline-fixture', choices: [choice] })}\n\n`).join('') + 'data: [DONE]\n\n',
+      { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    };
+    await dispatch({ type: 'open', mode: 'work', cwd, model, workToolNames: ['ls'] });
+    const answer = await dispatch({ type: 'work', id: 84, prompt: 'List paths.' });
+    assert.equal(answer.text, 'Done.');
+    assert.deepEqual(forwarded.map(call => ({ args: call.arguments, error: call.argumentError })), [
+      { args: {}, error: true },
+      { args: {}, error: false },
+      { args: { path: 'scripts/' }, error: false }
+    ]);
+  } finally {
+    process.stdout.write = originalWrite;
+    globalThis.fetch = originalFetch;
+    await dispatch({ type: 'close' });
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
 test('Pi Work retains one embedded session across sequential model turns', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'dope-pi-work-sequential-'));
   const originalFetch = globalThis.fetch;

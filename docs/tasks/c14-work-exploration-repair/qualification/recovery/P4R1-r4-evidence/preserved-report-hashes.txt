@@ -1,0 +1,6 @@
+3a87441b564f0656c8963571ad01dea8b6119972dfe6630107d9584c94125b85  docs/tasks/c14-work-exploration-repair/qualification/P3-closeout.md
+633d8c465efcfb5aef35ee3be2b192bb6bfb8339b5da4e9cf6223472863aa9be  docs/tasks/c14-work-exploration-repair/qualification/P4-find-closeout.md
+74cda7cac013b70a4fb79da1892a74c4cf9287e5af24a9e65344f97b0f63e496  docs/tasks/c14-work-exploration-repair/qualification/P4R1-closeout.md
+c126e89179309a1c33818aea45316a560704f18289ec46604178ec3039feebd4  docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-1-closeout.md
+43a3e69a06c5ed101062b2534dbf91feb81cd2e82c96be6533b94bef2d0a04af  docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-2-closeout.md
+db7173fe9eb75c0116aced74c0447e79486a6031f22bfa296412b0898b4b61ce  docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-3-closeout.md

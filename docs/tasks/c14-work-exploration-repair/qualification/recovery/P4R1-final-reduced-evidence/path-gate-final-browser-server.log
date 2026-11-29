@@ -1,0 +1,348 @@
+yarn workspace v1.22.22
+yarn run v1.22.22
+$ theia start --plugins=local-dir:../../plugins --port 3004
+Backend main: entry point loaded [0.649 s since backend process start]
+Backend server: loading modules... [0.654 s since backend process start]
+Backend server: container created [0.973 s since backend process start]
+Backend server: modules loaded [1.609 s since backend process start]
+Backend server: resolving application [1.640 s since backend process start]
+2026-11-29T15:08:11.114Z core:Stopwatch WARN Backend UY.initialize took longer than the expected maximum 50 milliseconds: 220.7 ms [1.879 s since backend process start]
+2026-11-29T15:08:11.115Z core:Stopwatch WARN Backend Object.initialize took longer than the expected maximum 50 milliseconds: 217.6 ms [1.879 s since backend process start]
+2026-11-29T15:08:11.115Z plugin-ext:PluginApiContribution INFO Configuring to accept webviews on '^.+\.webview\..+$' hostname.
+2026-11-29T15:08:11.115Z core:Stopwatch WARN Backend dxt.initialize took longer than the expected maximum 50 milliseconds: 219.8 ms [1.881 s since backend process start]
+2026-11-29T15:08:11.129Z core:BackendApplication INFO configured all backend app contributions
+2026-11-29T15:08:11.158Z core:EnvVariablesServerImpl INFO Configuration directory URI: 'file:///home/jfin/.theia'
+2026-11-29T15:08:11.162Z core:BackendApplication INFO Theia app listening on http://127.0.0.1:3004.
+2026-11-29T15:08:11.164Z core:SettingServiceImpl INFO Settings file not found at '/home/jfin/.theia/backend-settings.json'. Falling back to defaults.
+2026-11-29T15:08:11.166Z plugin-ext:LocalPluginDeployerResolver WARN The local plugin referenced by local-dir:/home/jfin/.theia/plugins does not exist.
+2026-11-29T15:08:11.182Z core:Stopwatch WARN Backend See.onStart took longer than the expected maximum 50 milliseconds: 51.0 ms [1.949 s since backend process start]
+2026-11-29T15:08:11.183Z core:Stopwatch INFO Backend application startup sequence completed (async work may still be pending): 62.5 ms [1.950 s since backend process start]
+2026-11-29T15:08:11.183Z core:Stopwatch INFO All backend contributions settled: 308.3 ms [1.950 s since backend process start]
+2026-11-29T15:08:11.303Z core:Stopwatch INFO Resolve plugins list: 138.3 ms [2.070 s since backend process start]
+2026-11-29T15:08:11.513Z core:Stopwatch INFO Deploy batch of 94 accepted plugins: 210.4 ms [2.281 s since backend process start]
+2026-11-29T15:08:11.513Z core:Stopwatch INFO Deploy plugins list: 349.4 ms [2.281 s since backend process start]
+2026-11-29T15:08:17.519Z core:WebsocketFrontendConnectionService INFO creating connection for 441ad485-fa76-4351-80d4-41a51d4e945d
+2026-11-29T15:08:17.982Z core:PreferenceSchemaServiceImpl WARN Default overrides registered for these keys, but preferences not registered [ 'jestrunner.enableTestExplorer' ]
+2026-11-29T15:08:18.157Z core:FrontendStopwatch INFO Start frontend contributions: 256.8 ms [1.893 s since frontend page start]
+2026-11-29T15:08:18.157Z core:FrontendApplicationStateService INFO Changed application state from 'init' to 'started_contributions'.
+2026-11-29T15:08:18.159Z core:FrontendApplicationStateService INFO Changed application state from 'started_contributions' to 'attached_shell'.
+2026-11-29T15:08:18.159Z core:ShellLayoutRestorer INFO >>> Restoring the layout state...
+2026-11-29T15:08:18.210Z core:FrontendStopwatch INFO [bfbed443-335d-4e98-8ec4-7f92224b09b8] Waiting for backend deployment: 70.0 ms [1.962 s since frontend page start]
+2026-11-29T15:08:18.382Z core:FrontendStopwatch INFO [bfbed443-335d-4e98-8ec4-7f92224b09b8] Sync of 94 plugins: 174.9 ms [2.137 s since frontend page start]
+2026-11-29T15:08:18.403Z core:ShellLayoutRestorer INFO <<< Nothing to restore.
+2026-11-29T15:08:18.681Z plugin-ext:HostedPluginProcess INFO [hosted-plugin: 167009] PLUGIN_HOST(167009) starting instance
+2026-11-29T15:08:18.722Z plugin-ext:HostedPluginSupport INFO [bfbed443-335d-4e98-8ec4-7f92224b09b8] Loading plugin contributions
+2026-11-29T15:08:18.722Z core:PreferenceSchemaServiceImpl WARN Trying to register default override for non-existent preference: workbench.editor.restoreViewState
+2026-11-29T15:08:18.722Z core:PreferenceSchemaServiceImpl WARN Trying to register default override for non-existent preference: workbench.editor.restoreViewState
+2026-11-29T15:08:18.722Z core:FrontendStopwatch INFO [bfbed443-335d-4e98-8ec4-7f92224b09b8] Load contributions of 94 plugins: 202.9 ms [2.455 s since frontend page start]
+2026-11-29T15:08:18.747Z monaco:TextmateRegistry WARN 'cpp' language is remapped from 'source.cpp.embedded.macro' to 'source.cpp' scope
+2026-11-29T15:08:18.747Z monaco:TextmateRegistry WARN a registered grammar configuration for 'cpp' language is overridden
+2026-11-29T15:08:18.748Z plugin-ext:PluginContributionHandler WARN [bfbed443-335d-4e98-8ec4-7f92224b09b8][vscode.html]: Language for 'source.smarty' not found.
+2026-11-29T15:08:18.750Z plugin-ext:PluginContributionHandler WARN [bfbed443-335d-4e98-8ec4-7f92224b09b8][vscode.markdown]: Language for 'meta.embedded.block.vs_net' not found.
+2026-11-29T15:08:18.750Z plugin-ext:PluginContributionHandler WARN [bfbed443-335d-4e98-8ec4-7f92224b09b8][vscode.markdown]: Language for 'meta.embedded.block.dosbatch' not found.
+2026-11-29T15:08:18.750Z plugin-ext:PluginContributionHandler WARN [bfbed443-335d-4e98-8ec4-7f92224b09b8][vscode.markdown]: Language for 'meta.embedded.block.coffee' not found.
+2026-11-29T15:08:18.750Z plugin-ext:PluginContributionHandler WARN [bfbed443-335d-4e98-8ec4-7f92224b09b8][vscode.markdown]: Language for 'meta.embedded.block.objc' not found.
+2026-11-29T15:08:18.751Z plugin-ext:PluginContributionHandler WARN [bfbed443-335d-4e98-8ec4-7f92224b09b8][vscode.markdown]: Language for 'meta.embedded.block.perl6' not found.
+2026-11-29T15:08:18.751Z plugin-ext:PluginContributionHandler WARN [bfbed443-335d-4e98-8ec4-7f92224b09b8][vscode.markdown]: Language for 'meta.embedded.block.scala' not found.
+2026-11-29T15:08:18.752Z monaco:TextmateRegistry WARN 'php' language is remapped from 'source.php' to 'text.html.php' scope
+2026-11-29T15:08:18.752Z monaco:TextmateRegistry WARN a registered grammar configuration for 'php' language is overridden
+2026-11-29T15:08:19.559Z core:FrontendStopwatch WARN Frontend Vg.initializeLayout took longer than the expected maximum 100 milliseconds: 1129.2 ms [3.310 s since frontend page start]
+2026-11-29T15:08:19.652Z core:FrontendStopwatch INFO Initialize the workbench layout: 1484.7 ms [3.399 s since frontend page start]
+2026-11-29T15:08:19.658Z core:FrontendApplicationStateService INFO Changed application state from 'attached_shell' to 'initialized_layout'.
+2026-11-29T15:08:20.196Z core:FrontendStopwatch WARN Frontend Krn.onDidInitializeLayout took longer than the expected maximum 100 milliseconds: 505.5 ms [3.951 s since frontend page start]
+2026-11-29T15:08:20.434Z plugin-host INFO PLUGIN_HOST(167009): PluginManagerExtImpl/init()
+2026-11-29T15:08:20.542Z plugin-manager WARN Unsupported activation events: onProfile, onProfile:github, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:08:20.542Z plugin-manager WARN Unsupported activation events: onOpenExternalUri:http, onOpenExternalUri:https, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:08:20.542Z plugin-manager WARN Unsupported activation events: onWalkthrough:nodejsWelcome, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:08:20.542Z plugin-manager WARN Unsupported activation events: onEditSession:file, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:08:20.542Z plugin-manager WARN Unsupported activation events: onTerminalShellIntegration:*, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:08:20.542Z plugin-manager WARN Unsupported activation events: onTunnel, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:08:20.624Z ai-core:DefaultSkillService INFO Loaded 20 skills
+2026-11-29T15:08:20.877Z plugin-ext:HostedPluginSupport INFO [bfbed443-335d-4e98-8ec4-7f92224b09b8] Starting plugins.
+2026-11-29T15:08:21.157Z core:Stopwatch INFO Frontend application startup sequence completed (async work may still be pending): 3216.2 ms [11.925 s since backend process start]
+2026-11-29T15:08:21.158Z core:FrontendStopwatch INFO Replace loading indicator with ready workbench UI (animation): 905.3 ms [4.913 s since frontend page start]
+2026-11-29T15:08:21.158Z core:FrontendApplicationStateService INFO Changed application state from 'initialized_layout' to 'ready'.
+2026-11-29T15:08:21.158Z core:FrontendStopwatch INFO All frontend contributions settled: 3277.4 ms [4.913 s since frontend page start]
+2026-11-29T15:08:21.192Z core:FrontendStopwatch INFO [bfbed443-335d-4e98-8ec4-7f92224b09b8] Start of 94 plugins: 2489.1 ms [4.947 s since frontend page start]
+2026-11-29T15:08:31.369Z core:ApplicationShell WARN Widget was activated, but did not accept focus after 2000ms: dope-chat-panel:00000000-0000-4000-8000-000000000004
+2026-11-29T15:11:14.136Z core:WebsocketFrontendConnectionService INFO creating connection for 9d70da61-0373-4636-9ebb-338bf83484b3
+2026-11-29T15:11:14.610Z core:PreferenceSchemaServiceImpl WARN Default overrides registered for these keys, but preferences not registered [ 'jestrunner.enableTestExplorer' ]
+2026-11-29T15:11:14.726Z core:FrontendStopwatch INFO Start frontend contributions: 242.1 ms [2.931 s since frontend page start]
+2026-11-29T15:11:14.741Z core:FrontendApplicationStateService INFO Changed application state from 'init' to 'started_contributions'.
+2026-11-29T15:11:14.741Z core:FrontendApplicationStateService INFO Changed application state from 'started_contributions' to 'attached_shell'.
+2026-11-29T15:11:14.741Z core:ShellLayoutRestorer INFO >>> Restoring the layout state...
+2026-11-29T15:11:14.746Z core:FrontendStopwatch INFO [6dab6f76-169b-424d-8e55-1b262bcebd9d] Waiting for backend deployment: 40.3 ms [2.971 s since frontend page start]
+2026-11-29T15:11:15.234Z core:FrontendStopwatch INFO [6dab6f76-169b-424d-8e55-1b262bcebd9d] Sync of 94 plugins: 488.6 ms [3.460 s since frontend page start]
+2026-11-29T15:11:15.251Z core:ShellLayoutRestorer INFO <<< Nothing to restore.
+2026-11-29T15:11:15.444Z plugin-ext:HostedPluginProcess INFO [hosted-plugin: 170738] PLUGIN_HOST(170738) starting instance
+2026-11-29T15:11:15.569Z plugin-ext:HostedPluginSupport INFO [6dab6f76-169b-424d-8e55-1b262bcebd9d] Loading plugin contributions
+2026-11-29T15:11:15.570Z core:PreferenceSchemaServiceImpl WARN Trying to register default override for non-existent preference: workbench.editor.restoreViewState
+2026-11-29T15:11:15.570Z core:PreferenceSchemaServiceImpl WARN Trying to register default override for non-existent preference: workbench.editor.restoreViewState
+2026-11-29T15:11:15.570Z core:FrontendStopwatch INFO [6dab6f76-169b-424d-8e55-1b262bcebd9d] Load contributions of 94 plugins: 154.5 ms [3.778 s since frontend page start]
+2026-11-29T15:11:15.580Z monaco:TextmateRegistry WARN 'cpp' language is remapped from 'source.cpp.embedded.macro' to 'source.cpp' scope
+2026-11-29T15:11:15.581Z monaco:TextmateRegistry WARN a registered grammar configuration for 'cpp' language is overridden
+2026-11-29T15:11:15.581Z plugin-ext:PluginContributionHandler WARN [6dab6f76-169b-424d-8e55-1b262bcebd9d][vscode.html]: Language for 'source.smarty' not found.
+2026-11-29T15:11:15.582Z plugin-ext:PluginContributionHandler WARN [6dab6f76-169b-424d-8e55-1b262bcebd9d][vscode.markdown]: Language for 'meta.embedded.block.vs_net' not found.
+2026-11-29T15:11:15.582Z plugin-ext:PluginContributionHandler WARN [6dab6f76-169b-424d-8e55-1b262bcebd9d][vscode.markdown]: Language for 'meta.embedded.block.dosbatch' not found.
+2026-11-29T15:11:15.582Z plugin-ext:PluginContributionHandler WARN [6dab6f76-169b-424d-8e55-1b262bcebd9d][vscode.markdown]: Language for 'meta.embedded.block.coffee' not found.
+2026-11-29T15:11:15.582Z plugin-ext:PluginContributionHandler WARN [6dab6f76-169b-424d-8e55-1b262bcebd9d][vscode.markdown]: Language for 'meta.embedded.block.objc' not found.
+2026-11-29T15:11:15.582Z plugin-ext:PluginContributionHandler WARN [6dab6f76-169b-424d-8e55-1b262bcebd9d][vscode.markdown]: Language for 'meta.embedded.block.perl6' not found.
+2026-11-29T15:11:15.582Z plugin-ext:PluginContributionHandler WARN [6dab6f76-169b-424d-8e55-1b262bcebd9d][vscode.markdown]: Language for 'meta.embedded.block.scala' not found.
+2026-11-29T15:11:15.583Z monaco:TextmateRegistry WARN 'php' language is remapped from 'source.php' to 'text.html.php' scope
+2026-11-29T15:11:15.583Z monaco:TextmateRegistry WARN a registered grammar configuration for 'php' language is overridden
+2026-11-29T15:11:16.368Z core:FrontendStopwatch WARN Frontend Vg.initializeLayout took longer than the expected maximum 100 milliseconds: 1071.2 ms [4.593 s since frontend page start]
+2026-11-29T15:11:16.420Z core:FrontendStopwatch INFO Initialize the workbench layout: 1700.5 ms [4.643 s since frontend page start]
+2026-11-29T15:11:16.423Z core:FrontendApplicationStateService INFO Changed application state from 'attached_shell' to 'initialized_layout'.
+2026-11-29T15:11:16.859Z core:FrontendStopwatch WARN Frontend Krn.onDidInitializeLayout took longer than the expected maximum 100 milliseconds: 417.0 ms [5.086 s since frontend page start]
+2026-11-29T15:11:17.118Z plugin-host INFO PLUGIN_HOST(170738): PluginManagerExtImpl/init()
+2026-11-29T15:11:17.336Z plugin-manager WARN Unsupported activation events: onProfile, onProfile:github, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:11:17.336Z plugin-manager WARN Unsupported activation events: onOpenExternalUri:http, onOpenExternalUri:https, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:11:17.336Z plugin-manager WARN Unsupported activation events: onWalkthrough:nodejsWelcome, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:11:17.336Z plugin-manager WARN Unsupported activation events: onEditSession:file, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:11:17.336Z plugin-manager WARN Unsupported activation events: onTerminalShellIntegration:*, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:11:17.336Z plugin-manager WARN Unsupported activation events: onTunnel, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:11:17.468Z ai-core:DefaultSkillService INFO Loaded 20 skills
+2026-11-29T15:11:17.826Z core:Stopwatch INFO Frontend application startup sequence completed (async work may still be pending): 3265.0 ms [188.593 s since backend process start]
+2026-11-29T15:11:17.826Z core:FrontendStopwatch INFO Replace loading indicator with ready workbench UI (animation): 917.0 ms [6.053 s since frontend page start]
+2026-11-29T15:11:17.826Z core:FrontendApplicationStateService INFO Changed application state from 'initialized_layout' to 'ready'.
+2026-11-29T15:11:17.826Z core:FrontendStopwatch INFO All frontend contributions settled: 3363.8 ms [6.053 s since frontend page start]
+2026-11-29T15:11:17.852Z plugin-ext:HostedPluginSupport INFO [6dab6f76-169b-424d-8e55-1b262bcebd9d] Starting plugins.
+2026-11-29T15:11:18.235Z core:FrontendStopwatch INFO [6dab6f76-169b-424d-8e55-1b262bcebd9d] Start of 94 plugins: 2678.9 ms [6.458 s since frontend page start]
+2026-11-29T15:11:33.878Z core:ApplicationShell WARN Widget was activated, but did not accept focus after 2000ms: dope-chat-panel:00000000-0000-4000-8000-000000000004
+2026-11-29T15:12:05.869Z core:FrontendApplicationStateService INFO Changed application state from 'ready' to 'closing_window'.
+2026-11-29T15:12:05.870Z core:ShellLayoutRestorer INFO >>> Storing the layout...
+2026-11-29T15:12:05.870Z core:ShellLayoutRestorer INFO <<< The layout has been successfully stored.
+2026-11-29T15:12:05.870Z core:FrontendApplication INFO >>> Stopping frontend contributions...
+2026-11-29T15:12:05.870Z core:FrontendApplication INFO <<< All frontend contributions have been stopped.
+2026-11-29T15:12:05.882Z core:WebsocketFrontendConnectionService INFO socket closed
+2026-11-29T15:12:05.882Z core:WebsocketFrontendConnectionService INFO closing connection for 441ad485-fa76-4351-80d4-41a51d4e945d
+2026-11-29T15:12:05.882Z core:DefaultMessagingService INFO Closing channel on service path '/localization-server'.
+2026-11-29T15:12:05.882Z core:DefaultMessagingService INFO Closing channel on service path '/os'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/logger'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/commands'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/messageService'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/remote-filesystem'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/envs'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/workspace'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/quickInput'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/stopwatch'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/application'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/i18n'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/debug'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/task'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/quickPick'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/shell-terminal'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/search'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/hostedPlugin'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/plugin-ext'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/plugin-paths'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/vsx-registry'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/ai-registry'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/ai-role-policy'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/history-focus'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/cli-preferences'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/mcpservermanagerserver'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/mcpservermanager'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/mcpOAuthFrontendDelegate'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/request-service'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/search-in-workspace'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/vsx-environment'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/terminals/1175120277'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/keyStore'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/languagePackService'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/software-map'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/model-connections'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/agent-runtime'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/roadmap'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/history-planning'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/visual-planning'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/chat/00000000-0000-4000-8000-000000000001'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/chat/00000000-0000-4000-8000-000000000002'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/history'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/ai-credentials'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/codex-auth'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/mcp-servers'.
+2026-11-29T15:12:05.883Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/mcp-project-activation'.
+2026-11-29T15:12:07.621Z core:WebsocketFrontendConnectionService INFO creating connection for 51189da2-4da6-49a2-bca3-b4f9b9f0bf71
+2026-11-29T15:12:07.930Z core:PreferenceSchemaServiceImpl WARN Default overrides registered for these keys, but preferences not registered [ 'jestrunner.enableTestExplorer' ]
+2026-11-29T15:12:07.975Z core:FrontendStopwatch INFO Start frontend contributions: 106.4 ms [2.126 s since frontend page start]
+2026-11-29T15:12:07.975Z core:FrontendApplicationStateService INFO Changed application state from 'init' to 'started_contributions'.
+2026-11-29T15:12:07.975Z core:FrontendApplicationStateService INFO Changed application state from 'started_contributions' to 'attached_shell'.
+2026-11-29T15:12:07.975Z core:ShellLayoutRestorer INFO >>> Restoring the layout state...
+2026-11-29T15:12:07.986Z core:FrontendStopwatch INFO [a9ab4056-2953-42a8-9246-26e7d581efc4] Waiting for backend deployment: 17.2 ms [2.143 s since frontend page start]
+2026-11-29T15:12:08.138Z core:FrontendStopwatch INFO [a9ab4056-2953-42a8-9246-26e7d581efc4] Sync of 94 plugins: 153.3 ms [2.296 s since frontend page start]
+2026-11-29T15:12:08.213Z plugin-ext:HostedPluginProcess INFO [hosted-plugin: 171847] PLUGIN_HOST(171847) starting instance
+2026-11-29T15:12:08.342Z plugin-ext:HostedPluginSupport INFO [a9ab4056-2953-42a8-9246-26e7d581efc4] Loading plugin contributions
+2026-11-29T15:12:08.342Z core:PreferenceSchemaServiceImpl WARN Trying to register default override for non-existent preference: workbench.editor.restoreViewState
+2026-11-29T15:12:08.342Z core:PreferenceSchemaServiceImpl WARN Trying to register default override for non-existent preference: workbench.editor.restoreViewState
+2026-11-29T15:12:08.342Z core:FrontendStopwatch INFO [a9ab4056-2953-42a8-9246-26e7d581efc4] Load contributions of 94 plugins: 94.9 ms [2.496 s since frontend page start]
+2026-11-29T15:12:08.392Z core:ShellLayoutRestorer INFO <<< The layout has been successfully restored.
+2026-11-29T15:12:08.392Z core:FrontendStopwatch INFO Initialize the workbench layout: 415.4 ms [2.548 s since frontend page start]
+2026-11-29T15:12:08.392Z core:FrontendApplicationStateService INFO Changed application state from 'attached_shell' to 'initialized_layout'.
+2026-11-29T15:12:08.430Z monaco:TextmateRegistry WARN 'cpp' language is remapped from 'source.cpp.embedded.macro' to 'source.cpp' scope
+2026-11-29T15:12:08.430Z monaco:TextmateRegistry WARN a registered grammar configuration for 'cpp' language is overridden
+2026-11-29T15:12:08.430Z plugin-ext:PluginContributionHandler WARN [a9ab4056-2953-42a8-9246-26e7d581efc4][vscode.html]: Language for 'source.smarty' not found.
+2026-11-29T15:12:08.431Z plugin-ext:PluginContributionHandler WARN [a9ab4056-2953-42a8-9246-26e7d581efc4][vscode.markdown]: Language for 'meta.embedded.block.vs_net' not found.
+2026-11-29T15:12:08.431Z plugin-ext:PluginContributionHandler WARN [a9ab4056-2953-42a8-9246-26e7d581efc4][vscode.markdown]: Language for 'meta.embedded.block.dosbatch' not found.
+2026-11-29T15:12:08.431Z plugin-ext:PluginContributionHandler WARN [a9ab4056-2953-42a8-9246-26e7d581efc4][vscode.markdown]: Language for 'meta.embedded.block.coffee' not found.
+2026-11-29T15:12:08.431Z plugin-ext:PluginContributionHandler WARN [a9ab4056-2953-42a8-9246-26e7d581efc4][vscode.markdown]: Language for 'meta.embedded.block.objc' not found.
+2026-11-29T15:12:08.431Z plugin-ext:PluginContributionHandler WARN [a9ab4056-2953-42a8-9246-26e7d581efc4][vscode.markdown]: Language for 'meta.embedded.block.perl6' not found.
+2026-11-29T15:12:08.431Z plugin-ext:PluginContributionHandler WARN [a9ab4056-2953-42a8-9246-26e7d581efc4][vscode.markdown]: Language for 'meta.embedded.block.scala' not found.
+2026-11-29T15:12:08.431Z monaco:TextmateRegistry WARN 'php' language is remapped from 'source.php' to 'text.html.php' scope
+2026-11-29T15:12:08.431Z monaco:TextmateRegistry WARN a registered grammar configuration for 'php' language is overridden
+2026-11-29T15:12:08.817Z core:FrontendStopwatch WARN Frontend Krn.onDidInitializeLayout took longer than the expected maximum 100 milliseconds: 415.0 ms [2.970 s since frontend page start]
+2026-11-29T15:12:08.962Z plugin-host INFO PLUGIN_HOST(171847): PluginManagerExtImpl/init()
+2026-11-29T15:12:09.199Z ai-core:DefaultSkillService INFO Loaded 20 skills
+2026-11-29T15:12:09.210Z plugin-manager WARN Unsupported activation events: onProfile, onProfile:github, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:12:09.210Z plugin-manager WARN Unsupported activation events: onOpenExternalUri:http, onOpenExternalUri:https, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:12:09.210Z plugin-manager WARN Unsupported activation events: onWalkthrough:nodejsWelcome, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:12:09.210Z plugin-manager WARN Unsupported activation events: onEditSession:file, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:12:09.210Z plugin-manager WARN Unsupported activation events: onTerminalShellIntegration:*, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:12:09.210Z plugin-manager WARN Unsupported activation events: onTunnel, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:12:09.733Z core:FrontendStopwatch INFO Replace loading indicator with ready workbench UI (animation): 829.4 ms [3.891 s since frontend page start]
+2026-11-29T15:12:09.734Z core:Stopwatch INFO Frontend application startup sequence completed (async work may still be pending): 1826.9 ms [240.501 s since backend process start]
+2026-11-29T15:12:09.734Z core:FrontendApplicationStateService INFO Changed application state from 'initialized_layout' to 'ready'.
+2026-11-29T15:12:09.734Z core:FrontendStopwatch INFO All frontend contributions settled: 1871.7 ms [3.891 s since frontend page start]
+2026-11-29T15:12:09.745Z plugin-ext:HostedPluginSupport INFO [a9ab4056-2953-42a8-9246-26e7d581efc4] Starting plugins.
+2026-11-29T15:12:10.089Z core:FrontendStopwatch INFO [a9ab4056-2953-42a8-9246-26e7d581efc4] Start of 94 plugins: 1747.9 ms [4.245 s since frontend page start]
+2026-11-29T15:12:17.141Z core:FrontendApplicationStateService INFO Changed application state from 'ready' to 'closing_window'.
+2026-11-29T15:12:17.142Z core:ShellLayoutRestorer INFO >>> Storing the layout...
+2026-11-29T15:12:17.142Z core:ShellLayoutRestorer INFO <<< The layout has been successfully stored.
+2026-11-29T15:12:17.142Z core:FrontendApplication INFO >>> Stopping frontend contributions...
+2026-11-29T15:12:17.142Z core:FrontendApplication INFO <<< All frontend contributions have been stopped.
+2026-11-29T15:12:17.150Z core:WebsocketFrontendConnectionService INFO socket closed
+2026-11-29T15:12:17.150Z core:WebsocketFrontendConnectionService INFO closing connection for 51189da2-4da6-49a2-bca3-b4f9b9f0bf71
+2026-11-29T15:12:17.150Z core:DefaultMessagingService INFO Closing channel on service path '/localization-server'.
+2026-11-29T15:12:17.150Z core:DefaultMessagingService INFO Closing channel on service path '/os'.
+2026-11-29T15:12:17.150Z core:DefaultMessagingService INFO Closing channel on service path '/services/logger'.
+2026-11-29T15:12:17.150Z core:DefaultMessagingService INFO Closing channel on service path '/services/commands'.
+2026-11-29T15:12:17.150Z core:DefaultMessagingService INFO Closing channel on service path '/services/messageService'.
+2026-11-29T15:12:17.150Z core:DefaultMessagingService INFO Closing channel on service path '/services/remote-filesystem'.
+2026-11-29T15:12:17.150Z core:DefaultMessagingService INFO Closing channel on service path '/services/envs'.
+2026-11-29T15:12:17.150Z core:DefaultMessagingService INFO Closing channel on service path '/services/workspace'.
+2026-11-29T15:12:17.150Z core:DefaultMessagingService INFO Closing channel on service path '/services/quickInput'.
+2026-11-29T15:12:17.150Z core:DefaultMessagingService INFO Closing channel on service path '/services/stopwatch'.
+2026-11-29T15:12:17.150Z core:DefaultMessagingService INFO Closing channel on service path '/services/application'.
+2026-11-29T15:12:17.150Z core:DefaultMessagingService INFO Closing channel on service path '/services/i18n'.
+2026-11-29T15:12:17.150Z core:DefaultMessagingService INFO Closing channel on service path '/services/debug'.
+2026-11-29T15:12:17.150Z core:DefaultMessagingService INFO Closing channel on service path '/services/task'.
+2026-11-29T15:12:17.150Z core:DefaultMessagingService INFO Closing channel on service path '/services/quickPick'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/shell-terminal'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/search'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/hostedPlugin'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/plugin-ext'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/plugin-paths'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/vsx-registry'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/ai-registry'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/ai-role-policy'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/history-focus'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/cli-preferences'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/mcpservermanagerserver'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/mcpservermanager'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/mcpOAuthFrontendDelegate'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/request-service'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/search-in-workspace'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/model-connections'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/agent-runtime'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/roadmap'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/history-planning'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/ai-credentials'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/codex-auth'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/mcp-servers'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/mcp-project-activation'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/history'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/visual-planning'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/software-map'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/chat/00000000-0000-4000-8000-000000000002'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/dope/chat/00000000-0000-4000-8000-000000000001'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/vsx-environment'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/terminals/1175120277'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/keyStore'.
+2026-11-29T15:12:17.151Z core:DefaultMessagingService INFO Closing channel on service path '/services/languagePackService'.
+2026-11-29T15:12:17.245Z core:WebsocketFrontendConnectionService INFO creating connection for 7fd44ba1-29d7-4904-b374-79211aa7d78f
+2026-11-29T15:12:17.586Z core:PreferenceSchemaServiceImpl WARN Default overrides registered for these keys, but preferences not registered [ 'jestrunner.enableTestExplorer' ]
+2026-11-29T15:12:17.686Z core:FrontendStopwatch INFO Start frontend contributions: 206.4 ms [0.556 s since frontend page start]
+2026-11-29T15:12:17.686Z core:FrontendApplicationStateService INFO Changed application state from 'init' to 'started_contributions'.
+2026-11-29T15:12:17.692Z core:FrontendApplicationStateService INFO Changed application state from 'started_contributions' to 'attached_shell'.
+2026-11-29T15:12:17.692Z core:ShellLayoutRestorer INFO >>> Restoring the layout state...
+2026-11-29T15:12:17.707Z core:FrontendStopwatch INFO [985466a5-cf85-4251-b219-451351395218] Waiting for backend deployment: 30.6 ms [0.586 s since frontend page start]
+2026-11-29T15:12:17.847Z core:FrontendStopwatch INFO [985466a5-cf85-4251-b219-451351395218] Sync of 94 plugins: 141.1 ms [0.728 s since frontend page start]
+2026-11-29T15:12:18.016Z plugin-ext:HostedPluginSupport INFO [985466a5-cf85-4251-b219-451351395218] Loading plugin contributions
+2026-11-29T15:12:18.016Z core:PreferenceSchemaServiceImpl WARN Trying to register default override for non-existent preference: workbench.editor.restoreViewState
+2026-11-29T15:12:18.016Z core:PreferenceSchemaServiceImpl WARN Trying to register default override for non-existent preference: workbench.editor.restoreViewState
+2026-11-29T15:12:18.016Z core:FrontendStopwatch INFO [985466a5-cf85-4251-b219-451351395218] Load contributions of 94 plugins: 75.4 ms [0.893 s since frontend page start]
+2026-11-29T15:12:18.045Z core:ShellLayoutRestorer INFO <<< The layout has been successfully restored.
+2026-11-29T15:12:18.045Z core:FrontendStopwatch INFO Initialize the workbench layout: 350.8 ms [0.924 s since frontend page start]
+2026-11-29T15:12:18.045Z core:FrontendApplicationStateService INFO Changed application state from 'attached_shell' to 'initialized_layout'.
+2026-11-29T15:12:18.101Z monaco:TextmateRegistry WARN 'cpp' language is remapped from 'source.cpp.embedded.macro' to 'source.cpp' scope
+2026-11-29T15:12:18.101Z monaco:TextmateRegistry WARN a registered grammar configuration for 'cpp' language is overridden
+2026-11-29T15:12:18.101Z plugin-ext:PluginContributionHandler WARN [985466a5-cf85-4251-b219-451351395218][vscode.html]: Language for 'source.smarty' not found.
+2026-11-29T15:12:18.102Z plugin-ext:PluginContributionHandler WARN [985466a5-cf85-4251-b219-451351395218][vscode.markdown]: Language for 'meta.embedded.block.vs_net' not found.
+2026-11-29T15:12:18.102Z plugin-ext:PluginContributionHandler WARN [985466a5-cf85-4251-b219-451351395218][vscode.markdown]: Language for 'meta.embedded.block.dosbatch' not found.
+2026-11-29T15:12:18.102Z plugin-ext:PluginContributionHandler WARN [985466a5-cf85-4251-b219-451351395218][vscode.markdown]: Language for 'meta.embedded.block.coffee' not found.
+2026-11-29T15:12:18.102Z plugin-ext:PluginContributionHandler WARN [985466a5-cf85-4251-b219-451351395218][vscode.markdown]: Language for 'meta.embedded.block.objc' not found.
+2026-11-29T15:12:18.102Z plugin-ext:PluginContributionHandler WARN [985466a5-cf85-4251-b219-451351395218][vscode.markdown]: Language for 'meta.embedded.block.perl6' not found.
+2026-11-29T15:12:18.102Z plugin-ext:PluginContributionHandler WARN [985466a5-cf85-4251-b219-451351395218][vscode.markdown]: Language for 'meta.embedded.block.scala' not found.
+2026-11-29T15:12:18.102Z monaco:TextmateRegistry WARN 'php' language is remapped from 'source.php' to 'text.html.php' scope
+2026-11-29T15:12:18.102Z monaco:TextmateRegistry WARN a registered grammar configuration for 'php' language is overridden
+2026-11-29T15:12:18.213Z plugin-ext:HostedPluginProcess INFO [hosted-plugin: 172092] PLUGIN_HOST(172092) starting instance
+2026-11-29T15:12:18.539Z core:FrontendStopwatch WARN Frontend Krn.onDidInitializeLayout took longer than the expected maximum 100 milliseconds: 479.6 ms [1.415 s since frontend page start]
+2026-11-29T15:12:18.708Z plugin-host INFO PLUGIN_HOST(172092): PluginManagerExtImpl/init()
+2026-11-29T15:12:18.920Z ai-core:DefaultSkillService INFO Loaded 20 skills
+2026-11-29T15:12:18.936Z plugin-manager WARN Unsupported activation events: onProfile, onProfile:github, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:12:18.936Z plugin-manager WARN Unsupported activation events: onOpenExternalUri:http, onOpenExternalUri:https, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:12:18.936Z plugin-manager WARN Unsupported activation events: onWalkthrough:nodejsWelcome, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:12:18.936Z plugin-manager WARN Unsupported activation events: onEditSession:file, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:12:18.936Z plugin-manager WARN Unsupported activation events: onTerminalShellIntegration:*, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:12:18.936Z plugin-manager WARN Unsupported activation events: onTunnel, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:12:19.181Z plugin-ext:HostedPluginSupport INFO [985466a5-cf85-4251-b219-451351395218] Starting plugins.
+2026-11-29T15:12:20.937Z core:Stopwatch INFO Frontend application startup sequence completed (async work may still be pending): 3384.7 ms [251.704 s since backend process start]
+2026-11-29T15:12:20.938Z core:FrontendStopwatch INFO Replace loading indicator with ready workbench UI (animation): 2304.8 ms [3.817 s since frontend page start]
+2026-11-29T15:12:20.938Z core:FrontendApplicationStateService INFO Changed application state from 'initialized_layout' to 'ready'.
+2026-11-29T15:12:20.938Z core:FrontendStopwatch INFO All frontend contributions settled: 3467.5 ms [3.817 s since frontend page start]
+2026-11-29T15:12:21.118Z core:FrontendStopwatch INFO [985466a5-cf85-4251-b219-451351395218] Start of 94 plugins: 3103.2 ms [3.998 s since frontend page start]
+2026-11-29T15:13:23.799Z core:WebsocketFrontendConnectionService INFO creating connection for bd67ad51-4d15-4aaf-ae45-22378801c4f7
+2026-11-29T15:13:24.974Z core:FrontendStopwatch WARN Frontend cb.configure took longer than the expected maximum 100 milliseconds: 167.4 ms [3.416 s since frontend page start]
+2026-11-29T15:13:24.996Z core:PreferenceSchemaServiceImpl WARN Default overrides registered for these keys, but preferences not registered [ 'jestrunner.enableTestExplorer' ]
+2026-11-29T15:13:25.124Z core:FrontendStopwatch INFO Start frontend contributions: 395.9 ms [3.553 s since frontend page start]
+2026-11-29T15:13:25.126Z core:FrontendApplicationStateService INFO Changed application state from 'init' to 'started_contributions'.
+2026-11-29T15:13:25.126Z core:FrontendApplicationStateService INFO Changed application state from 'started_contributions' to 'attached_shell'.
+2026-11-29T15:13:25.126Z core:ShellLayoutRestorer INFO >>> Restoring the layout state...
+2026-11-29T15:13:25.169Z core:FrontendStopwatch INFO [bbc78904-e1ac-4c22-b507-8637a13ce850] Waiting for backend deployment: 57.3 ms [3.610 s since frontend page start]
+2026-11-29T15:13:25.457Z core:FrontendStopwatch INFO [bbc78904-e1ac-4c22-b507-8637a13ce850] Sync of 94 plugins: 288.9 ms [3.899 s since frontend page start]
+2026-11-29T15:13:25.472Z core:ShellLayoutRestorer INFO <<< Nothing to restore.
+2026-11-29T15:13:25.532Z plugin-ext:HostedPluginProcess INFO [hosted-plugin: 173488] PLUGIN_HOST(173488) starting instance
+2026-11-29T15:13:25.784Z plugin-ext:HostedPluginSupport INFO [bbc78904-e1ac-4c22-b507-8637a13ce850] Loading plugin contributions
+2026-11-29T15:13:25.784Z core:PreferenceSchemaServiceImpl WARN Trying to register default override for non-existent preference: workbench.editor.restoreViewState
+2026-11-29T15:13:25.784Z core:PreferenceSchemaServiceImpl WARN Trying to register default override for non-existent preference: workbench.editor.restoreViewState
+2026-11-29T15:13:25.784Z core:FrontendStopwatch INFO [bbc78904-e1ac-4c22-b507-8637a13ce850] Load contributions of 94 plugins: 163.1 ms [4.210 s since frontend page start]
+2026-11-29T15:13:25.801Z monaco:TextmateRegistry WARN 'cpp' language is remapped from 'source.cpp.embedded.macro' to 'source.cpp' scope
+2026-11-29T15:13:25.801Z monaco:TextmateRegistry WARN a registered grammar configuration for 'cpp' language is overridden
+2026-11-29T15:13:25.802Z plugin-ext:PluginContributionHandler WARN [bbc78904-e1ac-4c22-b507-8637a13ce850][vscode.html]: Language for 'source.smarty' not found.
+2026-11-29T15:13:25.803Z plugin-ext:PluginContributionHandler WARN [bbc78904-e1ac-4c22-b507-8637a13ce850][vscode.markdown]: Language for 'meta.embedded.block.vs_net' not found.
+2026-11-29T15:13:25.803Z plugin-ext:PluginContributionHandler WARN [bbc78904-e1ac-4c22-b507-8637a13ce850][vscode.markdown]: Language for 'meta.embedded.block.dosbatch' not found.
+2026-11-29T15:13:25.803Z plugin-ext:PluginContributionHandler WARN [bbc78904-e1ac-4c22-b507-8637a13ce850][vscode.markdown]: Language for 'meta.embedded.block.coffee' not found.
+2026-11-29T15:13:25.803Z plugin-ext:PluginContributionHandler WARN [bbc78904-e1ac-4c22-b507-8637a13ce850][vscode.markdown]: Language for 'meta.embedded.block.objc' not found.
+2026-11-29T15:13:25.803Z plugin-ext:PluginContributionHandler WARN [bbc78904-e1ac-4c22-b507-8637a13ce850][vscode.markdown]: Language for 'meta.embedded.block.perl6' not found.
+2026-11-29T15:13:25.803Z plugin-ext:PluginContributionHandler WARN [bbc78904-e1ac-4c22-b507-8637a13ce850][vscode.markdown]: Language for 'meta.embedded.block.scala' not found.
+2026-11-29T15:13:25.804Z monaco:TextmateRegistry WARN 'php' language is remapped from 'source.php' to 'text.html.php' scope
+2026-11-29T15:13:25.804Z monaco:TextmateRegistry WARN a registered grammar configuration for 'php' language is overridden
+2026-11-29T15:13:26.417Z core:FrontendStopwatch WARN Frontend Vg.initializeLayout took longer than the expected maximum 100 milliseconds: 902.0 ms [4.857 s since frontend page start]
+2026-11-29T15:13:26.480Z core:FrontendStopwatch INFO Initialize the workbench layout: 1348.1 ms [4.917 s since frontend page start]
+2026-11-29T15:13:26.484Z core:FrontendApplicationStateService INFO Changed application state from 'attached_shell' to 'initialized_layout'.
+2026-11-29T15:13:26.957Z core:FrontendStopwatch WARN Frontend Krn.onDidInitializeLayout took longer than the expected maximum 100 milliseconds: 451.2 ms [5.400 s since frontend page start]
+2026-11-29T15:13:27.261Z plugin-host INFO PLUGIN_HOST(173488): PluginManagerExtImpl/init()
+2026-11-29T15:13:27.431Z plugin-manager WARN Unsupported activation events: onProfile, onProfile:github, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:13:27.431Z plugin-manager WARN Unsupported activation events: onOpenExternalUri:http, onOpenExternalUri:https, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:13:27.431Z plugin-manager WARN Unsupported activation events: onWalkthrough:nodejsWelcome, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:13:27.431Z plugin-manager WARN Unsupported activation events: onEditSession:file, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:13:27.431Z plugin-manager WARN Unsupported activation events: onTerminalShellIntegration:*, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:13:27.431Z plugin-manager WARN Unsupported activation events: onTunnel, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T15:13:27.587Z ai-core:DefaultSkillService INFO Loaded 20 skills
+2026-11-29T15:13:27.975Z core:Stopwatch INFO Frontend application startup sequence completed (async work may still be pending): 3114.6 ms [318.742 s since backend process start]
+2026-11-29T15:13:27.975Z core:FrontendStopwatch INFO Replace loading indicator with ready workbench UI (animation): 955.9 ms [6.417 s since frontend page start]
+2026-11-29T15:13:27.975Z core:FrontendApplicationStateService INFO Changed application state from 'initialized_layout' to 'ready'.
+2026-11-29T15:13:27.975Z core:FrontendStopwatch INFO All frontend contributions settled: 3261.0 ms [6.418 s since frontend page start]
+2026-11-29T15:13:28.023Z plugin-ext:HostedPluginSupport INFO [bbc78904-e1ac-4c22-b507-8637a13ce850] Starting plugins.
+2026-11-29T15:13:30.104Z core:FrontendStopwatch INFO [bbc78904-e1ac-4c22-b507-8637a13ce850] Start of 94 plugins: 4334.9 ms [8.547 s since frontend page start]
+2026-11-29T15:13:36.166Z core:ApplicationShell WARN Widget was activated, but did not accept focus after 2000ms: dope-chat-panel:00000000-0000-4000-8000-000000000004

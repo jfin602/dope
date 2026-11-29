@@ -1,0 +1,18 @@
+UTC 2026-11-29 13:19:55
+6e68d564b51697791b658c85cd1eaa746c4d1d51
+# branch.oid 6e68d564b51697791b658c85cd1eaa746c4d1d51
+# branch.head main
+# branch.upstream origin/main
+# branch.ab +0 -0
+? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-r4-evidence/
+0.14.0
+1.4.0
+packages/contracts/src/ai-credential-service.ts
+packages/theia-extension/src/browser/frontend-module.ts
+packages/theia-extension/src/browser/history-widget.ts
+packages/theia-extension/src/browser/roadmap-canvas-widget.ts
+packages/theia-extension/src/browser/roadmap-viewport.ts
+packages/theia-extension/src/browser/software-map-controller.ts
+packages/theia-extension/src/node/ai-credential-backend.ts
+packages/theia-extension/src/node/ai-credential-manager.ts
+packages/theia-extension/src/node/history-work-git.ts

@@ -645,6 +645,11 @@ function workTools() {
       const definition = attestPiWorkDefinition(name);
       return {
         name, label: definition.label, parameters: definition.parameters,
+        // Pi drops null optional fields during validation. Keep an explicit null
+        // distinguishable from an omitted path so Dope can return INVALID_ARGUMENTS.
+        ...(['ls', 'find'].includes(name) ? { prepareArguments: args =>
+          args && typeof args === 'object' && !Array.isArray(args) &&
+          Object.hasOwn(args, 'path') && args.path === null ? { ...args, path: '' } : args } : {}),
         description: name === 'read' ?
           'Read text file contents through Dope. Use offset/limit for line ranges. A call scans at most 64KB and returns at most 16KB.' :
           name === 'ls' ? 'List directory contents through Dope. Returns sorted entries with / for directories. Includes permitted dotfiles. At most 100 entries.' :

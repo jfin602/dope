@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "id": "d1d9b19b-9e63-490a-af40-40cdd1d51037",
+  "taskId": "6b92ca55-bbb0-4929-aaaa-b26cbfd5f9ed",
+  "status": "completed",
+  "grantId": "a6f6a85a-5b8b-43ca-b06d-ab9f4419124f",
+  "grantRevision": 1,
+  "executionMode": "direct",
+  "requestedPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "projectRoot": ".",
+  "toolSelection": {
+    "catalogRevision": 6,
+    "projectUri": "file:///tmp/dope-c14-p4r1-base-lbewyeui",
+    "taskId": "6b92ca55-bbb0-4929-aaaa-b26cbfd5f9ed",
+    "grantRevision": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "piVersion": "1.4.0",
+    "executionMode": "direct",
+    "grantId": "a6f6a85a-5b8b-43ca-b06d-ab9f4419124f",
+    "tools": [
+      {
+        "id": "ls",
+        "schemaRevision": 1,
+        "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+      },
+      {
+        "id": "find",
+        "schemaRevision": 1,
+        "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+      }
+    ]
+  },
+  "taskContract": {
+    "taskId": "6b92ca55-bbb0-4929-aaaa-b26cbfd5f9ed",
+    "taskHash": "544ada4a05e9e8b376c265ee0a92ab5daff8016f39de205f8c2eb9f04a5ce594",
+    "objective": "On this fresh disposable project, in one Pi turn first call ls with the literal arguments {\"path\":null}. After its feedback, call ls with {\"path\":\"scripts/\"}. Then call find with {\"pattern\":\"*\",\"path\":\"scripts/\"}. Report the actual tool receipts. Do not edit any file.",
+    "instructionsHash": "a62d24fa3ef2133567b9cfb7ec44727755c4a04c401e068f8ad4dcbc1cddc36f",
+    "acceptance": "unknown",
+    "validation": [],
+    "planning": "unknown",
+    "roadmap": "unknown",
+    "grant": {
+      "id": "a6f6a85a-5b8b-43ca-b06d-ab9f4419124f",
+      "revision": 1,
+      "acceptedAt": "2026-11-29T13:45:37.676Z",
+      "permissionsHash": "4583feda4d67c1713227c14eea813dd0fc1fe03b5867a03475443a4dd6e0294e"
+    },
+    "sourceHead": "baee2e03107c3149504f21ed4240ffefb3837363"
+  },
+  "createdAt": "2026-11-29T13:45:42.499Z",
+  "startedAt": "2026-11-29T13:45:42.499Z",
+  "endedAt": "2026-11-29T13:53:55.446Z",
+  "executionWorkspace": {
+    "id": "66f8f1c5-37d9-4be7-a530-91db436a48ef",
+    "basisHead": "baee2e03107c3149504f21ed4240ffefb3837363"
+  },
+  "directJournal": {
+    "id": "9b5b8154-9c4a-45b2-9ae7-2bcc443a0ae4",
+    "path": ".dope/agent/direct-journals/9b5b8154-9c4a-45b2-9ae7-2bcc443a0ae4.json"
+  },
+  "directApplied": [],
+  "provenance": {
+    "version": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "providerId": "local",
+    "runtimeKind": "local",
+    "adapterId": "pi-local-work",
+    "policyRevision": 40
+  },
+  "basis": {
+    "head": "baee2e03107c3149504f21ed4240ffefb3837363",
+    "clean": true,
+    "metadataChanged": false
+  },
+  "changedFiles": [],
+  "validationResults": [],
+  "finalGit": {
+    "head": "baee2e03107c3149504f21ed4240ffefb3837363",
+    "clean": true,
+    "headChanged": false,
+    "metadataChanged": false,
+    "statuses": [],
+    "truncated": false
+  },
+  "changeSummary": {
+    "version": 1,
+    "filesChanged": 0,
+    "insertions": 0,
+    "deletions": 0,
+    "summary": "0 task files changed; 0 bounded text insertions, 0 deletions; 0 untracked bytes",
+    "truncated": false
+  },
+  "validationBasis": "direct-applied-snapshot",
+  "candidateDelta": {
+    "version": 1,
+    "effects": []
+  },
+  "candidateFingerprint": "b290fc0cd5ad24250f1b6565603ce4e6cf45757ab617b3dd86b21c5a1a315a82",
+  "authorityDecision": {
+    "allowed": true,
+    "blocked": []
+  },
+  "appliedFiles": []
+}

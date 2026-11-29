@@ -1,0 +1,31 @@
+
+> dope@0.14.0 build:browser
+> corepack yarn build:extension && corepack yarn workspace @dope/browser build
+
+yarn run v1.22.22
+$ corepack yarn workspace @dope/ai build && corepack yarn workspace @dope/agent-core build && corepack yarn workspace @dope/contracts build && corepack yarn workspace @dope/chat build && corepack yarn workspace @dope/project-intelligence build && corepack yarn workspace @dope/software-map build && corepack yarn workspace @dope/visual-planning build && corepack yarn workspace @dope/code-analysis build && corepack yarn workspace @dope/code-analysis-typescript build && corepack yarn workspace @dope/theia-extension build
+$ tsc -p .
+$ tsc -p .
+$ tsc -p .
+$ tsc -p .
+$ tsc -p .
+$ tsc -p .
+$ tsc -p .
+$ tsc -p .
+$ tsc -p .
+$ tsc -p . && cp src/browser/dope.css src/browser/clipboard-history.css lib/browser/ && cp -R src/browser/fonts lib/browser/
+Done in 36.21s.
+yarn workspace v1.22.22
+yarn run v1.22.22
+$ theia rebuild:browser --cacheRoot ../.. && theia build
+native node modules are already rebuilt for browser
+[build/browser] Build started
+
+[build/browser] Finished with 0 errors in 1598ms.
+
+[build/node] Build started
+
+[build/node] Finished with 0 errors in 779ms.
+
+Done in 5.03s.
+Done in 5.38s.

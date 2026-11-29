@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "id": "89996384-1bca-4c01-920e-0479e45a7dde",
+  "createdAt": "2026-11-29T14:16:06.707Z",
+  "objective": "On this disposable fixture, first compare ls, find and inspect_repository for scripts/ and ./scripts/. Read TASK.md, src/game.js and test/coordinates.test.mjs. Run the approved validation to observe its failure, fix only the Y mapping in src/game.js, then rerun validation. Report actual tool results and wait for further instructions before Finish Work.",
+  "instructions": "On this disposable fixture, first compare ls, find and inspect_repository for scripts/ and ./scripts/. Read TASK.md, src/game.js and test/coordinates.test.mjs. Run the approved validation to observe its failure, fix only the Y mapping in src/game.js, then rerun validation. Report actual tool results and wait for further instructions before Finish Work.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "direct",
+  "completion": {
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "requireValidationPass": true
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

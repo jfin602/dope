@@ -30,7 +30,7 @@ import type { RoadmapStore } from '@dope/project-intelligence/lib/node/roadmap-s
 import type { DirectWorkReview } from '@dope/contracts/lib/agent-runtime-service';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { lstat } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 
 interface Active {
     root: string; run?: AgentRun; task?: AgentTask; handle?: AgentExecutionHandle; workspace?: ExecutionWorkspace; grant?: ExecutionGrant;
@@ -1276,6 +1276,22 @@ export class AgentExecutionRuntime {
         const active = this.active.get(root);
         if (!active?.workSessionId || active.workSessionId !== sessionId || !active.handle?.submitWorkMessage)
             throw new Error('Work session cannot accept messages');
+        const scriptsPath = active.workspace && `${join(active.workspace.root, 'scripts')}/`;
+        let allowedPath: string | undefined;
+        if (scriptsPath && text.includes(scriptsPath)) {
+            const selected = active.grant?.toolSelection;
+            const target = scriptsPath.slice(0, -1);
+            if (!active.run || active.run.status !== 'running' || !active.task ||
+                active.grant?.id !== active.run.grantId || active.grant.revision !== active.run.grantRevision ||
+                active.grant.taskId !== active.task.id || active.run.taskId !== active.task.id ||
+                !selected || JSON.stringify(selected) !== JSON.stringify(active.run.toolSelection) ||
+                !active.grant.permissions['workspace-read'] ||
+                !['ls', 'find', 'inspect_repository'].every(id => selected.tools.some(tool => tool.id === id)) ||
+                !(await lstat(target)).isDirectory() || await realpath(target) !== target)
+                throw new Error('Work message absolute path requires the active reviewed workspace and selected tools');
+            await active.workspace!.assertActiveBasis(root, active.workspace!.root);
+            allowedPath = scriptsPath;
+        }
         const updated = await this.serial(active, async () => {
             const current = await this.store.readWorkSession(root, sessionId);
             if (!current) throw new Error('Work session missing');
@@ -1289,7 +1305,7 @@ export class AgentExecutionRuntime {
             const queuedAt = new Date().toISOString();
             return this.store.updateWorkSession(root, current, { ...current,
                 revision: current.revision + 1,
-                messages: [...current.messages, { id: messageId, text, queuedAt, status: 'queued' }] });
+                messages: [...current.messages, { id: messageId, text, queuedAt, status: 'queued' }] }, allowedPath);
         });
         await this.scheduleWorkMessage(active);
         return await this.store.readWorkSession(root, sessionId) ?? updated;

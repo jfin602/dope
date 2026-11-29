@@ -25,13 +25,30 @@ const EVENTS_BYTES_LIMIT = AGENT_EVENT_LIMIT * AGENT_EVENT_BYTES_LIMIT;
 const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT';
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+const workScriptsPath = /\/tmp\/dope-execution-[A-Za-z0-9]+\/work\/scripts\/(?=$|[\s`"'(),;])/gu;
+
 /** Free text is user/provider content. Reject credential and private-path shapes before writing it. */
-function safeText(value: unknown): void {
+function safeText(value: unknown, allowedWorkPath?: string): void {
     if (typeof value === 'string') {
-        if (/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|AKIA[A-Z0-9]{16})\b|\b(?:access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|authorization|password|secret|hidden[_ -]?reasoning|chain[_ -]?of[_ -]?thought)\s*[:=]\s*\S+|\b[A-Z][A-Z0-9_]*(?:API_KEY|TOKEN|PASSWORD|SECRET)\s*=\s*\S+|\bBearer\s+[A-Za-z0-9._~-]{8,}|(?:^|[\s"'(])\/[A-Za-z0-9._~-]+\/[^\s"')]+/iu.test(value))
+        const text = allowedWorkPath ? value.replace(workScriptsPath, match => match === allowedWorkPath ? '' : match) : value;
+        if (allowedWorkPath && text.includes(allowedWorkPath) ||
+            /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|AKIA[A-Z0-9]{16})\b|\b(?:access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|authorization|password|secret|hidden[_ -]?reasoning|chain[_ -]?of[_ -]?thought)\s*[:=]\s*\S+|\b[A-Z][A-Z0-9_]*(?:API_KEY|TOKEN|PASSWORD|SECRET)\s*=\s*\S+|\bBearer\s+[A-Za-z0-9._~-]{8,}|(?:^|[\s\x60"'(])\/[A-Za-z0-9._~-]+\/[^\s"')]*/iu.test(text))
             throw new Error('Agent state contains credential or private-path shaped text');
-    } else if (Array.isArray(value)) value.forEach(safeText);
-    else if (value && typeof value === 'object') Object.values(value).forEach(safeText);
+    } else if (Array.isArray(value)) value.forEach(item => safeText(item));
+    else if (value && typeof value === 'object') Object.values(value).forEach(item => safeText(item));
+}
+
+function savedWorkPath(text: string): string | undefined {
+    const paths = [...text.matchAll(workScriptsPath)].map(match => match[0]);
+    return paths.length && paths.every(path => path === paths[0]) ? paths[0] : undefined;
+}
+
+function safeWorkSessionText(session: WorkSession, existing = session.messages.length, allowedNewPath?: string): void {
+    safeText({ ...session, messages: [] });
+    session.messages.forEach((message, index) => {
+        safeText({ ...message, text: '' });
+        safeText(message.text, index < existing ? savedWorkPath(message.text) : allowedNewPath);
+    });
 }
 
 function checked<T>(value: unknown, parse: (value: unknown) => T): T {
@@ -156,7 +173,7 @@ export class AgentStore implements AgentTranscriptStorage {
 
     async readWorkSession(root: string, sessionId: string): Promise<WorkSession | undefined> {
         const dir = await this.workSessionDir(root, sessionId, false);
-        return dir ? this.json(join(dir, 'session.json'), parseWorkSession) : undefined;
+        return dir ? this.json(join(dir, 'session.json'), parseWorkSession, JSON_BYTES_LIMIT, safeWorkSessionText) : undefined;
     }
 
     async listWorkSessions(root: string): Promise<WorkSession[]> {
@@ -171,9 +188,12 @@ export class AgentStore implements AgentTranscriptStorage {
         }));
     }
 
-    async updateWorkSession(root: string, expected: WorkSession, value: WorkSession): Promise<WorkSession> {
-        const old = checked(expected, parseWorkSession);
-        const next = checked(value, parseWorkSession);
+    async updateWorkSession(root: string, expected: WorkSession, value: WorkSession,
+        allowedNewPath?: string): Promise<WorkSession> {
+        const old = parseWorkSession(expected);
+        const next = parseWorkSession(value);
+        safeWorkSessionText(old);
+        safeWorkSessionText(next, old.messages.length, allowedNewPath);
         const dir = await this.workSessionDir(root, old.id, false);
         if (!dir || old.id !== next.id) throw new Error('Work session missing or identity changed');
         await this.locked(dir, async () => {
@@ -383,10 +403,11 @@ export class AgentStore implements AgentTranscriptStorage {
         } finally { await handle.close(); }
     }
 
-    private async json<T>(file: string, parse: (value: unknown) => T | Promise<T>, limit = JSON_BYTES_LIMIT): Promise<T | undefined> {
+    private async json<T>(file: string, parse: (value: unknown) => T | Promise<T>, limit = JSON_BYTES_LIMIT,
+        validate: (value: T) => void = safeText): Promise<T | undefined> {
         const bytes = await this.bytes(file, limit);
         if (bytes === undefined) return undefined;
-        try { const result = await parse(JSON.parse(bytes)); safeText(result); return result; }
+        try { const result = await parse(JSON.parse(bytes)); validate(result); return result; }
         catch { throw new Error('Corrupt or unsupported agent state'); }
     }
 

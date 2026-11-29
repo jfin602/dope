@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "id": "12da8524-3eac-4652-9840-b349b535bf8c",
+  "taskId": "0c00a0b4-4bdc-495d-8031-2090fd4e9de1",
+  "status": "failed",
+  "grantId": "c59a3bdc-f5a1-4291-a4dc-02ede825016d",
+  "grantRevision": 1,
+  "executionMode": "direct",
+  "requestedPolicy": {
+    "kind": "exact",
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it"
+  },
+  "projectRoot": ".",
+  "toolSelection": {
+    "catalogRevision": 6,
+    "projectUri": "file:///tmp/dope-c14-p4r1-base-75eim46w",
+    "taskId": "0c00a0b4-4bdc-495d-8031-2090fd4e9de1",
+    "grantRevision": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "piVersion": "1.4.0",
+    "executionMode": "direct",
+    "grantId": "c59a3bdc-f5a1-4291-a4dc-02ede825016d",
+    "tools": [
+      {
+        "id": "read",
+        "schemaRevision": 1,
+        "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+      },
+      {
+        "id": "ls",
+        "schemaRevision": 1,
+        "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+      },
+      {
+        "id": "find",
+        "schemaRevision": 1,
+        "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+      },
+      {
+        "id": "edit",
+        "schemaRevision": 1,
+        "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+      },
+      {
+        "id": "inspect_repository",
+        "schemaRevision": 2,
+        "schemaHash": "ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f"
+      },
+      {
+        "id": "run_validation",
+        "schemaRevision": 1,
+        "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+      }
+    ]
+  },
+  "taskContract": {
+    "taskId": "0c00a0b4-4bdc-495d-8031-2090fd4e9de1",
+    "taskHash": "03937bc4a74fe9807ebf340e6a6b799b8711044825203aa48f6f78de82944bc6",
+    "objective": "On this disposable fixture, correct the world-to-canvas Y mapping in src/game.js so the red point coincides with the green ring near the bottom. Inspect the source, run the approved validation before and after the smallest edit, and make no other file changes.",
+    "instructionsHash": "41625210e273ed46d9fc0ffa30d6a9131801b89fa26ce962abc3eb159433b5b3",
+    "acceptance": "unknown",
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "planning": "unknown",
+    "roadmap": "unknown",
+    "grant": {
+      "id": "c59a3bdc-f5a1-4291-a4dc-02ede825016d",
+      "revision": 1,
+      "acceptedAt": "2026-11-29T15:12:48.831Z",
+      "permissionsHash": "583bea61ea0d18439afe667a458e4488834f78af76e76275efcb3b4f7b64ce91"
+    },
+    "sourceHead": "caf7d2c84c67e5fbe06aaf2a581d2be31763f9b8"
+  },
+  "createdAt": "2026-11-29T15:12:49.651Z",
+  "startedAt": "2026-11-29T15:12:49.651Z",
+  "endedAt": "2026-11-29T15:18:12.956Z",
+  "executionWorkspace": {
+    "id": "758a47b5-3e7d-4bbe-bc82-645bc678689e",
+    "basisHead": "caf7d2c84c67e5fbe06aaf2a581d2be31763f9b8"
+  },
+  "directJournal": {
+    "id": "b4f27bc1-5d93-407f-8f45-f113704fcc6a",
+    "path": ".dope/agent/direct-journals/b4f27bc1-5d93-407f-8f45-f113704fcc6a.json"
+  },
+  "directApplied": [
+    {
+      "path": "src/game.js",
+      "operation": "modify",
+      "before": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+      "after": "c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6",
+      "result": "applied"
+    }
+  ],
+  "provenance": {
+    "version": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "providerId": "local",
+    "runtimeKind": "local",
+    "adapterId": "pi-local-work"
+  },
+  "basis": {
+    "head": "caf7d2c84c67e5fbe06aaf2a581d2be31763f9b8",
+    "clean": true,
+    "metadataChanged": false
+  },
+  "changedFiles": [
+    "src/game.js"
+  ],
+  "validationResults": [
+    {
+      "version": 1,
+      "kind": "test",
+      "label": "Required validation",
+      "status": "not-started",
+      "owner": "dope",
+      "command": "scripts/check-phase01.sh",
+      "reason": "Provider or applied source did not reach validation"
+    }
+  ],
+  "finalGit": {
+    "head": "caf7d2c84c67e5fbe06aaf2a581d2be31763f9b8",
+    "clean": false,
+    "headChanged": false,
+    "metadataChanged": false,
+    "statuses": [
+      {
+        "code": " M",
+        "path": "src/game.js"
+      }
+    ],
+    "truncated": false
+  },
+  "changeSummary": {
+    "version": 1,
+    "filesChanged": 1,
+    "insertions": 1,
+    "deletions": 1,
+    "summary": "1 task files changed; 1 bounded text insertions, 1 deletions; 0 untracked bytes",
+    "truncated": false
+  },
+  "validationBasis": "direct-applied-snapshot",
+  "candidateDelta": {
+    "version": 1,
+    "effects": [
+      {
+        "kind": "modify",
+        "path": "src/game.js",
+        "before": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+        "after": "c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6"
+      }
+    ]
+  },
+  "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+  "authorityDecision": {
+    "allowed": true,
+    "blocked": []
+  },
+  "appliedFiles": [
+    "src/game.js"
+  ],
+  "outcome": {
+    "code": "provider-error",
+    "summary": "Direct Work: 1 applied file(s), 0 uncertain file(s); run failed; review applied changes"
+  }
+}

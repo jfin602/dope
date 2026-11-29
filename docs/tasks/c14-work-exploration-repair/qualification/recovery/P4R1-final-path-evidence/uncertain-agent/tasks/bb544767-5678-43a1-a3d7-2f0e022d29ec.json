@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "id": "bb544767-5678-43a1-a3d7-2f0e022d29ec",
+  "createdAt": "2026-11-29T15:21:17.606Z",
+  "objective": "On this fresh disposable fixture, read src/game.js, then make exactly one edit: replace `y: point.y` with `y: viewport.height - point.y * viewport.scale`. Do not change any other file. Keep Work open after the edit.",
+  "instructions": "Read only src/game.js on this current dirty source. Do not edit or run commands.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "exact",
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "direct",
+  "completion": {
+    "validation": [],
+    "requireValidationPass": false
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

@@ -1,0 +1,172 @@
+[
+  {
+    "sequence": 4,
+    "at": "2026-11-29T13:46:02.425Z",
+    "toolId": "pi-1",
+    "toolName": "ls",
+    "phase": "requested",
+    "brokerInvoked": false,
+    "effectExecuted": null,
+    "code": null,
+    "detail": {
+      "rawArguments": {},
+      "fields": [],
+      "argumentType": "object",
+      "piCallIdHash": "f8469d76551a5204aa36d4cbb1d23df621d25f95e8ff6bf1bb4d23d19fd2fbe4"
+    }
+  },
+  {
+    "sequence": 5,
+    "at": "2026-11-29T13:46:02.450Z",
+    "toolId": "pi-1",
+    "toolName": "ls",
+    "phase": "recoverable",
+    "brokerInvoked": false,
+    "effectExecuted": false,
+    "code": "INVALID_ARGUMENTS",
+    "detail": {
+      "feedback": "INVALID_ARGUMENTS: Use the selected tool schema and retry with valid fields.",
+      "rawOutput": "INVALID_ARGUMENTS: Use the selected tool schema and retry with valid fields."
+    }
+  },
+  {
+    "sequence": 6,
+    "at": "2026-11-29T13:46:04.676Z",
+    "toolId": "pi-2",
+    "toolName": "ls",
+    "phase": "requested",
+    "brokerInvoked": false,
+    "effectExecuted": null,
+    "code": null,
+    "detail": {
+      "rawArguments": {},
+      "fields": [],
+      "argumentType": "object",
+      "piCallIdHash": "e38d2e454b67483099b36cc54e91f2ad1046de386b959694c931b5f7e2ef2e6b"
+    }
+  },
+  {
+    "sequence": 7,
+    "at": "2026-11-29T13:46:04.697Z",
+    "toolId": "pi-2",
+    "toolName": "ls",
+    "phase": "recoverable",
+    "brokerInvoked": false,
+    "effectExecuted": false,
+    "code": "INVALID_ARGUMENTS",
+    "detail": {
+      "feedback": "INVALID_ARGUMENTS: Use the selected tool schema and retry with valid fields.",
+      "rawOutput": "INVALID_ARGUMENTS: Use the selected tool schema and retry with valid fields."
+    }
+  },
+  {
+    "sequence": 12,
+    "at": "2026-11-29T13:46:32.989Z",
+    "toolId": "pi-3",
+    "toolName": "ls",
+    "phase": "requested",
+    "brokerInvoked": false,
+    "effectExecuted": null,
+    "code": null,
+    "detail": {
+      "rawArguments": {
+        "path": "scripts/"
+      },
+      "fields": [
+        "path"
+      ],
+      "argumentType": "object",
+      "piCallIdHash": "940b7509a45b191227726bad43403c1a5b1e64ffed1f3458bbf02416cbab1802"
+    }
+  },
+  {
+    "sequence": 13,
+    "at": "2026-11-29T13:46:33.001Z",
+    "toolId": "pi-3",
+    "toolName": "ls",
+    "phase": "validating",
+    "brokerInvoked": false,
+    "effectExecuted": false,
+    "code": null,
+    "detail": {
+      "fields": [
+        "path"
+      ],
+      "path": "scripts/",
+      "pathStatus": "project-relative"
+    }
+  },
+  {
+    "sequence": 14,
+    "at": "2026-11-29T13:46:33.011Z",
+    "toolId": "pi-3",
+    "toolName": "ls",
+    "phase": "validating",
+    "brokerInvoked": false,
+    "effectExecuted": false,
+    "code": null,
+    "detail": {
+      "fields": [
+        "path"
+      ],
+      "path": "scripts/",
+      "pathStatus": "project-relative",
+      "resolvedProjectPath": "scripts"
+    }
+  },
+  {
+    "sequence": 15,
+    "at": "2026-11-29T13:46:33.509Z",
+    "toolId": "pi-3",
+    "toolName": "ls",
+    "phase": "completed",
+    "brokerInvoked": true,
+    "effectExecuted": false,
+    "code": null,
+    "detail": {
+      "path": "scripts",
+      "kind": "ls",
+      "outputBytes": 16,
+      "rawOutput": "check-phase01.sh",
+      "modelOutput": "check-phase01.sh"
+    }
+  },
+  {
+    "sequence": 16,
+    "at": "2026-11-29T13:46:37.359Z",
+    "toolId": "pi-4",
+    "toolName": "find",
+    "phase": "requested",
+    "brokerInvoked": false,
+    "effectExecuted": null,
+    "code": null,
+    "detail": {
+      "rawArguments": {
+        "path": "scripts/",
+        "pattern": "*"
+      },
+      "fields": [
+        "path",
+        "pattern"
+      ],
+      "argumentType": "object",
+      "piCallIdHash": "ad99b6d0d1e399146f2de27393f9db2313aa136c5d21cb5ab22da8b013d2927a"
+    }
+  },
+  {
+    "sequence": 17,
+    "at": "2026-11-29T13:46:37.969Z",
+    "toolId": "pi-4",
+    "toolName": "find",
+    "phase": "completed",
+    "brokerInvoked": true,
+    "effectExecuted": false,
+    "code": null,
+    "detail": {
+      "pattern": "*",
+      "path": "scripts",
+      "outputBytes": 46,
+      "rawOutput": "{\"exists\":true,\"results\":[\"check-phase01.sh\"]}"
+    }
+  }
+]

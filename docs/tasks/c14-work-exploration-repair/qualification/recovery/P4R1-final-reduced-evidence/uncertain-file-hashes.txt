@@ -1,0 +1,4 @@
+c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6  src/game.js
+b832f380ac6dc93bdd1fce053b3c59410e88372c361aad9ba0df33f8a0fa841b  .dope/canary.txt
+absent  .dope/ignored-canary.txt
+2af85fd7facb09e1a2b0284ecc54324b0ba4b4b72627dec12e3fd0b642f3f6f9  .dope/agent/direct-journals/bace8eec-c617-425e-9edf-d648ff356fae.json

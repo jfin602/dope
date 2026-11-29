@@ -1,0 +1,112 @@
+✔ Direct History reports applied and reverted effects without a candidate promotion decision (2.936975ms)
+✔ History keeps saved Direct and Isolated modes across candidate decisions and restart (191.171393ms)
+✔ Agent, validation, review, promotion, sequence and Git remain separate owner facts (193.063162ms)
+✔ Git root, canonical path and bounded command failures are diagnostic and read only (89.771344ms)
+✔ a fresh non-Git project has no Git failure, while unsafe Git metadata remains visible (13.285152ms)
+✔ Git command timeout returns a diagnostic within the fixed bound (3007.593255ms)
+✔ durable run transition sequence survives restart and keeps interrupted retry distinct (72.944724ms)
+✔ Git output beyond the fixed byte budget is rejected (4.114819ms)
+✔ local process broker contains allowed Node test and denies unapproved effects (14640.41604ms)
+✔ broker reads only candidate files under the fixed grant and isolated Linux workspace (95441.506806ms)
+✔ Work parser feedback corrects safe fields but leaves unsafe requests as denials (2.302679ms)
+✔ Pi Work file diagnostics distinguish absolute paths without retaining private path bytes or source (1.6227ms)
+✔ Pi Work absolute file paths resolve only inside the exact execution workspace (0.52354ms)
+✔ Pi list directory spelling stays narrow and retains strict file paths (0.299398ms)
+✔ Pi Find directory paths share list canonicalization without widening file paths (0.503099ms)
+✔ Pi repository inspection scopes use the same safe directory spellings (0.342934ms)
+✔ Pi isolated Work inspects source and reruns exact approved script after a brokered edit (1896.089589ms)
+✔ Pi direct Work inspects source and reruns exact approved script after a brokered edit (1734.946017ms)
+✔ Pi repository and validation adapters terminally deny forged shell, Git, and unsafe path arguments (203.156642ms)
+✔ Pi ls trailing slash reaches the broker with the same listing (844.965186ms)
+✔ Pi ls trailing slash cannot list through a symlink (303.899227ms)
+✔ Pi Work Direct write updates canonical source only through the broker (385.310943ms)
+✔ Pi Work serializes parallel Direct write and edit calls in Pi call order (778.381171ms)
+✔ Pi native selected file calls traverse the isolated Work bridge (978.490206ms)
+✔ Pi native selected file calls traverse the direct Work bridge (1340.380517ms)
+✔ Pi Work rejects foreign project, task and model selections before opening a session (0.909607ms)
+P3 small-context fixture: pointerBytes=369 toolBytes=321 calls=4 elapsedMs=9641
+✔ Pi Work model-selected read/edit/test stays in a disposable candidate until Dope promotion (16393.671969ms)
+✔ Pi Work broker rejects a forged unselected edit before candidate mutation (14029.646877ms)
+✔ Pi Work rejects a revoked callback and ignores late Pi events after cancellation (19215.603473ms)
+✔ Pi Work returns broker denials to the model and permits a corrected tool call (23204.49211ms)
+✔ Pi Work native read ranges return candidate content and retain emitted reasoning (47492.991442ms)
+✔ Pi Work native list handles missing and file targets before a directory retry (16444.987218ms)
+✔ Pi Work retains sanitized command pages without rerunning the approved command (16795.110684ms)
+✔ Pi Work retains issued output handles in the local Work transcript (16812.156136ms)
+✔ compaction observations label estimates and never expose a private summary (3.715435ms)
+✔ Work stores one factual MCP receipt without promoting the candidate or awarding a Gate (11664.143916ms)
+✔ two fresh Pi-mapped Work candidates retain transcript and History identities through restart and review (32011.860728ms)
+✔ find parser accepts Pi glob fields and rejects traversal, protected paths, and unbounded calls (4.582771ms)
+✔ isolated find uses only its Work view (827.554354ms)
+✔ direct find uses only its Work view (835.713238ms)
+✔ Work navigation restores independent Chat and completed stack without mutation; reopened transcript starts at the beginning (1120.897153ms)
+✖ project switch cannot let an old Prompt Stack scan suppress the new project (3.172908ms)
+✖ direct Work remains attachable when a new project has no Phase Stack folder (1.588543ms)
+✔ Work detail records unsupported steering and review-only action decisions with map impact evidence (2.25299ms)
+✔ Work display names stay short while the saved objective remains available (1.538364ms)
+✔ pure Work view keeps direct, WorkItem and Prompt Stack origins and eligibility separate (0.998703ms)
+✔ Work view requires Dope validation proof and keeps drift, dirty consent and manual gate distinct (0.467419ms)
+✔ Direct Work keeps Finish separate from failed validation and counts only unreverted files (0.556825ms)
+✔ batch Direct revert submits conflicted and safe paths together for truthful receipts (0.231395ms)
+✔ held candidate and stale or foreign identities never earn acceptance or completion (0.571674ms)
+✔ Running contains only active execution, groups stack children, and History sorts by latest activity (0.553518ms)
+✔ Work discovers default Prompt Stacks and reopens completed history without creating records (4.998418ms)
+✔ Phase Stack evidence failure leaves ordinary Work attached (1.752216ms)
+✔ refreshing the selected run keeps its transcript visible until the new snapshot arrives (1.804268ms)
+✔ linked Work follow-up reopens the complete saved conversation in segment order (0.558939ms)
+✔ linked Work records identify a missing historical segment without inventing turns (0.324548ms)
+✔ completed local Work follow-up creates a new exact-model task and fresh ceiling-bound grant (5.580944ms)
+✔ inline Work review refreshes eligible models without silently substituting a target (0.274129ms)
+✔ Work composer retry keeps one message ID after an uncertain response (0.279861ms)
+✔ switching saved runs hides another session retry and preserves its exact message ID (0.257857ms)
+✔ one-shot WorkItem Stop uses its saved run and has no session controls (0.164293ms)
+✔ active Work session Stop uses the selected run and keeps saved evidence selectable (0.11703ms)
+✔ selected saved WorkItem task starts once with its exact ID, accepted grant and hosted consent (1.125403ms)
+✔ saved WorkItem Local start uses its persisted task ID and separate grant without hosted consent (1.660044ms)
+✔ Direct WorkItem requires a fresh explicit dirty review before start (0.607545ms)
+ℹ tests 65
+ℹ suites 0
+ℹ pass 63
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 179498.839466
+
+✖ failing tests:
+
+test at test/unit/work-integration.test.ts:147:1
+✖ project switch cannot let an old Prompt Stack scan suppress the new project (3.172908ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///home/jfin/dev/dope/test/unit/work-integration.test.ts:172:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/unit/work-integration.test.ts:175:1
+✖ direct Work remains attachable when a new project has no Phase Stack folder (1.588543ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - '0.12.7'
+  
+      at TestContext.<anonymous> (file:///home/jfin/dev/dope/test/unit/work-integration.test.ts:190:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: '0.12.7',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

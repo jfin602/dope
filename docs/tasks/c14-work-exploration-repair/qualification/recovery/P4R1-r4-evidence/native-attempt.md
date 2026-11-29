@@ -1,0 +1,5 @@
+# Owner-native Electron attempt
+
+The final source built `apps/electron/lib/backend/main.js` and `apps/electron/lib/frontend/bundle.js`; their hashes are in `final-source-boundary.json`, and the successful build is in `build-electron-final.log`. `corepack yarn workspace @dope/electron start` launched Electron main, a backend listening on `127.0.0.1:40415`, and frontend startup. Its log also contains a plugin deployer initialization error, `TypeError: i.split is not a function`; see `electron-native-attempt.log`. The process was stopped after this attempted inspection.
+
+The connected computer-control surface exposed browser tabs but no native app surfaces. A native window could not be selected for visible inspection in this session. Therefore no current owner-native observation was made of Direct or Isolated Work presentation, selected tools or Start Work review, mode labels, saved Chat or History after restart, terminal rows, or candidate Accept/Reject. The build and launch log are process evidence only. **Native gate: GAP.**

@@ -1,0 +1,189 @@
+✔ runtime Direct mode performs brokered canonical edits with clean source (2944.751358ms)
+✔ runtime Direct mode performs brokered canonical edits with reviewed owner source (2343.155659ms)
+✔ runtime Direct mode performs brokered canonical edits with clean source and a failed provider (1410.578416ms)
+✔ runtime Direct mode performs brokered canonical edits with clean source and failed validation (1479.539241ms)
+✔ runtime Direct mode performs brokered canonical edits with reviewed owner source and Stop after the write (1740.72198ms)
+✔ restart reconciles a prepared Direct call through a killed writer lock with missing tool request (340.819935ms)
+✔ restart reconciles a previously classified Direct call through a killed writer lock with missing tool request (351.600685ms)
+✔ restart reconciles a prepared Direct call through a killed writer lock with saved legacy tool request (665.995156ms)
+✔ restart reconciles a previously classified Direct call through a killed writer lock with saved legacy tool request (340.14739ms)
+✔ restart reconciles a prepared Direct call through a killed writer lock with native tool request (365.943904ms)
+✔ restart reconciles a previously classified Direct call through a killed writer lock with native tool request (352.597751ms)
+✔ Direct History reports applied and reverted effects without a candidate promotion decision (0.927431ms)
+✔ History keeps saved Direct and Isolated modes across candidate decisions and restart (2284.288108ms)
+✔ Agent, validation, review, promotion, sequence and Git remain separate owner facts (583.893388ms)
+✔ Git root, canonical path and bounded command failures are diagnostic and read only (130.130517ms)
+✔ a fresh non-Git project has no Git failure, while unsafe Git metadata remains visible (10.797598ms)
+✔ Git command timeout returns a diagnostic within the fixed bound (3012.415175ms)
+✔ durable run transition sequence survives restart and keeps interrupted retry distinct (189.636243ms)
+✔ Git output beyond the fixed byte budget is rejected (8.666624ms)
+✔ incremental assessment advertises top-level object tools without command or write access (2.592108ms)
+✔ a different local model keeps its prior serialized sampling defaults (234.22292ms)
+✔ resolved Assessment policy permits tool 17 and reports its real boundary separately from provider failure (497.543222ms)
+✔ worker rejects invalid and foreign policies, and applies ordinary Managed versus Unmanaged limits (315.982975ms)
+✔ Pi worker resolves from the bundled browser backend and extension development layouts (0.690514ms)
+✔ bundled worker returns a bounded session initialization code (578.031166ms)
+✔ host correlates acknowledged tool results and rejects a replay before a second broker effect (1.400451ms)
+✔ Work waits for a journal-completing broker call when the session result arrives first (0.940806ms)
+✔ host rejects malformed broker replies without reporting an acknowledgement (0.483366ms)
+✔ host refuses an unattested native Pi file call before broker execution (0.406833ms)
+✔ worker rejects an unmatched result frame and host identifies a close with a pending tool (1.680365ms)
+✔ the seven R6 broker operations remain correlated before a rejected next call (1.791127ms)
+✔ a wrong acknowledgement tool ID fails closed without a completed receipt (0.603213ms)
+✔ Pi host checks the final provider call against its limit, not aggregate tool-turn output (1.773285ms)
+✔ Pi host and adapter retain one worker across pause, resume, and checked stop (1.70583ms)
+✔ a second Continue keeps the retained session when the prior paused stream closes (1.437766ms)
+✔ Pi continuation expires, classifies invalid results and provider errors, and cancellation wins a resume race (53.641618ms)
+✔ Pi host closes a worker when unread stream frames exceed byte backpressure (258.653154ms)
+✔ Pi generation session advertises only typed Phase and finish operations (33.364092ms)
+✔ protected proposal session advertises bounded typed tools without command or write access (24.377345ms)
+✔ direct prompt staging exposes only bounded file and status operations (22.914436ms)
+✔ protected assessment session offers only brokered reads and staged findings (28.696142ms)
+✔ protected Plan session advertises bounded steps, correction and finish without write tools (22.017185ms)
+✔ Pi proposal schemas use provider-compatible object parameters and broker-owned fields (0.515972ms)
+✔ Pi Roadmap schema agrees with native stage fields and relays two typed revision-zero batches (194.953366ms)
+✔ Pi transport splits large Unicode reasoning deltas without changing content or order (1.904072ms)
+✔ large Unicode Chat result frames retain all bytes and reject duplicate or displaced chunks (5.891315ms)
+✔ bundled Pi constructs and disposes without tools or project extensions (18.476675ms)
+✔ Pi allows native threshold compaction but rejects effect-uncertain overflow replay (0.73409ms)
+✔ Pi native compaction summarizes unique older Chat history and keeps current constraints (28.709132ms)
+✔ bundled Pi completes a synthetic prompt through the exact Local model (20.01194ms)
+✔ Pi returns exact incomplete final text and provider usage at an output length stop (100.76463ms)
+✔ Pi resumes bounded length segments in the retained session without repeating prior answer or tools (81.999546ms)
+✔ Pi worker stop consumes the exact paused segment without a new model request (45.818171ms)
+✔ Pi no-tool Chat continues in the same session with only novel final text (68.03255ms)
+✔ Pi continuation retains one brokered tool result and rejects stale or cancelled resumes (43.670647ms)
+✔ Pi rejects compaction, cancellation, and model drift during a resumed segment (72.674959ms)
+✔ Pi keeps provider interruption and context overflow separate from output length (175.964154ms)
+✔ verified Qwen3.5 emits exposed thinking separately from final text (30.952672ms)
+✔ Pi preserves a synthetic reasoning stream beyond the former capture ceiling (42.247506ms)
+✔ Pi sends a reported graded reasoning level through the installed SDK (18.983802ms)
+✔ Pi sends the validated per-call ceiling as provider max_tokens for a loaded 16K model (87.357843ms)
+✔ Pi no-tool turn streams from Dope context without exposing tools or project extensions (22.597863ms)
+✔ Pi preserves a malformed stop-finished JSON answer for strict Docs rejection (18.761708ms)
+✔ Pi Chat discovers a project without attachments through only brokered read tools (51.972324ms)
+✔ Pi bounds repeated unchanged read evidence without fabricating completion (30.886548ms)
+✔ Pi stops a repeated invalid Roadmap stage even when the model rereads between attempts (64.41498ms)
+✔ Pi permits changed evidence and ordinary second reads (31.704712ms)
+✔ tool-call-like Local model output cannot execute a Pi tool (20.382153ms)
+✔ Pi Work exposes only selected registered tools and relays a model tool call to the host (38.782907ms)
+✔ Pi Work registers pinned Pi schemas and relays only selected whole-operation calls (24.115081ms)
+✔ Pi Work distinguishes explicit null from omitted list path before broker validation (29.910708ms)
+✔ Pi Work retains one embedded session across sequential model turns (43.335794ms)
+✔ Pi Work without approved process commands does not offer run_command (15.547157ms)
+✔ Pi Work registers only selected tools and rejects stale or dependent choices (49.013868ms)
+✔ Pi host delivers selected repository inspection and validation calls to the Work broker (1.223236ms)
+✔ Pi Work compacts between distinct tool turns, then continues without replaying effects (64.912323ms)
+✔ Pi Work emits exposed thinking in order and keeps a non-reasoning final separate (44.701307ms)
+✔ Pi Work preserves reasoning delivered as many tiny provider deltas (52.260364ms)
+✔ a failed approved Work test reaches Pi as repair feedback on the next model turn (23.14327ms)
+✔ Pi Work file diagnostics distinguish absolute paths without retaining private path bytes or source (2.497625ms)
+✔ Pi Work absolute file paths resolve only inside the exact execution workspace (0.823082ms)
+✔ Pi list directory spelling stays narrow and retains strict file paths (0.488424ms)
+✔ Pi Find directory paths share list canonicalization without widening file paths (0.717209ms)
+✔ Pi repository inspection scopes use the same safe directory spellings (0.54445ms)
+✔ Pi isolated Work inspects source and reruns exact approved script after a brokered edit (2206.727415ms)
+✔ Pi direct Work inspects source and reruns exact approved script after a brokered edit (2082.006983ms)
+✔ Pi repository and validation adapters terminally deny forged shell, Git, and unsafe path arguments (362.505122ms)
+✔ Pi ls trailing slash reaches the broker with the same listing (1060.852607ms)
+✔ Pi ls trailing slash cannot list through a symlink (547.032232ms)
+✔ Pi Work Direct write updates canonical source only through the broker (910.98798ms)
+✔ Pi Work serializes parallel Direct write and edit calls in Pi call order (1451.042206ms)
+✔ Pi native selected file calls traverse the isolated Work bridge (1114.069356ms)
+✔ Pi native selected file calls traverse the direct Work bridge (2441.354238ms)
+✔ Pi Work rejects foreign project, task and model selections before opening a session (1.089531ms)
+P3 small-context fixture: pointerBytes=369 toolBytes=322 calls=4 elapsedMs=6646
+✔ Pi Work model-selected read/edit/test stays in a disposable candidate until Dope promotion (15462.918162ms)
+✔ Pi Work broker rejects a forged unselected edit before candidate mutation (7537.446417ms)
+✔ Pi Work rejects a revoked callback and ignores late Pi events after cancellation (8250.1348ms)
+✔ Pi Work returns broker denials to the model and permits a corrected tool call (11964.547079ms)
+✔ Pi Work native read ranges return candidate content and retain emitted reasoning (32988.323845ms)
+✔ Pi Work native list handles missing and file targets before a directory retry (10511.829955ms)
+✔ Pi Work retains sanitized command pages without rerunning the approved command (9437.817988ms)
+✔ Pi Work retains issued output handles in the local Work transcript (9696.906758ms)
+✔ find parser accepts Pi glob fields and rejects traversal, protected paths, and unbounded calls (4.980244ms)
+✔ isolated find uses only its Work view (1979.985083ms)
+✔ direct find uses only its Work view (920.275694ms)
+✔ Work navigation restores independent Chat and completed stack without mutation; reopened transcript starts at the beginning (3187.170677ms)
+✖ project switch cannot let an old Prompt Stack scan suppress the new project (1.592024ms)
+✖ direct Work remains attachable when a new project has no Phase Stack folder (0.776663ms)
+✔ Work detail records unsupported steering and review-only action decisions with map impact evidence (1.026645ms)
+✔ Work display names stay short while the saved objective remains available (3.659863ms)
+✔ pure Work view keeps direct, WorkItem and Prompt Stack origins and eligibility separate (2.807911ms)
+✔ Work view requires Dope validation proof and keeps drift, dirty consent and manual gate distinct (2.013399ms)
+✔ Direct Work keeps Finish separate from failed validation and counts only unreverted files (1.485075ms)
+✔ batch Direct revert submits conflicted and safe paths together for truthful receipts (0.950282ms)
+✔ held candidate and stale or foreign identities never earn acceptance or completion (2.223341ms)
+✔ Running contains only active execution, groups stack children, and History sorts by latest activity (1.369306ms)
+✔ Work discovers default Prompt Stacks and reopens completed history without creating records (46.871928ms)
+✔ Phase Stack evidence failure leaves ordinary Work attached (5.140962ms)
+✔ refreshing the selected run keeps its transcript visible until the new snapshot arrives (3.530789ms)
+✔ linked Work follow-up reopens the complete saved conversation in segment order (1.462788ms)
+✔ linked Work records identify a missing historical segment without inventing turns (1.016857ms)
+✔ completed local Work follow-up creates a new exact-model task and fresh ceiling-bound grant (14.504398ms)
+✔ inline Work review refreshes eligible models without silently substituting a target (0.973713ms)
+✔ Work composer retry keeps one message ID after an uncertain response (0.870755ms)
+✔ switching saved runs hides another session retry and preserves its exact message ID (0.678552ms)
+✔ one-shot WorkItem Stop uses its saved run and has no session controls (0.581214ms)
+✔ active Work session Stop uses the selected run and keeps saved evidence selectable (0.526019ms)
+✔ selected saved WorkItem task starts once with its exact ID, accepted grant and hosted consent (3.404261ms)
+✔ saved WorkItem Local start uses its persisted task ID and separate grant without hosted consent (6.351984ms)
+✔ Direct WorkItem requires a fresh explicit dirty review before start (2.112199ms)
+✔ command tools require a validation shape accepted by the sandbox broker (1.7832ms)
+✔ groups, individual overrides and command dependency resolve with denial precedence (0.768317ms)
+✔ trusted Work catalog includes the reviewed MCP observation with project and consent reasons (0.452542ms)
+✔ custom groups persist across instances while task and default choices stay project scoped (0.602911ms)
+✔ optional validation leaves command tools out while preserving simple explicit choices (0.183637ms)
+✔ repository and exact validation are opt-in, independently available, and frozen by schema (0.902488ms)
+✔ saved repository selections require fresh review after the inspection schema changes (0.25468ms)
+✔ a saved legacy file choice requires review before a new Work approval (0.145321ms)
+✔ saved approval freezes identities and rejects stale catalog, unknown tools and grant drift (1.329786ms)
+✔ a removed group cannot silently expand a draft or produce an approved run (0.33051ms)
+✔ legacy saved defaults require explicit task review and cannot expand across projects (0.277029ms)
+✔ current selection fails on duplicate, removed, changed schema, mode and Pi identity (0.21439ms)
+ℹ tests 142
+ℹ suites 0
+ℹ pass 140
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 119207.324602
+
+✖ failing tests:
+
+test at test/unit/work-integration.test.ts:147:1
+✖ project switch cannot let an old Prompt Stack scan suppress the new project (1.592024ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///home/jfin/dev/dope/test/unit/work-integration.test.ts:172:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/unit/work-integration.test.ts:175:1
+✖ direct Work remains attachable when a new project has no Phase Stack folder (0.776663ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - '0.12.7'
+  
+      at TestContext.<anonymous> (file:///home/jfin/dev/dope/test/unit/work-integration.test.ts:190:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: '0.12.7',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

@@ -1,0 +1,73 @@
+yarn workspace v1.22.22
+yarn run v1.22.22
+$ theia start --plugins=local-dir:../../plugins --port 3002
+Backend main: entry point loaded [0.457 s since backend process start]
+Backend server: loading modules... [0.459 s since backend process start]
+Backend server: container created [0.590 s since backend process start]
+Backend server: modules loaded [0.852 s since backend process start]
+Backend server: resolving application [0.864 s since backend process start]
+2026-11-29T14:24:13.811Z core:Stopwatch WARN Backend jY.initialize took longer than the expected maximum 50 milliseconds: 96.7 ms [0.969 s since backend process start]
+2026-11-29T14:24:13.811Z core:Stopwatch WARN Backend Object.initialize took longer than the expected maximum 50 milliseconds: 95.2 ms [0.970 s since backend process start]
+2026-11-29T14:24:13.811Z plugin-ext:PluginApiContribution INFO Configuring to accept webviews on '^.+\.webview\..+$' hostname.
+2026-11-29T14:24:13.811Z core:Stopwatch WARN Backend dxt.initialize took longer than the expected maximum 50 milliseconds: 96.1 ms [0.971 s since backend process start]
+2026-11-29T14:24:13.817Z core:BackendApplication INFO configured all backend app contributions
+2026-11-29T14:24:13.832Z core:EnvVariablesServerImpl INFO Configuration directory URI: 'file:///home/jfin/.theia'
+2026-11-29T14:24:13.834Z core:BackendApplication INFO Theia app listening on http://127.0.0.1:3002.
+2026-11-29T14:24:13.834Z core:SettingServiceImpl INFO Settings file not found at '/home/jfin/.theia/backend-settings.json'. Falling back to defaults.
+2026-11-29T14:24:13.835Z plugin-ext:LocalPluginDeployerResolver WARN The local plugin referenced by local-dir:/home/jfin/.theia/plugins does not exist.
+2026-11-29T14:24:13.842Z core:Stopwatch INFO Backend application startup sequence completed (async work may still be pending): 28.0 ms [1.001 s since backend process start]
+2026-11-29T14:24:13.842Z core:Stopwatch INFO All backend contributions settled: 136.2 ms [1.001 s since backend process start]
+2026-11-29T14:24:13.884Z core:Stopwatch INFO Resolve plugins list: 48.9 ms [1.043 s since backend process start]
+2026-11-29T14:24:14.015Z core:Stopwatch INFO Deploy batch of 94 accepted plugins: 131.0 ms [1.175 s since backend process start]
+2026-11-29T14:24:14.015Z core:Stopwatch INFO Deploy plugins list: 180.1 ms [1.175 s since backend process start]
+2026-11-29T14:24:33.900Z core:WebsocketFrontendConnectionService INFO creating connection for b23537c0-6b80-41ce-bd58-3fd64585dca0
+2026-11-29T14:24:36.977Z core:FrontendStopwatch WARN Frontend cb.configure took longer than the expected maximum 100 milliseconds: 353.7 ms [6.587 s since frontend page start]
+2026-11-29T14:24:37.026Z core:PreferenceSchemaServiceImpl WARN Default overrides registered for these keys, but preferences not registered [ 'jestrunner.enableTestExplorer' ]
+2026-11-29T14:24:37.399Z core:FrontendStopwatch INFO Start frontend contributions: 984.5 ms [6.958 s since frontend page start]
+2026-11-29T14:24:37.400Z core:FrontendApplicationStateService INFO Changed application state from 'init' to 'started_contributions'.
+2026-11-29T14:24:37.400Z core:FrontendApplicationStateService INFO Changed application state from 'started_contributions' to 'attached_shell'.
+2026-11-29T14:24:37.400Z core:ShellLayoutRestorer INFO >>> Restoring the layout state...
+2026-11-29T14:24:37.575Z core:FrontendStopwatch INFO [724c61b5-8ac8-4475-ba03-67fdaeb7caae] Waiting for backend deployment: 212.9 ms [7.167 s since frontend page start]
+2026-11-29T14:24:38.364Z plugin-ext:HostedPluginProcess INFO [hosted-plugin: 109165] PLUGIN_HOST(109165) starting instance
+2026-11-29T14:24:38.717Z core:FrontendStopwatch INFO [724c61b5-8ac8-4475-ba03-67fdaeb7caae] Sync of 94 plugins: 1151.4 ms [8.318 s since frontend page start]
+2026-11-29T14:24:38.768Z core:ShellLayoutRestorer INFO <<< Nothing to restore.
+2026-11-29T14:24:39.733Z plugin-ext:HostedPluginSupport INFO [724c61b5-8ac8-4475-ba03-67fdaeb7caae] Loading plugin contributions
+2026-11-29T14:24:39.733Z core:PreferenceSchemaServiceImpl WARN Trying to register default override for non-existent preference: workbench.editor.restoreViewState
+2026-11-29T14:24:39.733Z core:PreferenceSchemaServiceImpl WARN Trying to register default override for non-existent preference: workbench.editor.restoreViewState
+2026-11-29T14:24:39.733Z core:FrontendStopwatch INFO [724c61b5-8ac8-4475-ba03-67fdaeb7caae] Load contributions of 94 plugins: 493.4 ms [9.305 s since frontend page start]
+2026-11-29T14:24:39.794Z monaco:TextmateRegistry WARN 'cpp' language is remapped from 'source.cpp.embedded.macro' to 'source.cpp' scope
+2026-11-29T14:24:39.794Z monaco:TextmateRegistry WARN a registered grammar configuration for 'cpp' language is overridden
+2026-11-29T14:24:39.794Z plugin-ext:PluginContributionHandler WARN [724c61b5-8ac8-4475-ba03-67fdaeb7caae][vscode.html]: Language for 'source.smarty' not found.
+2026-11-29T14:24:39.794Z plugin-ext:PluginContributionHandler WARN [724c61b5-8ac8-4475-ba03-67fdaeb7caae][vscode.markdown]: Language for 'meta.embedded.block.vs_net' not found.
+2026-11-29T14:24:39.794Z plugin-ext:PluginContributionHandler WARN [724c61b5-8ac8-4475-ba03-67fdaeb7caae][vscode.markdown]: Language for 'meta.embedded.block.dosbatch' not found.
+2026-11-29T14:24:39.794Z plugin-ext:PluginContributionHandler WARN [724c61b5-8ac8-4475-ba03-67fdaeb7caae][vscode.markdown]: Language for 'meta.embedded.block.coffee' not found.
+2026-11-29T14:24:39.794Z plugin-ext:PluginContributionHandler WARN [724c61b5-8ac8-4475-ba03-67fdaeb7caae][vscode.markdown]: Language for 'meta.embedded.block.objc' not found.
+2026-11-29T14:24:39.794Z plugin-ext:PluginContributionHandler WARN [724c61b5-8ac8-4475-ba03-67fdaeb7caae][vscode.markdown]: Language for 'meta.embedded.block.perl6' not found.
+2026-11-29T14:24:39.794Z plugin-ext:PluginContributionHandler WARN [724c61b5-8ac8-4475-ba03-67fdaeb7caae][vscode.markdown]: Language for 'meta.embedded.block.scala' not found.
+2026-11-29T14:24:39.794Z monaco:TextmateRegistry WARN 'php' language is remapped from 'source.php' to 'text.html.php' scope
+2026-11-29T14:24:39.794Z monaco:TextmateRegistry WARN a registered grammar configuration for 'php' language is overridden
+2026-11-29T14:24:41.680Z core:FrontendStopwatch WARN Frontend Vg.initializeLayout took longer than the expected maximum 100 milliseconds: 2831.2 ms [11.299 s since frontend page start]
+2026-11-29T14:24:41.876Z core:FrontendStopwatch INFO Initialize the workbench layout: 4483.6 ms [11.493 s since frontend page start]
+2026-11-29T14:24:41.887Z core:FrontendApplicationStateService INFO Changed application state from 'attached_shell' to 'initialized_layout'.
+2026-11-29T14:24:43.194Z core:FrontendStopwatch WARN Frontend Krn.onDidInitializeLayout took longer than the expected maximum 100 milliseconds: 1232.9 ms [12.821 s since frontend page start]
+2026-11-29T14:24:43.798Z core:FrontendStopwatch WARN Frontend oon.onDidInitializeLayout took longer than the expected maximum 100 milliseconds: 494.3 ms [13.422 s since frontend page start]
+2026-11-29T14:24:45.082Z core:FrontendStopwatch INFO Replace loading indicator with ready workbench UI (animation): 1242.0 ms [14.665 s since frontend page start]
+2026-11-29T14:24:45.082Z core:FrontendApplicationStateService INFO Changed application state from 'initialized_layout' to 'ready'.
+2026-11-29T14:24:45.082Z core:FrontendStopwatch INFO All frontend contributions settled: 8694.4 ms [14.666 s since frontend page start]
+2026-11-29T14:24:45.082Z plugin-host INFO PLUGIN_HOST(109165): PluginManagerExtImpl/init()
+2026-11-29T14:24:45.083Z core:Stopwatch INFO Frontend application startup sequence completed (async work may still be pending): 8303.0 ms [32.236 s since backend process start]
+2026-11-29T14:24:45.184Z plugin-manager WARN Unsupported activation events: onProfile, onProfile:github, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T14:24:45.184Z plugin-manager WARN Unsupported activation events: onOpenExternalUri:http, onOpenExternalUri:https, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T14:24:45.185Z plugin-manager WARN Unsupported activation events: onWalkthrough:nodejsWelcome, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T14:24:45.185Z plugin-manager WARN Unsupported activation events: onEditSession:file, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T14:24:45.185Z plugin-manager WARN Unsupported activation events: onTerminalShellIntegration:*, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T14:24:45.185Z plugin-manager WARN Unsupported activation events: onTunnel, please open an issue: https://github.com/eclipse-theia/theia/issues/new
+2026-11-29T14:24:45.527Z ai-core:DefaultSkillService INFO Loaded 20 skills
+2026-11-29T14:24:46.364Z plugin-ext:HostedPluginSupport INFO [724c61b5-8ac8-4475-ba03-67fdaeb7caae] Starting plugins.
+2026-11-29T14:24:47.650Z core:FrontendStopwatch INFO [724c61b5-8ac8-4475-ba03-67fdaeb7caae] Start of 94 plugins: 7973.8 ms [17.283 s since frontend page start]
+2026-11-29T14:24:50.296Z core:ApplicationShell WARN Widget was activated, but did not accept focus after 2000ms: dope-chat-panel:00000000-0000-4000-8000-000000000004
+2026-11-29T14:34:52.996Z core:BackendApplication INFO >>> Stopping backend contributions...
+2026-11-29T14:34:53.003Z process:ProcessManager WARN This process was not registered or was already unregistered. [ID: 437580915]
+2026-11-29T14:34:53.610Z core:BackendApplication INFO <<< All backend contributions have been stopped.
+Done in 642.08s.
+Done in 642.58s.

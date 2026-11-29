@@ -1,0 +1,151 @@
+{
+  "version": 1,
+  "id": "83554638-8b0b-41e6-b282-3652b14fdc4c",
+  "taskId": "07f4a815-d991-4740-aea1-887b16832591",
+  "status": "completed",
+  "grantId": "35148993-3be9-4af9-8f03-3df66e6a9e42",
+  "grantRevision": 1,
+  "executionMode": "direct",
+  "requestedPolicy": {
+    "kind": "exact",
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it"
+  },
+  "projectRoot": ".",
+  "toolSelection": {
+    "catalogRevision": 6,
+    "projectUri": "file:///tmp/dope-c14-p4r1-base-75eim46w",
+    "taskId": "07f4a815-d991-4740-aea1-887b16832591",
+    "grantRevision": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "piVersion": "1.4.0",
+    "executionMode": "direct",
+    "grantId": "35148993-3be9-4af9-8f03-3df66e6a9e42",
+    "tools": [
+      {
+        "id": "read",
+        "schemaRevision": 1,
+        "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+      },
+      {
+        "id": "run_validation",
+        "schemaRevision": 1,
+        "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+      }
+    ]
+  },
+  "taskContract": {
+    "taskId": "07f4a815-d991-4740-aea1-887b16832591",
+    "taskHash": "786eac5d59420155efc93d36d53d2df2dcffe89c621421f3fe3c8b455f9380e1",
+    "objective": "On this disposable fixture, correct the world-to-canvas Y mapping in src/game.js so the red point coincides with the green ring near the bottom. Inspect the source, run the approved validation before and after the smallest edit, and make no other file changes.",
+    "instructionsHash": "fa65912119ccccd4d8f247061158dfa3d538034fe1ec0f48070dac6e57d50318",
+    "acceptance": "unknown",
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "planning": "unknown",
+    "roadmap": "unknown",
+    "grant": {
+      "id": "35148993-3be9-4af9-8f03-3df66e6a9e42",
+      "revision": 1,
+      "acceptedAt": "2026-11-29T15:23:53.047Z",
+      "permissionsHash": "54de16ebd124e6ce10a7edb3b8f5e6dbcd00e649d8adde64e5698d849d7c5c6f"
+    },
+    "sourceHead": "caf7d2c84c67e5fbe06aaf2a581d2be31763f9b8"
+  },
+  "createdAt": "2026-11-29T15:23:54.151Z",
+  "startedAt": "2026-11-29T15:23:54.151Z",
+  "endedAt": "2026-11-29T15:24:39.386Z",
+  "executionWorkspace": {
+    "id": "4d197dfd-0167-421d-9637-f3dc016cdc8e",
+    "basisHead": "caf7d2c84c67e5fbe06aaf2a581d2be31763f9b8"
+  },
+  "directJournal": {
+    "id": "05c0db34-183a-4b28-91aa-bbd65d8fab10",
+    "path": ".dope/agent/direct-journals/05c0db34-183a-4b28-91aa-bbd65d8fab10.json"
+  },
+  "directApplied": [],
+  "provenance": {
+    "version": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "providerId": "local",
+    "runtimeKind": "local",
+    "adapterId": "pi-local-work"
+  },
+  "basis": {
+    "head": "caf7d2c84c67e5fbe06aaf2a581d2be31763f9b8",
+    "clean": false,
+    "metadataChanged": false
+  },
+  "acceptedDirty": {
+    "head": "caf7d2c84c67e5fbe06aaf2a581d2be31763f9b8",
+    "paths": [
+      {
+        "path": "src/game.js",
+        "code": " M",
+        "hash": "c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6",
+        "size": 700,
+        "mode": 436
+      }
+    ]
+  },
+  "changedFiles": [
+    "src/game.js"
+  ],
+  "validationResults": [
+    {
+      "version": 1,
+      "kind": "test",
+      "label": "Required validation",
+      "status": "passed",
+      "durationMs": 145,
+      "owner": "dope",
+      "command": "scripts/check-phase01.sh",
+      "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+      "workspaceId": "a0d300fd-2619-424c-89b0-0fc1b3e8680f",
+      "exitCode": 0,
+      "stdout": "✔ maps a world point into inverted canvas Y (1.605658ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 80.473166\n",
+      "stderr": "",
+      "stdoutTruncated": false,
+      "stderrTruncated": false
+    }
+  ],
+  "finalGit": {
+    "head": "caf7d2c84c67e5fbe06aaf2a581d2be31763f9b8",
+    "clean": false,
+    "headChanged": false,
+    "metadataChanged": false,
+    "statuses": [
+      {
+        "code": " M",
+        "path": "src/game.js"
+      }
+    ],
+    "truncated": false
+  },
+  "changeSummary": {
+    "version": 1,
+    "filesChanged": 1,
+    "insertions": 1,
+    "deletions": 1,
+    "summary": "1 task files changed; 1 bounded text insertions, 1 deletions; 0 untracked bytes",
+    "truncated": false
+  },
+  "validationBasis": "direct-applied-snapshot",
+  "candidateDelta": {
+    "version": 1,
+    "effects": []
+  },
+  "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+  "authorityDecision": {
+    "allowed": true,
+    "blocked": []
+  },
+  "appliedFiles": []
+}

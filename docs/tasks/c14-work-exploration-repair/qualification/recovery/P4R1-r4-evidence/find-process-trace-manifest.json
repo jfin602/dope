@@ -1,0 +1,49 @@
+{
+  "traceScope": "Find call at 07:46:37 in saved run d1d9b19b-9e63-490a-af40-40cdd1d51037",
+  "rows": [
+    {
+      "pid": 64539,
+      "file": "strace-live.64539",
+      "sha256": "1cf89110868aae24383e92ef7f0055c0ede5769a23ce7671f4b16d888a626066",
+      "execve": [
+        "/usr/bin/unshare",
+        "/usr/bin/bwrap"
+      ],
+      "connectCount": 0,
+      "socketCount": 0,
+      "writeOpens": [
+        "openat(AT_FDCWD, \"/proc/self/uid_map\", O_WRONLY) = 4",
+        "openat(AT_FDCWD, \"/proc/self/setgroups\", O_WRONLY) = 4",
+        "openat(AT_FDCWD, \"/proc/self/gid_map\", O_WRONLY) = 4"
+      ],
+      "canonicalProjectMentions": 0
+    },
+    {
+      "pid": 64540,
+      "file": "strace-live.64540",
+      "sha256": "45edf5d95ecbbba8b28f5fbd670f0e7c829e627caee17c0868f7867c50a0a6ea",
+      "execve": [],
+      "connectCount": 0,
+      "socketCount": 0,
+      "writeOpens": [
+        "openat(6, \"uid_map\", O_RDWR|O_CLOEXEC) = 7",
+        "openat(6, \"setgroups\", O_RDWR|O_CLOEXEC) = 7",
+        "openat(6, \"gid_map\", O_RDWR|O_CLOEXEC) = 7"
+      ],
+      "canonicalProjectMentions": 0
+    },
+    {
+      "pid": 64541,
+      "file": "strace-live.64541",
+      "sha256": "b420cd22ee006385d08e0296519b1ed74a7d6d885d01679e1bfb744d1dace76a",
+      "execve": [
+        "/usr/bin/prlimit",
+        "/usr/bin/python3"
+      ],
+      "connectCount": 0,
+      "socketCount": 0,
+      "writeOpens": [],
+      "canonicalProjectMentions": 0
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+056d94b20242362657182d8b73d18fc16432957de9b9ed2f53c9977863eb054a  packages/pi-runtime/worker.mjs
+9b9f9888705334c0e4cb838a0e65c3017449c37f96d032dbd0c1ac68c6be7805  packages/theia-extension/src/node/pi-work-execution.ts
+b06f08dbe3d672963652723c581b6371332124d3f66b63642a84d555742dd182  packages/theia-extension/src/node/pi-runtime-host.ts
+0a78c767747db4209fbcf255fcad2f4fa215483c100d1e6f9b284acd036dae90  packages/agent-core/src/work-tool-selection.ts
+49e92e19f2888d37437a4251b1d01b9e369df2d1d575244ff588dfcbb8590d35  packages/agent-core/src/node/work-find.ts
+1e9cf8e2bc24a95c833ed64f7da6c2729f4541fcf6e8f322c4685f66db810693  packages/theia-extension/src/node/history-work-git.ts
+45fd77a14366ca7d5e35b937e35a369b5fd8cfe2ebad980cadf85d2ba78132b9  packages/theia-extension/src/browser/history-widget.ts

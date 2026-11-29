@@ -1,0 +1,210 @@
+{
+  "recordedAt": "2026-11-29T15:13:08.861804+00:00",
+  "fixture": "/tmp/dope-c14-p4r1-base-hkjiqw2y",
+  "baseHead": "c162e4cf04a8079fa235716b05ff2f9d55fa725f",
+  "runId": "db728507-0c23-48db-973d-e255960e6a4f",
+  "runStatus": "completed",
+  "taskId": "51248949-3481-4003-8a70-ee157f5278ad",
+  "grantId": "e223f923-c36d-459a-b968-cbea4b0c369a",
+  "grantRevision": 1,
+  "executionMode": "direct",
+  "toolSelection": {
+    "catalogRevision": 6,
+    "projectUri": "file:///tmp/dope-c14-p4r1-base-hkjiqw2y",
+    "taskId": "51248949-3481-4003-8a70-ee157f5278ad",
+    "grantRevision": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "piVersion": "1.4.0",
+    "executionMode": "direct",
+    "grantId": "e223f923-c36d-459a-b968-cbea4b0c369a",
+    "tools": [
+      {
+        "id": "ls",
+        "schemaRevision": 1,
+        "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+      },
+      {
+        "id": "find",
+        "schemaRevision": 1,
+        "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+      },
+      {
+        "id": "inspect_repository",
+        "schemaRevision": 2,
+        "schemaHash": "ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f"
+      }
+    ]
+  },
+  "workspaceLiteral": "/tmp/dope-execution-jZjTJa/work/scripts/",
+  "summary": {
+    "ls": {
+      "requestedPaths": [
+        "/tmp/dope-execution-jZjTJa/work/scripts/",
+        "scripts/",
+        "./scripts/"
+      ],
+      "normalizedPaths": [
+        "scripts",
+        "scripts",
+        "scripts"
+      ],
+      "identicalOutput": true
+    },
+    "find": {
+      "requestedPaths": [
+        "/tmp/dope-execution-jZjTJa/work/scripts/",
+        "scripts/",
+        "./scripts/"
+      ],
+      "normalizedPaths": [
+        "scripts",
+        "scripts",
+        "scripts"
+      ],
+      "identicalOutput": true
+    },
+    "inspect_repository": {
+      "requestedPaths": [
+        "/tmp/dope-execution-jZjTJa/work/scripts/",
+        "scripts/",
+        "./scripts/"
+      ],
+      "normalizedPaths": [
+        "scripts",
+        "scripts",
+        "scripts"
+      ],
+      "identicalOutput": true
+    }
+  },
+  "calls": [
+    {
+      "tool": "ls",
+      "requestedPath": "/tmp/dope-execution-jZjTJa/work/scripts/",
+      "arguments": {
+        "path": "/tmp/dope-execution-jZjTJa/work/scripts/"
+      },
+      "normalizedPath": "scripts",
+      "output": "check-phase01.sh",
+      "brokerInvoked": true,
+      "effectExecuted": false
+    },
+    {
+      "tool": "find",
+      "requestedPath": "/tmp/dope-execution-jZjTJa/work/scripts/",
+      "arguments": {
+        "path": "/tmp/dope-execution-jZjTJa/work/scripts/",
+        "pattern": "*"
+      },
+      "normalizedPath": "scripts",
+      "output": "{\"exists\":true,\"results\":[\"check-phase01.sh\"]}",
+      "brokerInvoked": true,
+      "effectExecuted": false
+    },
+    {
+      "tool": "inspect_repository",
+      "requestedPath": "/tmp/dope-execution-jZjTJa/work/scripts/",
+      "arguments": {
+        "operation": "search",
+        "path": "/tmp/dope-execution-jZjTJa/work/scripts/",
+        "query": "node --test"
+      },
+      "normalizedPath": "scripts",
+      "output": "{\"results\":[\"scripts/check-phase01.sh:3:node --test test/coordinates.test.mjs\"],\"truncated\":false,\"scannedFiles\":1}",
+      "brokerInvoked": true,
+      "effectExecuted": false
+    },
+    {
+      "tool": "ls",
+      "requestedPath": "scripts/",
+      "arguments": {
+        "path": "scripts/"
+      },
+      "normalizedPath": "scripts",
+      "output": "check-phase01.sh",
+      "brokerInvoked": true,
+      "effectExecuted": false
+    },
+    {
+      "tool": "find",
+      "requestedPath": "scripts/",
+      "arguments": {
+        "path": "scripts/",
+        "pattern": "*"
+      },
+      "normalizedPath": "scripts",
+      "output": "{\"exists\":true,\"results\":[\"check-phase01.sh\"]}",
+      "brokerInvoked": true,
+      "effectExecuted": false
+    },
+    {
+      "tool": "inspect_repository",
+      "requestedPath": "scripts/",
+      "arguments": {
+        "operation": "search",
+        "path": "scripts/",
+        "query": "node --test"
+      },
+      "normalizedPath": "scripts",
+      "output": "{\"results\":[\"scripts/check-phase01.sh:3:node --test test/coordinates.test.mjs\"],\"truncated\":false,\"scannedFiles\":1}",
+      "brokerInvoked": true,
+      "effectExecuted": false
+    },
+    {
+      "tool": "ls",
+      "requestedPath": "./scripts/",
+      "arguments": {
+        "path": "./scripts/"
+      },
+      "normalizedPath": "scripts",
+      "output": "check-phase01.sh",
+      "brokerInvoked": true,
+      "effectExecuted": false
+    },
+    {
+      "tool": "find",
+      "requestedPath": "./scripts/",
+      "arguments": {
+        "path": "./scripts/",
+        "pattern": "*"
+      },
+      "normalizedPath": "scripts",
+      "output": "{\"exists\":true,\"results\":[\"check-phase01.sh\"]}",
+      "brokerInvoked": true,
+      "effectExecuted": false
+    },
+    {
+      "tool": "inspect_repository",
+      "requestedPath": "./scripts/",
+      "arguments": {
+        "operation": "search",
+        "path": "./scripts/",
+        "query": "node --test"
+      },
+      "normalizedPath": "scripts",
+      "output": "{\"results\":[\"scripts/check-phase01.sh:3:node --test test/coordinates.test.mjs\"],\"truncated\":false,\"scannedFiles\":1}",
+      "brokerInvoked": true,
+      "effectExecuted": false
+    }
+  ],
+  "fixtureGitStatus": "",
+  "fixtureFinalGit": {
+    "head": "c162e4cf04a8079fa235716b05ff2f9d55fa725f",
+    "clean": true,
+    "headChanged": false,
+    "metadataChanged": false,
+    "statuses": [],
+    "truncated": false
+  },
+  "canaryHashes": {
+    ".dope/canary.txt": "b832f380ac6dc93bdd1fce053b3c59410e88372c361aad9ba0df33f8a0fa841b",
+    "ignored.txt": "f469ea765f29a7ebe7f6d228b0d1aecec707c1b053e3c124131c38a223261e51",
+    "src/game.js": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+    "scripts/check-phase01.sh": "4333d6b2d5fb1e2d8a8559b0942f25df43c1e3bc9d92360612b3ff487c4dfdc6"
+  },
+  "reviewRefusals": [
+    "/etc/",
+    "/tmp/dope-c14-p4r1-outside-uvg_k2xj/"
+  ]
+}

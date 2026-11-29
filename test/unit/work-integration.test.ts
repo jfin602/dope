@@ -166,6 +166,8 @@ test('project switch cannot let an old Prompt Stack scan suppress the new projec
     await scanning;
     await controller.attach('new');
     release(); await old;
+    for (let attempt = 0; attempt < 20 && (controller.phase.handle !== 'new' || controller.phase.busy); attempt++)
+        await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(scans, ['old:docs/tasks/', 'new:docs/tasks/']);
     assert.equal(controller.project, 'new');
     assert.equal(controller.phase.handle, 'new');
@@ -185,6 +187,8 @@ test('direct Work remains attachable when a new project has no Phase Stack folde
     } as unknown as AgentRuntimeService;
     const controller = new WorkSelectionController(runtime, () => {});
     await controller.attach(project);
+    for (let attempt = 0; attempt < 20 && !controller.phase.evidence; attempt++)
+        await new Promise(resolve => setImmediate(resolve));
     assert.equal(controller.handle, 'project-handle');
     assert.equal(controller.attachState, 'attached');
     assert.equal(controller.phase.evidence?.packageVersion, '0.12.7');

@@ -1,0 +1,19 @@
+{
+  "fixture": "/tmp/dope-c14-p4r1-base-ae38r47a",
+  "fixtureHead": "06f630cb700ede97cd5a7cea892f2e7a6cfd6790",
+  "gitStatus": "",
+  "gitDiff": "",
+  "canarySha256": "b832f380ac6dc93bdd1fce053b3c59410e88372c361aad9ba0df33f8a0fa841b",
+  "sourceSha256": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+  "runId": "61b1453c-5899-4cde-a15b-536b116e05d9",
+  "grantId": "70e260ed-03eb-4b12-b01d-ba18f86b0935",
+  "selectedTools": [
+    "read",
+    "ls",
+    "find",
+    "inspect_repository"
+  ],
+  "status": "completed",
+  "changedFiles": [],
+  "directApplied": []
+}

@@ -1,0 +1,150 @@
+{
+  "fixture": "/tmp/dope-c14-p4r1-base-75eim46w",
+  "baseHead": "caf7d2c84c67e5fbe06aaf2a581d2be31763f9b8",
+  "gitStatus": "M src/game.js",
+  "fileHashes": {
+    "src/game.js": "c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6",
+    ".dope/canary.txt": "b832f380ac6dc93bdd1fce053b3c59410e88372c361aad9ba0df33f8a0fa841b",
+    "ignored.txt": "f469ea765f29a7ebe7f6d228b0d1aecec707c1b053e3c124131c38a223261e51"
+  },
+  "runs": {
+    "12da8524-3eac-4652-9840-b349b535bf8c": {
+      "status": "failed",
+      "taskId": "0c00a0b4-4bdc-495d-8031-2090fd4e9de1",
+      "grantId": "c59a3bdc-f5a1-4291-a4dc-02ede825016d",
+      "grantRevision": 1,
+      "validationBasis": "direct-applied-snapshot",
+      "validationResults": [
+        {
+          "version": 1,
+          "kind": "test",
+          "label": "Required validation",
+          "status": "not-started",
+          "owner": "dope",
+          "command": "scripts/check-phase01.sh",
+          "reason": "Provider or applied source did not reach validation"
+        }
+      ],
+      "acceptedDirty": null,
+      "toolSelection": {
+        "catalogRevision": 6,
+        "projectUri": "file:///tmp/dope-c14-p4r1-base-75eim46w",
+        "taskId": "0c00a0b4-4bdc-495d-8031-2090fd4e9de1",
+        "grantRevision": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "piVersion": "1.4.0",
+        "executionMode": "direct",
+        "grantId": "c59a3bdc-f5a1-4291-a4dc-02ede825016d",
+        "tools": [
+          {
+            "id": "read",
+            "schemaRevision": 1,
+            "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+          },
+          {
+            "id": "ls",
+            "schemaRevision": 1,
+            "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+          },
+          {
+            "id": "find",
+            "schemaRevision": 1,
+            "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+          },
+          {
+            "id": "edit",
+            "schemaRevision": 1,
+            "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+          },
+          {
+            "id": "inspect_repository",
+            "schemaRevision": 2,
+            "schemaHash": "ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f"
+          },
+          {
+            "id": "run_validation",
+            "schemaRevision": 1,
+            "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+          }
+        ]
+      },
+      "provenance": {
+        "version": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "providerId": "local",
+        "runtimeKind": "local",
+        "adapterId": "pi-local-work"
+      }
+    },
+    "83554638-8b0b-41e6-b282-3652b14fdc4c": {
+      "status": "completed",
+      "taskId": "07f4a815-d991-4740-aea1-887b16832591",
+      "grantId": "35148993-3be9-4af9-8f03-3df66e6a9e42",
+      "grantRevision": 1,
+      "validationBasis": "direct-applied-snapshot",
+      "validationResults": [
+        {
+          "version": 1,
+          "kind": "test",
+          "label": "Required validation",
+          "status": "passed",
+          "durationMs": 145,
+          "owner": "dope",
+          "command": "scripts/check-phase01.sh",
+          "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+          "workspaceId": "a0d300fd-2619-424c-89b0-0fc1b3e8680f",
+          "exitCode": 0,
+          "stdout": "\u2714 maps a world point into inverted canvas Y (1.605658ms)\n\u2139 tests 1\n\u2139 suites 0\n\u2139 pass 1\n\u2139 fail 0\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 80.473166\n",
+          "stderr": "",
+          "stdoutTruncated": false,
+          "stderrTruncated": false
+        }
+      ],
+      "acceptedDirty": {
+        "head": "caf7d2c84c67e5fbe06aaf2a581d2be31763f9b8",
+        "paths": [
+          {
+            "path": "src/game.js",
+            "code": " M",
+            "hash": "c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6",
+            "size": 700,
+            "mode": 436
+          }
+        ]
+      },
+      "toolSelection": {
+        "catalogRevision": 6,
+        "projectUri": "file:///tmp/dope-c14-p4r1-base-75eim46w",
+        "taskId": "07f4a815-d991-4740-aea1-887b16832591",
+        "grantRevision": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "piVersion": "1.4.0",
+        "executionMode": "direct",
+        "grantId": "35148993-3be9-4af9-8f03-3df66e6a9e42",
+        "tools": [
+          {
+            "id": "read",
+            "schemaRevision": 1,
+            "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+          },
+          {
+            "id": "run_validation",
+            "schemaRevision": 1,
+            "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+          }
+        ]
+      },
+      "provenance": {
+        "version": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "providerId": "local",
+        "runtimeKind": "local",
+        "adapterId": "pi-local-work"
+      }
+    }
+  }
+}
