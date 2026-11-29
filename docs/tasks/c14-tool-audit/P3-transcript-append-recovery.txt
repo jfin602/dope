@@ -1,0 +1,22 @@
+TASK: Correction 14 / P3 — Make Work transcript writes bounded and recoverable
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed focused T1 storage implementation; runner owns the checkpoint; no live model run.
+
+VERSIONING
+- Required unchanged project version: `0.14.0`.
+- No manifest, dependency, lockfile or product version change.
+
+PREFLIGHT
+Read this stack's README, P1–P2 actual reports, ADR 0060's 2026-11-27 local Pi transcript amendment and packages/agent-core/src/node/agent-store.ts, transcript.ts, packages/theia-extension/src/node/agent-execution-runtime.ts and browser Work transcript consumers. Check HEAD, dirty files, product/Pi versions, current transcript format and historical fixture readers. P1/P2 must be source-bound PASS before dependent integration. Preserve existing transcript and History bytes; no migration that discards older runs. No reset/stash/clean/self-commit or manual next-prompt run.
+
+GOAL — ONE DURABLE STORE
+Replace the hot-path whole-log rewrite in AgentStore.appendTranscript with a bounded-cost durable append or small immutable-segment scheme. Keep one monotonically ordered record stream, same public readTranscript pagination, command start/finish joining, transcript limits and explicit incomplete marker. A crash or disk error must yield either the previous complete prefix or an explicitly incomplete final record; it must never silently claim missing tool calls or a completed receipt. Preserve existing `transcript.jsonl` histories or read them transparently without altering their bytes. Keep exact captured local Pi arguments, broker/model results, reasoning and final text per the owner amendment; performance work is not permission to redact, drop or silently batch away terminal receipts. Retain file permissions, no-follow/path checks, per-run serialization and retry/uncertain-write handling.
+
+VERIFY
+Extend test/unit/agent-transcript-store.test.ts and the smallest AgentStore/Work presentation tests. Exercise 1,000 mixed reasoning/tool records, command joins, page boundaries, the 2,000-record and 64-MiB ceilings, old-format reload, process restart and injected failure before/after a partial final write. Confirm truthful marker/recovery, exact local Pi body retention, no duplicate sequence and no applied-effect claim from a missing terminal receipt. Measure cumulative bytes written and elapsed append time at increasing log lengths before/after on a bounded disposable fixture; report machine and method, not an unmeasured speedup. Compile @dope/agent-core once before tests importing lib, then run only focused storage and directly affected runtime tests. Record source, commands, result and remaining risk in qualification/P3-transcript.md.
+
+EXIT
+PASS requires bounded per-record write cost, old-history compatibility and crash-safe truthful reads. If a new format loses exact data, accepts a torn receipt as complete or hides an incomplete transcript, mark NOT GREEN and stop. Leave changes uncommitted, report the source-bound result, and end the final response with exactly one `PHASE_VERDICT: PASS`, `PARTIAL`, `NOT GREEN` or `BLOCKED` line. Return control to the runner; do not manually start P4. No browser, aggregate, Work Run, version or Gate change. STOP.

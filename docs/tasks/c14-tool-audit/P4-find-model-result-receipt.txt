@@ -1,0 +1,22 @@
+TASK: Correction 14 / P4 — Save Find's exact model-facing result and integrate repairs
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed T2 worker/host integration; runner owns the checkpoint; no GUI qualification.
+
+VERSIONING
+- Required unchanged project version: `0.14.0`.
+- No manifest, dependency, lockfile, Pi pin or product version change.
+
+PREFLIGHT
+Read this stack's README and source-bound P1–P3 reports, ADR 0060's local Pi transcript amendment, docs/tasks/c14-work-exploration-repair/qualification/P4-find-closeout.md, packages/pi-runtime/worker.mjs, packages/theia-extension/src/node/pi-work-execution.ts and pi-runtime host protocol/tests. Recheck actual HEAD, dirty files, compiled bundle identities and Pi `1.4.0` schema hashes. Preserve earlier Find GAP and P4-R1 historical verdicts. If a preceding material boundary is NOT GREEN/BLOCKED, stop rather than integrating over it. No reset/stash/clean/self-commit or live Work run.
+
+GOAL — THE ACTUAL PI RESULT
+For selected `find`, capture the exact text Pi's maintained formatter returns to the model after the broker's JSON response, correlated to the original call ID. Save both broker result and actual model result under that same Work call identity, including empty/no-match and error outputs. Keep exactly one terminal outcome; a separate correlated model-result record is acceptable if the worker can only report the formatted bytes after broker completion. Do not infer model text by independently reformatting the JSON in Dope. Keep the Pi-native definition and formatter, one broker operation, selected-tool/schema/grant checks, path normalization, bounded output and event order; do not add a second Find owner or model effect path. If the worker cannot report the result without changing the pinned Pi contract, document the exact seam and stop GAP rather than claiming parity.
+
+VERIFY — T2
+Use the real pinned Pi worker with a deterministic local provider fixture. Assert that the saved transcript's model result bytes equal the tool content returned to Pi for positive, empty, no-match, invalid-argument and denied cases; assert the broker JSON is separately retained, exact call order and one terminal receipt. Cover `scripts/`, `./scripts/` and a reviewed workspace absolute directory spelling where permitted, plus protected/outside negatives. Then run the focused cross-package suite covering P1 Finish/budgets, P2 sandbox masks, P3 transcript restart, Find, Direct journal/recovery, Isolated candidate and project-switch/Phase Stack Work integration. Run tests alone first when a prior failure needs diagnosis; do not duplicate the full suite after an unchanged pass. Build changed agent-core/extension/worker targets before tests that import compiled code, then build the affected browser/backend target once on final P4 source. Run `git diff --check`. Record exact source/bundle hashes, commands/results, any failed tests and unclosed boundaries in qualification/P4-integration.md.
+
+EXIT
+PASS requires exact worker-to-model Find bytes in saved receipts and a passing focused suite/build on the same source. A test-only synthetic formatter, unresolved source drift, missing terminal receipt or a failed authority/recovery regression is NOT GREEN. The P4 Find report remains historical even if this new gap is closed. Leave changes uncommitted, report the source-bound result, and end the final response with exactly one `PHASE_VERDICT: PASS`, `PARTIAL`, `NOT GREEN` or `BLOCKED` line. Return control to the runner; it stops before P5. No manual browser, Electron, full aggregate by default, Work Run, version or Roadmap/Gate award.

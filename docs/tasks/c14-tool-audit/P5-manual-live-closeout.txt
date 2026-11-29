@@ -1,0 +1,24 @@
+TASK: Correction 14 / P5 — Independent Pi Work loop manual closeout
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: yes.
+- Independent manual connected-browser T3 closeout; never run with `--closeout`.
+
+VERSIONING
+- Required unchanged project version: `0.14.0`.
+- No manifest, dependency, lockfile, Pi pin or product version change.
+
+PREFLIGHT AND SOURCE LOCK
+Read BOOT.md, AGENTS.md, docs/CURRENT-STATE.md, docs/workflow.md, ADR 0059/0060, this stack's README and P1–P4 actual reports, the original P4 Find report and the owner-reduced P4-R1 final path closeout. Confirm P1–P4 source-bound PASS, exact local HEAD/dirty status, product/Pi versions, built browser/backend/worker source hashes, selected model/settings and tool-schema hashes. P4 source and served bundles must match; rebuild/restart on the final source after any repair and use new fixtures. If a material prior failure remains, report BLOCKED without using a browser run to paper over it. No phase runner, persistent LittleJS project, reset/stash/clean/self-commit, version change or historical report rewrite.
+
+FRESH AUTHORIZED JOURNEY
+Use the connected Dope browser, selected ready local Pi model and fresh disposable Git fixtures. Preserve initial fixture HEAD, source/canary hashes, exact reviewed Start Work grants, selected tools and execution mode. Do not alter model/global settings merely to pass. Complete one bounded Direct task with a real two-turn Work conversation: read/list/find, one visible authorized edit, in-turn validation where selected, Finish during an active model turn if safely controllable, then final Dope validation. Compare live Work, saved Work/Chat/History, last candidate snapshot, terminal receipts, journal, Git diff and protected/ignored canaries. If a deterministic Finish overlap cannot be safely timed with the model, mark that live subcase GAP and cite P1's paused-snapshot test separately; do not claim a live observation.
+
+Run a second fresh Isolated fixture for a held candidate followed by explicit Reject or Accept, with no canonical effect before approval. Exercise a source/permission denial and one private-path canary without exposing its bytes; preserve Direct uncertain-journal recovery guard with a bounded disposable fault injection only if prior P1/P4 changes touch that boundary. For Find, compare the exact captured model result with the saved broker result and the worker's call identity in the same run. For budgets and performance, cite P1/P2/P3 deterministic tests and measured fixture results only when their source/bundle hashes match the live source; a small live session is not proof of the 33rd-call, 100,001-entry or torn-write edges. Observe normal Work-session budget/recovery feedback through the connected browser where reachable. Do not test on the owner's project or broaden a grant to force a case.
+
+FINAL CHECK AND REPORT
+Run the smallest final-source focused tests affected by any P5 repair, plus required changed backend/worker/browser builds; avoid rerunning a passing aggregate without a concrete reason. Write docs/tasks/c14-tool-audit/qualification/P5-final-closeout.md and bounded evidence with HEAD/dirty status, selected source/bundle hashes, product/Pi versions, model settings, schema/grant identities, fixture/canary before/after hashes, browser observations, saved transcript/History/journal/candidate correlation, measured performance, tests/builds and remaining unknowns. Grade each of the five findings PASS, FAIL, GAP or BLOCKED. Cite earlier evidence only where relevant hashes match, without upgrading earlier verdicts.
+
+VERDICT AND STOP
+Mark **GREEN FOR THIS CORRECTION SCOPE** only if all five findings pass on one final source, including T1/T2 boundary tests and the applicable live Work journey. Otherwise mark **NOT GREEN** with the exact blocker. This scoped result does not revise P4-R1, award Roadmap/Gate/phase/product progress or qualify a provider broadly. **Owner-native Electron Work qualification is excluded and remains with the owner; do not imply it passed.** Stop after the manual report; no automatic follow-on, self-commit or push.

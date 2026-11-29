@@ -1,0 +1,24 @@
+TASK: Correction 14 / P1 — Serialize Work Finish and align session budgets
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed source and focused T1/T2 implementation; runner owns the checkpoint; no live model run.
+
+VERSIONING
+- Required unchanged project version: `0.14.0`.
+- No manifest, dependency, lockfile or product version change.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/CURRENT-STATE.md, docs/workflow.md, ADR 0059/0060, this stack's README, and the owner-reduced P4-R1 final report. Record actual HEAD, dirty files, product/Pi versions and relevant source hashes before editing. Inspect packages/theia-extension/src/node/agent-execution-runtime.ts, pi-work-execution.ts, packages/agent-core/src/node/agent-store.ts, work-session.ts, packages/pi-runtime/worker.mjs, and existing work-session, execution-runtime and Pi conversation tests. Reconcile changed source against the authoring basis; preserve owner work and all historical verdicts. Do not run the phase runner manually, self-commit, reset, stash or clean.
+
+GOAL — WORK SESSION LIFECYCLE
+Close the race where Finish reads and updates a Work session outside the same per-run serial queue used by workTurnSettled. Keep Finish usable while the model is running, and make its saved finishing state, last candidate snapshot and Pi finish signal ordered and idempotent. Do not skip the last snapshot, pretend the model turn completed, start validation early, lose queued messages, or turn a completed Direct effect into a false no-effect receipt. Use the existing owner and revision checks; do not create a second session lock or writer.
+
+Make the session's lifetime ceilings coherent. Today the adapter counts 32 tool calls across all turns, the worker accepts up to 128 turns, Work sessions allow 128 messages and the runtime stops at 1,000 observations. Select a bounded policy that remains under the reviewed grant and storage ceilings. Before another turn or tool is admitted beyond that policy, give a clear terminal or recoverable budget outcome and an honest next action; do not call an ordinary exhausted budget an invalid/forged tool event. Do not silently reset an effect ceiling per turn, drop terminal receipts, weaken the existing 2,000-record incomplete-transcript marker, or permit unbounded calls. Keep Chat and MCP budgets separate.
+
+VERIFY
+Add deterministic tests that pause candidate-snapshot saving, invoke Finish concurrently, then release the save and prove one monotonic session revision, retained final snapshot, a single finish signal and correct final validation/status. Cover Finish before settlement, during settlement and while a message is queued; both Direct applied files and Isolated held candidate must remain truthful. Test the selected lifetime boundary across several Pi turns: last permitted call succeeds, next is safely classified with no broker effect, the saved transcript/Work state explains the limit, and a fresh reviewed continuation follows existing authority. Include a reasoning-heavy observation boundary without relying on model timing. Run these tests alone plus directly affected Work-session/adapter tests; compile changed packages before tests importing compiled outputs. Record commands/results, unchanged safety checks and exact source in qualification/P1-session.md.
+
+EXIT
+PASS only if the Finish race and lifetime-budget behavior are both deterministic and source-bound. If no coherent policy fits the current grant/storage contracts, report BLOCKED with the exact conflict; do not raise ceilings speculatively or let the next prompt proceed on a checkpoint alone. Leave changes uncommitted, report the source-bound result, and end the final response with exactly one `PHASE_VERDICT: PASS`, `PARTIAL`, `NOT GREEN` or `BLOCKED` line. Return control to the runner; do not manually start P2. No browser, full aggregate, Work Run, Roadmap/Gate award or version change. STOP.

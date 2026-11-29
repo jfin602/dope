@@ -1,0 +1,22 @@
+TASK: Correction 14 / P2 — Bound repeated sandbox private-path scanning
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed focused T1 implementation; runner owns the checkpoint; no live model run.
+
+VERSIONING
+- Required unchanged project version: `0.14.0`.
+- No manifest, dependency, lockfile or product version change.
+
+PREFLIGHT
+Read this stack's README and P1 actual report, ADR 0028/0059/0060 and current packages/agent-core/src/node/local-tool-sandbox.ts, execution-workspace.ts, isolated-file-operations.ts, local-tool-broker.ts, work-find.ts and repository-inspection.ts. Check HEAD/dirty files and compiled source. P1 must have a substantive source-bound PASS; preserve its files, historical evidence and the current sandbox deny ceiling. Use disposable fixtures, not a persistent project. No reset/stash/clean/self-commit or manual next-prompt run.
+
+GOAL — ONE SANDBOX BOUNDARY
+Remove the repeated full workspace/dependency-tree walk before every brokered local tool. The sandbox currently copies eligible node_modules into the disposable execution workspace but its private-path mask scan visits those entries on each call and rejects at 100,001 entries. Reuse a validated mask plan for an unchanged workspace or another equally narrow mechanism. Invalidate/recheck after every path-changing file operation or approved command and on source/workspace identity drift; a new private name, symlink, replaced directory or command-created file must never become visible because a prior scan was cached. Preserve fresh namespace creation, read-only/protected mounts, socket denial, safe executable checks, output/time/entry ceilings, and the same behavior for Direct and Isolated views. Do not simply delete masks, skip all dependencies, increase the entry cap or replace bwrap with unsandboxed execution.
+
+VERIFY
+Extend test/unit/local-tool-sandbox.test.ts and the smallest affected broker tests. Use an injectable or bounded synthetic large-tree enumeration to prove a valid >100,000-entry dependency tree does not reject an unrelated approved read; avoid a slow checked-in 100,000-file fixture. Measure repeated read/list/find calls on one disposable project and report entry walks and elapsed time before/after on the same machine; no speedup claim without measurements. Cover .git/.dope/.env/secret canaries, protected names inside dependencies, a command or broker edit creating a new protected path between calls, symlink replacement, external source drift, cancellation and an unavailable OS sandbox. Prove each prohibited read remains denied and no outside/canonical write occurs. Build only affected package outputs and run the focused sandbox/broker tests. Record results and any unmeasured load boundary in qualification/P2-sandbox.md.
+
+EXIT
+PASS requires fewer redundant walks on repeated calls and unchanged confinement under mutation and negative cases. Any private-path exposure, broad scanner bypass or unverified invalidation is NOT GREEN; stop before P3. Leave changes uncommitted, report the source-bound result, and end the final response with exactly one `PHASE_VERDICT: PASS`, `PARTIAL`, `NOT GREEN` or `BLOCKED` line. Return control to the runner; do not manually start P3. No browser, full aggregate, Work Run, version or Gate change. STOP.
