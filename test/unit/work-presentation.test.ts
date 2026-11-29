@@ -52,7 +52,7 @@ test('Prompt Stack discovery preserves folder refresh, invalid warnings, and sto
 
 test('Work controls and critical blockers remain visible; verbose evidence is disclosed', () => {
     for (const control of ['Start Work', 'Resume Work', 'Stop', 'View Work conversation', 'Queue message',
-        'Finish Work', 'Verify manual gate',
+        'Verify manual gate',
         'Verify checkpoint', 'Reconcile repository', 'Continue with dirty worktree']) {
         assert.ok(widget.includes(`'${control}'`) || widget.includes(`? '${control}'`), control);
     }

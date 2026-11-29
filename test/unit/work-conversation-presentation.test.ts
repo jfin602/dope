@@ -59,7 +59,10 @@ test('dockable Work panel owns the conversation, history navigation and theme-sa
     assert.match(frontend, /await widget\.selectWorkLauncher\(\{ kind: 'run', id: runId \}\)/);
     assert.doesNotMatch(frontend, /AGENT_TRANSCRIPT_ID|AgentTranscriptWidget|openAgentTranscript/);
     assert.match(widget, /renderWorkConversation\(this\.markdown, controller\.transcript/);
-    assert.match(widget, /this\.content\.append\(region\);\s*if \(runSteerComposer\) this\.content\.append\(runSteerComposer\);\s*if \(followUpReview\) this\.content\.append\(followUpReview\);\s*if \(conversationComposer\) this\.content\.append\(conversationComposer\);\s*if \(runDetailsControl\)/);
+    assert.match(widget, /this\.content\.append\(region\);\s*if \(runSteerComposer\) this\.content\.append\(runSteerComposer\);\s*if \(followUpReview\) this\.content\.append\(followUpReview\);\s*if \(conversationComposer\) this\.content\.append\(conversationComposer\);\s*if \(runDetailsControl && this\.workDetailsOpen\)/);
+    assert.match(widget, /region\.append\(backdrop, overlay\)/);
+    assert.match(frontend, /id: 'dope\.work\.details'.*icon: codicon\('info'\)/);
+    assert.doesNotMatch(frontend, /dope\.work\.fork/);
     assert.match(widget, /prompt\.placeholder = 'Continue this Work conversation…'/);
     assert.match(widget, /if \(!session\) runSteerComposer = steer/);
     assert.match(widget, /controller\.openFollowUp\(\)/);
@@ -69,8 +72,16 @@ test('dockable Work panel owns the conversation, history navigation and theme-sa
     assert.match(widget, /runDetailsBody\.append\(segments\)/);
     assert.match(widget, /runDetailsBody\.append\(activity\)/);
     assert.match(frontend, /id: 'dope\.work\.refresh'/);
-    assert.match(frontend, /id: 'dope\.work\.fork'/);
     assert.match(widget, /session\.segments\.at\(-1\)\?\.runId === run\.id/);
+    const runningComposer = widget.split("if (run.status === 'running' && session.segments.at(-1)?.runId === run.id &&")[1]
+        ?.split("if (['completed', 'stopped', 'recovery-required'].includes(session.status)")[0] ?? '';
+    assert.match(runningComposer, /this\.compactElapsedClock\(run\.startedAt \?\? run\.createdAt, undefined, true\)/);
+    assert.match(runningComposer, /toolbar\.append\(timer, modelPicker, stop\)/);
+    assert.match(runningComposer, /this\.composerActionButton\(\(\) => void controller\.stopSession\(\), 'stop', 'Stop Work'/);
+    assert.match(runningComposer, /this\.workSteerOpen \? 'Hide' : 'Steer'/);
+    assert.match(runningComposer, /if \(this\.workSteerOpen\) \{/);
+    assert.doesNotMatch(runningComposer, /Finish Work|Queue for this run/);
+    assert.match(css, /\.dope-work-running-composer \.dope-work-steer-input-wrap \{ flex-direction: row/);
     assert.match(widget, /shouldSendChatInput\(event\)/);
     assert.match(widget, /element instanceof HTMLTextAreaElement && selection\)[\s\S]*?element\.setSelectionRange\(selection\[0\], selection\[1\]\)/);
     assert.match(widget, /input\.maxLength = 16000/);

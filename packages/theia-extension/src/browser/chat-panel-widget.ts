@@ -77,6 +77,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
     private workStartingPrompt?: string;
     private workStartAttempt = 0;
     private workMessageDraft = '';
+    private workSteerOpen = false;
     private workRefreshTimer?: ReturnType<typeof setTimeout>;
     private readonly workList = new WorkListOrganization(window.localStorage);
     private workListProject = '';
@@ -108,14 +109,14 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             void controller.phase.refresh().then(() => controller.select(work));
         } else void controller.select(work);
     }
-    get canForkSelectedWork(): boolean {
-        const run = this.workController?.selectedRun, task = this.workController?.selectedTask;
+    get canOpenWorkDetails(): boolean {
         return this.panel.mode === 'work' && this.panel.work?.kind === 'run' &&
-            this.panel.work.id === run?.id && !!task && task.id === run.taskId &&
-            ['completed', 'cancelled', 'failed', 'interrupted'].includes(run.status);
+            this.panel.work.id === this.workController?.selectedRun?.id;
     }
-    forkSelectedWorkFromToolbar(): void {
-        if (this.canForkSelectedWork) this.forkSelectedWork(this.workController!.selectedRun!, this.workController!.selectedTask!);
+    toggleWorkDetails(): void {
+        if (!this.canOpenWorkDetails) return;
+        this.workDetailsOpen = !this.workDetailsOpen;
+        this.render();
     }
     newWorkFromToolbar(): void {
         if (!this.canCreateWorkFromToolbar) return;
@@ -1639,26 +1640,14 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
     private async selectWork(selection?: WorkSelection, navigationOnly = false): Promise<void> {
         this.composingWork = false;
         if (!selection || this.lastWorkSelection?.kind !== selection.kind ||
-            this.lastWorkSelection.id !== selection.id) this.workMessageDraft = '';
+            this.lastWorkSelection.id !== selection.id) {
+            this.workMessageDraft = '';
+            this.workSteerOpen = false;
+        }
         if (selection) this.promptStacksOnly = false;
         const canonical = await this.workNavigator?.select(selection, navigationOnly);
         if (canonical) this.lastWorkSelection = canonical;
         if (!selection) await this.workController?.refresh();
-    }
-    private forkSelectedWork(run: AgentRun, task: AgentTask): void {
-        const draft = this.directController;
-        if (!draft || !['completed', 'cancelled', 'failed', 'interrupted'].includes(run.status) ||
-            task.id !== run.taskId || !this.panel.workspace || draft.project !== this.panel.workspace) return;
-        draft.edit(task.objective, task.origin.kind === 'direct' ? task.instructions : '');
-        draft.setValidation(task.completion.validation[0]?.command ?? '');
-        draft.setExecutionMode('direct');
-        draft.forkedFromRunId = run.id;
-        draft.acceptGrant(false); draft.authorizeHostedProjectData(false);
-        if (run.provenance) draft.setPolicy({ kind: 'exact', connectionId: run.provenance.connectionId,
-            modelId: run.provenance.modelId });
-        this.panel.selectWork(undefined);
-        this.composingWork = true;
-        this.render();
     }
     private renderWorkComposer(): void {
         const controller = this.directController;
@@ -2461,7 +2450,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         let conversationComposer: HTMLElement | undefined;
         let followUpReview: HTMLElement | undefined;
         let runSteerComposer: HTMLElement | undefined;
-        let runDetailsControl: HTMLDetailsElement | undefined;
+        let runDetailsControl: HTMLElement | undefined;
         let lockedConfig: HTMLDetailsElement | undefined;
         const transcriptButton = (runId: string): HTMLButtonElement => {
             return this.button('View Work conversation', () => void this.selectWork({ kind: 'run', id: runId }),
@@ -2686,39 +2675,62 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     if (run.status === 'running' && session.segments.at(-1)?.runId === run.id &&
                         ['running', 'awaiting-input'].includes(session.status)) {
                         const form = document.createElement('form');
-                        form.className = 'dope-work-conversation-composer dope-chat-composer';
+                        form.className = 'dope-work-conversation-composer dope-work-running-composer dope-chat-composer';
                         form.setAttribute('aria-label', 'Work message composer');
-                        const input = document.createElement('textarea'); input.rows = 1;
-                        input.setAttribute('aria-label', 'Message Work agent');
-                        input.placeholder = 'Message the Work agent…';
-                        input.maxLength = 16000; input.value = this.workMessageDraft || controller.sessionRetryText;
                         const send = async () => {
                             const text = (this.workMessageDraft || controller.sessionRetryText).trim();
                             if (!text || controller.sessionBusy) return;
                             await controller.submitSessionMessage(text);
                             if (!controller.sessionError) this.workMessageDraft = '';
+                            else this.workSteerOpen = true;
                             this.render();
                         };
-                        input.onkeydown = event => {
-                            if (shouldSendChatInput(event)) { event.preventDefault(); void send(); }
-                        };
                         form.onsubmit = event => { event.preventDefault(); void send(); };
-                        const queue = this.composerActionButton(() => void send(), 'send', 'Queue message',
-                            controller.sessionBusy || !input.value.trim());
-                        input.oninput = () => { this.workMessageDraft = input.value; queue.disabled =
-                            controller.sessionBusy || !input.value.trim(); resizeChatInput(input); };
-                        const finish = this.button('Finish Work', () => void controller.finishSession(),
-                            controller.sessionBusy || session.messages.some(message =>
-                                ['queued', 'delivering'].includes(message.status)));
-                        finish.className = 'dope-work-conversation-finish';
-                        const stop = this.button('Stop Work', () => void controller.stopSession(), controller.sessionBusy);
+                        const steerTab = this.button(this.workSteerOpen ? 'Hide' : 'Steer', () => {
+                            this.workSteerOpen = !this.workSteerOpen;
+                            this.render();
+                        });
+                        steerTab.className = 'dope-work-steer-tab';
+                        steerTab.setAttribute('aria-expanded', String(this.workSteerOpen));
+                        if (this.workSteerOpen) steerTab.setAttribute('aria-controls', 'dope-work-steer-input');
+                        form.append(steerTab);
+                        if (this.workSteerOpen) {
+                            const input = document.createElement('textarea'); input.rows = 1;
+                            input.id = 'dope-work-steer-input';
+                            input.setAttribute('aria-label', 'Message Work agent');
+                            input.placeholder = 'Steer this Work run…';
+                            input.maxLength = 16000; input.value = this.workMessageDraft || controller.sessionRetryText;
+                            input.onkeydown = event => {
+                                if (shouldSendChatInput(event)) { event.preventDefault(); void send(); }
+                            };
+                            const queue = this.composerActionButton(() => void send(), 'send', 'Queue message',
+                                controller.sessionBusy || !input.value.trim());
+                            input.oninput = () => { this.workMessageDraft = input.value; queue.disabled =
+                                controller.sessionBusy || !input.value.trim(); resizeChatInput(input); };
+                            const inputWrap = document.createElement('div');
+                            inputWrap.className = 'dope-chat-input-wrap dope-work-steer-input-wrap';
+                            inputWrap.append(input, queue); form.append(inputWrap);
+                            resizeChatInput(input);
+                        }
                         const toolbar = document.createElement('div'); toolbar.className = 'dope-chat-composer-toolbar';
-                        const mode = document.createElement('span'); mode.className = 'dope-work-composer-mode';
-                        mode.textContent = 'Queue for this run';
-                        toolbar.append(mode, stop, finish, queue);
-                        const inputWrap = document.createElement('div'); inputWrap.className = 'dope-chat-input-wrap';
-                        inputWrap.append(input); form.append(inputWrap, toolbar);
-                        resizeChatInput(input);
+                        const timer = this.compactElapsedClock(run.startedAt ?? run.createdAt, undefined, true);
+                        timer.setAttribute('aria-label', 'Work elapsed time');
+                        const modelPicker = document.createElement('label'); modelPicker.className = 'dope-chat-model-picker';
+                        const modelIcon = document.createElement('span'); modelIcon.className = codicon('sparkle');
+                        modelIcon.setAttribute('aria-hidden', 'true');
+                        const modelSelector = document.createElement('select');
+                        modelSelector.setAttribute('aria-label', 'Work model (locked for this run)');
+                        modelSelector.title = 'Model is locked for this Work run'; modelSelector.disabled = true;
+                        const connectionId = currentSegment?.connectionId ?? session.connectionId;
+                        const modelId = currentSegment?.modelId ?? session.modelId;
+                        const connection = this.models.connections.find(item => item.id === connectionId);
+                        const model = connection?.models.find(item => item.id === modelId);
+                        modelSelector.append(new Option(connection?.label ?
+                            `${connection.label} · ${model?.label ?? modelId}` : model?.label ?? modelId));
+                        modelPicker.append(modelIcon, modelSelector);
+                        const stop = this.composerActionButton(() => void controller.stopSession(), 'stop', 'Stop Work',
+                            controller.sessionBusy);
+                        toolbar.append(timer, modelPicker, stop); form.append(toolbar);
                         if (controller.sessionError) {
                             const error = document.createElement('p'); error.setAttribute('role', 'alert');
                             error.textContent = controller.sessionError; form.append(error);
@@ -2930,14 +2942,12 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                         () => void this.selectWork({ kind: 'run', id: controller.selectedTask!.forkedFromRunId! })));
                     scroll.append(origin);
                 }
-                const runDetails = document.createElement('details');
-                runDetails.className = 'dope-work-run-details';
-                runDetailsControl = runDetails;
-                const runDetailsSummary = document.createElement('summary');
-                runDetailsSummary.textContent = 'Run details';
-                const runDetailsBody = document.createElement('div');
-                runDetailsBody.className = 'dope-work-run-details-body';
-                runDetails.append(runDetailsSummary, runDetailsBody);
+                const runDetailsBody = document.createElement('section');
+                runDetailsBody.className = 'dope-chat-settings-form dope-work-run-details';
+                runDetailsControl = runDetailsBody;
+                const runDetailsTitle = document.createElement('h3');
+                runDetailsTitle.textContent = 'Run details';
+                runDetailsBody.append(runDetailsTitle);
                 if (lockedConfig) runDetailsBody.append(lockedConfig);
                 const runDetail = (text: string, className = 'dope-work-detail') => {
                     const paragraph = document.createElement('p'); paragraph.className = className;
@@ -3299,12 +3309,24 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         if (runSteerComposer) this.content.append(runSteerComposer);
         if (followUpReview) this.content.append(followUpReview);
         if (conversationComposer) this.content.append(conversationComposer);
-        if (runDetailsControl) {
-            runDetailsControl.open = this.workDetailsOpen;
-            runDetailsControl.addEventListener('toggle', () => {
-                this.workDetailsOpen = runDetailsControl!.open;
-            });
-            this.content.append(runDetailsControl);
+        if (runDetailsControl && this.workDetailsOpen) {
+            region.classList.add('dope-chat-settings-region');
+            const backdrop = document.createElement('div');
+            backdrop.className = 'dope-chat-settings-backdrop';
+            backdrop.setAttribute('aria-hidden', 'true');
+            backdrop.onclick = () => this.toggleWorkDetails();
+            const overlay = document.createElement('div');
+            overlay.className = 'dope-chat-settings-overlay';
+            overlay.setAttribute('role', 'dialog');
+            overlay.setAttribute('aria-label', 'Run details');
+            overlay.onkeydown = event => {
+                if (event.key === 'Escape') { event.stopPropagation(); this.toggleWorkDetails(); }
+            };
+            const pullTab = this.button('↑', () => this.toggleWorkDetails());
+            pullTab.className = 'dope-chat-settings-pull-tab';
+            pullTab.setAttribute('aria-label', 'Close run details');
+            overlay.append(runDetailsControl, pullTab);
+            region.append(backdrop, overlay);
         }
         latest.hidden = !this.workFollow.latestBelow;
     }
@@ -4294,7 +4316,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         }
         this.syncViewedProposal();
         this.syncAutoRoadmapPreview();
-        const toolbarState = `${this.canBackToChats}:${this.canCopyTranscript}:${this.canOpenChatSettings}:${this.isChatSettingsOpen}:${this.canShowChatSelectorActions}:${this.canUseChatSelectorActions}:${this.canShowWorkListActions}:${this.canCreateWorkFromToolbar}:${this.canBackToWorkList}:${this.canRefreshSelectedWork}:${this.canForkSelectedWork}`;
+        const toolbarState = `${this.canBackToChats}:${this.canCopyTranscript}:${this.canOpenChatSettings}:${this.isChatSettingsOpen}:${this.canShowChatSelectorActions}:${this.canUseChatSelectorActions}:${this.canShowWorkListActions}:${this.canCreateWorkFromToolbar}:${this.canBackToWorkList}:${this.canRefreshSelectedWork}:${this.canOpenWorkDetails}:${this.workDetailsOpen}`;
         if (toolbarState !== this.toolbarState) {
             this.toolbarState = toolbarState;
             ChatPanelWidget.toolbarChanged.fire();

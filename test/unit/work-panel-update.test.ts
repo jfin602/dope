@@ -14,8 +14,8 @@ test('adding Work activity retains the mounted transcript and open disclosure', 
     try {
         const page = await browser.newPage();
         await page.setContent('<div class="dope-chat-panel"><div class="dope-chat-content-work"><button class="dope-chat-composer-submit" aria-label="Start Work">↑</button></div></div>' +
-            '<div id="current"><header>Work</header><section class="dope-work-transcript"><details open><summary>Working</summary><p>First tool</p></details></section><footer>Composer</footer><details class="dope-work-run-details"><summary>Run details</summary><p>Event 1</p></details></div>' +
-            '<div id="fresh"><header>Work</header><section class="dope-work-transcript"><details open><summary>Working</summary><p>First tool</p><p>Second tool</p></details></section><footer>Composer</footer><details class="dope-work-run-details"><summary>Run details</summary><p>Event 1</p><p>Event 2</p></details></div>');
+            '<div id="current"><header>Work</header><section class="dope-chat-transcript-region"><section class="dope-work-transcript"><details open><summary>Working</summary><p>First tool</p></details></section><div class="dope-chat-settings-overlay"><section class="dope-work-run-details"><p>Event 1</p></section><button>Close</button></div></section><footer>Composer</footer></div>' +
+            '<div id="fresh"><header>Work</header><section class="dope-chat-transcript-region"><section class="dope-work-transcript"><details open><summary>Working</summary><p>First tool</p><p>Second tool</p></details></section><div class="dope-chat-settings-overlay"><section class="dope-work-run-details"><p>Event 1</p><p>Event 2</p></section><button>Close</button></div></section><footer>Composer</footer></div>');
         await page.addStyleTag({ content: await readFile('packages/theia-extension/src/browser/dope.css', 'utf8') });
         await page.addScriptTag({ content: bundle.outputFiles[0].text });
         const buttonBackground = await page.$eval('.dope-chat-composer-submit',
@@ -36,11 +36,12 @@ test('adding Work activity retains the mounted transcript and open disclosure', 
                 runDetails === current.querySelector('.dope-work-run-details');
             fresh.querySelector('header')!.textContent = 'Another Work';
             return { reused, retained, open: disclosure.open,
-                tools: [...current.querySelectorAll('details p')].map(node => node.textContent),
+                tools: [...current.querySelectorAll('.dope-work-transcript p')].map(node => node.textContent),
+                events: [...current.querySelectorAll('.dope-work-run-details p')].map(node => node.textContent),
                 changedShellRejected: !(window as any).DopeWorkUpdate.reuseWorkTranscript(current, fresh) };
         });
         assert.deepEqual(result, { reused: true, retained: true, open: false,
-            tools: ['First tool', 'Second tool', 'Event 1', 'Event 2'], changedShellRejected: true });
+            tools: ['First tool', 'Second tool'], events: ['Event 1', 'Event 2'], changedShellRejected: true });
         assert.equal(buttonBackground, 'rgba(0, 0, 0, 0)');
         assert.equal(hoverBackground, 'rgba(0, 0, 0, 0)');
     } finally { await browser.close(); }
