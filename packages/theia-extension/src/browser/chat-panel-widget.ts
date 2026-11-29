@@ -119,13 +119,11 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
     }
     newWorkFromToolbar(): void {
         if (!this.canCreateWorkFromToolbar) return;
-        this.workNewParent = '';
-        if (this.directController) {
-            this.directController.forkedFromRunId = undefined;
-            this.directController.setExecutionMode('direct');
-        }
-        this.composingWork = true;
-        this.render();
+        this.prepareNewWork('');
+    }
+    private prepareNewWork(parent: string): void {
+        this.directController?.prepareNewWork();
+        this.workNewParent = parent; this.composingWork = true; this.render();
     }
     newWorkFolderFromToolbar(): void {
         if (!this.canShowWorkListActions) return;
@@ -2034,8 +2032,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                 remove.append(trash, 'Delete Folder'); menu.append(colorLabel, colors, divider, remove);
                 const add = this.button('', () => {
                     if (!this.canCreateWorkFromToolbar) return;
-                    this.directController?.setExecutionMode('direct');
-                    this.workNewParent = folder.path; this.composingWork = true; this.render();
+                    this.prepareNewWork(folder.path);
                 });
                 add.setAttribute('aria-label', `New Work in folder ${name}`);
                 const addIcon = document.createElement('span'); addIcon.className = codicon('add'); add.append(addIcon);
@@ -2135,6 +2132,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             scroll.setAttribute('role', 'log'); scroll.setAttribute('aria-label', 'Work transcript');
             const conversation = renderWorkConversation(this.markdown, [], undefined,
                 this.workStartingPrompt);
+            conversation.dataset.color = 'blue';
             const activity = document.createElement('details');
             activity.className = 'dope-chat-stream-activity dope-work-run-activity';
             activity.open = true;

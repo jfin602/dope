@@ -76,6 +76,40 @@ test('Prepare Work shows the Direct default and both mode consequences immediate
     assert.match(source, /modeLabel, modeDetail, directUnavailable, toolSection/);
 });
 
+test('New Work starts with a fresh draft after a cancelled session', async () => {
+    const h = harness();
+    await h.controller.attach('file:///project');
+    h.controller.setExecutionMode('isolated');
+    h.controller.setPolicy({ kind: 'exact', connectionId: 'codex', modelId: 'gpt' });
+    await h.controller.resolveTarget();
+    h.controller.edit('Old request', 'Old request details');
+    h.controller.setValidation('npm test');
+    h.controller.forkedFromRunId = 'old-run';
+    h.controller.authorizeHostedProjectData(true);
+    h.controller.commitMessage = 'Old checkpoint';
+    await h.controller.start();
+    await h.controller.stop(); h.finish('cancelled'); await h.controller.refresh();
+    h.controller.prepareNewWork();
+    assert.equal(h.controller.instructions, '');
+    assert.equal(h.controller.objective, '');
+    assert.equal(h.controller.validationCommand, '');
+    assert.equal(h.controller.executionMode, 'direct');
+    assert.deepEqual(h.controller.policy, { kind: 'follow-coding-agent' });
+    assert.equal(h.controller.forkedFromRunId, undefined);
+    assert.equal(h.controller.hostedProjectDataAuthorized, false);
+    assert.equal(h.controller.commitMessage, 'Checkpoint before Work');
+    assert.equal(h.controller.canStart, false);
+    assert.equal(h.controller.selected?.status, 'cancelled');
+    h.controller.setExecutionMode('isolated');
+    h.controller.edit('Fresh request', 'Fresh request details');
+    h.controller.authorizeHostedProjectData(true);
+    await h.controller.resolveTarget();
+    assert.equal(h.controller.canStart, true);
+    const widget = await readFile(new URL('../../packages/theia-extension/src/browser/chat-panel-widget.ts', import.meta.url), 'utf8');
+    assert.match(widget, /newWorkFromToolbar\(\)[\s\S]*?this\.prepareNewWork\(''\)/);
+    assert.match(widget, /this\.prepareNewWork\(folder\.path\)/);
+});
+
 test('hosted Work requires explicit Isolated selection and consent, then creates a bounded internal grant', async () => {
     const h = harness();
     h.inventory.registry.models[0].limits.contextWindowTokens = { source: 'unknown' } as typeof h.inventory.registry.models[0]['limits']['contextWindowTokens'];

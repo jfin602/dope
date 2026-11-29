@@ -139,6 +139,16 @@ export class AgentRunController {
         this.mcpOffer = undefined; this.mcpAccepted = false; this.resolved = undefined; void this.resolveTarget(); this.changed(); }
     edit(objective: string, instructions: string): void { this.objective = objective; this.instructions = instructions;
         this.accepted = false; this.worktreeReview = undefined; }
+    prepareNewWork(): void {
+        this.objective = ''; this.instructions = ''; this.validationCommand = '';
+        this.executionMode = 'direct'; this.policy = { kind: 'follow-coding-agent' };
+        this.forkedFromRunId = undefined; this.worktreeReview = undefined;
+        this.commitMessage = 'Checkpoint before Work'; this.message = '';
+        this.accepted = false; this.hostedProjectDataAuthorized = false; this.mcpAccepted = false;
+        this.mcpOffer = undefined; this.resolved = undefined;
+        this.targetMessage = 'Resolving Coding Agent…';
+        void this.resolveTarget(); this.changed();
+    }
     setValidation(command: string, notify = true): void { this.validationCommand = command; this.accepted = false;
         this.worktreeReview = undefined; if (notify) this.changed(); }
     setExecutionMode(mode: 'isolated' | 'direct'): void {
