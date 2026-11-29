@@ -46,6 +46,7 @@ interface Active {
     transcriptCommands: Set<string>; lastMessage?: string; transcriptAt?: string; transcriptIncomplete?: boolean;
     workCalls: Map<string, { name: string; phase: string }>;
     workSessionId?: string;
+    budgetExhausted?: boolean; reasoningObservations?: number; reasoningGap?: boolean;
     directJournal?: DirectWorkJournal;
 }
 
@@ -470,9 +471,26 @@ export class AgentExecutionRuntime {
             void this.interrupt(active);
             return;
         }
-        if (++active.observations > 1000) {
-            active.denied = true;
-            void this.serial(active, () => this.event(active, 'authority', 'Agent event limit exceeded')).catch(() => {});
+        if (active.workSessionId && observation.kind === 'reasoning' &&
+            (active.reasoningObservations = (active.reasoningObservations ?? 0) + 1) > 500) {
+            if (!active.reasoningGap) {
+                active.reasoningGap = true;
+                this.observed(active, { kind: 'observation-gap' });
+            }
+            return;
+        }
+        const terminalWorkReceipt = active.workSessionId && observation.kind === 'work-observation' &&
+            ['completed', 'failed', 'recoverable', 'denied', 'cancelled'].includes(observation.phase);
+        if (++active.observations > 1000 && !terminalWorkReceipt) {
+            if (active.workSessionId) {
+                if (!active.budgetExhausted) {
+                    active.budgetExhausted = true;
+                    void this.serial(active, () => this.event(active, 'status', 'Work observation budget exhausted; review saved effects and start a fresh approved segment')).catch(() => {});
+                }
+            } else {
+                active.denied = true;
+                void this.serial(active, () => this.event(active, 'authority', 'Agent event limit exceeded')).catch(() => {});
+            }
             void this.interrupt(active);
             return;
         }
@@ -1302,6 +1320,10 @@ export class AgentExecutionRuntime {
             }
             if (!['running', 'awaiting-input'].includes(current.status))
                 throw new Error('Work session cannot accept messages');
+            if (current.messages.length >= 128)
+                throw new Error('Work conversation storage budget exhausted; finish this session and start a fresh reviewed Work task');
+            if (current.messages.filter(message => message.queuedAt >= current.segments.at(-1)!.startedAt).length >= 31)
+                throw new Error('Work turn budget exhausted; finish this session and start a fresh reviewed segment');
             const queuedAt = new Date().toISOString();
             return this.store.updateWorkSession(root, current, { ...current,
                 revision: current.revision + 1,
@@ -1315,14 +1337,17 @@ export class AgentExecutionRuntime {
         const active = this.active.get(root);
         if (!active?.workSessionId || active.workSessionId !== sessionId || !active.handle?.finishWorkSession)
             throw new Error('Work session is not live');
-        const current = await this.store.readWorkSession(root, sessionId);
-        if (!current || !['running', 'awaiting-input'].includes(current.status) ||
-            current.messages.some(message => message.status === 'queued' || message.status === 'delivering'))
-            throw new Error('Work session has pending messages or cannot finish');
-        const finishing = await this.store.updateWorkSession(root, current,
-            { ...current, status: 'finishing', revision: current.revision + 1 });
-        active.handle.finishWorkSession();
-        return finishing;
+        return this.serial(active, async () => {
+            const current = await this.store.readWorkSession(root, sessionId);
+            if (current?.status === 'finishing') return current;
+            if (!current || !['running', 'awaiting-input'].includes(current.status) ||
+                current.messages.some(message => message.status === 'queued' || message.status === 'delivering'))
+                throw new Error('Work session has pending messages or cannot finish');
+            const finishing = await this.store.updateWorkSession(root, current,
+                { ...current, status: 'finishing', revision: current.revision + 1 });
+            active.handle!.finishWorkSession!();
+            return finishing;
+        });
     }
 
     private async settle(active: Active, result: Promise<void>, retryAdapter?: AgentExecutionAdapter,
@@ -1509,16 +1534,17 @@ export class AgentExecutionRuntime {
                     `Candidate review hold failed at ${reviewStage}` : 'Candidate classification or promotion failed');
             }
         }
-        const status = active.denied || validationMissing || promotionBlocked ? 'failed' : promotionSucceeded ? 'completed' : active.stopping ?
+        const status = active.denied || active.budgetExhausted || validationMissing || promotionBlocked ? 'failed' : promotionSucceeded ? 'completed' : active.stopping ?
             active.interruptionFailed ? 'interrupted' : 'cancelled' : failed ? 'failed' : 'completed';
-        const code = active.denied || reviewScopeDenied ? 'authority-denied' : candidateChanged || validationMissing ? 'validation-failed' : promotionError ? 'other' : promotionBlocked ? 'authority-denied' : promotionSucceeded ? undefined : active.stopping ?
+        const code = active.denied || reviewScopeDenied ? 'authority-denied' : active.budgetExhausted ? 'other' : candidateChanged || validationMissing ? 'validation-failed' : promotionError ? 'other' : promotionBlocked ? 'authority-denied' : promotionSucceeded ? undefined : active.stopping ?
             active.interruptionFailed ? 'interrupted' : 'cancelled' : capacityExhausted ? 'capacity-exhausted' : failed ? 'provider-error' : undefined;
         const directChanges = active.directJournal ? directApplied(active.directJournal.changes) : [];
         const directSummary = active.directJournal ?
             `Direct Work: ${directChanges.filter(change => change.result === 'applied').length} applied file(s), ` +
             `${directChanges.filter(change => change.result === 'uncertain').length} uncertain file(s); ` +
             (candidateChanged ? 'source changed before validation' :
-                validationMissing ? 'required validation did not pass' : promotionError ?
+                validationMissing ? 'required validation did not pass' : active.budgetExhausted ?
+                    'observation budget exhausted; review applied changes and start a fresh approved segment' : promotionError ?
                     'applied-source review failed' : active.denied ? 'authority denied' :
                     active.stopping ? 'run stopped; review applied changes' : failed ?
                         'run failed; review applied changes' : 'run completed; review applied changes') : undefined;
@@ -1527,6 +1553,7 @@ export class AgentExecutionRuntime {
                 'Candidate review hold failed; inspect run evidence' :
             promotionError ? 'Candidate promotion failed; inspect applied files' :
             active.denied || promotionBlocked ? 'Execution authority denied' :
+            active.budgetExhausted ? 'Work observation budget exhausted; review candidate and start a fresh approved segment' :
             validationMissing ? 'Required validation did not pass' :
             status === 'completed' ? 'Agent run completed' : active.stopping ? 'Agent run stopped' :
                 capacityExhausted ? 'Model capacity retries exhausted' :

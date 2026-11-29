@@ -1253,7 +1253,8 @@ export async function dispatch(message) {
       compactionRecord = undefined;
       compactionRejected = false;
       compactionPending = undefined;
-      if (!session || !workMode || workTurnCount >= 128 || typeof message.prompt !== 'string' || !message.prompt.trim() ||
+      if (workMode && workTurnCount >= 32) throw new Error('Pi Work turn budget exhausted; start a fresh approved segment');
+      if (!session || !workMode || typeof message.prompt !== 'string' || !message.prompt.trim() ||
           Buffer.byteLength(message.prompt, 'utf8') > 32_000) throw new Error('Invalid Pi Work turn');
       if (message.recoveryContext !== undefined &&
           (typeof message.recoveryContext !== 'string' ||

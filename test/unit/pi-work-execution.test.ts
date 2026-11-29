@@ -28,6 +28,52 @@ const brokerCall = (tool: (call: any) => Promise<any>, call: any) => {
         schemaHash: registration.schemaHash } : undefined });
 };
 
+test('Pi Work lifetime tool budget spans turns and records the first refused call without a broker effect', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'dope-pi-work-budget-'));
+    const project = join(parent, 'project');
+    let workspace: ExecutionWorkspace | undefined;
+    let handle: Awaited<ReturnType<PiWorkExecutionAdapter['start']>> | undefined;
+    const results: any[] = [];
+    const events: any[] = [];
+    let turn = 0;
+    try {
+        await mkdir(project);
+        await writeFile(join(project, 'README.md'), 'Budget fixture\n');
+        await execute('git', ['init', '-q', project]);
+        await execute('git', ['-C', project, 'add', 'README.md']);
+        await execute('git', ['-C', project, '-c', 'user.name=Fixture',
+            '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture']);
+        workspace = await ExecutionWorkspace.create(project);
+        const host: any = { async start() {}, async runWork(_prompt: string, tool: (call: any) => Promise<any>,
+            stream: (event: any) => void, _recovery: unknown, messageId?: string) {
+            turn++;
+            if (messageId) stream({ sequence: 1, kind: 'message_accepted', messageId });
+            for (let id = (turn - 1) * 16 + 1; id <= Math.min(turn * 16, 33); id++)
+                results.push(await brokerCall(tool, { id, name: 'read', arguments: { path: 'README.md' } }));
+            return { modelId: 'fixture-model', text: `Turn ${turn}` };
+        }, dispose() {} };
+        const adapter = new PiWorkExecutionAdapter({ async bind() { return { endpoint: 'http://127.0.0.1:9/v1' }; },
+            async assertWorkSelection() {} } as any,
+        { create() { return host; }, release() {} } as any, () => workspace!, () => []);
+        const grant = selectedGrant(project, 'grant-budget', 'task-budget', 'fixture-model', ['read']);
+        handle = await adapter.start({ projectRoot: project, executionRoot: workspace.root,
+            grant, taskId: 'task-budget', connectionId: 'local', registrationId: 'local',
+            modelId: 'fixture-model', prompt: 'Read README', onEvent: event => events.push(event),
+            workSession: { async onTurnSettled() {
+                if (turn < 3) handle!.submitWorkMessage!(`next-${turn}`, 'Continue.');
+            }, async onMessageAccepted() {} } });
+        await assert.rejects(handle.result, /tool budget exhausted/i);
+        assert.equal(turn, 3);
+        assert.equal(results.length, 33);
+        assert.ok(results.slice(0, 32).every(result => result.status === 'completed'));
+        assert.equal(results[32].status, 'failed');
+        assert.match(results[32].output, /WORK_TOOL_BUDGET_EXHAUSTED/);
+        assert.ok(events.some(event => event.toolId === 'pi-33' && event.phase === 'recoverable' &&
+            event.code === 'WORK_TOOL_BUDGET_EXHAUSTED' && event.effectExecuted === false));
+        assert.equal(events.some(event => event.kind === 'authority-denied'), false);
+    } finally { handle?.terminate?.(); await workspace?.dispose(); await rm(parent, { recursive: true, force: true }); }
+});
+
 test('Pi Work file diagnostics distinguish absolute paths without retaining private path bytes or source', () => {
     assert.deepEqual(piFileArgumentDetail({ path: '/home/owner/private/project', limit: 12 }),
         { fields: ['path', 'limit'], pathStatus: 'absolute', limit: 12 });

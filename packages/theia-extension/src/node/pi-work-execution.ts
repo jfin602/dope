@@ -343,6 +343,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
         let cancelled = false;
         let denied = false;
         let count = 0;
+        let turnCount = 0;
+        let budgetExhausted = false;
         const seenTools = new Set<number>();
         const outputs = new Map<string, { text: string; status: 'completed' | 'failed';
             captureTruncated: boolean; identity: string; commandId: string; kind: 'test' | 'build';
@@ -404,6 +406,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 }
                 let turnMessage: { id?: string; text: string } = { text: scopedPrompt };
                 for (;;) {
+                if (++turnCount > 32) throw new Error('Work turn budget exhausted; review saved effects and start a fresh approved segment');
                 lastPiSequence = 0;
                 let accepted: Promise<void> | undefined;
                 // Pi can issue several tool calls in one model turn. Direct's canonical
@@ -442,9 +445,18 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         argumentType: Array.isArray(raw.arguments) ? 'array' : typeof raw.arguments,
                         ...(raw.piCallIdHash ? { piCallIdHash: raw.piCallIdHash } : {}) }) });
                     if (cancelled || this.disposed) throw new Error('Pi Work stopped');
-                    if (!Number.isSafeInteger(raw.id) || raw.id < 1 || seenTools.has(raw.id) || ++count > 32)
+                    if (!Number.isSafeInteger(raw.id) || raw.id < 1 || seenTools.has(raw.id))
                         throw new Error('Invalid Pi Work tool event');
                     seenTools.add(raw.id);
+                    if (++count > 32) {
+                        budgetExhausted = true;
+                        const feedback = 'WORK_TOOL_BUDGET_EXHAUSTED: This Work segment used its 32 reviewed tool calls. Review saved effects and start a fresh approved segment.';
+                        rawOutput = feedback;
+                        modelOutput = feedback;
+                        observe('recoverable', { stage: 'request-check', code: 'WORK_TOOL_BUDGET_EXHAUSTED',
+                            detail: JSON.stringify({ feedback }), effectExecuted: false });
+                        return { status: 'failed' as const, output: feedback };
+                    }
                     const liveGrant = parseExecutionGrant(request.grant);
                     if (liveGrant.id !== grant.id || liveGrant.revision !== grant.revision ||
                         JSON.stringify(liveGrant.toolSelection) !== JSON.stringify(selection) ||
@@ -1028,8 +1040,12 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 const text = answer.text;
                 if (text.trim()) request.onEvent({ kind: 'agent-message', summary: 'Pi Work response', text,
                     truncated: answer.textTruncated === true, redacted: false });
-                if (!request.workSession) break;
+                if (!request.workSession) {
+                    if (budgetExhausted) throw new Error('Work tool budget exhausted; review saved effects and start a fresh approved segment');
+                    break;
+                }
                 await request.workSession.onTurnSettled();
+                if (budgetExhausted) throw new Error('Work tool budget exhausted; review saved effects and start a fresh approved segment');
                 while (!finishRequested && !cancelled && !pendingMessages.length)
                     await new Promise<void>(resolve => { wakeSession = resolve; });
                 if (finishRequested || cancelled) break;
