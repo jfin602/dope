@@ -464,7 +464,7 @@ export class AgentExecutionRuntime {
     private observed(active: Active, observation: AgentExecutionEvent): void {
         if ((active.stopping && observation?.kind !== 'mcp-observation') || active.denied || !active.run ||
             ['completed', 'cancelled', 'failed', 'interrupted'].includes(active.run.status)) return;
-        if (!observation || !['reasoning', 'observation-gap', 'work-observation', 'mcp-observation', 'agent-message', 'command-started', 'command-completed',
+        if (!observation || !['reasoning', 'observation-gap', 'work-observation', 'work-model-result', 'mcp-observation', 'agent-message', 'command-started', 'command-completed',
             'file-changed', 'status', 'warning', 'authority-denied', 'provider-event'].includes(observation.kind)) {
             active.denied = true;
             void this.serial(active, () => this.event(active, 'authority', 'Invalid adapter observation')).catch(() => {});
@@ -481,7 +481,7 @@ export class AgentExecutionRuntime {
         }
         const terminalWorkReceipt = active.workSessionId && observation.kind === 'work-observation' &&
             ['completed', 'failed', 'recoverable', 'denied', 'cancelled'].includes(observation.phase);
-        if (++active.observations > 1000 && !terminalWorkReceipt) {
+        if (++active.observations > 1000 && !terminalWorkReceipt && observation.kind !== 'work-model-result') {
             if (active.workSessionId) {
                 if (!active.budgetExhausted) {
                     active.budgetExhausted = true;
@@ -562,7 +562,8 @@ export class AgentExecutionRuntime {
                         { result: compact[1] === 'compacted' ? 'succeeded' as const : 'failed' as const,
                             reason: compact[2] as 'threshold' | 'overflow' | 'manual' }] }));
             }
-            if (observation.kind !== 'reasoning' && observation.kind !== 'work-observation' && observation.kind !== 'observation-gap')
+            if (observation.kind !== 'reasoning' && observation.kind !== 'work-observation' &&
+                observation.kind !== 'work-model-result' && observation.kind !== 'observation-gap')
                 await this.event(active, kind, summary, path ? { path } : {});
             if (observation.kind === 'observation-gap') {
                 await this.transcript(active, { kind: 'marker', at: '', code: 'observation-omitted' });
@@ -581,6 +582,13 @@ export class AgentExecutionRuntime {
                     ...(observation.code === undefined ? {} : { code: observation.code }),
                     ...(observation.brokerInvoked === undefined ? {} : { brokerInvoked: observation.brokerInvoked }),
                     ...(observation.effectExecuted === undefined ? {} : { effectExecuted: observation.effectExecuted }) });
+            } else if (observation.kind === 'work-model-result') {
+                if (active.workCalls.get(observation.toolId)?.name !== 'find' ||
+                    !['completed', 'failed', 'recoverable', 'denied', 'cancelled'].includes(
+                        active.workCalls.get(observation.toolId)?.phase ?? ''))
+                    throw new Error('Orphan Pi Find model result');
+                await this.transcript(active, { kind: 'work-model-result', at: '',
+                    toolId: observation.toolId, text: observation.text });
             } else if (observation.kind === 'agent-message' && observation.text && observation.text !== active.lastMessage) {
                 await this.transcript(active, { kind: 'message', at: '', text: observation.text,
                     truncated: observation.truncated,

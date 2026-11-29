@@ -101,6 +101,22 @@ test('Pi Work tool arguments and results survive saved transcript reload exactly
     assert.equal(entries[1].detail, resultJson);
 }));
 
+test('Pi Find broker JSON and exact model bytes retain one correlated result after restart', async () => fixture(async (root, store) => {
+    const rawOutput = '{"exists":true,"results":[]}';
+    const modelText = 'No matching files found.\n';
+    await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId: 'pi-7', toolName: 'find',
+        phase: 'requested', detail: '{"rawArguments":{"pattern":"*.ts"}}' });
+    await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId: 'pi-7', toolName: 'find',
+        phase: 'completed', detail: JSON.stringify({ rawOutput }), brokerInvoked: true, effectExecuted: false });
+    await store.appendTranscript(root, 'run-1', { kind: 'work-model-result', at, toolId: 'pi-7', text: modelText });
+    await assert.rejects(store.appendTranscript(root, 'run-1', { kind: 'work-model-result', at,
+        toolId: 'pi-7', text: modelText }), /Invalid Pi Find model result order/);
+    const entries = (await new AgentStore().readTranscript(root, 'run-1', 0, 10)).entries;
+    assert.deepEqual(entries.map(entry => entry.kind), ['work', 'work', 'work-model-result']);
+    assert.equal(JSON.parse(entries[1].detail!).rawOutput, rawOutput);
+    assert.equal(entries[2].text, modelText);
+}));
+
 test('local Pi Work text can be retained verbatim without changing legacy transcript filtering', async () => fixture(async (root, store) => {
     await store.appendTranscript(root, 'run-1', { kind: 'reasoning', at,
         text: 'password=abc123 /home/owner/project', verbatim: true });

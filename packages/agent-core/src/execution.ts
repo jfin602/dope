@@ -10,6 +10,7 @@ export type AgentExecutionEvent =
     | { kind: 'work-observation'; toolId: string; toolName: string;
         phase: import('./transcript').WorkPhase; detail?: string; stage?: string; code?: string;
         brokerInvoked?: boolean; effectExecuted?: boolean }
+    | { kind: 'work-model-result'; toolId: string; text: string }
     | { kind: 'agent-message'; summary: string; text: string; truncated: boolean; redacted: boolean }
     | { kind: 'command-started' | 'command-completed'; summary: string; commandId?: string;
         command?: string; commandTruncated?: boolean; commandRedacted?: boolean; commandDropped?: boolean; cwd?: string;

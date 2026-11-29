@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import test from 'node:test';
 import { PiModelBridge } from '../../packages/theia-extension/lib/node/pi-model-bridge.js';
 import { PiRuntimeHost } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
+import { WORK_TOOL_CATALOG_REVISION } from '../../packages/agent-core/lib/work-tool-selection.js';
 
 const known = (value: boolean | number) => ({ source: 'adapter-known' as const, value });
 function fixture() {
@@ -25,7 +26,7 @@ function fixture() {
         credential: async () => undefined });
     const host = { async openNoToolSession(...args: any[]) { calls.push(args); return { version: '1.4.0', tools: [], resources: 'isolated' }; },
         async openWorkSession(...args: any[]) { calls.push(args); return { version: '1.4.0',
-            tools: args[6] ?? [], resources: 'isolated', workCatalogRevision: 5 }; },
+            tools: args[6] ?? [], resources: 'isolated', workCatalogRevision: WORK_TOOL_CATALOG_REVISION }; },
         async openChatToolsSession(...args: any[]) { calls.push(args); return { version: '1.4.0',
             tools: args[5] === true ? args[6] === true ? ['roadmap_phase'] :
                 ['roadmap_phase', 'roadmap_finish'] :
@@ -337,7 +338,7 @@ test('Pi Work binding attests exactly one optional MCP descriptor alongside fixe
     f.host.openWorkSession = async (...args: any[]) => {
         f.calls.push(args);
         return { version: '1.4.0', resources: 'isolated',
-            workCatalogRevision: 5, tools: ['read', 'ls', 'write',
+            workCatalogRevision: WORK_TOOL_CATALOG_REVISION, tools: ['read', 'ls', 'write',
                 ...args[5].map((tool: any) => tool.name)] };
     };
     await f.bridge.bind({ connectionId: 'desk', modelId: 'exact-model' }, f.host as any, '/tmp',
@@ -349,7 +350,7 @@ test('Pi Work binding attests exactly one optional MCP descriptor alongside fixe
         { tools: true, workProcessAvailable: false,
             workToolNames: ['read', 'ls', 'write'],
             mcpTools: [descriptor, { ...descriptor, name: 'mcp_godot_scene_write' }] }), /boundary/);
-    f.host.openWorkSession = async () => ({ version: '1.4.0', resources: 'isolated', workCatalogRevision: 5,
+    f.host.openWorkSession = async () => ({ version: '1.4.0', resources: 'isolated', workCatalogRevision: WORK_TOOL_CATALOG_REVISION,
         tools: ['read', 'ls', 'write'] });
     await assert.rejects(f.bridge.bind({ connectionId: 'desk', modelId: 'exact-model' }, f.host as any, '/tmp',
         { tools: true, workProcessAvailable: false,

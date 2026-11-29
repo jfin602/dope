@@ -16,7 +16,8 @@ export type PiWorkEvent = { type: 'work'; sequence: number;
         'tool_execution_start' | 'tool_execution_end' | 'reasoning' | 'reasoning_omitted' |
         'compaction_succeeded' | 'compaction_failed' | 'message_accepted';
     messageId?: string;
-    toolName?: string; isError?: boolean; aborted?: boolean; text?: string; truncated?: boolean;
+    toolName?: string; toolId?: number; modelText?: string;
+    isError?: boolean; aborted?: boolean; text?: string; truncated?: boolean;
     reason?: 'threshold' | 'overflow' | 'manual'; durationMs?: number;
     tokensBeforeEstimate?: number; tokensAfterEstimate?: number; summaryBytes?: number;
     summarizationTokensReported?: number };
@@ -510,7 +511,7 @@ export class PiRuntimeHost {
                         const event = record.event;
                         if (!pending.onTool || !pending.onEvent || !Number.isSafeInteger(event.sequence) ||
                             event.sequence !== (pending.lastWorkSequence ?? 0) + 1 || event.sequence > 512 ||
-                            Object.keys(event).some(key => !['type', 'sequence', 'kind', 'toolName', 'isError', 'aborted', 'text', 'truncated', 'messageId',
+                            Object.keys(event).some(key => !['type', 'sequence', 'kind', 'toolName', 'toolId', 'modelText', 'isError', 'aborted', 'text', 'truncated', 'messageId',
                                 'reason', 'durationMs', 'tokensBeforeEstimate', 'tokensAfterEstimate', 'summaryBytes', 'summarizationTokensReported'].includes(key)) ||
                             !['agent_start', 'turn_start', 'turn_end', 'agent_end', 'agent_settled',
                                 'tool_execution_start', 'tool_execution_end', 'reasoning', 'reasoning_omitted',
@@ -523,6 +524,10 @@ export class PiRuntimeHost {
                                     event.toolName !== 'mcp_godot_server_info' ||
                                     !event.kind.startsWith('tool_execution_'))) ||
                             (event.kind.startsWith('tool_execution_') !== (event.toolName !== undefined)) ||
+                            (event.toolId !== undefined || event.modelText !== undefined) &&
+                                (event.kind !== 'tool_execution_end' || event.toolName !== 'find' ||
+                                    !Number.isSafeInteger(event.toolId) || event.toolId! < 1 ||
+                                    typeof event.modelText !== 'string' || Buffer.byteLength(event.modelText, 'utf8') > 100_000) ||
                             (event.kind === 'reasoning' ? typeof event.text !== 'string' ||
                                 Buffer.byteLength(event.text, 'utf8') > 8000 ||
                                 (event.truncated !== undefined && typeof event.truncated !== 'boolean') :

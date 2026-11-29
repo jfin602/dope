@@ -11,6 +11,7 @@ export type AgentTranscriptInput =
     | { kind: 'reasoning'; at: string; text: string; verbatim?: boolean }
     | { kind: 'work'; at: string; toolId: string; toolName: string; phase: WorkPhase;
         detail?: string; stage?: string; code?: string; brokerInvoked?: boolean; effectExecuted?: boolean }
+    | { kind: 'work-model-result'; at: string; toolId: string; text: string }
     | { kind: 'command-start'; at: string; commandId: string; command: string; cwd?: string }
     | { kind: 'command-finish'; at: string; commandId: string; status: 'completed' | 'failed' | 'cancelled' | 'interrupted';
         exitCode?: number; durationMs?: number; stdout?: string; stderr?: string; output?: string;
@@ -22,6 +23,7 @@ export type AgentTranscriptEntry =
     | { version: 1; runId: string; sequence: number; at: string; kind: 'reasoning'; text: string; truncated: boolean; verbatim?: boolean }
     | { version: 1; runId: string; sequence: number; at: string; kind: 'work'; toolId: string; toolName: string;
         phase: WorkPhase; detail?: string; stage?: string; code?: string; brokerInvoked?: boolean; effectExecuted?: boolean }
+    | { version: 1; runId: string; sequence: number; at: string; kind: 'work-model-result'; toolId: string; text: string }
     | { version: 1; runId: string; sequence: number; at: string; kind: 'command'; commandId: string;
         command: string; commandTruncated: boolean; cwd?: string; status: 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
         completedSequence?: number; exitCode?: number; durationMs?: number; stdout?: string; stderr?: string; output?: string;
@@ -98,6 +100,10 @@ export function prepareAgentTranscriptRecord(runId: string, sequence: number, in
                 ...(input.brokerInvoked === undefined ? {} : { brokerInvoked: bool(input.brokerInvoked) }),
                 ...(input.effectExecuted === undefined ? {} : { effectExecuted: bool(input.effectExecuted) }) }; break;
         }
+        case 'work-model-result':
+            record(input, ['kind', 'at', 'toolId', 'text']);
+            result = { ...base, kind: 'work-model-result', toolId: id(input.toolId),
+                text: bounded(input.text, 100_000, 'work model result') }; break;
         case 'message': {
             record(input, ['kind', 'at', 'text', 'truncated', 'verbatim']);
             const verbatim = input.verbatim === true;
@@ -148,11 +154,12 @@ export function parseAgentTranscriptRecord(value: unknown): AgentTranscriptRecor
     const base = { version: AGENT_TRANSCRIPT_VERSION, runId: id(common.runId),
         sequence: integer(common.sequence, AGENT_TRANSCRIPT_ENTRY_LIMIT), at: timestamp(common.at) };
     if (!base.sequence) throw new Error('Invalid transcript sequence');
-    const kind = select(common.kind, ['message', 'reasoning', 'work', 'command', 'command-finish', 'marker'] as const);
+    const kind = select(common.kind, ['message', 'reasoning', 'work', 'work-model-result', 'command', 'command-finish', 'marker'] as const);
     const allowed = {
         message: ['version', 'runId', 'sequence', 'at', 'kind', 'text', 'truncated', 'verbatim'],
         reasoning: ['version', 'runId', 'sequence', 'at', 'kind', 'text', 'truncated', 'verbatim'],
         work: ['version', 'runId', 'sequence', 'at', 'kind', 'toolId', 'toolName', 'phase', 'detail', 'stage', 'code', 'brokerInvoked', 'effectExecuted'],
+        'work-model-result': ['version', 'runId', 'sequence', 'at', 'kind', 'toolId', 'text'],
         command: ['version', 'runId', 'sequence', 'at', 'kind', 'commandId', 'command', 'commandTruncated', 'cwd', 'status'],
         'command-finish': ['version', 'runId', 'sequence', 'at', 'kind', 'commandId', 'status', 'exitCode', 'durationMs',
             'stdout', 'stderr', 'output', 'stdoutTruncated', 'stderrTruncated', 'outputTruncated'],
@@ -178,6 +185,8 @@ export function parseAgentTranscriptRecord(value: unknown): AgentTranscriptRecor
         ...(common.code === undefined ? {} : { code: safe(common.code, 64) }),
         ...(common.brokerInvoked === undefined ? {} : { brokerInvoked: bool(common.brokerInvoked) }),
         ...(common.effectExecuted === undefined ? {} : { effectExecuted: bool(common.effectExecuted) }) });
+    if (kind === 'work-model-result') return freeze({ ...base, kind, toolId: id(common.toolId),
+        text: bounded(common.text, 100_000, 'work model result') });
     if (kind === 'marker') return freeze({ ...base, kind, code: select(common.code, ['run-started', 'run-ended', 'transcript-incomplete', 'observation-omitted'] as const) });
     const commandId = id(common.commandId);
     if (kind === 'command') {

@@ -342,6 +342,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
         }
         let cancelled = false;
         let denied = false;
+        let findPathDenied = false;
         let count = 0;
         let turnCount = 0;
         let budgetExhausted = false;
@@ -494,7 +495,11 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         stage = 'request-parse';
                         const inspection = raw.name === 'inspect_repository' ?
                             parsePiRepositoryInspection(raw.arguments, workspace) : undefined;
-                        const find = raw.name === 'find' ? parsePiFindOperation(raw.arguments, workspace) : undefined;
+                        let find: ReturnType<typeof parseWorkFind>;
+                        if (raw.name === 'find') {
+                            try { find = parsePiFindOperation(raw.arguments, workspace); }
+                            catch { /* Return a bounded denial through Pi's Find formatter. */ }
+                        }
                         const args = raw.arguments && typeof raw.arguments === 'object' && !Array.isArray(raw.arguments) ?
                             raw.arguments as Record<string, unknown> : undefined;
                         const targetMatch = raw.name === 'run_validation' && args &&
@@ -503,8 +508,13 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                             Number(args.targetId.slice('validation-'.length)) - 1 : -1;
                         if (raw.name === 'inspect_repository' && !inspection)
                             throw new Error('Invalid or unauthorized repository inspection request');
-                        if (raw.name === 'find' && !find)
-                            throw new Error('Invalid or unauthorized find request');
+                        if (raw.name === 'find' && !find) {
+                            rawOutput = 'Invalid or unauthorized find request';
+                            observe('denied', { stage, effectExecuted: false });
+                            denied = true;
+                            findPathDenied = true;
+                            return { status: 'denied' as const, output: rawOutput };
+                        }
                         if (raw.name === 'run_validation' && args &&
                             Object.keys(args).some(key => key !== 'targetId'))
                             throw new Error('Invalid Work validation request');
@@ -1007,6 +1017,10 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         } else {
                             flushReasoning();
                             request.onEvent(piWorkObservation(event));
+                            if (event.kind === 'tool_execution_end' && event.toolName === 'find' &&
+                                event.toolId !== undefined && event.modelText !== undefined)
+                                request.onEvent({ kind: 'work-model-result', toolId: `pi-${event.toolId}`,
+                                    text: event.modelText });
                         }
                     }
                 }, request.recoveryContext, turnMessage.id);
@@ -1015,6 +1029,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     await accepted;
                 }
                 flushReasoning();
+                if (findPathDenied) request.onEvent({ kind: 'authority-denied',
+                    summary: 'Pi Work Find path denied' });
                 if (cancelled || denied || answer.modelId !== request.modelId) throw new Error('Pi Work denied or model changed');
                 await this.bridge.assertWorkSelection({ connectionId: request.connectionId,
                     modelId: request.modelId, registryRevision: boundRegistryRevision,

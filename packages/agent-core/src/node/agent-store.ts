@@ -493,6 +493,11 @@ export class AgentStore implements AgentTranscriptStorage {
                     (previous && item.at < previous.at) ||
                     (previous?.kind === 'marker' && previous.code === 'transcript-incomplete'))
                     throw new Error('Invalid transcript order');
+                if (item.kind === 'work-model-result' && (!records.some(previous =>
+                    previous.kind === 'work' && previous.toolId === item.toolId && previous.toolName === 'find' &&
+                    ['completed', 'failed', 'recoverable', 'denied', 'cancelled'].includes(previous.phase)) ||
+                    records.some(previous => previous.kind === 'work-model-result' && previous.toolId === item.toolId)))
+                    throw new Error('Invalid Pi Find model result order');
                 records.push(item);
                 if (item.kind === 'command') {
                     if (commands.has(item.commandId)) throw new Error('Duplicate transcript command');
@@ -550,6 +555,11 @@ export class AgentStore implements AgentTranscriptStorage {
                 return { recorded: false, incomplete: true, sequence: records.length };
             const item = prepareAgentTranscriptRecord(runId, records.length + 1, input);
             if (records.length && item.at < records[records.length - 1].at) throw new Error('Agent transcript timestamp order mismatch');
+            if (item.kind === 'work-model-result' && (!records.some(previous =>
+                previous.kind === 'work' && previous.toolId === item.toolId && previous.toolName === 'find' &&
+                ['completed', 'failed', 'recoverable', 'denied', 'cancelled'].includes(previous.phase)) ||
+                records.some(previous => previous.kind === 'work-model-result' && previous.toolId === item.toolId)))
+                throw new Error('Invalid Pi Find model result order');
             if (item.kind === 'command' && records.some(previous =>
                 (previous.kind === 'command' || previous.kind === 'command-finish') && previous.commandId === item.commandId))
                 throw new Error('Duplicate transcript command');
