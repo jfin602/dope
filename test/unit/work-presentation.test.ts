@@ -13,7 +13,7 @@ test('Select Work retains truthful activity groups in its organized compact rows
     assert.match(widget, /button\.className = 'dope-chat-select dope-work-row'/);
     assert.match(widget, /title\.className = 'dope-work-row-title'; title\.textContent = displayTitle/);
     assert.match(widget, /state\.setAttribute\('aria-label', `\$\{row\.status\}: \$\{row\.activity\}`\)/);
-    assert.match(widget, /button\.dataset\.dopeTooltip = workTitlePreview\(displayTitle\)/);
+    assert.match(widget, /button\.dataset\.dopeTooltip = this\.workList\.title\(rowKey\) \?\? row\.fullTitle \?\? displayTitle/);
     assert.match(css, /\.dope-tooltip \{/);
     assert.match(widget, /menu\.append\(menuEntry\('Open Work'/);
     assert.match(widget, /menuEntry\('Copy ID'/);
@@ -21,6 +21,13 @@ test('Select Work retains truthful activity groups in its organized compact rows
     assert.match(widget, /cue\.dataset\.color = this\.workList\.color\(rowKey\); cue\.setAttribute\('aria-hidden', 'true'\)/);
     assert.match(css, /button\.dope-work-row:focus-visible|\.dope-chat-panel button:focus-visible/);
     assert.match(widget, /state\.dataset\.status = row\.status/);
+});
+
+test('selected Work title stays compact on one line and exposes the full title on hover', () => {
+    assert.match(widget, /const fullTitle = this\.workList\.title\(key!\) \?\?\s*\(work\.kind !== 'sequence' \? controller\?\.selectedTask\?\.objective : undefined\) \?\? title/);
+    assert.match(widget, /heading\.textContent = title;\s*heading\.title = fullTitle/);
+    assert.match(widget, /title\.textContent = compactWorkTitle\(objective\);\s*title\.title = objective/);
+    assert.match(css, /header\.dope-work-title-card h2 \{[^}]*white-space: nowrap; overflow: hidden; text-overflow: ellipsis/);
 });
 
 test('one app-wide tooltip presenter styles title attributes with top-level CSS controls', () => {

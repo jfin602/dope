@@ -25,7 +25,7 @@ import { renderUntrustedMessageMarkdown } from './untrusted-message-markdown';
 import { fadeInNewAnswerText } from './live-answer-fade';
 import { readSharedPanelLayout, SharedPanelState, WorkOpenOwners } from './shared-panel-state';
 import type { WorkSelection } from './shared-panel-state';
-import { WorkSelectionController, directBatchRevertPaths, workManualGateReady, workReviewCanAccept, workReviewState, workRows, workRunOverview, workTitle } from './work-selection-controller';
+import { WorkSelectionController, compactWorkTitle, directBatchRevertPaths, workManualGateReady, workReviewCanAccept, workReviewState, workRows, workRunOverview, workTitle } from './work-selection-controller';
 import { WorkSelectionNavigator } from './work-selection-navigator';
 import { WorkListOrganization, workRowKey, type WorkTree } from './work-list-organization';
 import type { WorkRow } from './work-selection-controller';
@@ -45,11 +45,6 @@ import { panelFocusTarget } from './history-focus-target';
 import type { ChatPlanningSelection, PlanningSelection } from './chat-planning-selection';
 import { ReasoningRevealBuffer } from './reasoning-reveal';
 import { copyChatText } from './chat-copy-text';
-
-function workTitlePreview(title: string): string {
-    const firstSentence = title.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? title;
-    return firstSentence.length > 160 ? `${firstSentence.slice(0, 159).trimEnd()}…` : firstSentence;
-}
 
 function appendSkillText(target: HTMLElement, content: string,
     skill: { name: string; title?: string; description?: string }): void {
@@ -2087,7 +2082,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             const header = document.createElement('header');
             header.className = 'dope-chat-title-card dope-work-title-card';
             const title = this.workDisplayTitle(work);
-            const headingTitle = this.workList.title(key!) ??
+            const fullTitle = this.workList.title(key!) ??
                 (work.kind !== 'sequence' ? controller?.selectedTask?.objective : undefined) ?? title;
             if (this.titleEditingWorkKey === key) {
                 const input = document.createElement('input');
@@ -2100,8 +2095,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                 };
                 header.append(input);
             } else {
-                const heading = document.createElement('h2'); heading.textContent = headingTitle;
-                heading.title = headingTitle; header.append(heading);
+                const heading = document.createElement('h2'); heading.textContent = title;
+                heading.title = fullTitle; header.append(heading);
             }
             const editTitle = this.button('', () => this.toggleWorkTitleEditing(key!, title), !this.panel.workspace);
             editTitle.className = 'dope-chat-title-edit';
@@ -2130,7 +2125,9 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             const heading = document.createElement('header');
             heading.className = 'dope-chat-title-card dope-work-title-card';
             const title = document.createElement('h2');
-            title.textContent = this.directController?.objective || 'Work';
+            const objective = this.directController?.objective || 'Work';
+            title.textContent = compactWorkTitle(objective);
+            title.title = objective;
             heading.append(title); this.content.append(heading);
             const region = document.createElement('section'); region.className = 'dope-chat-transcript-region';
             region.setAttribute('aria-label', 'Selected Work');
@@ -2217,7 +2214,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                 button.dataset.status = row.status;
                 const displayTitle = this.workList.title(rowKey) ?? row.title;
                 button.setAttribute('aria-label', `${displayTitle} · ${row.status}: ${row.activity}`);
-                button.dataset.dopeTooltip = workTitlePreview(displayTitle);
+                button.dataset.dopeTooltip = this.workList.title(rowKey) ?? row.fullTitle ?? displayTitle;
                 button.setAttribute('aria-current', this.lastWorkSelection?.kind === row.selection.kind &&
                     this.lastWorkSelection.id === row.selection.id ? 'true' : 'false');
                 const cue = document.createElement('span'); cue.className = 'dope-chat-color-dot';

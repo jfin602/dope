@@ -15,10 +15,8 @@ import { hasApprovedWorkCommand, type WorkToolPreferences } from './work-tool-pr
 export function compactWorkTitle(objective: string): string {
     const normalized = objective.replace(/\s+/g, ' ').trim();
     const words = normalized.split(' ');
-    const prefix = words.slice(0, 6).join(' ');
-    if (words.length <= 6 && prefix.length <= 42) return prefix;
-    const clipped = prefix.length <= 42 ? prefix : prefix.slice(0, 42).replace(/\s+\S*$/, '') || prefix.slice(0, 42);
-    return `${clipped}…`;
+    const prefix = words.slice(0, 8).join(' ');
+    return words.length > 8 ? `${prefix}…` : prefix;
 }
 
 export function directBatchRevertPaths(review: DirectWorkReview): string[] {

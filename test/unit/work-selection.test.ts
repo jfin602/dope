@@ -18,12 +18,19 @@ test('Work display names stay short while the saved objective remains available'
     const objective = 'Build the first playable Meteor Dodge game in this repository. Add player controls and collision tests.';
     const directTask = { ...task, id: 'meteor-task', objective, origin: { kind: 'direct' } };
     const directRun = { ...run, id: 'meteor-run', taskId: directTask.id, createdAt: '2026-11-24T12:00:00Z' };
-    const title = 'Build the first playable Meteor Dodge…';
+    const title = 'Build the first playable Meteor Dodge game in…';
     assert.equal(workTitle({ kind: 'run', id: directRun.id }, directRun, directTask), title);
     const row = workRows([directTask], [directRun], []).history[0];
     assert.equal(row.title, title);
     assert.equal(row.fullTitle, objective);
     assert.equal(directTask.objective, objective);
+});
+
+test('Work titles use the first eight prompt words across whitespace without changing the objective', () => {
+    const objective = '  Build\n a compact\tproject status dashboard that shows the current phase  ';
+    const title = 'Build a compact project status dashboard that shows…';
+    assert.equal(workTitle({ kind: 'task', id: task.id }, undefined, { ...task, objective }), title);
+    assert.equal(workRows([{ ...task, objective, origin: { kind: 'direct' }, createdAt: '2026-11-24T12:00:00Z' }], [], []).history[0].fullTitle, objective);
 });
 
 test('pure Work view keeps direct, WorkItem and Prompt Stack origins and eligibility separate', () => {
