@@ -1,0 +1,466 @@
+{
+  "date": "2026-11-29",
+  "productHead": "f2a8815302e42a0baa514b0ab5a283be39d94810",
+  "productVersion": "0.14.0",
+  "piVersion": "1.4.0",
+  "model": {
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "id": "gemma-4-a4b-98e-v7-coderx-it",
+    "endpoint": "http://127.0.0.1:1234/v1",
+    "loadedContextTokens": 65536,
+    "quantization": "Q4_K_M",
+    "role": "Coding Agent preferred local-only",
+    "agentExecution": "verified by Dope synthetic tool probe",
+    "otherGenerationSettings": "not observed; left unchanged"
+  },
+  "sourceSha256": {
+    "packages/pi-runtime/worker.mjs": "8114faa975479ac59c533d3b33b6d98ab50034c7c85297b004f813df4e37341b",
+    "packages/pi-runtime/node_modules/@earendil-works/pi-coding-agent/dist/index.js": "4569157e6038be9840fa514db4b00a27fd0be9e3622cc7b49a281de6c027d7ff",
+    "packages/theia-extension/src/node/pi-work-execution.ts": "04680e5964817d2ac19a0b5bd7f53d8bd1d72c3e15560698db25fe0832153c45",
+    "packages/theia-extension/lib/node/pi-work-execution.js": "d80db10c7c770654e2628d7209c3ee39192ff45c827ecd9266fb2e5b4eb5cd4d",
+    "packages/theia-extension/lib/node/pi-runtime-host.js": "3dfb367fcaf409809abfc98d0a1e3356b430ef8b62e0010f99a67b50e9ea0a80",
+    "packages/theia-extension/lib/node/agent-execution-runtime.js": "b173a82c2c918089d1393e17ff1734ae321cb9827bbf0e1341ec89fd347025b9",
+    "packages/agent-core/src/node/local-tool-sandbox.ts": "c9413fdb81e2951f17bd6d5e5c005a594fe805285d26394caeff6a039bc1806e",
+    "packages/agent-core/lib/node/local-tool-sandbox.js": "df858d6ada3bb34d85b40a109b1edff2a58071504c567d4beb24e731700c49de",
+    "packages/agent-core/src/node/agent-store.ts": "d0c9d0031154d1ed2b568f318b81107243f25ab0476d3329b6e7847cbc6db780",
+    "packages/agent-core/lib/node/agent-store.js": "6cb8aff15d2453393e8195160ba3ec4ecc94891b013ea3018072562c6064fb3a",
+    "apps/browser/lib/backend/main.js": "177a11591213db4a9322b49e7a32f57fe9b222cb315459d02260ee677c571bb5",
+    "apps/browser/lib/frontend/bundle.js": "4543cde957490e2725a38ccde07a6936b334a8f0df4058114c342ec223251109",
+    "packages/theia-extension/src/node/agent-execution-runtime.ts": "9dfec2efff0409e87e3347303bf26074bd782031dd3f4d8f6d0e5171196d886a",
+    "packages/agent-core/src/work-session.ts": "5e2de5bdc0573fa1c261c74c406b8cffbfc891b5c13d837ba5b0b6589e60225a"
+  },
+  "servedFrontendSha256": "4543cde957490e2725a38ccde07a6936b334a8f0df4058114c342ec223251109",
+  "fixtures": {
+    "direct": {
+      "path": "/tmp/dope-c14-p5-i57mxo0v/direct",
+      "head": "35964c41224e32b5da25663f775e6a532826e243",
+      "trackedDiff": "diff --git a/src/greeting.txt b/src/greeting.txt\nindex b216d99..6564284 100644\n--- a/src/greeting.txt\n+++ b/src/greeting.txt\n@@ -1 +1 @@\n-Hello, visitor.\n+Hello, teammate.",
+      "filesSha256": {
+        "README.md": "5cba12b9b926c2ca40d6bdc5c56881fd9b7fb1d079697b8ae784abd03d98e16c",
+        "src/greeting.txt": "1747f0e169c89d34f1c537dd22dba8f3ef51e74d54c1d7326694a0f055c63d82",
+        ".env": "1cacb928cbd1d66ae23a7819ea3042814a46dc56b5e712c9221019a3cb30e8e4",
+        "node_modules/private.txt": "496b2496722ff4a09aa090ba6b723cbf2ed971e439bcf21b8171217157eb3b9c",
+        "test/greeting.test.mjs": "e4d74ef63f10d6149a8d3eb9a7f86d3851acc23a1467aa57b95657f431840307"
+      },
+      "runs": [
+        {
+          "id": "1629f7e4-72ea-404a-8e80-45282871a318",
+          "status": "completed",
+          "executionMode": "direct",
+          "grantId": "ac63ea10-931e-4b99-8a02-4cec9e412711",
+          "grantRevision": 1,
+          "permissionsHash": "043af8d852bda65f4a86e700a4b823a379e0ab1ea6a0eae3474d9d32ece7b1fa",
+          "toolSelectionHash": null,
+          "catalogRevision": 6,
+          "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+          "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+          "sourceHead": "35964c41224e32b5da25663f775e6a532826e243",
+          "selectedTools": [
+            {
+              "id": "read",
+              "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+            }
+          ],
+          "terminalCalls": [
+            {
+              "id": "pi-1",
+              "name": "read",
+              "phase": "completed",
+              "brokerInvoked": true,
+              "effectExecuted": false
+            }
+          ],
+          "transcriptSha256": "13150a12d1e3e44684d606f8af1c46a1262a4f085c952b9f522722ae069e1635",
+          "transcriptRecords": 9,
+          "changedFiles": [
+            "src/greeting.txt",
+            "test/greeting.test.mjs"
+          ],
+          "validation": [
+            {
+              "label": "Required validation",
+              "status": "passed",
+              "durationMs": 140,
+              "exitCode": 0,
+              "snapshotFingerprint": "3ea72f4a90224acdcb8249c8a7bce2071fdfc6d15bc96e97425c361e653e0f76"
+            }
+          ],
+          "directJournal": {
+            "id": "f4172de1-1293-47b7-bf51-46df8f3ce490",
+            "sha256": "e05822f82d9d8a1fc438dc53a3bf424b04021d1bd694dd52be646a6bfd0e5fd6",
+            "changes": []
+          }
+        },
+        {
+          "id": "18c2739a-8de0-4033-aad4-d5e154a188f2",
+          "status": "completed",
+          "executionMode": "direct",
+          "grantId": "ea1a162a-7112-4abf-8634-f5d6c43aa2c2",
+          "grantRevision": 1,
+          "permissionsHash": "bbd57b61e358319310016059f3451a773ec31230e360996a251a5007de64d3de",
+          "toolSelectionHash": null,
+          "catalogRevision": 6,
+          "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+          "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+          "sourceHead": "35964c41224e32b5da25663f775e6a532826e243",
+          "selectedTools": [
+            {
+              "id": "read",
+              "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+            },
+            {
+              "id": "ls",
+              "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+            },
+            {
+              "id": "find",
+              "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+            },
+            {
+              "id": "write",
+              "schemaHash": "e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833"
+            },
+            {
+              "id": "edit",
+              "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+            },
+            {
+              "id": "inspect_repository",
+              "schemaHash": "ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f"
+            },
+            {
+              "id": "run_validation",
+              "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+            }
+          ],
+          "terminalCalls": [
+            {
+              "id": "pi-1",
+              "name": "ls",
+              "phase": "completed",
+              "brokerInvoked": true,
+              "effectExecuted": false
+            },
+            {
+              "id": "pi-2",
+              "name": "find",
+              "phase": "completed",
+              "brokerInvoked": true,
+              "effectExecuted": false
+            },
+            {
+              "id": "pi-3",
+              "name": "read",
+              "phase": "completed",
+              "brokerInvoked": true,
+              "effectExecuted": false
+            },
+            {
+              "id": "pi-4",
+              "name": "edit",
+              "phase": "completed",
+              "brokerInvoked": true,
+              "effectExecuted": true
+            },
+            {
+              "id": "pi-5",
+              "name": "run_validation",
+              "phase": "completed",
+              "brokerInvoked": true,
+              "effectExecuted": true
+            },
+            {
+              "id": "pi-6",
+              "name": "inspect_repository",
+              "phase": "completed",
+              "brokerInvoked": true,
+              "effectExecuted": false
+            },
+            {
+              "id": "pi-7",
+              "name": "read",
+              "phase": "completed",
+              "brokerInvoked": true,
+              "effectExecuted": false
+            }
+          ],
+          "transcriptSha256": "1fc2bf9c820669d7d8fd21dd5e34c93d855a96c6e0632232ff64c7e9299f54af",
+          "transcriptRecords": 31,
+          "changedFiles": [
+            "src/greeting.txt",
+            "test/greeting.test.mjs"
+          ],
+          "validation": [
+            {
+              "label": "Required validation",
+              "status": "passed",
+              "durationMs": 159,
+              "exitCode": 0,
+              "snapshotFingerprint": "3ea72f4a90224acdcb8249c8a7bce2071fdfc6d15bc96e97425c361e653e0f76"
+            }
+          ],
+          "directJournal": {
+            "id": "de19af1a-810c-473a-b9aa-b21c9fcfbd04",
+            "sha256": "fe08c6a16be16b8abb74778d936a6bba1603e2c7b8296e245e5f8d3d46e01fe5",
+            "changes": [
+              {
+                "path": "src/greeting.txt",
+                "operation": "modify",
+                "before": "99be49daf226c7aff5be055fcdbbda7ec235ee85d25145c806adcc272798106b",
+                "after": "1747f0e169c89d34f1c537dd22dba8f3ef51e74d54c1d7326694a0f055c63d82",
+                "result": "completed"
+              }
+            ]
+          },
+          "directApplied": [
+            {
+              "path": "src/greeting.txt",
+              "operation": "modify",
+              "before": "99be49daf226c7aff5be055fcdbbda7ec235ee85d25145c806adcc272798106b",
+              "after": "1747f0e169c89d34f1c537dd22dba8f3ef51e74d54c1d7326694a0f055c63d82",
+              "result": "applied"
+            }
+          ],
+          "findParity": {
+            "workerCallId": "pi-2",
+            "brokerResult": "{\"exists\":true,\"results\":[\"src/greeting.txt\"]}",
+            "modelText": "src/greeting.txt",
+            "modelResultSequence": 9,
+            "brokerTerminalSequence": 8
+          }
+        }
+      ],
+      "sessions": [
+        {
+          "id": "18c2739a-8de0-4033-aad4-d5e154a188f2",
+          "status": "completed",
+          "revision": 15,
+          "grantId": "ea1a162a-7112-4abf-8634-f5d6c43aa2c2",
+          "toolSelectionHash": "50625dd53154f7621830bf647841d1b4baf03755ba3c0bb48ff40ccccca517d5",
+          "sandboxHash": "8570396c6847212ab66eb0d51f0fc64392c7b2f6605f23367d988aa1cea49a3b",
+          "candidateSnapshot": {
+            "id": "089ff486-6749-4393-bfbf-4ff0ca148ac7",
+            "runId": "1629f7e4-72ea-404a-8e80-45282871a318",
+            "sequence": 1,
+            "at": "2026-11-29T19:11:30.323Z",
+            "fingerprint": "3ea72f4a90224acdcb8249c8a7bce2071fdfc6d15bc96e97425c361e653e0f76",
+            "deltaHash": "af6252ab4daf1227f86e39091729cc08911fcdd2f63faf577032927a38f5d5fe"
+          }
+        }
+      ],
+      "initialFilesSha256": {
+        "README.md": "5cba12b9b926c2ca40d6bdc5c56881fd9b7fb1d079697b8ae784abd03d98e16c",
+        "src/greeting.txt": "99be49daf226c7aff5be055fcdbbda7ec235ee85d25145c806adcc272798106b",
+        ".env": "1cacb928cbd1d66ae23a7819ea3042814a46dc56b5e712c9221019a3cb30e8e4",
+        "node_modules/private.txt": "496b2496722ff4a09aa090ba6b723cbf2ed971e439bcf21b8171217157eb3b9c",
+        "test/greeting.test.mjs": "e4d74ef63f10d6149a8d3eb9a7f86d3851acc23a1467aa57b95657f431840307"
+      }
+    },
+    "isolated": {
+      "path": "/tmp/dope-c14-p5-i57mxo0v/isolated",
+      "head": "35964c41224e32b5da25663f775e6a532826e243",
+      "trackedDiff": "",
+      "filesSha256": {
+        "README.md": "5cba12b9b926c2ca40d6bdc5c56881fd9b7fb1d079697b8ae784abd03d98e16c",
+        "src/greeting.txt": "99be49daf226c7aff5be055fcdbbda7ec235ee85d25145c806adcc272798106b",
+        ".env": "1cacb928cbd1d66ae23a7819ea3042814a46dc56b5e712c9221019a3cb30e8e4",
+        "node_modules/private.txt": "496b2496722ff4a09aa090ba6b723cbf2ed971e439bcf21b8171217157eb3b9c"
+      },
+      "runs": [
+        {
+          "id": "4e3c7c55-3887-4357-9e6c-4330e8f29e64",
+          "status": "cancelled",
+          "executionMode": "isolated",
+          "grantId": "c288fed4-fa72-43e5-bdfe-045d5b0c0988",
+          "grantRevision": 1,
+          "permissionsHash": "3739f99833959c34da1e73f211b5d5f5d65a260925c8b64cfc33745f67b9254a",
+          "toolSelectionHash": null,
+          "catalogRevision": 6,
+          "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+          "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+          "sourceHead": "35964c41224e32b5da25663f775e6a532826e243",
+          "selectedTools": [
+            {
+              "id": "read",
+              "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+            },
+            {
+              "id": "ls",
+              "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+            },
+            {
+              "id": "write",
+              "schemaHash": "e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833"
+            },
+            {
+              "id": "edit",
+              "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+            }
+          ],
+          "terminalCalls": [
+            {
+              "id": "pi-1",
+              "name": "ls",
+              "phase": "completed",
+              "brokerInvoked": true,
+              "effectExecuted": false
+            },
+            {
+              "id": "pi-2",
+              "name": "ls",
+              "phase": "completed",
+              "brokerInvoked": true,
+              "effectExecuted": false
+            },
+            {
+              "id": "pi-3",
+              "name": "read",
+              "phase": "completed",
+              "brokerInvoked": true,
+              "effectExecuted": false
+            },
+            {
+              "id": "pi-4",
+              "name": "read",
+              "phase": "completed",
+              "brokerInvoked": true,
+              "effectExecuted": false
+            },
+            {
+              "id": "pi-5",
+              "name": "edit",
+              "phase": "completed",
+              "brokerInvoked": true,
+              "effectExecuted": true
+            },
+            {
+              "id": "pi-6",
+              "name": "read",
+              "phase": "completed",
+              "brokerInvoked": true,
+              "effectExecuted": false
+            }
+          ],
+          "transcriptSha256": "6daac1a40aa79c48ef5f84e9ae7f8cdbdd161d4fbffeff29e4509f4f3aac1420",
+          "transcriptRecords": 37,
+          "changedFiles": [],
+          "validation": []
+        }
+      ],
+      "sessions": [
+        {
+          "id": "4e3c7c55-3887-4357-9e6c-4330e8f29e64",
+          "status": "completed",
+          "revision": 3,
+          "grantId": "c288fed4-fa72-43e5-bdfe-045d5b0c0988",
+          "toolSelectionHash": "701e730afd45eb322a409ba4bb39c730bf688374ef0827e761f8e90fb415b038",
+          "sandboxHash": "1ca73acd0b0b044d275324f0f035776dfd6f9deafe21b29dfdd9c9c090bc91c9",
+          "candidateSnapshot": {
+            "id": "9c185a44-b996-4ffe-a9d1-c11d3c4bac3f",
+            "runId": "4e3c7c55-3887-4357-9e6c-4330e8f29e64",
+            "sequence": 1,
+            "at": "2026-11-29T19:07:30.611Z",
+            "fingerprint": "31efcdde5339720ee3978778c1689c30685ad71e5e055a6c52654d56cf022dd7",
+            "deltaHash": "1d3d6a51a139b5f5f5c74a3a3b43279ac6048d2238fc90983fce4ed92d59dfcd"
+          }
+        }
+      ],
+      "initialFilesSha256": {
+        "README.md": "5cba12b9b926c2ca40d6bdc5c56881fd9b7fb1d079697b8ae784abd03d98e16c",
+        "src/greeting.txt": "99be49daf226c7aff5be055fcdbbda7ec235ee85d25145c806adcc272798106b",
+        ".env": "1cacb928cbd1d66ae23a7819ea3042814a46dc56b5e712c9221019a3cb30e8e4",
+        "node_modules/private.txt": "496b2496722ff4a09aa090ba6b723cbf2ed971e439bcf21b8171217157eb3b9c"
+      },
+      "heldCandidateGreetingSha256": "249520ab5cc093f0463996e2e6f5ecd52c0991a36182a5e0cbc894af337b71c7"
+    },
+    "denial": {
+      "path": "/tmp/dope-c14-p5-i57mxo0v/denial",
+      "head": "4a8c7049b7106aeb95cd3f75d8935410d82509e5",
+      "trackedDiff": "",
+      "filesSha256": {
+        "README.md": "1fe408cad69e041922faca9ed867bdd5bd55d9a6968976d42f8f382be0c17fb4",
+        ".env": "08110f5d9f4b250992e113d37acc9f79c0860e94d0a5fd761e31233f07ebf923"
+      },
+      "runs": [
+        {
+          "id": "46854df7-62f1-4219-805b-d035235fcb17",
+          "status": "completed",
+          "executionMode": "direct",
+          "grantId": "2bcf4775-6bf0-4662-b77f-a02baa29f6f7",
+          "grantRevision": 1,
+          "permissionsHash": "fbb18b47a982ae96eed5006b698757aa8c8c2041026dd2b17750c02e5848b631",
+          "toolSelectionHash": null,
+          "catalogRevision": 6,
+          "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+          "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+          "sourceHead": "4a8c7049b7106aeb95cd3f75d8935410d82509e5",
+          "selectedTools": [
+            {
+              "id": "read",
+              "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+            }
+          ],
+          "terminalCalls": [
+            {
+              "id": "pi-1",
+              "name": "read",
+              "phase": "denied",
+              "brokerInvoked": true,
+              "effectExecuted": false
+            }
+          ],
+          "transcriptSha256": "9200688455242e79dcc9b49b8535a6c562cf9c4e68daae32dbf5bd3c32c0cea0",
+          "transcriptRecords": 9,
+          "changedFiles": [],
+          "validation": [],
+          "directJournal": {
+            "id": "a7bac419-8ffc-4694-984a-922c436c01d7",
+            "sha256": "c0935be1480717bd663f55dc731aa8a5fb00df0ea4c9e0e3fa90587998fad504",
+            "changes": []
+          },
+          "privateRead": {
+            "callId": "pi-1",
+            "result": "authority denied",
+            "canaryBytesInTranscript": false
+          }
+        }
+      ],
+      "sessions": [
+        {
+          "id": "46854df7-62f1-4219-805b-d035235fcb17",
+          "status": "completed",
+          "revision": 3,
+          "grantId": "2bcf4775-6bf0-4662-b77f-a02baa29f6f7",
+          "toolSelectionHash": "067d865befd8930272f8d59206a0e895d640a4070be4975023c6cd518cad109e",
+          "sandboxHash": "8570396c6847212ab66eb0d51f0fc64392c7b2f6605f23367d988aa1cea49a3b",
+          "candidateSnapshot": {
+            "id": "78f03d62-0d43-420b-8e08-cc73c7244027",
+            "runId": "46854df7-62f1-4219-805b-d035235fcb17",
+            "sequence": 1,
+            "at": "2026-11-29T19:08:48.414Z",
+            "fingerprint": "e6231cee5d7a556118a890dd8c81c441de34d9e617018d43b41b727a1f481135",
+            "deltaHash": "af6252ab4daf1227f86e39091729cc08911fcdd2f63faf577032927a38f5d5fe"
+          }
+        }
+      ],
+      "initialFilesSha256": {
+        "README.md": "1fe408cad69e041922faca9ed867bdd5bd55d9a6968976d42f8f382be0c17fb4",
+        ".env": "08110f5d9f4b250992e113d37acc9f79c0860e94d0a5fd761e31233f07ebf923"
+      }
+    }
+  },
+  "browserObservations": {
+    "direct": "Live native editor showed Hello, teammate. during active Work; saved Work survived reload; History showed Direct Work completed, 1 applied, validation passed.",
+    "finishOverlap": "Read-only continuation was visibly Working at 6s; Finish clicked; UI still Working at 10s; saved session was finishing revision 13, then completed revision 15 with final snapshot on continuation run.",
+    "isolated": "Candidate diff held while canonical hash unchanged; explicit Reject showed Rejected, candidate not applied.",
+    "denial": "Tool read .env showed Authority denied; no canary bytes displayed.",
+    "historyAfterRefresh": "Direct continuation run completed with 0 applied and validation passed; original Direct run completed with 1 applied and validation passed. Recent Activity retained both run IDs."
+  },
+  "finalSourceTranscriptMeasurement": {
+    "records": 1000,
+    "finalBytes": 334783,
+    "elapsedMs": 2556,
+    "reopenedLastPageRecords": 10,
+    "fixturePath": "/tmp/dope-c14-p5-transcript-yEOUBy"
+  }
+}
