@@ -1,0 +1,23 @@
+# P4-R1 recovery 1 — Isolated History mode truth
+
+**Disposition: PASS for this bounded History mode repair.** Two fresh real local Pi Work runs, one Isolated Accept and one separate Isolated Reject, kept Isolated mode consistent in Prepare Work, locked Work configuration, candidate review, saved task/run/session, refreshed History, and History after a browser backend restart. This does **not** change the original [P3](../P3-closeout.md), [P4](../P4-find-closeout.md), or [P4-R1](../P4R1-closeout.md) verdicts or close their other gaps. No Roadmap, Gate, phase, or product progress is awarded.
+
+## Source boundary and cause
+
+- Initial HEAD `58a0e0d12d06be7cfedb3b5fde2e785f82029693`, product version `0.14.0`, full dirty status, relevant source hashes, and old bundle hashes are in [source-preflight.txt](source-preflight.txt); the rebuilt bundle hashes are in [exact-source-hashes.txt](exact-source-hashes.txt). The nine P4-R1 browser/worker hashes matched the original [P4-R1 bundle manifest](../evidence/p4r1/bundle-hashes.txt) before this fix. Thus the earlier browser result belonged to the old bundles, not the later checkout.
+- In current source, `readHistoryWorkGitMetadata` labeled an AgentTask using `task.origin.kind`. A New Work task has origin `direct` even when its frozen `executionMode` is `isolated`, explaining the false `AgentTask (direct)` rows. The saved run mode, candidate review, and decisions were correct. The History run projection also omitted explicit `isolated`, leaving a generic `Run:` row.
+- The fix reads the saved task's mode for the task label, with the contract's legacy missing-mode default of Isolated. The run projection carries its saved mode, and the History row renders `Isolated Work` when that mode is present. Direct metrics/label, legacy generic run rows, identity, candidate decisions, validation, promotion, and historical records retain their existing behavior. The production diff is limited to [history-work-git.ts](../../../../../packages/theia-extension/src/node/history-work-git.ts) and [history-widget.ts](../../../../../packages/theia-extension/src/browser/history-widget.ts).
+- Additional owner documentation edits appeared after the initial status snapshot. They were left untouched. The affected source and browser/Electron bundle hashes stayed fixed across build, live checks, and final audit; [exact-source-hashes.txt](exact-source-hashes.txt) and [final-source-status.txt](final-source-status.txt) show this. The unmodified old reports and all 99 P4-R1 evidence files were checked by [preserved reports](preserved-reports-hashes.txt) and [evidence hashes](preserved-p4r1-evidence-hashes.txt).
+
+## Verification
+
+- [Focused test log](focused-tests.log): **15/15 pass**, including a new persisted Direct task, Isolated Accept, Isolated Reject, legacy Isolated fallback, and fresh `AgentStore` read after restart. The test also checks run identity, review, promotion, and validation status.
+- [Browser build](build-browser.log) and [Electron build](build-electron.log): pass on the repaired source. The live server used the recorded browser bundle, then restarted from the same build.
+- The real selected local Pi model was `gemma-4-a4b-98e-v7-coderx-it` with loaded 65,536-token context. AI Center's synthetic Coding Agent tool probe passed. Both fresh disposable Git fixtures used exact `read`, `edit`, and `run_validation` selection and `scripts/check-phase01.sh`; neither was the persistent LittleJS project. [Fixture identities](fixture-accept.txt) and [fixture identities](fixture-reject.txt), [saved run summary](live-summary.json), [cross-record audit](live-audit.json), and [browser observations](ui-observations.md) bind the cases.
+
+| Case | Saved result and source effect | Browser History after refresh and restart |
+| --- | --- | --- |
+| Accept, run `16da0122-1b94-4ecd-91a3-0669b549ffc4` | Isolated; grant revision 1; Dope validation passed; reviewed Accept applied only `src/game.js`. [Run, transcript, session, task and Git evidence](accept/) | `AgentTask (isolated)`; `Isolated Work: completed · validation passed · promotion applied` |
+| Reject, run `3661185b-fcb8-4552-a3a2-7d74c8f2d8c1` | Isolated; separate grant revision 1; Dope validation passed; reviewed Reject kept canonical Git clean. [Run, transcript, session, task and Git evidence](reject/) | `AgentTask (isolated)`; `Isolated Work: cancelled · validation passed · promotion not-applied` |
+
+**Limit:** This PASS is specific to Isolated History mode truth on the recorded browser build and model. The original P4-R1 NOT GREEN items, including unrelated Find/path/recovery and native GUI gaps, remain open. No commit, version change, phase stack, reset, stash, clean, or persistent-project Work was performed.

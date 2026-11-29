@@ -1,0 +1,48 @@
+{
+  "accept": {
+    "runId": "16da0122-1b94-4ecd-91a3-0669b549ffc4",
+    "taskId": "ce3b71e6-3910-4cc0-9cc0-64e7fcc40020",
+    "mode": "isolated",
+    "grantId": "916cefb7-84f7-4a17-8880-b1fff6cef61e",
+    "grantRevision": 1,
+    "model": "gemma-4-a4b-98e-v7-coderx-it",
+    "tools": [
+      "read",
+      "edit",
+      "run_validation"
+    ],
+    "validation": [
+      {
+        "owner": "dope",
+        "status": "passed",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "review": "accept",
+    "promotion": [
+      "src/game.js"
+    ]
+  },
+  "reject": {
+    "runId": "3661185b-fcb8-4552-a3a2-7d74c8f2d8c1",
+    "taskId": "7bb6f108-d86a-44b4-91f0-3ffe41899a02",
+    "mode": "isolated",
+    "grantId": "608fa178-2656-4bfb-8c52-927dad027fcb",
+    "grantRevision": 1,
+    "model": "gemma-4-a4b-98e-v7-coderx-it",
+    "tools": [
+      "read",
+      "edit",
+      "run_validation"
+    ],
+    "validation": [
+      {
+        "owner": "dope",
+        "status": "passed",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "review": "reject",
+    "outcome": "cancelled"
+  }
+}

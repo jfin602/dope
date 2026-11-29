@@ -1,0 +1,24 @@
+{
+  "tier": "actual Pi worker + built Dope Find broker + next request to real local model; synthetic initial tool call",
+  "sourceHead": "d49a986873fffe86b3377b8d8d420c8dc1f30c65",
+  "project": "/tmp/dope-c14-p4r1-pi-message-f4c91774",
+  "workspaceRoot": "/tmp/dope-execution-W9O4vy/work",
+  "model": "gemma-4-a4b-98e-v7-coderx-it",
+  "provider": "http://127.0.0.1:1234/v1",
+  "selectedTools": [
+    "find"
+  ],
+  "grantId": "pi-message-grant",
+  "rawBrokerOutput": "{\"exists\":true,\"results\":[\"src/game.js\"]}",
+  "modelVisibleToolMessages": [
+    {
+      "tool_call_id": "capture-find-1",
+      "content": "src/game.js"
+    }
+  ],
+  "providerCalls": 2,
+  "workerToolCalls": 1,
+  "finalText": "done",
+  "error": null,
+  "sourceUnchanged": true
+}

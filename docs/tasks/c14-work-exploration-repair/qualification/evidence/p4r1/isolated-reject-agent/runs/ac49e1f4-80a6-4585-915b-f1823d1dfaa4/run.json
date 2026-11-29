@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "id": "ac49e1f4-80a6-4585-915b-f1823d1dfaa4",
+  "taskId": "dee5f8d6-eaf9-47e6-a4f1-7b3261d5f381",
+  "status": "cancelled",
+  "grantId": "62be77ab-dc0a-41df-9894-cf1d6edf4619",
+  "grantRevision": 1,
+  "executionMode": "isolated",
+  "requestedPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "projectRoot": ".",
+  "toolSelection": {
+    "catalogRevision": 6,
+    "projectUri": "file:///tmp/dope-c14-p4r1-isolated-reject",
+    "taskId": "dee5f8d6-eaf9-47e6-a4f1-7b3261d5f381",
+    "grantRevision": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "piVersion": "1.4.0",
+    "executionMode": "isolated",
+    "grantId": "62be77ab-dc0a-41df-9894-cf1d6edf4619",
+    "tools": [
+      {
+        "id": "read",
+        "schemaRevision": 1,
+        "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+      },
+      {
+        "id": "ls",
+        "schemaRevision": 1,
+        "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+      },
+      {
+        "id": "find",
+        "schemaRevision": 1,
+        "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+      },
+      {
+        "id": "edit",
+        "schemaRevision": 1,
+        "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+      },
+      {
+        "id": "run_validation",
+        "schemaRevision": 1,
+        "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+      }
+    ]
+  },
+  "taskContract": {
+    "taskId": "dee5f8d6-eaf9-47e6-a4f1-7b3261d5f381",
+    "taskHash": "b766801cc48d85b02682ac2548ad8c31865972cb5e4fd199ca093fd4bce8a647",
+    "objective": "In this disposable coordinate preview, use find to locate src/*.js, read TASK.md and src/game.js, run the approved validation to see its failure, then make the smallest exact edit to correct worldToCanvas Y. Run the same approved validation again and report its result. Use only the selected tools.",
+    "instructionsHash": "83bb28299d73189869c6e547469605895b62ba873f3e826dc74f3c97e2d52d42",
+    "acceptance": "unknown",
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "planning": "unknown",
+    "roadmap": "unknown",
+    "grant": {
+      "id": "62be77ab-dc0a-41df-9894-cf1d6edf4619",
+      "revision": 1,
+      "acceptedAt": "2026-11-29T01:58:10.318Z",
+      "permissionsHash": "c0074d2571a0741c5ea32cc45d4ecf3d84bd37bca99ebd6d58d0e82a261d616d"
+    },
+    "sourceHead": "d49a986873fffe86b3377b8d8d420c8dc1f30c65"
+  },
+  "createdAt": "2026-11-29T01:58:11.046Z",
+  "startedAt": "2026-11-29T01:58:11.046Z",
+  "endedAt": "2026-11-29T02:06:28.871Z",
+  "executionWorkspace": {
+    "id": "15f68b11-ea48-4a56-83b4-625b1cd3c002",
+    "basisHead": "d49a986873fffe86b3377b8d8d420c8dc1f30c65"
+  },
+  "provenance": {
+    "version": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "providerId": "local",
+    "runtimeKind": "local",
+    "adapterId": "pi-local-work",
+    "policyRevision": 40
+  },
+  "basis": {
+    "head": "d49a986873fffe86b3377b8d8d420c8dc1f30c65",
+    "clean": true,
+    "metadataChanged": false
+  },
+  "changedFiles": [],
+  "validationResults": [
+    {
+      "version": 1,
+      "kind": "test",
+      "label": "Required validation",
+      "status": "passed",
+      "durationMs": 154,
+      "owner": "dope",
+      "command": "scripts/check-phase01.sh",
+      "candidateFingerprint": "6be492d895ebbb859c5f5c6193b0fba67731f73c20609ba41421a21f5f98b55c",
+      "workspaceId": "2187beda-522d-48f8-8b19-d9d7a291e615",
+      "exitCode": 0,
+      "stdout": "✔ maps a world point into inverted canvas Y (2.409778ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 95.239214\n",
+      "stderr": "",
+      "stdoutTruncated": false,
+      "stderrTruncated": false
+    }
+  ],
+  "validationBasis": "execution-workspace",
+  "candidateDelta": {
+    "version": 1,
+    "effects": [
+      {
+        "kind": "modify",
+        "path": "src/game.js",
+        "before": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+        "after": "9e7802bdc7ff26ecd93016e61c273525154a0d71c88e9f97141da336239aafcb"
+      }
+    ]
+  },
+  "candidateFingerprint": "6be492d895ebbb859c5f5c6193b0fba67731f73c20609ba41421a21f5f98b55c",
+  "candidateReview": {
+    "state": "ready",
+    "revision": 0,
+    "candidateFingerprint": "6be492d895ebbb859c5f5c6193b0fba67731f73c20609ba41421a21f5f98b55c",
+    "diff": "diff --git a/src/game.js b/src/game.js\n--- a/src/game.js\n+++ b/src/game.js\n@@ -2,1 +2,1 @@\n-  return { x: point.x * viewport.scale, y: point.y };\n+  return { x: point.x * viewport.scale, y: viewport.height - (point.y * viewport.scale) };\n",
+    "diffTruncated": false,
+    "changedPaths": [
+      "src/game.js"
+    ],
+    "validation": [
+      {
+        "version": 1,
+        "kind": "test",
+        "label": "Required validation",
+        "status": "passed",
+        "durationMs": 154,
+        "owner": "dope",
+        "command": "scripts/check-phase01.sh",
+        "candidateFingerprint": "6be492d895ebbb859c5f5c6193b0fba67731f73c20609ba41421a21f5f98b55c",
+        "workspaceId": "2187beda-522d-48f8-8b19-d9d7a291e615",
+        "exitCode": 0,
+        "stdout": "✔ maps a world point into inverted canvas Y (2.409778ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 95.239214\n",
+        "stderr": "",
+        "stdoutTruncated": false,
+        "stderrTruncated": false
+      }
+    ]
+  },
+  "reviewDecision": {
+    "kind": "reject",
+    "revision": 1,
+    "at": "2026-11-29T02:06:28.871Z",
+    "candidateFingerprint": "6be492d895ebbb859c5f5c6193b0fba67731f73c20609ba41421a21f5f98b55c"
+  },
+  "outcome": {
+    "code": "cancelled",
+    "summary": "Developer rejected candidate"
+  }
+}

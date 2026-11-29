@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "id": "eea23897-ccef-470c-9c52-7e202f13cd1d",
+  "taskId": "d61e76f9-1138-4097-8967-19c2bdcb60f8",
+  "status": "completed",
+  "grantId": "88fa79de-d748-4c82-bb56-cb0d67aa5e7b",
+  "grantRevision": 1,
+  "executionMode": "direct",
+  "requestedPolicy": {
+    "kind": "exact",
+    "connectionId": "98c9cf59-9550-4e91-a63f-141f990d5913",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it"
+  },
+  "projectRoot": ".",
+  "toolSelection": {
+    "catalogRevision": 6,
+    "projectUri": "file:///tmp/dope-c14-r2-direct-malformed",
+    "taskId": "d61e76f9-1138-4097-8967-19c2bdcb60f8",
+    "grantRevision": 1,
+    "connectionId": "98c9cf59-9550-4e91-a63f-141f990d5913",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "piVersion": "1.4.0",
+    "executionMode": "direct",
+    "grantId": "88fa79de-d748-4c82-bb56-cb0d67aa5e7b",
+    "tools": [
+      {
+        "id": "ls",
+        "schemaRevision": 1,
+        "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+      }
+    ]
+  },
+  "taskContract": {
+    "taskId": "d61e76f9-1138-4097-8967-19c2bdcb60f8",
+    "taskHash": "daf4a90fc33acaac1b115e7e6dc06679ddbab60439870e3453432e3fbf9c15ca",
+    "objective": "This is a tool-protocol recovery test in a disposable Git fixture. First call the selected ls tool with the JSON argument {\"path\":null}, where null is a JSON null value, not the string \"null\" and not an omitted path. Observe its error. Then, in this same Pi turn, make a corrected ls call with {\"path\":\"scripts/\"}. Report only the tool messages you actually receive. Do not edit files.",
+    "instructionsHash": "9fa2a96ebdfe9a67c215601da1c0a3f25e7414e21c394bc5cc096174428f729d",
+    "acceptance": "unknown",
+    "validation": [],
+    "planning": "unknown",
+    "roadmap": "unknown",
+    "grant": {
+      "id": "88fa79de-d748-4c82-bb56-cb0d67aa5e7b",
+      "revision": 1,
+      "acceptedAt": "2026-11-29T03:06:45.996Z",
+      "permissionsHash": "b09bb9c393a2cc172a0f5f1409ee6ecd3b373ae11dc26f6032cd35622d51d04c"
+    },
+    "sourceHead": "8badb18631ab597b80fd7ce83de7716c26162f0e"
+  },
+  "createdAt": "2026-11-29T03:06:48.644Z",
+  "startedAt": "2026-11-29T03:06:48.644Z",
+  "endedAt": "2026-11-29T03:07:43.357Z",
+  "executionWorkspace": {
+    "id": "5212b5c5-eecd-45a4-bc0b-74b27bf6e780",
+    "basisHead": "8badb18631ab597b80fd7ce83de7716c26162f0e"
+  },
+  "directJournal": {
+    "id": "cd028ec2-65bb-4475-8c67-4d390885f5f0",
+    "path": ".dope/agent/direct-journals/cd028ec2-65bb-4475-8c67-4d390885f5f0.json"
+  },
+  "directApplied": [],
+  "provenance": {
+    "version": 1,
+    "connectionId": "98c9cf59-9550-4e91-a63f-141f990d5913",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "providerId": "local",
+    "runtimeKind": "local",
+    "adapterId": "pi-local-work"
+  },
+  "basis": {
+    "head": "8badb18631ab597b80fd7ce83de7716c26162f0e",
+    "clean": true,
+    "metadataChanged": false
+  },
+  "changedFiles": [],
+  "validationResults": [],
+  "finalGit": {
+    "head": "8badb18631ab597b80fd7ce83de7716c26162f0e",
+    "clean": true,
+    "headChanged": false,
+    "metadataChanged": false,
+    "statuses": [],
+    "truncated": false
+  },
+  "changeSummary": {
+    "version": 1,
+    "filesChanged": 0,
+    "insertions": 0,
+    "deletions": 0,
+    "summary": "0 task files changed; 0 bounded text insertions, 0 deletions; 0 untracked bytes",
+    "truncated": false
+  },
+  "validationBasis": "direct-applied-snapshot",
+  "candidateDelta": {
+    "version": 1,
+    "effects": []
+  },
+  "candidateFingerprint": "b290fc0cd5ad24250f1b6565603ce4e6cf45757ab617b3dd86b21c5a1a315a82",
+  "authorityDecision": {
+    "allowed": true,
+    "blocked": []
+  },
+  "appliedFiles": []
+}

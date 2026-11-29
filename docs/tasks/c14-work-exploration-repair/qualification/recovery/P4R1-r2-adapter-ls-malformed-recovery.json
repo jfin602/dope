@@ -1,0 +1,132 @@
+{
+  "label": "ls-malformed-recovery",
+  "tier": "deterministic adapter injection; no real model or browser",
+  "sourceHead": "8badb18631ab597b80fd7ce83de7716c26162f0e",
+  "project": "/tmp/dope-c14-p4r1-inject-ls-malformed-recovery-66c93deb",
+  "executionRoot": "/tmp/dope-execution-Cz3jCW/work",
+  "mode": "direct",
+  "selected": [
+    "ls"
+  ],
+  "grantId": "audit-grant-ls-malformed-recovery",
+  "schemaRevision": 6,
+  "piVersion": "1.4.0",
+  "replies": [
+    {
+      "id": 1,
+      "name": "ls",
+      "input": "{\"path\":null}",
+      "status": "failed",
+      "output": "INVALID_ARGUMENTS: Use the selected tool schema and retry with valid fields."
+    },
+    {
+      "id": 2,
+      "name": "ls",
+      "input": "{\"path\":\"scripts/\"}",
+      "status": "completed",
+      "output": "check-phase01.sh"
+    }
+  ],
+  "terminals": [
+    [
+      {
+        "phase": "recoverable",
+        "stage": "request-parse",
+        "brokerInvoked": false,
+        "effectExecuted": false,
+        "detail": "{\"feedback\":\"INVALID_ARGUMENTS: Use the selected tool schema and retry with valid fields.\",\"rawOutput\":\"INVALID_ARGUMENTS: Use the selected tool schema and retry with valid fields.\"}"
+      }
+    ],
+    [
+      {
+        "phase": "completed",
+        "stage": "broker-execute",
+        "brokerInvoked": true,
+        "effectExecuted": false,
+        "detail": "{\"path\":\"scripts\",\"kind\":\"ls\",\"outputBytes\":16,\"rawOutput\":\"check-phase01.sh\",\"modelOutput\":\"check-phase01.sh\"}"
+      }
+    ]
+  ],
+  "runError": null,
+  "sourceUnchanged": true,
+  "gitStatus": "",
+  "canaryUnchanged": true,
+  "events": [
+    {
+      "kind": "status",
+      "summary": "Pi Work started"
+    },
+    {
+      "kind": "provider-event",
+      "summary": "Pi source Git HEAD 8badb18631ab597b80fd7ce83de7716c26162f0e; execution snapshot SHA-256 b64079bc06416680aa07a4e9f50cbb13676cf258615f901e378e8ca7dc7f875a"
+    },
+    {
+      "kind": "work-observation",
+      "toolId": "pi-1",
+      "toolName": "ls",
+      "phase": "requested",
+      "brokerInvoked": false,
+      "detail": "{\"rawArguments\":{\"path\":null},\"fields\":[\"path\"],\"argumentType\":\"object\"}"
+    },
+    {
+      "kind": "work-observation",
+      "toolId": "pi-1",
+      "toolName": "ls",
+      "phase": "recoverable",
+      "brokerInvoked": false,
+      "stage": "request-parse",
+      "code": "INVALID_ARGUMENTS",
+      "detail": "{\"feedback\":\"INVALID_ARGUMENTS: Use the selected tool schema and retry with valid fields.\",\"rawOutput\":\"INVALID_ARGUMENTS: Use the selected tool schema and retry with valid fields.\"}",
+      "effectExecuted": false
+    },
+    {
+      "kind": "work-observation",
+      "toolId": "pi-2",
+      "toolName": "ls",
+      "phase": "requested",
+      "brokerInvoked": false,
+      "detail": "{\"rawArguments\":{\"path\":\"scripts/\"},\"fields\":[\"path\"],\"argumentType\":\"object\"}"
+    },
+    {
+      "kind": "work-observation",
+      "toolId": "pi-2",
+      "toolName": "ls",
+      "phase": "validating",
+      "brokerInvoked": false,
+      "stage": "request-parse",
+      "detail": "{\"fields\":[\"path\"],\"path\":\"scripts/\",\"pathStatus\":\"project-relative\"}",
+      "effectExecuted": false
+    },
+    {
+      "kind": "work-observation",
+      "toolId": "pi-2",
+      "toolName": "ls",
+      "phase": "validating",
+      "brokerInvoked": false,
+      "stage": "request-parse",
+      "detail": "{\"fields\":[\"path\"],\"path\":\"scripts/\",\"pathStatus\":\"project-relative\",\"resolvedProjectPath\":\"scripts\"}",
+      "effectExecuted": false
+    },
+    {
+      "kind": "work-observation",
+      "toolId": "pi-2",
+      "toolName": "ls",
+      "phase": "completed",
+      "brokerInvoked": true,
+      "stage": "broker-execute",
+      "detail": "{\"path\":\"scripts\",\"kind\":\"ls\",\"outputBytes\":16,\"rawOutput\":\"check-phase01.sh\",\"modelOutput\":\"check-phase01.sh\"}",
+      "effectExecuted": false
+    },
+    {
+      "kind": "provider-event",
+      "summary": "Pi applied-source snapshot SHA-256 b64079bc06416680aa07a4e9f50cbb13676cf258615f901e378e8ca7dc7f875a; delta SHA-256 af6252ab4daf1227f86e39091729cc08911fcdd2f63faf577032927a38f5d5fe"
+    },
+    {
+      "kind": "agent-message",
+      "summary": "Pi Work response",
+      "text": "Audit injection complete.",
+      "truncated": false,
+      "redacted": false
+    }
+  ]
+}

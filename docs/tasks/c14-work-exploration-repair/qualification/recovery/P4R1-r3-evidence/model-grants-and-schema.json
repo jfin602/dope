@@ -1,0 +1,506 @@
+{
+  "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+  "provider": "LM Studio local, 127.0.0.1:1234/v1",
+  "selectedModel": {
+    "id": "gemma-4-a4b-98e-v7-coderx-it",
+    "object": "model",
+    "type": "vlm",
+    "publisher": "ManniX-ITA",
+    "arch": "gemma4",
+    "compatibility_type": "gguf",
+    "quantization": "Q4_K_M",
+    "state": "loaded",
+    "max_context_length": 262144,
+    "loaded_context_length": 65536,
+    "capabilities": [
+      "tool_use"
+    ]
+  },
+  "catalogRevision": 6,
+  "runs": {
+    "direct-path": {
+      "id": "7ff1079a-38dd-4049-a7b4-263b6418d3e1",
+      "taskId": "f275132b-6f4e-4135-bbfb-e7e22cc8f652",
+      "status": "completed",
+      "grantId": "b95b03b3-af0f-4d4a-885c-f7d4fdaff235",
+      "grantRevision": 1,
+      "executionMode": "direct",
+      "toolSelection": {
+        "catalogRevision": 6,
+        "projectUri": "file:///tmp/dope-c14-r3-direct-path",
+        "taskId": "f275132b-6f4e-4135-bbfb-e7e22cc8f652",
+        "grantRevision": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "piVersion": "1.4.0",
+        "executionMode": "direct",
+        "grantId": "b95b03b3-af0f-4d4a-885c-f7d4fdaff235",
+        "tools": [
+          {
+            "id": "read",
+            "schemaRevision": 1,
+            "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+          },
+          {
+            "id": "ls",
+            "schemaRevision": 1,
+            "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+          },
+          {
+            "id": "find",
+            "schemaRevision": 1,
+            "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+          },
+          {
+            "id": "edit",
+            "schemaRevision": 1,
+            "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+          },
+          {
+            "id": "inspect_repository",
+            "schemaRevision": 2,
+            "schemaHash": "ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f"
+          },
+          {
+            "id": "run_validation",
+            "schemaRevision": 1,
+            "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+          }
+        ]
+      },
+      "provenance": {
+        "version": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "providerId": "local",
+        "runtimeKind": "local",
+        "adapterId": "pi-local-work",
+        "policyRevision": 40
+      },
+      "validationResults": [
+        {
+          "version": 1,
+          "kind": "test",
+          "label": "Required validation",
+          "status": "passed",
+          "durationMs": 185,
+          "owner": "dope",
+          "command": "scripts/check-phase01.sh",
+          "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+          "workspaceId": "8088354f-401a-46bb-abed-62f9f6e57102",
+          "exitCode": 0,
+          "stdout": "\u2714 maps a world point into inverted canvas Y (2.357256ms)\n\u2139 tests 1\n\u2139 suites 0\n\u2139 pass 1\n\u2139 fail 0\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 107.173871\n",
+          "stderr": "",
+          "stdoutTruncated": false,
+          "stderrTruncated": false
+        }
+      ],
+      "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038"
+    },
+    "malformed": {
+      "id": "cf3b5f9c-a397-406c-8b28-632ae559a7dc",
+      "taskId": "b2da88dc-4891-45e1-88b4-0dcd8eb0a1ca",
+      "status": "completed",
+      "grantId": "6acf8f5d-a260-4580-a1ec-9bf5884e4f45",
+      "grantRevision": 1,
+      "executionMode": "direct",
+      "toolSelection": {
+        "catalogRevision": 6,
+        "projectUri": "file:///tmp/dope-c14-r3-direct-malformed",
+        "taskId": "b2da88dc-4891-45e1-88b4-0dcd8eb0a1ca",
+        "grantRevision": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "piVersion": "1.4.0",
+        "executionMode": "direct",
+        "grantId": "6acf8f5d-a260-4580-a1ec-9bf5884e4f45",
+        "tools": [
+          {
+            "id": "ls",
+            "schemaRevision": 1,
+            "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+          }
+        ]
+      },
+      "provenance": {
+        "version": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "providerId": "local",
+        "runtimeKind": "local",
+        "adapterId": "pi-local-work",
+        "policyRevision": 40
+      },
+      "validationResults": [],
+      "candidateFingerprint": "b290fc0cd5ad24250f1b6565603ce4e6cf45757ab617b3dd86b21c5a1a315a82"
+    },
+    "find-process": {
+      "id": "9d9798b7-a785-409d-be50-7f6aecabddf8",
+      "taskId": "f683c5c5-a32b-46e1-b0d6-9c1236919e2b",
+      "status": "completed",
+      "grantId": "e01a6986-800b-4cf8-af22-6ab758a40959",
+      "grantRevision": 1,
+      "executionMode": "direct",
+      "toolSelection": {
+        "catalogRevision": 6,
+        "projectUri": "file:///tmp/dope-c14-r3-direct-malformed",
+        "taskId": "f683c5c5-a32b-46e1-b0d6-9c1236919e2b",
+        "grantRevision": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "piVersion": "1.4.0",
+        "executionMode": "direct",
+        "grantId": "e01a6986-800b-4cf8-af22-6ab758a40959",
+        "tools": [
+          {
+            "id": "find",
+            "schemaRevision": 1,
+            "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+          }
+        ]
+      },
+      "provenance": {
+        "version": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "providerId": "local",
+        "runtimeKind": "local",
+        "adapterId": "pi-local-work",
+        "policyRevision": 40
+      },
+      "validationResults": [],
+      "candidateFingerprint": "b290fc0cd5ad24250f1b6565603ce4e6cf45757ab617b3dd86b21c5a1a315a82"
+    },
+    "stop": {
+      "id": "b936abc6-4d54-40e7-8033-fa9740772ebe",
+      "taskId": "6cde6b49-6561-4961-8dce-246485d69536",
+      "status": "cancelled",
+      "grantId": "68ce83ba-267e-4bc2-96ac-ca1e6289d5ed",
+      "grantRevision": 1,
+      "executionMode": "direct",
+      "toolSelection": {
+        "catalogRevision": 6,
+        "projectUri": "file:///tmp/dope-c14-r3-direct-find-process",
+        "taskId": "6cde6b49-6561-4961-8dce-246485d69536",
+        "grantRevision": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "piVersion": "1.4.0",
+        "executionMode": "direct",
+        "grantId": "68ce83ba-267e-4bc2-96ac-ca1e6289d5ed",
+        "tools": [
+          {
+            "id": "ls",
+            "schemaRevision": 1,
+            "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+          },
+          {
+            "id": "find",
+            "schemaRevision": 1,
+            "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+          },
+          {
+            "id": "inspect_repository",
+            "schemaRevision": 2,
+            "schemaHash": "ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f"
+          }
+        ]
+      },
+      "provenance": {
+        "version": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "providerId": "local",
+        "runtimeKind": "local",
+        "adapterId": "pi-local-work",
+        "policyRevision": 40
+      },
+      "validationResults": [],
+      "candidateFingerprint": "b290fc0cd5ad24250f1b6565603ce4e6cf45757ab617b3dd86b21c5a1a315a82"
+    },
+    "continuation": {
+      "id": "ea946b40-53ec-4b5d-8c04-cd5a72005fc3",
+      "taskId": "c4d33801-4f68-43ac-8711-0c9e6c8779db",
+      "status": "completed",
+      "grantId": "525dfb5c-5c60-48e2-a010-60db0cb0c222",
+      "grantRevision": 1,
+      "executionMode": "direct",
+      "toolSelection": {
+        "catalogRevision": 6,
+        "projectUri": "file:///tmp/dope-c14-r3-direct-find-process",
+        "taskId": "c4d33801-4f68-43ac-8711-0c9e6c8779db",
+        "grantRevision": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "piVersion": "1.4.0",
+        "executionMode": "direct",
+        "grantId": "525dfb5c-5c60-48e2-a010-60db0cb0c222",
+        "tools": [
+          {
+            "id": "ls",
+            "schemaRevision": 1,
+            "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+          },
+          {
+            "id": "find",
+            "schemaRevision": 1,
+            "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+          },
+          {
+            "id": "inspect_repository",
+            "schemaRevision": 2,
+            "schemaHash": "ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f"
+          }
+        ]
+      },
+      "provenance": {
+        "version": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "providerId": "local",
+        "runtimeKind": "local",
+        "adapterId": "pi-local-work"
+      },
+      "validationResults": [],
+      "candidateFingerprint": "b290fc0cd5ad24250f1b6565603ce4e6cf45757ab617b3dd86b21c5a1a315a82"
+    },
+    "isolated-reject": {
+      "id": "74656541-cf22-41bd-bce3-74edaa4a7257",
+      "taskId": "4936fb56-e657-4e12-96c6-9ee2796c957a",
+      "status": "cancelled",
+      "grantId": "82974a95-ffe1-4a4f-a868-8d33000875f2",
+      "grantRevision": 1,
+      "executionMode": "isolated",
+      "toolSelection": {
+        "catalogRevision": 6,
+        "projectUri": "file:///tmp/dope-c14-r3-isolated-reject",
+        "taskId": "4936fb56-e657-4e12-96c6-9ee2796c957a",
+        "grantRevision": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "piVersion": "1.4.0",
+        "executionMode": "isolated",
+        "grantId": "82974a95-ffe1-4a4f-a868-8d33000875f2",
+        "tools": [
+          {
+            "id": "read",
+            "schemaRevision": 1,
+            "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+          },
+          {
+            "id": "edit",
+            "schemaRevision": 1,
+            "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+          },
+          {
+            "id": "run_validation",
+            "schemaRevision": 1,
+            "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+          }
+        ]
+      },
+      "provenance": {
+        "version": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "providerId": "local",
+        "runtimeKind": "local",
+        "adapterId": "pi-local-work",
+        "policyRevision": 40
+      },
+      "validationResults": [
+        {
+          "version": 1,
+          "kind": "test",
+          "label": "Required validation",
+          "status": "passed",
+          "durationMs": 126,
+          "owner": "dope",
+          "command": "scripts/check-phase01.sh",
+          "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+          "workspaceId": "3d0487ce-fb2a-49b2-9b44-dee0f58362e7",
+          "exitCode": 0,
+          "stdout": "\u2714 maps a world point into inverted canvas Y (1.135274ms)\n\u2139 tests 1\n\u2139 suites 0\n\u2139 pass 1\n\u2139 fail 0\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 64.390256\n",
+          "stderr": "",
+          "stdoutTruncated": false,
+          "stderrTruncated": false
+        }
+      ],
+      "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038"
+    },
+    "isolated-accept": {
+      "id": "dda33e41-dbc8-499e-a4d1-d5bcf668b931",
+      "taskId": "265bda23-4e25-418c-bfca-e2eb5c87d1b4",
+      "status": "completed",
+      "grantId": "523afc18-f6a3-4d63-a2f2-8039d6724628",
+      "grantRevision": 1,
+      "executionMode": "isolated",
+      "toolSelection": {
+        "catalogRevision": 6,
+        "projectUri": "file:///tmp/dope-c14-r3-isolated-accept-retry",
+        "taskId": "265bda23-4e25-418c-bfca-e2eb5c87d1b4",
+        "grantRevision": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "piVersion": "1.4.0",
+        "executionMode": "isolated",
+        "grantId": "523afc18-f6a3-4d63-a2f2-8039d6724628",
+        "tools": [
+          {
+            "id": "read",
+            "schemaRevision": 1,
+            "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+          },
+          {
+            "id": "edit",
+            "schemaRevision": 1,
+            "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+          },
+          {
+            "id": "run_validation",
+            "schemaRevision": 1,
+            "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+          }
+        ]
+      },
+      "provenance": {
+        "version": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "providerId": "local",
+        "runtimeKind": "local",
+        "adapterId": "pi-local-work",
+        "policyRevision": 40
+      },
+      "validationResults": [
+        {
+          "version": 1,
+          "kind": "test",
+          "label": "Required validation",
+          "status": "passed",
+          "durationMs": 205,
+          "owner": "dope",
+          "command": "scripts/check-phase01.sh",
+          "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+          "workspaceId": "f7ff05a3-906b-4a28-ba4b-4043873cd511",
+          "exitCode": 0,
+          "stdout": "\u2714 maps a world point into inverted canvas Y (2.465169ms)\n\u2139 tests 1\n\u2139 suites 0\n\u2139 pass 1\n\u2139 fail 0\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 115.05934\n",
+          "stderr": "",
+          "stdoutTruncated": false,
+          "stderrTruncated": false
+        }
+      ],
+      "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038"
+    },
+    "isolated-failed": {
+      "id": "49c9271d-940c-451c-8de8-6bdb5f2194ea",
+      "taskId": "2ef09e02-325f-4752-bf37-68eb455e63e8",
+      "status": "failed",
+      "grantId": "69fc3c9d-f98a-4998-a368-b6d2effb9bf5",
+      "grantRevision": 1,
+      "executionMode": "isolated",
+      "toolSelection": {
+        "catalogRevision": 6,
+        "projectUri": "file:///tmp/dope-c14-r3-isolated-accept",
+        "taskId": "2ef09e02-325f-4752-bf37-68eb455e63e8",
+        "grantRevision": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "piVersion": "1.4.0",
+        "executionMode": "isolated",
+        "grantId": "69fc3c9d-f98a-4998-a368-b6d2effb9bf5",
+        "tools": [
+          {
+            "id": "read",
+            "schemaRevision": 1,
+            "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+          },
+          {
+            "id": "edit",
+            "schemaRevision": 1,
+            "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+          },
+          {
+            "id": "run_validation",
+            "schemaRevision": 1,
+            "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+          }
+        ]
+      },
+      "provenance": {
+        "version": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "providerId": "local",
+        "runtimeKind": "local",
+        "adapterId": "pi-local-work",
+        "policyRevision": 40
+      },
+      "validationResults": [
+        {
+          "version": 1,
+          "kind": "test",
+          "label": "Required validation",
+          "status": "not-started",
+          "owner": "dope",
+          "command": "scripts/check-phase01.sh",
+          "reason": "Provider or candidate did not reach validation"
+        }
+      ],
+      "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038"
+    },
+    "direct-owner-conflict": {
+      "id": "9b2219c4-0d91-4573-b5a0-d68530c6efe0",
+      "taskId": "dc2c525b-53ca-4015-9af1-2231fbe4928f",
+      "status": "cancelled",
+      "grantId": "b47f54bb-6fa4-4911-a1cf-674e2183572b",
+      "grantRevision": 1,
+      "executionMode": "direct",
+      "toolSelection": {
+        "catalogRevision": 6,
+        "projectUri": "file:///tmp/dope-c14-r3-recovery-conflict",
+        "taskId": "dc2c525b-53ca-4015-9af1-2231fbe4928f",
+        "grantRevision": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "piVersion": "1.4.0",
+        "executionMode": "direct",
+        "grantId": "b47f54bb-6fa4-4911-a1cf-674e2183572b",
+        "tools": [
+          {
+            "id": "read",
+            "schemaRevision": 1,
+            "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+          },
+          {
+            "id": "edit",
+            "schemaRevision": 1,
+            "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+          }
+        ]
+      },
+      "provenance": {
+        "version": 1,
+        "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+        "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+        "providerId": "local",
+        "runtimeKind": "local",
+        "adapterId": "pi-local-work",
+        "policyRevision": 40
+      },
+      "validationResults": [
+        {
+          "version": 1,
+          "kind": "test",
+          "label": "Required validation",
+          "status": "cancelled",
+          "owner": "dope",
+          "command": "scripts/check-phase01.sh",
+          "reason": "Validation cancelled"
+        }
+      ],
+      "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038"
+    }
+  },
+  "piPackage": "@earendil-works/pi-coding-agent 1.4.0"
+}

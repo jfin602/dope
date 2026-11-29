@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "id": "1299aaf6-fea5-4743-a01f-90fb9b2c5a1b",
+  "createdAt": "2026-11-29T01:45:35.429Z",
+  "objective": "In this disposable coordinate game, first list scripts/ and ./scripts/, then use find for src/*.js and **/*.ts (record the empty result). Inspect repository status and search for worldToCanvas. Read TASK.md, src/game.js, and the test. Run the approved validation target before editing so you observe the failure. Make only the smallest exact edit to src/game.js that maps world Y to canvas Y. Run the same validation again to a pass. Report the actual calls and result; do not use a shell, write, or other unselected tool.",
+  "instructions": "In this disposable coordinate game, first list scripts/ and ./scripts/, then use find for src/*.js and **/*.ts (record the empty result). Inspect repository status and search for worldToCanvas. Read TASK.md, src/game.js, and the test. Run the approved validation target before editing so you observe the failure. Make only the smallest exact edit to src/game.js that maps world Y to canvas Y. Run the same validation again to a pass. Report the actual calls and result; do not use a shell, write, or other unselected tool.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "direct",
+  "completion": {
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "requireValidationPass": true
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

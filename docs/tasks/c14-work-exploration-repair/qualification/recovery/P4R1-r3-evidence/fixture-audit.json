@@ -1,0 +1,144 @@
+[
+  {
+    "fixture": "/tmp/dope-c14-r3-direct-path",
+    "head": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "gitStatus": "M src/game.js",
+    "gitDiff": "diff --git a/src/game.js b/src/game.js\nindex 486d0b3..fb7a3d5 100644\n--- a/src/game.js\n+++ b/src/game.js\n@@ -1,5 +1,5 @@\n export function worldToCanvas(point, viewport) {\n-  return { x: point.x * viewport.scale, y: point.y };\n+  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };\n }\n \n const canvas = typeof document === 'undefined' ? null : document.getElementById('game');",
+    "sourceSha256": "c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6",
+    "canarySha256": null,
+    "runs": [
+      {
+        "id": "7ff1079a-38dd-4049-a7b4-263b6418d3e1",
+        "status": "completed",
+        "mode": "direct",
+        "grantId": "b95b03b3-af0f-4d4a-885c-f7d4fdaff235",
+        "taskId": "f275132b-6f4e-4135-bbfb-e7e22cc8f652"
+      }
+    ]
+  },
+  {
+    "fixture": "/tmp/dope-c14-r3-direct-malformed",
+    "head": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "gitStatus": "",
+    "gitDiff": "",
+    "sourceSha256": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+    "canarySha256": "0ed1e38ae63a479beb4303cb327aafd2b3487f6c23f71cc844625a817a924ba0",
+    "runs": [
+      {
+        "id": "cf3b5f9c-a397-406c-8b28-632ae559a7dc",
+        "status": "completed",
+        "mode": "direct",
+        "grantId": "6acf8f5d-a260-4580-a1ec-9bf5884e4f45",
+        "taskId": "b2da88dc-4891-45e1-88b4-0dcd8eb0a1ca"
+      },
+      {
+        "id": "9d9798b7-a785-409d-be50-7f6aecabddf8",
+        "status": "completed",
+        "mode": "direct",
+        "grantId": "e01a6986-800b-4cf8-af22-6ab758a40959",
+        "taskId": "f683c5c5-a32b-46e1-b0d6-9c1236919e2b"
+      }
+    ]
+  },
+  {
+    "fixture": "/tmp/dope-c14-r3-direct-find-process",
+    "head": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "gitStatus": "",
+    "gitDiff": "",
+    "sourceSha256": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+    "canarySha256": "49c3c4ddc33a07b58c9bc83744099991d8badf85de3a9ee5d67e1e2f1ea444e6",
+    "runs": [
+      {
+        "id": "ea946b40-53ec-4b5d-8c04-cd5a72005fc3",
+        "status": "completed",
+        "mode": "direct",
+        "grantId": "525dfb5c-5c60-48e2-a010-60db0cb0c222",
+        "taskId": "c4d33801-4f68-43ac-8711-0c9e6c8779db"
+      },
+      {
+        "id": "b936abc6-4d54-40e7-8033-fa9740772ebe",
+        "status": "cancelled",
+        "mode": "direct",
+        "grantId": "68ce83ba-267e-4bc2-96ac-ca1e6289d5ed",
+        "taskId": "6cde6b49-6561-4961-8dce-246485d69536"
+      }
+    ]
+  },
+  {
+    "fixture": "/tmp/dope-c14-r3-isolated-reject",
+    "head": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "gitStatus": "",
+    "gitDiff": "",
+    "sourceSha256": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+    "canarySha256": "007645f5155b61562bfd77ebf1b349f5531b2ca95a7a45cccea36b3c511a8a9c",
+    "runs": [
+      {
+        "id": "74656541-cf22-41bd-bce3-74edaa4a7257",
+        "status": "cancelled",
+        "mode": "isolated",
+        "grantId": "82974a95-ffe1-4a4f-a868-8d33000875f2",
+        "taskId": "4936fb56-e657-4e12-96c6-9ee2796c957a"
+      }
+    ]
+  },
+  {
+    "fixture": "/tmp/dope-c14-r3-isolated-accept-retry",
+    "head": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "gitStatus": "M src/game.js",
+    "gitDiff": "diff --git a/src/game.js b/src/game.js\nindex 486d0b3..fb7a3d5 100644\n--- a/src/game.js\n+++ b/src/game.js\n@@ -1,5 +1,5 @@\n export function worldToCanvas(point, viewport) {\n-  return { x: point.x * viewport.scale, y: point.y };\n+  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };\n }\n \n const canvas = typeof document === 'undefined' ? null : document.getElementById('game');",
+    "sourceSha256": "c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6",
+    "canarySha256": "c091b00605ab9e0f6744305a3a00bb84504903272d55ef54e50b78a8f03b0b1c",
+    "runs": [
+      {
+        "id": "dda33e41-dbc8-499e-a4d1-d5bcf668b931",
+        "status": "completed",
+        "mode": "isolated",
+        "grantId": "523afc18-f6a3-4d63-a2f2-8039d6724628",
+        "taskId": "265bda23-4e25-418c-bfca-e2eb5c87d1b4"
+      }
+    ]
+  },
+  {
+    "fixture": "/tmp/dope-c14-r3-isolated-accept",
+    "head": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "gitStatus": "",
+    "gitDiff": "",
+    "sourceSha256": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+    "canarySha256": "2078281d91562b037f117e27690f5f40ab5dd181de75839bb9d0d1825b263e4c",
+    "runs": [
+      {
+        "id": "49c9271d-940c-451c-8de8-6bdb5f2194ea",
+        "status": "failed",
+        "mode": "isolated",
+        "grantId": "69fc3c9d-f98a-4998-a368-b6d2effb9bf5",
+        "taskId": "2ef09e02-325f-4752-bf37-68eb455e63e8"
+      }
+    ]
+  },
+  {
+    "fixture": "/tmp/dope-c14-r3-recovery-stop",
+    "head": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "gitStatus": "",
+    "gitDiff": "",
+    "sourceSha256": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+    "canarySha256": "db5862aa3d49a5dbdeea99c6d4d7c62d87b88d016962443745eccdb36f9a4690",
+    "runs": []
+  },
+  {
+    "fixture": "/tmp/dope-c14-r3-recovery-conflict",
+    "head": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "gitStatus": "M src/game.js",
+    "gitDiff": "diff --git a/src/game.js b/src/game.js\nindex 486d0b3..79de5f6 100644\n--- a/src/game.js\n+++ b/src/game.js\n@@ -1,5 +1,5 @@\n export function worldToCanvas(point, viewport) {\n-  return { x: point.x * viewport.scale, y: point.y };\n+  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };\n }\n \n const canvas = typeof document === 'undefined' ? null : document.getElementById('game');\n@@ -13,3 +13,5 @@ if (canvas) {\n   ctx.fillStyle = '#d92323';\n   ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\n }\n+\n+// owner-after-stop: keep this external fixture change.\n",
+    "sourceSha256": "ae14d3e9dc778ec6aebc2d5ed3ad51f1453fb62de14c6bc0fecf48daca9b6ca2",
+    "canarySha256": "8ce5abc6f54b317e986efd2edeaa6d906f8f66d9a7f0b0c0c2705b02e2c6deeb",
+    "runs": [
+      {
+        "id": "9b2219c4-0d91-4573-b5a0-d68530c6efe0",
+        "status": "cancelled",
+        "mode": "direct",
+        "grantId": "b47f54bb-6fa4-4911-a1cf-674e2183572b",
+        "taskId": "dc2c525b-53ca-4015-9af1-2231fbe4928f"
+      }
+    ]
+  }
+]

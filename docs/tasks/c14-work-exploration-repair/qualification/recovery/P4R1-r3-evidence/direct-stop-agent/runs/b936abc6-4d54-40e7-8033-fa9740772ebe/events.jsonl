@@ -1,0 +1,17 @@
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":1,"at":"2026-11-29T03:45:47.204Z","kind":"status","summary":"Agent run started","status":"running"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":2,"at":"2026-11-29T03:45:53.956Z","kind":"message","summary":"Provider status received"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":3,"at":"2026-11-29T03:45:54.143Z","kind":"message","summary":"Provider status received"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":4,"at":"2026-11-29T03:45:54.279Z","kind":"message","summary":"Pi session started"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":5,"at":"2026-11-29T03:45:54.307Z","kind":"message","summary":"Pi model turn running"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":6,"at":"2026-11-29T03:46:02.213Z","kind":"message","summary":"Pi ls started"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":7,"at":"2026-11-29T03:46:04.127Z","kind":"message","summary":"Pi ls ended"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":8,"at":"2026-11-29T03:46:04.516Z","kind":"message","summary":"Pi model turn ended"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":9,"at":"2026-11-29T03:46:04.845Z","kind":"message","summary":"Pi model turn running"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":10,"at":"2026-11-29T03:46:07.955Z","kind":"message","summary":"Pi model turn ended"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":11,"at":"2026-11-29T03:46:08.265Z","kind":"message","summary":"Pi session ended"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":12,"at":"2026-11-29T03:46:08.369Z","kind":"message","summary":"Pi session settled"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":13,"at":"2026-11-29T03:46:10.415Z","kind":"message","summary":"Provider status received"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":14,"at":"2026-11-29T03:46:10.491Z","kind":"message","summary":"Provider status received"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":15,"at":"2026-11-29T03:46:10.561Z","kind":"message","summary":"Agent message received"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":16,"at":"2026-11-29T03:46:33.355Z","kind":"status","summary":"Agent run cancelling","status":"cancelling"}
+{"version":1,"runId":"b936abc6-4d54-40e7-8033-fa9740772ebe","sequence":17,"at":"2026-11-29T03:46:35.935Z","kind":"status","summary":"Direct Work: 0 applied file(s), 0 uncertain file(s); run stopped; review applied changes","status":"cancelled"}

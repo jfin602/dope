@@ -1,0 +1,13 @@
+ M src/game.js
+diff --git a/src/game.js b/src/game.js
+index 486d0b3..bb948f0 100644
+--- a/src/game.js
++++ b/src/game.js
+@@ -1,5 +1,5 @@
+ export function worldToCanvas(point, viewport) {
+-  return { x: point.x * viewport.scale, y: point.y };
++  return { x: point.x * viewport.scale, y: viewport.height - (point.y * viewport.scale) };
+ }
+ 
+ const canvas = typeof document === 'undefined' ? null : document.getElementById('game');
+d49a986873fffe86b3377b8d8d420c8dc1f30c65

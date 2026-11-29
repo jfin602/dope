@@ -1,5 +1,7 @@
 # c13-gen-stack — Direct Prompt Stack Generation
 
+> **Current-source note (2026-11-28):** `/gen-stack` is wired in Chat and the Pi worker, while `/prompt-ass`, `/prompt-plan`, and `/prompt-write` remain active. [P6](qualification/p6-manual-live-direct-stack.md) was blocked before real-model qualification; deterministic worker repair is narrower evidence. The **authored only** status below describes the original stack creation, not current source. See [current product state](../../CURRENT-STATE.md) before changing or retiring either route.
+
 **Status:** AUTHORED ONLY / NOT EXECUTED / NOT QUALIFIED. **Product version:** 0.13.11 unchanged. **Owner decision:** 2026-11-11. **Authority:** [ADR 0057](../../decisions/0057-direct-prompt-stack-generation.md) and [direct generation contract](../../planning/p13/direct-prompt-stack-generation-contract.md).
 
 ## Objective

@@ -190,7 +190,7 @@ test('reopened failed analysis keeps its run and invokes the retry operation', a
     proposal: { nodes: [], openQuestions: [], unassignedEvidenceRefs: [] }, draft: [] }); };
   c.startInitialization = () => { calls.push('restart'); return Promise.resolve({ reviewId: 'fresh', packet: { items: [] },
     proposal: { nodes: [], openQuestions: [], unassignedEvidenceRefs: [] }, draft: [] }); };
-  const controller = new SoftwareMapController(() => c, () => {}, undefined, inventory());
+  const controller = new SoftwareMapController(() => c, () => {}, inventory());
   const attaching = controller.attach('file:///A');
   c.attachPending.resolve({ projectHandle: 'a', status: idle });
   await attaching;
@@ -205,9 +205,7 @@ test('reopened failed analysis keeps its run and invokes the retry operation', a
 
 test('central target requires a Software Map probe; switching invalidates readiness', async () => {
   const c = connection(), registry = inventory();
-  const writes: any[] = [];
-  const controller = new SoftwareMapController(() => c, () => {},
-    { getData: async () => undefined, setData: async (...args: any[]) => { writes.push(args); } }, registry);
+  const controller = new SoftwareMapController(() => c, () => {}, registry);
   const attaching = controller.attach('file:///A'); c.attachPending.resolve({ projectHandle: 'a', status: idle }); await attaching;
   await controller.setup();
   controller.selectTarget('local-one', 'Qwen3-Coder-30B-A3B-Instruct');
@@ -215,7 +213,6 @@ test('central target requires a Software Map probe; switching invalidates readin
   await controller.probe();
   assert.equal(controller.setupReady, true);
   assert.deepEqual(c.configurations[0], { connectionId: 'local-one', modelId: 'Qwen3-Coder-30B-A3B-Instruct', contextWindowTokens: 65536 });
-  assert.deepEqual(writes, []);
   controller.selectTarget('gemini-one', 'gemini-3.6-flash');
   assert.equal(controller.setupReady, false);
   await controller.probe();
@@ -232,7 +229,7 @@ test('Software Map role suggests an exact run target; override and active run st
   const c = connection(), registry = roleInventory();
   let roleTarget = 'gemini-one';
   const roles = { list: () => smapRoles(roleTarget).list() };
-  const controller = new SoftwareMapController(() => c, () => {}, undefined, registry, undefined, roles);
+  const controller = new SoftwareMapController(() => c, () => {}, registry, roles);
   const attaching = controller.attach('file:///A'); c.attachPending.resolve({ projectHandle: 'a', status: idle }); await attaching;
   await controller.setup();
   assert.equal(controller.connectionId, 'gemini-one');
@@ -262,7 +259,7 @@ test('Software Map role suggests an exact run target; override and active run st
 
 test('Search Deeper setup takes the Software Map role suggestion when no exact target exists', async () => {
   const c = connection(), registry = roleInventory();
-  const controller = new SoftwareMapController(() => c, () => {}, undefined, registry, undefined,
+  const controller = new SoftwareMapController(() => c, () => {}, registry,
     smapRoles('local-one'));
   const attaching = controller.attach('file:///A'); c.attachPending.resolve({ projectHandle: 'a', status: idle }); await attaching;
   await controller.setup(true);
@@ -283,7 +280,7 @@ test('Software Map probe failure stays on the suggested exact target despite rol
   softwareMap.allowFallback = true;
   softwareMap.fallbacks = [{ type: 'exact', target: { connectionId: 'gemini-one', modelId: 'gemini-3.6-flash' } }];
   (c as any).probeSynthesis = () => Promise.reject(new Error('structured output failed'));
-  const controller = new SoftwareMapController(() => c, () => {}, undefined, registry, undefined,
+  const controller = new SoftwareMapController(() => c, () => {}, registry,
     { list: async () => snapshot });
   const attaching = controller.attach('file:///A'); c.attachPending.resolve({ projectHandle: 'a', status: idle }); await attaching;
   await controller.setup();
@@ -313,7 +310,7 @@ test('Software Map does not suggest an agent-only Codex target', async () => {
   softwareMap.allowFallback = true;
   softwareMap.fallbacks = [{ type: 'exact', target: { connectionId: 'local-one',
     modelId: 'Qwen3-Coder-30B-A3B-Instruct' } }];
-  const controller = new SoftwareMapController(() => c, () => {}, undefined, registry, undefined,
+  const controller = new SoftwareMapController(() => c, () => {}, registry,
     { list: async () => snapshot });
   const attaching = controller.attach('file:///A'); c.attachPending.resolve({ projectHandle: 'a', status: idle }); await attaching;
   await controller.setup();
@@ -328,7 +325,7 @@ test('Software Map does not suggest an agent-only Codex target', async () => {
 test('generic connection test and missing target never authorize synthesis', async () => {
   const c = connection(), registry = inventory();
   registry.state.tests.push({ connectionId: 'local-one', modelId: 'Qwen3-Coder-30B-A3B-Instruct' } as any);
-  const controller = new SoftwareMapController(() => c, () => {}, undefined, registry);
+  const controller = new SoftwareMapController(() => c, () => {}, registry);
   const attaching = controller.attach('file:///A'); c.attachPending.resolve({ projectHandle: 'a', status: idle }); await attaching;
   await controller.setup();
   controller.selectTarget('local-one', 'Qwen3-Coder-30B-A3B-Instruct');
@@ -361,7 +358,7 @@ test('missing-target repair opens AI Center and retains a return to synthesis se
 test('hosted evidence consent never carries into another project or target setup', async () => {
   const a = connection(), b = connection(), registry = inventory();
   let count = 0;
-  const controller = new SoftwareMapController(() => ++count === 1 ? a : b, () => {}, undefined, registry);
+  const controller = new SoftwareMapController(() => ++count === 1 ? a : b, () => {}, registry);
   const attachA = controller.attach('file:///A'); a.attachPending.resolve({ projectHandle: 'a', status: idle }); await attachA;
   await ready(controller, 'gemini');
   assert.equal(controller.hostedConsentGranted(), true);
@@ -387,7 +384,7 @@ test('failed-stage retry requires a fresh probe of the exact selected model', as
   let retries = 0;
   c.retryFailedStage = () => { retries++; return Promise.resolve({ reviewId: 'recovered', packet: { items: [] },
     proposal: { nodes: [], openQuestions: [], unassignedEvidenceRefs: [] }, draft: [] }); };
-  const controller = new SoftwareMapController(() => c, () => {}, undefined, registry);
+  const controller = new SoftwareMapController(() => c, () => {}, registry);
   const attaching = controller.attach('file:///A'); c.attachPending.resolve({ projectHandle: 'a', status: idle }); await attaching;
   await ready(controller, 'gemini');
   controller.selectTarget('gemini-one', 'gemini-3.8-flash');
@@ -411,59 +408,9 @@ test('progress keeps text labels and theme tokens, with terminal heading from ru
   assert.doesNotMatch(widget.slice(widget.indexOf('private renderProgress()'), widget.indexOf('private renderReview()')), /\.error/);
 });
 
-test('legacy safe preference converges onto an exact AI Center model without copying secrets', async () => {
-  const c = connection(), registry = inventory();
-  registry.state.registry.connections[1].id = 'dope-smap-legacy-gemini';
-  registry.state.registry.models.filter(item => item.connectionId === 'gemini-one').forEach(item => { item.connectionId = 'dope-smap-legacy-gemini'; });
-  const writes: any[] = [];
-  const credentials = { reuseSoftwareMapGemini: async (id: string) => { assert.equal(id, 'dope-smap-legacy-gemini'); return true; },
-    status: async () => ({ sources: [{ source: 'secure', status: 'available' }] }),
-    retireSoftwareMapGemini: async (id: string) => { assert.equal(id, 'dope-smap-legacy-gemini'); } };
-  const controller = new SoftwareMapController(() => c, () => {}, {
-    getData: async () => ({ kind: 'gemini', endpoint: '', model: '', geminiModel: 'gemini-3.8-flash' }),
-    setData: async (...args: any[]) => { writes.push(args); }
-  }, registry, credentials);
-  const attaching = controller.attach('file:///A'); c.attachPending.resolve({ projectHandle: 'a', status: idle }); await attaching;
-  await controller.setup();
-  assert.equal(controller.connectionId, 'dope-smap-legacy-gemini'); assert.equal(controller.modelId, 'gemini-3.8-flash');
-  assert.equal(controller.setupReady, false);
-  assert.deepEqual(writes, [['dope.smap.synthesis', undefined]]);
-  assert.equal(JSON.stringify(registry.state).includes('secret'), false);
-  controller.dispose();
-});
-
-test('unmatched safe Local preference creates one central connection, then retires feature preference', async () => {
-  const c = connection(), registry = inventory();
-  const writes: any[] = [], mutations: any[] = [];
-  registry.mutate = async (request: any) => {
-    mutations.push(request);
-    registry.state.registry.connections.push(request.mutation.connection);
-    registry.state.registry.revision++;
-    return registry.state.registry;
-  };
-  registry.refreshModels = async (id: string) => {
-    registry.state.registry.models.push({ ...registry.state.registry.models[0],
-      connectionId: id, providerModelKey: 'migrated-model', label: 'Migrated' });
-    return registry.state;
-  };
-  const controller = new SoftwareMapController(() => c, () => {}, {
-    getData: async () => ({ kind: 'local', endpoint: 'http://127.0.0.1:4321/v1', model: 'migrated-model' }),
-    setData: async (...args: any[]) => { writes.push(args); }
-  }, registry);
-  const attaching = controller.attach('file:///A'); c.attachPending.resolve({ projectHandle: 'a', status: idle }); await attaching;
-  await controller.setup();
-  assert.equal(mutations.length, 1);
-  assert.equal(mutations[0].mutation.connection.id, 'dope-smap-legacy-local');
-  assert.equal(controller.connectionId, 'dope-smap-legacy-local');
-  assert.equal(controller.modelId, 'migrated-model');
-  assert.deepEqual(writes, [['dope.smap.synthesis', undefined]]);
-  assert.equal(controller.setupReady, false);
-  controller.dispose();
-});
-
 test('missing inventory fails closed and preserves the selected target for repair', async () => {
   const c = connection(), registry = inventory();
-  const controller = new SoftwareMapController(() => c, () => {}, undefined, registry);
+  const controller = new SoftwareMapController(() => c, () => {}, registry);
   const attaching = controller.attach('file:///A'); c.attachPending.resolve({ projectHandle: 'a', status: idle }); await attaching;
   await ready(controller);
   registry.inventory = async () => { throw new Error('secret transport failure'); };
@@ -525,7 +472,7 @@ test('stale model discovery and proposal cannot render into a new project', asyn
   const registry = inventory(); registry.inventory = () => discovery.promise;
   a.startInitialization = () => proposal.promise;
   let count = 0;
-  const controller = new SoftwareMapController(() => ++count === 1 ? a : b, () => {}, undefined, registry);
+  const controller = new SoftwareMapController(() => ++count === 1 ? a : b, () => {}, registry);
   const attachingA = controller.attach('file:///A'); a.attachPending.resolve({ projectHandle: 'a', status: idle }); await attachingA;
   const setup = controller.setup();
   const attachingB = controller.attach('file:///B'); b.attachPending.resolve({ projectHandle: 'b', status: idle }); await attachingB;
@@ -547,7 +494,7 @@ test('controller accepts only current project progress and measures review deliv
   const pending = deferred();
   a.startInitialization = () => pending.promise;
   let count = 0;
-  const controller = new SoftwareMapController(() => ++count === 1 ? a : b, () => {}, undefined, inventory());
+  const controller = new SoftwareMapController(() => ++count === 1 ? a : b, () => {}, inventory());
   const attachA = controller.attach('file:///A'); a.attachPending.resolve({ projectHandle: 'a', status: idle }); await attachA;
   await ready(controller);
   const analysis = controller.synthesize();
@@ -569,7 +516,7 @@ test('controller accepts only current project progress and measures review deliv
 test('setup/probe failures keep recovery controls usable and do not mark readiness', async () => {
   const c = connection();
   c.configureSynthesis = () => Promise.reject(new Error('runtime offline'));
-  const controller = new SoftwareMapController(() => c, () => {}, undefined, inventory());
+  const controller = new SoftwareMapController(() => c, () => {}, inventory());
   const attaching = controller.attach('file:///A'); c.attachPending.resolve({ projectHandle: 'a', status: idle }); await attaching;
   await controller.setup();
   controller.selectTarget('local-one', 'Qwen3-Coder-30B-A3B-Instruct');
@@ -596,7 +543,7 @@ test('retry retains a successful probe when analysis fails without provider read
   const c = connection();
   c.synthesisReady = () => Promise.resolve(true);
   c.startInitialization = () => Promise.reject(new Error('proposal validation failed'));
-  const controller = new SoftwareMapController(() => c, () => {}, undefined, inventory());
+  const controller = new SoftwareMapController(() => c, () => {}, inventory());
   const attaching = controller.attach('file:///A'); c.attachPending.resolve({ projectHandle: 'a', status: idle }); await attaching;
   await ready(controller);
   await controller.synthesize();

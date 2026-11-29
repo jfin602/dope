@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "id": "9d9798b7-a785-409d-be50-7f6aecabddf8",
+  "taskId": "f683c5c5-a32b-46e1-b0d6-9c1236919e2b",
+  "status": "completed",
+  "grantId": "e01a6986-800b-4cf8-af22-6ab758a40959",
+  "grantRevision": 1,
+  "executionMode": "direct",
+  "requestedPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "projectRoot": ".",
+  "toolSelection": {
+    "catalogRevision": 6,
+    "projectUri": "file:///tmp/dope-c14-r3-direct-malformed",
+    "taskId": "f683c5c5-a32b-46e1-b0d6-9c1236919e2b",
+    "grantRevision": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "piVersion": "1.4.0",
+    "executionMode": "direct",
+    "grantId": "e01a6986-800b-4cf8-af22-6ab758a40959",
+    "tools": [
+      {
+        "id": "find",
+        "schemaRevision": 1,
+        "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+      }
+    ]
+  },
+  "taskContract": {
+    "taskId": "f683c5c5-a32b-46e1-b0d6-9c1236919e2b",
+    "taskHash": "30f1da5fcbef8c30c670902da7643bae1dbe69662350f2a2d8708128a3811c43",
+    "objective": "On this disposable Git fixture, use only the selected find tool. Call find with pattern \"*.sh\", path \"scripts/\", and limit 10. Then call find with the same pattern and path \"./scripts/\", limit 10. Report the actual outputs and tool receipts. Do not edit files.",
+    "instructionsHash": "4143b61593f31f50836ba11f98728e207953277ca6dc551056149e63f4c0f647",
+    "acceptance": "unknown",
+    "validation": [],
+    "planning": "unknown",
+    "roadmap": "unknown",
+    "grant": {
+      "id": "e01a6986-800b-4cf8-af22-6ab758a40959",
+      "revision": 1,
+      "acceptedAt": "2026-11-29T03:39:46.173Z",
+      "permissionsHash": "fb7b931fa00b852e00fc57016b4ff814b6db7d3ee0798d4e8544a616770479db"
+    },
+    "sourceHead": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c"
+  },
+  "createdAt": "2026-11-29T03:39:49.050Z",
+  "startedAt": "2026-11-29T03:39:49.050Z",
+  "endedAt": "2026-11-29T03:41:59.661Z",
+  "executionWorkspace": {
+    "id": "145adf88-34ee-40b8-a2cd-540b937fb4d3",
+    "basisHead": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c"
+  },
+  "directJournal": {
+    "id": "7d33b362-822e-49bd-a204-fad9d172bcd3",
+    "path": ".dope/agent/direct-journals/7d33b362-822e-49bd-a204-fad9d172bcd3.json"
+  },
+  "directApplied": [],
+  "provenance": {
+    "version": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "providerId": "local",
+    "runtimeKind": "local",
+    "adapterId": "pi-local-work",
+    "policyRevision": 40
+  },
+  "basis": {
+    "head": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "clean": true,
+    "metadataChanged": false
+  },
+  "changedFiles": [],
+  "validationResults": [],
+  "finalGit": {
+    "head": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "clean": true,
+    "headChanged": false,
+    "metadataChanged": false,
+    "statuses": [],
+    "truncated": false
+  },
+  "changeSummary": {
+    "version": 1,
+    "filesChanged": 0,
+    "insertions": 0,
+    "deletions": 0,
+    "summary": "0 task files changed; 0 bounded text insertions, 0 deletions; 0 untracked bytes",
+    "truncated": false
+  },
+  "validationBasis": "direct-applied-snapshot",
+  "candidateDelta": {
+    "version": 1,
+    "effects": []
+  },
+  "candidateFingerprint": "b290fc0cd5ad24250f1b6565603ce4e6cf45757ab617b3dd86b21c5a1a315a82",
+  "authorityDecision": {
+    "allowed": true,
+    "blocked": []
+  },
+  "appliedFiles": []
+}

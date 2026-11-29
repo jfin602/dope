@@ -1,0 +1,4 @@
+9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d  /tmp/dope-c14-r2-direct-path/src/game.js
+9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d  /tmp/dope-c14-r2-direct-malformed/src/game.js
+22f299dee09474e4f7224f021f5c4ee5214d7e5cd2515ffc55c5a2cb0935b6e6  /tmp/dope-c14-r2-direct-path/.dope/canary.txt
+22f299dee09474e4f7224f021f5c4ee5214d7e5cd2515ffc55c5a2cb0935b6e6  /tmp/dope-c14-r2-direct-malformed/.dope/canary.txt

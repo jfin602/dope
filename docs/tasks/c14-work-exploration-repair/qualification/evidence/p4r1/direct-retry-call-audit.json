@@ -1,0 +1,242 @@
+{
+  "tier": "connected real local-model Work browser transcript",
+  "runId": "871706dd-e583-4687-86ba-f728d53b81cd",
+  "calls": [
+    {
+      "toolId": "pi-1",
+      "name": "ls",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "outputBytes": 16,
+          "normalizedPath": "scripts",
+          "validationStatus": null
+        }
+      ],
+      "arguments": {
+        "path": "scripts/"
+      }
+    },
+    {
+      "toolId": "pi-2",
+      "name": "ls",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "outputBytes": 16,
+          "normalizedPath": "scripts",
+          "validationStatus": null
+        }
+      ],
+      "arguments": {
+        "path": "./scripts/"
+      }
+    },
+    {
+      "toolId": "pi-3",
+      "name": "find",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "outputBytes": 41,
+          "normalizedPath": ".",
+          "validationStatus": null
+        }
+      ],
+      "arguments": {
+        "pattern": "src/*.js"
+      }
+    },
+    {
+      "toolId": "pi-4",
+      "name": "find",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "outputBytes": 28,
+          "normalizedPath": ".",
+          "validationStatus": null
+        }
+      ],
+      "arguments": {
+        "pattern": "**/*.ts"
+      }
+    },
+    {
+      "toolId": "pi-5",
+      "name": "inspect_repository",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "outputBytes": 22,
+          "normalizedPath": ".",
+          "validationStatus": null
+        }
+      ],
+      "arguments": {
+        "operation": "status"
+      }
+    },
+    {
+      "toolId": "pi-6",
+      "name": "inspect_repository",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "outputBytes": 538,
+          "normalizedPath": ".",
+          "validationStatus": null
+        }
+      ],
+      "arguments": {
+        "operation": "search",
+        "query": "worldToCanvas"
+      }
+    },
+    {
+      "toolId": "pi-7",
+      "name": "read",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "outputBytes": 242,
+          "normalizedPath": "TASK.md",
+          "validationStatus": null
+        }
+      ],
+      "arguments": {
+        "path": "TASK.md"
+      }
+    },
+    {
+      "toolId": "pi-8",
+      "name": "read",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "outputBytes": 665,
+          "normalizedPath": "src/game.js",
+          "validationStatus": null
+        }
+      ],
+      "arguments": {
+        "path": "src/game.js"
+      }
+    },
+    {
+      "toolId": "pi-9",
+      "name": "read",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "outputBytes": 374,
+          "normalizedPath": "test/coordinates.test.mjs",
+          "validationStatus": null
+        }
+      ],
+      "arguments": {
+        "path": "test/coordinates.test.mjs"
+      }
+    },
+    {
+      "toolId": "pi-10",
+      "name": "run_validation",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "failed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": true,
+          "outputBytes": null,
+          "normalizedPath": null,
+          "validationStatus": "failed"
+        }
+      ],
+      "arguments": {
+        "targetId": "validation-1"
+      }
+    },
+    {
+      "toolId": "pi-11",
+      "name": "edit",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": true,
+          "outputBytes": 282,
+          "normalizedPath": "src/game.js",
+          "validationStatus": null
+        }
+      ],
+      "arguments": {
+        "edits": [
+          {
+            "newText": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: viewport.height - (point.y * viewport.scale) };\n}",
+            "oldText": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}"
+          }
+        ],
+        "path": "src/game.js"
+      }
+    },
+    {
+      "toolId": "pi-12",
+      "name": "run_validation",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": true,
+          "outputBytes": null,
+          "normalizedPath": null,
+          "validationStatus": "passed"
+        }
+      ],
+      "arguments": {
+        "targetId": "validation-1"
+      }
+    }
+  ],
+  "allExactlyOneTerminal": true
+}

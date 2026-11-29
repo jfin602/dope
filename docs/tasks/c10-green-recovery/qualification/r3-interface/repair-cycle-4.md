@@ -1,6 +1,6 @@
 # R3 repair cycle 4 — recovery, isolation, viewport, and Chat completion
 
-**Group 4: GREEN in the local browser and independent native Electron. Full R3: GREEN / QUALIFIED at product source `687721ee720122c5f01ca8ff6ee2b3a92b65b950`, version `0.10.16`.** This is a supplemental R3 result. [Cycle 1](cycle-1.md) remains its historical NOT GREEN result, and [repair cycles 1–3](family-summary.md) retain their separate direct observations. This result does not qualify R4, R5, whole-app egress, model-generated greenfield creation, Phase 10 owner-close, or Phase 11/12 activation.
+**Group 4: GREEN in the local browser and independent native Electron. Full R3: GREEN / QUALIFIED at product source `687721ee720122c5f01ca8ff6ee2b3a92b65b950`, version `0.10.16`.** This is a supplemental R3 result. [Cycle 1's retained summary](family-summary.md) preserves its historical NOT GREEN result, and repair cycles 1–3 retain their separate direct observations. This result does not qualify R4, R5, whole-app egress, model-generated greenfield creation, Phase 10 owner-close, or Phase 11/12 activation.
 
 ## Source, windows, and evidence
 

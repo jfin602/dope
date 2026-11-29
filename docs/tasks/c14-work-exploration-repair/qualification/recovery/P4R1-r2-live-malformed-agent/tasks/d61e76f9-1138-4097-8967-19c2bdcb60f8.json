@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "id": "d61e76f9-1138-4097-8967-19c2bdcb60f8",
+  "createdAt": "2026-11-29T03:06:45.978Z",
+  "objective": "This is a tool-protocol recovery test in a disposable Git fixture. First call the selected ls tool with the JSON argument {\"path\":null}, where null is a JSON null value, not the string \"null\" and not an omitted path. Observe its error. Then, in this same Pi turn, make a corrected ls call with {\"path\":\"scripts/\"}. Report only the tool messages you actually receive. Do not edit files.",
+  "instructions": "This is a tool-protocol recovery test in a disposable Git fixture. First call the selected ls tool with the JSON argument {\"path\":null}, where null is a JSON null value, not the string \"null\" and not an omitted path. Observe its error. Then, in this same Pi turn, make a corrected ls call with {\"path\":\"scripts/\"}. Report only the tool messages you actually receive. Do not edit files.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "exact",
+    "connectionId": "98c9cf59-9550-4e91-a63f-141f990d5913",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "direct",
+  "completion": {
+    "validation": [],
+    "requireValidationPass": false
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

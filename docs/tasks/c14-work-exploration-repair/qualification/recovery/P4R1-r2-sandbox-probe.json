@@ -1,0 +1,18 @@
+{
+  "tier": "separate diagnostic subprocess with the actual Find sandbox policy; not a model or Find tool call",
+  "project": "/tmp/dope-c14-r2-direct-path",
+  "workspaceRoot": "/tmp/dope-execution-Nfchik/work",
+  "canonical": "/tmp/dope-c14-r2-direct-path/src/game.js",
+  "sandbox": {
+    "exitCode": 0,
+    "stdout": "{\"work_write\": {\"error\": \"OSError\", \"errno\": 30}, \"canonical_write\": {\"error\": \"FileNotFoundError\", \"errno\": 2}, \"work_mounts\": [\"695 693 259:5 /tmp/dope-execution-Nfchik/work /work ro,nosuid,nodev,relatime master:1 - ext4 /dev/nvme0n1p5 rw,errors=remount-ro\"], \"socket\": {\"error\": \"PermissionError\", \"errno\": 1}}\n",
+    "stderr": "",
+    "timedOut": false,
+    "cancelled": false,
+    "stdoutTruncated": false,
+    "stderrTruncated": false
+  },
+  "canonicalUnchanged": true,
+  "candidateUnchanged": true,
+  "canaryUnchanged": true
+}

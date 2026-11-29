@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "f683c5c5-a32b-46e1-b0d6-9c1236919e2b",
+  "createdAt": "2026-11-29T03:39:46.154Z",
+  "objective": "On this disposable Git fixture, use only the selected find tool. Call find with pattern \"*.sh\", path \"scripts/\", and limit 10. Then call find with the same pattern and path \"./scripts/\", limit 10. Report the actual outputs and tool receipts. Do not edit files.",
+  "instructions": "On this disposable Git fixture, use only the selected find tool. Call find with pattern \"*.sh\", path \"scripts/\", and limit 10. Then call find with the same pattern and path \"./scripts/\", limit 10. Report the actual outputs and tool receipts. Do not edit files.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "direct",
+  "completion": {
+    "validation": [],
+    "requireValidationPass": false
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

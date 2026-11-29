@@ -1,0 +1,45 @@
+{
+  "tier": "syscall trace of connected browser backend and actual model-selected Find invocations",
+  "traceSha256": "0d0d7214958b0d23de4352e9e61523990f703c5b682c7944796e718a3034891f",
+  "liveRunId": "7426b412-0ff0-4b37-9474-783c0e4040e6",
+  "findPythonExecutions": [
+    {
+      "pid": "147821",
+      "execLine": 53735,
+      "exec": "147821 21:01:11.633736 execve(\"/usr/bin/python3\", [\"/usr/bin/python3\", \"-c\", \"import os,sys,json,stat,re,fnmatch\\nbase,pattern,limit=sys.argv[1],sys.argv[2],int(sys.argv[3])\\nprivate={'.git','.dope','\"..., \".\", \"*.sh\", \"1000\"], 0x7ffcf1c23af8 /* 6 vars */) = 0",
+      "socketOrConnectLines": [],
+      "writeCapableOpenLines": []
+    },
+    {
+      "pid": "148172",
+      "execLine": 54732,
+      "exec": "148172 21:01:14.738189 execve(\"/usr/bin/python3\", [\"/usr/bin/python3\", \"-c\", \"import os,sys,json,stat,re,fnmatch\\nbase,pattern,limit=sys.argv[1],sys.argv[2],int(sys.argv[3])\\nprivate={'.git','.dope','\"..., \"scripts\", \"*.sh\", \"1000\"], 0x7ffe49669578 /* 6 vars */) = 0",
+      "socketOrConnectLines": [],
+      "writeCapableOpenLines": []
+    },
+    {
+      "pid": "160297",
+      "execLine": 112193,
+      "exec": "160297 21:03:27.652684 execve(\"/usr/bin/python3\", [\"/usr/bin/python3\", \"-c\", \"import os,sys,json,stat,re,fnmatch\\nbase,pattern,limit=sys.argv[1],sys.argv[2],int(sys.argv[3])\\nprivate={'.git','.dope','\"..., \"scripts\", \"*.sh\", \"1000\"], 0x7ffccc3d6aa8 /* 6 vars */) = 0",
+      "socketOrConnectLines": [],
+      "writeCapableOpenLines": []
+    }
+  ],
+  "findUnshareLaunches": [
+    {
+      "line": 53647,
+      "command": "147818 21:01:11.606797 execve(\"/usr/bin/unshare\", [\"/usr/bin/unshare\", \"--user\", \"--map-root-user\", \"--net\", \"--\", \"/usr/bin/bwrap\", \"--unshare-user\", \"--unshare-pid\", \"--unshare-ipc\", \"--unshare-uts\", \"--die-with-parent\", \"--ro-bind\", \"/usr\", \"/usr\", \"--symlink\", \"usr/bin\", \"/bin\", \"--symlink\", \"usr/lib\", \"/lib\", \"--symlink\", \"usr/lib64\", \"/lib64\", \"--ro-bind\", \"/tmp/dope-execution-Nfchik/work\", \"/work\", \"--size\", \"67108864\", \"--tmpfs\", \"/tmp\", \"--size\", \"16777216\", \"--tmpfs\", \"/home\", \"--dir\", \"/home/local\", \"--proc\", \"/proc\", \"--dev\", \"/dev\", \"--dir\", \"/dope-bin\", \"--ro-bind\", \"/home/jfin/.local/share/fnm/node-versions/v24.21.0/installation/bin/node\", \"/dope-bin/node\", \"--tmpfs\", \"/work/.dope\", \"--remount-ro\", \"/work/.dope\", \"--tmpfs\", \"/work/.git\", \"--remount-ro\", \"/work/.git\", \"--seccomp\", \"3\", \"--new-session\", \"--chdir\", \"/work\", \"--clearenv\", \"--setenv\", \"PATH\", \"/dope-bin:/usr/bin:/bin\", \"--setenv\", \"HOME\", \"/home/local\", \"--setenv\", \"TMPDIR\", \"/tmp\", \"--setenv\", \"XDG_CACHE_HOME\", \"/tmp/cache\", \"--setenv\", \"LC_ALL\", \"C\", \"--\", \"/usr/bin/prlimit\", \"--cpu=10:10\", \"--as=8589934592:8589934592\", \"--nproc=64:64\", \"--nofile=128:128\", \"--fsize=67108864:67108864\", \"--\", \"/usr/bin/python3\", \"-c\", \"import os,sys,json,stat,re,fnmatch\\nbase,pattern,limit=sys.argv[1],sys.argv[2],int(sys.argv[3])\\nprivate={'.git','.dope','\"..., \".\", \"*.sh\", \"1000\"], 0xde90c90 /* 5 vars */) = 0"
+    },
+    {
+      "line": 54622,
+      "command": "148169 21:01:14.708520 execve(\"/usr/bin/unshare\", [\"/usr/bin/unshare\", \"--user\", \"--map-root-user\", \"--net\", \"--\", \"/usr/bin/bwrap\", \"--unshare-user\", \"--unshare-pid\", \"--unshare-ipc\", \"--unshare-uts\", \"--die-with-parent\", \"--ro-bind\", \"/usr\", \"/usr\", \"--symlink\", \"usr/bin\", \"/bin\", \"--symlink\", \"usr/lib\", \"/lib\", \"--symlink\", \"usr/lib64\", \"/lib64\", \"--ro-bind\", \"/tmp/dope-execution-Nfchik/work\", \"/work\", \"--size\", \"67108864\", \"--tmpfs\", \"/tmp\", \"--size\", \"16777216\", \"--tmpfs\", \"/home\", \"--dir\", \"/home/local\", \"--proc\", \"/proc\", \"--dev\", \"/dev\", \"--dir\", \"/dope-bin\", \"--ro-bind\", \"/home/jfin/.local/share/fnm/node-versions/v24.21.0/installation/bin/node\", \"/dope-bin/node\", \"--tmpfs\", \"/work/.dope\", \"--remount-ro\", \"/work/.dope\", \"--tmpfs\", \"/work/.git\", \"--remount-ro\", \"/work/.git\", \"--seccomp\", \"3\", \"--new-session\", \"--chdir\", \"/work\", \"--clearenv\", \"--setenv\", \"PATH\", \"/dope-bin:/usr/bin:/bin\", \"--setenv\", \"HOME\", \"/home/local\", \"--setenv\", \"TMPDIR\", \"/tmp\", \"--setenv\", \"XDG_CACHE_HOME\", \"/tmp/cache\", \"--setenv\", \"LC_ALL\", \"C\", \"--\", \"/usr/bin/prlimit\", \"--cpu=10:10\", \"--as=8589934592:8589934592\", \"--nproc=64:64\", \"--nofile=128:128\", \"--fsize=67108864:67108864\", \"--\", \"/usr/bin/python3\", \"-c\", \"import os,sys,json,stat,re,fnmatch\\nbase,pattern,limit=sys.argv[1],sys.argv[2],int(sys.argv[3])\\nprivate={'.git','.dope','\"..., \"scripts\", \"*.sh\", \"1000\"], 0xf6100d0 /* 5 vars */) = 0"
+    },
+    {
+      "line": 112105,
+      "command": "160294 21:03:27.624810 execve(\"/usr/bin/unshare\", [\"/usr/bin/unshare\", \"--user\", \"--map-root-user\", \"--net\", \"--\", \"/usr/bin/bwrap\", \"--unshare-user\", \"--unshare-pid\", \"--unshare-ipc\", \"--unshare-uts\", \"--die-with-parent\", \"--ro-bind\", \"/usr\", \"/usr\", \"--symlink\", \"usr/bin\", \"/bin\", \"--symlink\", \"usr/lib\", \"/lib\", \"--symlink\", \"usr/lib64\", \"/lib64\", \"--ro-bind\", \"/tmp/dope-execution-Nfchik/work\", \"/work\", \"--size\", \"67108864\", \"--tmpfs\", \"/tmp\", \"--size\", \"16777216\", \"--tmpfs\", \"/home\", \"--dir\", \"/home/local\", \"--proc\", \"/proc\", \"--dev\", \"/dev\", \"--dir\", \"/dope-bin\", \"--ro-bind\", \"/home/jfin/.local/share/fnm/node-versions/v24.21.0/installation/bin/node\", \"/dope-bin/node\", \"--tmpfs\", \"/work/.dope\", \"--remount-ro\", \"/work/.dope\", \"--tmpfs\", \"/work/.git\", \"--remount-ro\", \"/work/.git\", \"--seccomp\", \"3\", \"--new-session\", \"--chdir\", \"/work\", \"--clearenv\", \"--setenv\", \"PATH\", \"/dope-bin:/usr/bin:/bin\", \"--setenv\", \"HOME\", \"/home/local\", \"--setenv\", \"TMPDIR\", \"/tmp\", \"--setenv\", \"XDG_CACHE_HOME\", \"/tmp/cache\", \"--setenv\", \"LC_ALL\", \"C\", \"--\", \"/usr/bin/prlimit\", \"--cpu=10:10\", \"--as=8589934592:8589934592\", \"--nproc=64:64\", \"--nofile=128:128\", \"--fsize=67108864:67108864\", \"--\", \"/usr/bin/python3\", \"-c\", \"import os,sys,json,stat,re,fnmatch\\nbase,pattern,limit=sys.argv[1],sys.argv[2],int(sys.argv[3])\\nprivate={'.git','.dope','\"..., \"scripts\", \"*.sh\", \"1000\"], 0x78f2780010a0 /* 5 vars */) = 0"
+    }
+  ],
+  "fdOrDownloadExecutions": [],
+  "limits": "The separate sandbox probe tests write and socket denials under the same Find policy; it is not a Find tool call.",
+  "traceBytes": 33413847
+}

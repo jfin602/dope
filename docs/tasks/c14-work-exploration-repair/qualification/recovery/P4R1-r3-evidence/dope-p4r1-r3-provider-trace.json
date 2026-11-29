@@ -1,0 +1,14 @@
+[
+  {
+    "responseId": "chatcmpl-9pc1agata4kt9wt1axbul",
+    "index": 0,
+    "name": "ls",
+    "rawArguments": "{\"path\":null}"
+  },
+  {
+    "responseId": "chatcmpl-lh8uwza76fpxhjtimy1z0t",
+    "index": 0,
+    "name": "ls",
+    "rawArguments": "{\"path\":\"scripts/\"}"
+  }
+]

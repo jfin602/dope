@@ -5,9 +5,9 @@
 ## Preserved factual evidence
 
 - Original [P7 missing native R3B dependency](2026-11-07-p7-r3b-dependency-blocked.md) and [P8 BLOCKED/NOT GREEN](2026-11-07-p8-integration-blocked.md) remain source- and date-bound.
-- Original [P9 manual closeout](p9-documents-workspace-closeout.md) remains **NOT GREEN**: A/B/D evidence gaps and C BLOCKED on native Prompt Stack R3B. A passing focused suite does not convert that manual verdict to PASS.
+- Original P9 manual run on product HEAD `ff4b8888b28e82073e4e41f8317ed12d88810713` plus a recorded three-file UI repair diff, version `0.13.11`, remains **NOT GREEN**: A/B/D evidence gaps and C BLOCKED on native Prompt Stack R3B. The connected in-app browser observed a real `.md`/`.txt` tree, guarded two-file Docs Accept with one application journal and applied-only History, reject without writes, and a repaired light-theme selection. It did not establish touch/clipboard, complete negative decisions, or native Electron parity; the focused run passed 11/11 after an earlier 17/18 run with an existing theme-test mismatch. The P9 report and six exclusive screenshots were retired after the standalone Documents UI was replaced; their hashes and exact paths are in the [2026-11-28 cleanup manifest](../../../planning/evidence-retention/2026-11-28-report-batch-review.md). These retained facts do not convert P9 to PASS.
 - The standalone Documents viewport/duplicated project document tree was superseded by the accepted native editor direction, not retained as a fallback. The newer [native editor R2 evidence](../../c13-native-doc-editor/qualification/r2-native-editor-requalification.md) observed real .md/.txt editor controls and the obsolete Documents workspace absent, but also remains **NOT GREEN** for its own tested scope.
-- Preserve all executed original `P*.txt`, screenshots, historical reports, product source/checkpoint commits and truthful failures unchanged. Do not rerun the old stack, delete its evidence or backfill Green statuses.
+- Keep the executed original `P*.txt`, P7/P8 source-bound reports, product source/checkpoint commits and truthful failures. The superseded P9 visual batch is indexed by the dated retention record. Do not rerun the old stack or backfill Green statuses.
 
 ## Owner-selected onward routing
 

@@ -1,0 +1,40 @@
+{
+  "tier": "current built Find broker with bound disposable Direct grant; no real model",
+  "sourceHead": "d49a986873fffe86b3377b8d8d420c8dc1f30c65",
+  "project": "/tmp/dope-c14-p4r1-bounds-645c2c73",
+  "workspaceRoot": "/tmp/dope-execution-xg570S/work",
+  "grantId": "audit-find-bounds-grant",
+  "sourceUnchanged": true,
+  "cases": [
+    {
+      "label": "scan-or-time-cap",
+      "raw": {
+        "pattern": "*.nonexistent",
+        "path": "scan"
+      },
+      "status": "failed",
+      "output": "Find scan limit reached.",
+      "elapsedMs": 288
+    },
+    {
+      "label": "output-cap",
+      "raw": {
+        "pattern": "*.txt",
+        "path": "long",
+        "limit": 1000
+      },
+      "status": "failed",
+      "output": "Find scan limit reached.",
+      "elapsedMs": 114
+    },
+    {
+      "label": "pre-aborted",
+      "raw": {
+        "pattern": "**/*"
+      },
+      "status": "cancelled",
+      "output": "Find cancelled.",
+      "elapsedMs": 17
+    }
+  ]
+}

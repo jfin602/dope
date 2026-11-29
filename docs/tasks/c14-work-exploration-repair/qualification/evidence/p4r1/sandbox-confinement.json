@@ -1,0 +1,14 @@
+{
+  "tier": "actual Linux read-only sandbox process using Find broker policy; no model",
+  "project": "/tmp/dope-c14-p4r1-process-394c70ca",
+  "workspaceRoot": "/tmp/dope-execution-vdMgF9/work",
+  "process": {
+    "exitCode": 0,
+    "stdout": "{\"work_write\": {\"error\": \"OSError\", \"errno\": 30}, \"canonical_write\": {\"error\": \"FileNotFoundError\", \"errno\": 2}, \"work_mounts\": [\"688 649 259:5 /tmp/dope-execution-vdMgF9/work /work ro,nosuid,nodev,relatime master:1 - ext4 /dev/nvme0n1p5 rw,errors=remount-ro\"], \"socket\": {\"error\": \"PermissionError\", \"errno\": 1}}\n",
+    "stderr": "",
+    "timedOut": false,
+    "cancelled": false
+  },
+  "canonicalUnchanged": true,
+  "candidateUnchanged": true
+}

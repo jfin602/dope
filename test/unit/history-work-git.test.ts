@@ -39,6 +39,52 @@ test('Direct History reports applied and reverted effects without a candidate pr
     assert.equal(status.validation, 'failed');
 });
 
+test('History keeps saved Direct and Isolated modes across candidate decisions and restart', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dope-history-modes-'));
+    try {
+        const store = new AgentStore();
+        await store.createTask(root, { ...task('direct-task'), executionMode: 'direct' });
+        await store.createTask(root, { ...task('accept-task'), executionMode: 'isolated' });
+        await store.createTask(root, { ...task('reject-task'), executionMode: 'isolated' });
+        await store.createTask(root, task('legacy-task'));
+        for (const [taskId, decision] of [['accept-task', 'accept'], ['reject-task', 'reject']] as const) {
+            const pending = { ...run(`${decision}-run`, taskId), executionMode: 'isolated' as const };
+            await store.createRun(root, pending);
+            const running = { ...pending, status: 'running' as const, startedAt: later };
+            await store.updateRun(root, pending, running);
+            const fingerprint = 'a'.repeat(64);
+            const delta = { version: 1 as const, effects: [{ kind: 'modify' as const, path: 'source.txt',
+                before: 'b'.repeat(64), after: 'c'.repeat(64) }] };
+            const held = { ...running, status: 'blocked' as const, candidateDelta: delta,
+                candidateFingerprint: fingerprint, candidateReview: { state: 'ready' as const, revision: 0,
+                    candidateFingerprint: fingerprint, diff: '', diffTruncated: false,
+                    changedPaths: ['source.txt'], validation: [] } };
+            await store.updateRun(root, running, held);
+            await store.updateRun(root, held, { ...held, status: decision === 'accept' ? 'completed' : 'cancelled',
+                endedAt: later, reviewDecision: { kind: decision, revision: 1, at: later,
+                    candidateFingerprint: fingerprint }, ...(decision === 'accept' ? {
+                    authorityDecision: { allowed: true, blocked: [] }, appliedFiles: ['source.txt'] } : {
+                    outcome: { code: 'cancelled', summary: 'Developer rejected candidate' } }) } as never);
+        }
+        const restarted = await readHistoryWorkGitMetadata(project(root), later, new AgentStore());
+        assert.deepEqual(restarted.diagnostics, []);
+        const entry = (id: string) => restarted.entries.find(item => item.sourceId === id);
+        assert.deepEqual(['direct-task', 'accept-task', 'reject-task', 'legacy-task'].map(id =>
+            (entry(`task:${id}`)?.status as { label: string }).label),
+        ['AgentTask (direct)', 'AgentTask (isolated)', 'AgentTask (isolated)', 'AgentTask (isolated)']);
+        for (const [decision, promotion] of [['accept', 'applied'], ['reject', 'not-applied']] as const) {
+            const status = entry(`run:${decision}-run`)?.status;
+            assert.equal(status?.kind, 'agent-run');
+            if (status?.kind !== 'agent-run') continue;
+            assert.equal(status.executionMode, 'isolated');
+            assert.equal(status.review, decision);
+            assert.equal(status.promotion, promotion);
+            assert.equal(status.validation, 'unknown');
+            assert.deepEqual(entry(`run:${decision}-run`)?.owner, { kind: 'agent-run', runId: `${decision}-run` });
+        }
+    } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('Agent, validation, review, promotion, sequence and Git remain separate owner facts', async () => {
     const root = await mkdtemp(join(tmpdir(), 'dope-history-work-git-'));
     try {

@@ -2,6 +2,10 @@
 
 Use this review after a gate or phase reaches an explicit disposition. Qualification results remain in their existing closeouts; this procedure adds no parallel evidence authority. The [2026-11-02 balanced cleanup](2026-11-02-closeout.md) and [machine-readable manifest](2026-11-02-cleanup-manifest.json) show the record format.
 
+The [2026-11-28 visual evidence review](2026-11-28-visual-review.md) inventories image dependencies and records seven uncited removals. It retains linked and hash-manifested qualification visuals.
+
+The [2026-11-28 report-batch review](2026-11-28-report-batch-review.md) retires three superseded reports and their exclusive captures after retaining source-bound verdicts in current summaries; its [manifest](2026-11-28-report-batch-cleanup-manifest.json) records every removed file.
+
 1. Identify the authoritative closeout, exact tested source/tree, package hash and configuration. Keep earlier NOT GREEN and evidence-gap records with their original source and meaning.
 2. List unresolved defects, regression baselines, supporting traces and retention exceptions. Active qualification and failure investigation keep the evidence needed to finish or reproduce the result. Recently completed gates keep final reports and significant diagnostics. For older closed gates, consolidate repeated raw logs into a sourced report with hashes, timestamps, counts, representative redacted diagnostics and retained exceptions before proposing deletion.
 3. Inventory storage with exact paths and allocated bytes (`du -B1` or file `stat` blocks), then calculate SHA-256 for each proposed regular-file removal and every retained duplicate. Search documentation and scripts for references. Check for live writers/readers with process inspection and `lsof`, and verify no symlink or filesystem boundary will be traversed.

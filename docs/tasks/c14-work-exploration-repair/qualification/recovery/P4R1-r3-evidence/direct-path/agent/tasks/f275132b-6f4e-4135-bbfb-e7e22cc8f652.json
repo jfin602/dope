@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "id": "f275132b-6f4e-4135-bbfb-e7e22cc8f652",
+  "createdAt": "2026-11-29T03:27:23.554Z",
+  "objective": "On this disposable Git fixture, use only the selected Pi Work tools. First call ls on scripts/ and ./scripts/. Call find with pattern *.sh on scripts/ and ./scripts/. Call inspect_repository search for node --test on scripts/ and ./scripts/. Report only calls you actually make. Read ./src/game.js. Run validation-1 before editing and observe the failure. Use exact edit on ./src/game.js to change worldToCanvas Y to viewport.height - point.y * viewport.scale. Run validation-1 again and report its result. Do not use shell, write, or another project.",
+  "instructions": "On this disposable Git fixture, use only the selected Pi Work tools. First call ls on scripts/ and ./scripts/. Call find with pattern *.sh on scripts/ and ./scripts/. Call inspect_repository search for node --test on scripts/ and ./scripts/. Report only calls you actually make. Read ./src/game.js. Run validation-1 before editing and observe the failure. Use exact edit on ./src/game.js to change worldToCanvas Y to viewport.height - point.y * viewport.scale. Run validation-1 again and report its result. Do not use shell, write, or another project.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "direct",
+  "completion": {
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "requireValidationPass": true
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

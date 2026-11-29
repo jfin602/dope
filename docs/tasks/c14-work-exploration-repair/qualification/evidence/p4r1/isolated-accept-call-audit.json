@@ -1,0 +1,77 @@
+{
+  "tier": "connected real local-model Work browser transcript",
+  "runId": "6ed95cac-5910-46fd-aad0-a6aa4a9f031a",
+  "calls": [
+    {
+      "toolId": "pi-1",
+      "name": "find",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      "arguments": {
+        "pattern": "src/*.js"
+      }
+    },
+    {
+      "toolId": "pi-2",
+      "name": "read",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      "arguments": {
+        "path": "src/game.js"
+      }
+    },
+    {
+      "toolId": "pi-3",
+      "name": "edit",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": true
+        }
+      ],
+      "arguments": {
+        "edits": [
+          {
+            "newText": "y: viewport.height - (point.y * viewport.scale)",
+            "oldText": "y: point.y"
+          }
+        ],
+        "path": "src/game.js"
+      }
+    },
+    {
+      "toolId": "pi-4",
+      "name": "run_validation",
+      "requested": 1,
+      "terminal": [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": true
+        }
+      ],
+      "arguments": {
+        "targetId": "validation-1"
+      }
+    }
+  ],
+  "allExactlyOneTerminal": true
+}

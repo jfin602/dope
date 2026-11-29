@@ -1,0 +1,6 @@
+9b9f9888705334c0e4cb838a0e65c3017449c37f96d032dbd0c1ac68c6be7805  packages/theia-extension/src/node/pi-work-execution.ts
+49e92e19f2888d37437a4251b1d01b9e369df2d1d575244ff588dfcbb8590d35  packages/agent-core/src/node/work-find.ts
+34188521e0c7f79128af096184c5f458eaa8f50f83f34b03f40af220406fb39c  packages/agent-core/src/node/repository-inspection.ts
+0a78c767747db4209fbcf255fcad2f4fa215483c100d1e6f9b284acd036dae90  packages/agent-core/src/work-tool-selection.ts
+a0ab3c881c8cecc30c1ea8200e0d02ad7de1473d8632bb3c8c600686656d32d6  packages/agent-core/src/node/local-tool-sandbox.ts
+056d94b20242362657182d8b73d18fc16432957de9b9ed2f53c9977863eb054a  packages/pi-runtime/worker.mjs

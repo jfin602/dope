@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "recorded_local_date": "2026-11-28",
+  "baseline_head": "58a0e0d12d06be7cfedb3b5fde2e785f82029693",
+  "scope": "Seven uncited historical visual captures only; other visual evidence retained",
+  "entries": [
+    {
+      "path": "docs/tasks/c12-reasoning-streaming/qualification/evidence/2026-10-31-live-reasoning-natural-flow.png",
+      "classification": "uncited historical visual capture",
+      "initial_size_bytes": 123294,
+      "initial_allocated_bytes": 126976,
+      "sha256": "9b30ae3a26ff10294d1b951d1c6853f558eace35984d47136c2fa117e3f1cb20",
+      "retained_equivalent": [],
+      "reason": "No filename mention in repository text, no Markdown link, hash-manifest entry, test or open reader; historical textual qualification report remains",
+      "verification": {
+        "regular_file": true,
+        "symlink": false,
+        "open_by_process": false,
+        "owner_modified": false,
+        "basename_reference_count": 0
+      },
+      "final_disposition": "removed",
+      "reclaimed_allocated_bytes": 126976
+    },
+    {
+      "path": "docs/tasks/c12-reasoning-streaming/qualification/evidence/2026-10-31-live-reasoning-12.png",
+      "classification": "uncited historical visual capture",
+      "initial_size_bytes": 122751,
+      "initial_allocated_bytes": 122880,
+      "sha256": "ba09c42c1c869427325643712ee2a9ed05c5c130b90fd696cc421fc008893a2a",
+      "retained_equivalent": [],
+      "reason": "No filename mention in repository text, no Markdown link, hash-manifest entry, test or open reader; historical textual qualification report remains",
+      "verification": {
+        "regular_file": true,
+        "symlink": false,
+        "open_by_process": false,
+        "owner_modified": false,
+        "basename_reference_count": 0
+      },
+      "final_disposition": "removed",
+      "reclaimed_allocated_bytes": 122880
+    },
+    {
+      "path": "docs/tasks/c12-reasoning-streaming/qualification/evidence/2026-10-31-live-reasoning-stream.png",
+      "classification": "uncited historical visual capture",
+      "initial_size_bytes": 122733,
+      "initial_allocated_bytes": 122880,
+      "sha256": "e89c364aef9263002064b16ccaa153ae2624ad342f55b2cd356b7baeb5a07edd",
+      "retained_equivalent": [],
+      "reason": "No filename mention in repository text, no Markdown link, hash-manifest entry, test or open reader; historical textual qualification report remains",
+      "verification": {
+        "regular_file": true,
+        "symlink": false,
+        "open_by_process": false,
+        "owner_modified": false,
+        "basename_reference_count": 0
+      },
+      "final_disposition": "removed",
+      "reclaimed_allocated_bytes": 122880
+    },
+    {
+      "path": "docs/tasks/c12-reasoning-streaming/qualification/evidence/2026-10-31-final-collapsed.png",
+      "classification": "uncited historical visual capture",
+      "initial_size_bytes": 122454,
+      "initial_allocated_bytes": 122880,
+      "sha256": "7a0bfa44695d9d5ec916318bf5977584b3f152302bbf89e6851486d4ce7565f2",
+      "retained_equivalent": [],
+      "reason": "No filename mention in repository text, no Markdown link, hash-manifest entry, test or open reader; historical textual qualification report remains",
+      "verification": {
+        "regular_file": true,
+        "symlink": false,
+        "open_by_process": false,
+        "owner_modified": false,
+        "basename_reference_count": 0
+      },
+      "final_disposition": "removed",
+      "reclaimed_allocated_bytes": 122880
+    },
+    {
+      "path": "docs/tasks/c12-reasoning-streaming/qualification/evidence/2026-10-31-read-loop.png",
+      "classification": "uncited historical visual capture",
+      "initial_size_bytes": 117758,
+      "initial_allocated_bytes": 118784,
+      "sha256": "a2d49d82b3a15923343196359e35f3028e99d7abef7d79ffc0edaa8e7513ea26",
+      "retained_equivalent": [],
+      "reason": "No filename mention in repository text, no Markdown link, hash-manifest entry, test or open reader; historical textual qualification report remains",
+      "verification": {
+        "regular_file": true,
+        "symlink": false,
+        "open_by_process": false,
+        "owner_modified": false,
+        "basename_reference_count": 0
+      },
+      "final_disposition": "removed",
+      "reclaimed_allocated_bytes": 118784
+    },
+    {
+      "path": "docs/tasks/c12-reasoning-streaming/qualification/evidence/2026-10-31-qwen-reasoning-complete.png",
+      "classification": "uncited historical visual capture",
+      "initial_size_bytes": 113409,
+      "initial_allocated_bytes": 114688,
+      "sha256": "a96dbb7670abe3c3594669928d06802f3d4a7eef75b51cbe96975ce85b04aee7",
+      "retained_equivalent": [],
+      "reason": "No filename mention in repository text, no Markdown link, hash-manifest entry, test or open reader; historical textual qualification report remains",
+      "verification": {
+        "regular_file": true,
+        "symlink": false,
+        "open_by_process": false,
+        "owner_modified": false,
+        "basename_reference_count": 0
+      },
+      "final_disposition": "removed",
+      "reclaimed_allocated_bytes": 114688
+    },
+    {
+      "path": "docs/tasks/c10-horizontal-color/qualification/p11-repair-loop/evidence/cycle-1-browser-phase6-gutter.png",
+      "classification": "uncited historical visual capture",
+      "initial_size_bytes": 88520,
+      "initial_allocated_bytes": 90112,
+      "sha256": "e5612ed1052d53c723ab920b0efae101441f206f625a1e62a2d0d5aa4364e470",
+      "retained_equivalent": [],
+      "reason": "No filename mention in repository text, no Markdown link, hash-manifest entry, test or open reader; historical textual qualification report remains",
+      "verification": {
+        "regular_file": true,
+        "symlink": false,
+        "open_by_process": false,
+        "owner_modified": false,
+        "basename_reference_count": 0
+      },
+      "final_disposition": "removed",
+      "reclaimed_allocated_bytes": 90112
+    }
+  ],
+  "total_reclaimed_allocated_bytes": 819200
+}

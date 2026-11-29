@@ -1,0 +1,633 @@
+[
+  {
+    "fixture": "/tmp/dope-c14-r3-direct-path",
+    "runId": "7ff1079a-38dd-4049-a7b4-263b6418d3e1",
+    "requested": 10,
+    "terminal": 10,
+    "matchedCount": true,
+    "calls": [
+      {
+        "requestedAt": "2026-11-29T03:27:54.733Z",
+        "tool": "ls",
+        "rawArguments": {
+          "path": "scripts/"
+        },
+        "terminalAt": "2026-11-29T03:27:54.948Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": "scripts",
+          "kind": "ls",
+          "outputBytes": 16,
+          "rawOutput": "check-phase01.sh",
+          "modelOutput": "check-phase01.sh"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:27:57.885Z",
+        "tool": "ls",
+        "rawArguments": {
+          "path": "./scripts/"
+        },
+        "terminalAt": "2026-11-29T03:27:58.033Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": "scripts",
+          "kind": "ls",
+          "outputBytes": 16,
+          "rawOutput": "check-phase01.sh",
+          "modelOutput": "check-phase01.sh"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:28:03.787Z",
+        "tool": "find",
+        "rawArguments": {
+          "path": "scripts/",
+          "pattern": "*.sh"
+        },
+        "terminalAt": "2026-11-29T03:28:03.981Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "pattern": "*.sh",
+          "path": "scripts",
+          "outputBytes": 46,
+          "rawOutput": "{\"exists\":true,\"results\":[\"check-phase01.sh\"]}"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:28:06.744Z",
+        "tool": "find",
+        "rawArguments": {
+          "path": "./scripts/",
+          "pattern": "*.sh"
+        },
+        "terminalAt": "2026-11-29T03:28:06.960Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "pattern": "*.sh",
+          "path": "scripts",
+          "outputBytes": 46,
+          "rawOutput": "{\"exists\":true,\"results\":[\"check-phase01.sh\"]}"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:28:12.429Z",
+        "tool": "inspect_repository",
+        "rawArguments": {
+          "operation": "search",
+          "path": "scripts/",
+          "query": "node --test"
+        },
+        "terminalAt": "2026-11-29T03:28:12.608Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "operation": "search",
+          "path": "scripts",
+          "outputBytes": 115,
+          "truncated": false,
+          "rawOutput": "{\"results\":[\"scripts/check-phase01.sh:3:node --test test/coordinates.test.mjs\"],\"truncated\":false,\"scannedFiles\":1}"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:28:16.156Z",
+        "tool": "inspect_repository",
+        "rawArguments": {
+          "operation": "search",
+          "path": "./scripts/",
+          "query": "node --test"
+        },
+        "terminalAt": "2026-11-29T03:28:16.379Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "operation": "search",
+          "path": "scripts",
+          "outputBytes": 115,
+          "truncated": false,
+          "rawOutput": "{\"results\":[\"scripts/check-phase01.sh:3:node --test test/coordinates.test.mjs\"],\"truncated\":false,\"scannedFiles\":1}"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:28:21.237Z",
+        "tool": "read",
+        "rawArguments": {
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T03:28:21.670Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": "src/game.js",
+          "kind": "read",
+          "outputBytes": 665,
+          "rawOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n\nconst canvas = typeof document === 'undefined' ? null : document.getElementById('game');\nif (canvas) {\n  const ctx = canvas.getContext('2d');\n  const expected = { x: 40, y: 92 };\n  const actual = worldToCanvas({ x: 20, y: 4 }, { height: 100, scale: 2 });\n  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 200, 100);\n  ctx.strokeStyle = '#16803a'; ctx.lineWidth = 3;\n  ctx.beginPath(); ctx.arc(expected.x, expected.y, 6, 0, Math.PI * 2); ctx.stroke();\n  ctx.fillStyle = '#d92323';\n  ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\n}\n",
+          "modelOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n\nconst canvas = typeof document === 'undefined' ? null : document.getElementById('game');\nif (canvas) {\n  const ctx = canvas.getContext('2d');\n  const expected = { x: 40, y: 92 };\n  const actual = worldToCanvas({ x: 20, y: 4 }, { height: 100, scale: 2 });\n  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 200, 100);\n  ctx.strokeStyle = '#16803a'; ctx.lineWidth = 3;\n  ctx.beginPath(); ctx.arc(expected.x, expected.y, 6, 0, Math.PI * 2); ctx.stroke();\n  ctx.fillStyle = '#d92323';\n  ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\n}\n"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:28:25.221Z",
+        "tool": "run_validation",
+        "rawArguments": {
+          "targetId": "validation-1"
+        },
+        "terminalAt": "2026-11-29T03:28:26.157Z",
+        "terminalPhase": "failed",
+        "terminalDetail": {
+          "targetId": "validation-1",
+          "snapshot": "b290fc0cd5ad24250f1b6565603ce4e6cf45757ab617b3dd86b21c5a1a315a82",
+          "validationStatus": "failed",
+          "exitCode": 1,
+          "reason": null,
+          "rawOutput": "{\"targetId\":\"validation-1\",\"status\":\"failed\",\"snapshot\":\"b290fc0cd5ad24250f1b6565603ce4e6cf45757ab617b3dd86b21c5a1a315a82\",\"workspaceId\":\"1b378fc9-3b57-46b1-9a3c-88d21dd6ba96\",\"exitCode\":1,\"stdout\":\"\u2716 maps a world point into inverted canvas Y (3.166698ms)\\n\u2139 tests 1\\n\u2139 suites 0\\n\u2139 pass 0\\n\u2139 fail 1\\n\u2139 cancelled 0\\n\u2139 skipped 0\\n\u2139 todo 0\\n\u2139 duration_ms 79.595666\\n\\n\u2716 failing tests:\\n\\ntest at test/coordinates.test.mjs:5:1\\n\u2716 maps a world point into inverted canvas Y (3.166698ms)\\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\\n  + actual - expected\\n  \\n    {\\n      x: 40,\\n  +   y: 4\\n  -   y: 92\\n    }\\n  \\n      at TestContext.<anonymous> (file:///work/test/coordinates.test.mjs:6:10)\\n      at Test.runInAsyncScope (node:async_hooks:227:14)\\n      at Test.run (node:internal/test_runner/test:1402:25)\\n      at Test.start (node:internal/test_runner/test:1262:17)\\n      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {\\n    generatedMessage: true,\\n    code: 'ERR_ASSERTION',\\n    actual: { x: 40, y: 4 },\\n    expected: { x: 40, y: 92 },\\n    operator: 'deepStrictEqual',\\n    diff: 'simple'\\n  }\\n\",\"stderr\":\"\",\"stdoutTruncated\":false,\"stderrTruncated\":false,\"reason\":null,\"finalValidationRequired\":true}"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:29:04.831Z",
+        "tool": "edit",
+        "rawArguments": {
+          "edits": [
+            {
+              "newText": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };\n}",
+              "oldText": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}"
+            }
+          ],
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T03:29:05.215Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": "src/game.js",
+          "kind": "edit",
+          "outputBytes": 280,
+          "rawOutput": "Successfully edited src/game.js\n- export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n+ export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };\n}",
+          "modelOutput": "Successfully edited src/game.js\n- export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n+ export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };\n}"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:29:09.967Z",
+        "tool": "run_validation",
+        "rawArguments": {
+          "targetId": "validation-1"
+        },
+        "terminalAt": "2026-11-29T03:29:10.763Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "targetId": "validation-1",
+          "snapshot": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+          "validationStatus": "passed",
+          "exitCode": 0,
+          "reason": null,
+          "rawOutput": "{\"targetId\":\"validation-1\",\"status\":\"passed\",\"snapshot\":\"198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038\",\"workspaceId\":\"3e846f0d-5cd7-4a09-8999-a882702dcd4c\",\"exitCode\":0,\"stdout\":\"\u2714 maps a world point into inverted canvas Y (1.735948ms)\\n\u2139 tests 1\\n\u2139 suites 0\\n\u2139 pass 1\\n\u2139 fail 0\\n\u2139 cancelled 0\\n\u2139 skipped 0\\n\u2139 todo 0\\n\u2139 duration_ms 73.893213\\n\",\"stderr\":\"\",\"stdoutTruncated\":false,\"stderrTruncated\":false,\"reason\":null,\"finalValidationRequired\":true}"
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "/tmp/dope-c14-r3-direct-malformed",
+    "runId": "9d9798b7-a785-409d-be50-7f6aecabddf8",
+    "requested": 2,
+    "terminal": 2,
+    "matchedCount": true,
+    "calls": [
+      {
+        "requestedAt": "2026-11-29T03:40:14.440Z",
+        "tool": "find",
+        "rawArguments": {
+          "limit": 10,
+          "path": "scripts/",
+          "pattern": "*.sh"
+        },
+        "terminalAt": "2026-11-29T03:40:15.079Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "pattern": "*.sh",
+          "path": "scripts",
+          "outputBytes": 46,
+          "rawOutput": "{\"exists\":true,\"results\":[\"check-phase01.sh\"]}"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:40:19.015Z",
+        "tool": "find",
+        "rawArguments": {
+          "limit": 10,
+          "path": "./scripts/",
+          "pattern": "*.sh"
+        },
+        "terminalAt": "2026-11-29T03:40:19.540Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "pattern": "*.sh",
+          "path": "scripts",
+          "outputBytes": 46,
+          "rawOutput": "{\"exists\":true,\"results\":[\"check-phase01.sh\"]}"
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "/tmp/dope-c14-r3-direct-malformed",
+    "runId": "cf3b5f9c-a397-406c-8b28-632ae559a7dc",
+    "requested": 2,
+    "terminal": 2,
+    "matchedCount": true,
+    "calls": [
+      {
+        "requestedAt": "2026-11-29T03:37:00.692Z",
+        "tool": "ls",
+        "rawArguments": {},
+        "terminalAt": "2026-11-29T03:37:01.215Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": ".",
+          "kind": "ls",
+          "outputBytes": 68,
+          "rawOutput": ".gitignore\nTASK.md\nindex.html\nmany/\npackage.json\nscripts/\nsrc/\ntest/",
+          "modelOutput": ".gitignore\nTASK.md\nindex.html\nmany/\npackage.json\nscripts/\nsrc/\ntest/"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:37:03.814Z",
+        "tool": "ls",
+        "rawArguments": {
+          "path": "scripts/"
+        },
+        "terminalAt": "2026-11-29T03:37:04.750Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": "scripts",
+          "kind": "ls",
+          "outputBytes": 16,
+          "rawOutput": "check-phase01.sh",
+          "modelOutput": "check-phase01.sh"
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "/tmp/dope-c14-r3-direct-find-process",
+    "runId": "b936abc6-4d54-40e7-8033-fa9740772ebe",
+    "requested": 1,
+    "terminal": 1,
+    "matchedCount": true,
+    "calls": [
+      {
+        "requestedAt": "2026-11-29T03:46:02.281Z",
+        "tool": "ls",
+        "rawArguments": {
+          "path": "scripts/"
+        },
+        "terminalAt": "2026-11-29T03:46:03.807Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": "scripts",
+          "kind": "ls",
+          "outputBytes": 16,
+          "rawOutput": "check-phase01.sh",
+          "modelOutput": "check-phase01.sh"
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "/tmp/dope-c14-r3-direct-find-process",
+    "runId": "ea946b40-53ec-4b5d-8c04-cd5a72005fc3",
+    "requested": 1,
+    "terminal": 1,
+    "matchedCount": true,
+    "calls": [
+      {
+        "requestedAt": "2026-11-29T03:47:22.826Z",
+        "tool": "ls",
+        "rawArguments": {
+          "path": "scripts/"
+        },
+        "terminalAt": "2026-11-29T03:47:23.735Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": "scripts",
+          "kind": "ls",
+          "outputBytes": 16,
+          "rawOutput": "check-phase01.sh",
+          "modelOutput": "check-phase01.sh"
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "/tmp/dope-c14-r3-isolated-reject",
+    "runId": "74656541-cf22-41bd-bce3-74edaa4a7257",
+    "requested": 3,
+    "terminal": 3,
+    "matchedCount": true,
+    "calls": [
+      {
+        "requestedAt": "2026-11-29T03:50:39.987Z",
+        "tool": "read",
+        "rawArguments": {
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T03:50:44.806Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": "src/game.js",
+          "kind": "read",
+          "outputBytes": 665,
+          "rawOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n\nconst canvas = typeof document === 'undefined' ? null : document.getElementById('game');\nif (canvas) {\n  const ctx = canvas.getContext('2d');\n  const expected = { x: 40, y: 92 };\n  const actual = worldToCanvas({ x: 20, y: 4 }, { height: 100, scale: 2 });\n  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 200, 100);\n  ctx.strokeStyle = '#16803a'; ctx.lineWidth = 3;\n  ctx.beginPath(); ctx.arc(expected.x, expected.y, 6, 0, Math.PI * 2); ctx.stroke();\n  ctx.fillStyle = '#d92323';\n  ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\n}\n",
+          "modelOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n\nconst canvas = typeof document === 'undefined' ? null : document.getElementById('game');\nif (canvas) {\n  const ctx = canvas.getContext('2d');\n  const expected = { x: 40, y: 92 };\n  const actual = worldToCanvas({ x: 20, y: 4 }, { height: 100, scale: 2 });\n  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 200, 100);\n  ctx.strokeStyle = '#16803a'; ctx.lineWidth = 3;\n  ctx.beginPath(); ctx.arc(expected.x, expected.y, 6, 0, Math.PI * 2); ctx.stroke();\n  ctx.fillStyle = '#d92323';\n  ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\n}\n"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:50:57.406Z",
+        "tool": "edit",
+        "rawArguments": {
+          "edits": [
+            {
+              "newText": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };\n}",
+              "oldText": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}"
+            }
+          ],
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T03:50:58.216Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": "src/game.js",
+          "kind": "edit",
+          "outputBytes": 280,
+          "rawOutput": "Successfully edited src/game.js\n- export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n+ export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };\n}",
+          "modelOutput": "Successfully edited src/game.js\n- export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n+ export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };\n}"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:51:05.464Z",
+        "tool": "run_validation",
+        "rawArguments": {
+          "targetId": "validation-1"
+        },
+        "terminalAt": "2026-11-29T03:51:10.748Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "targetId": "validation-1",
+          "snapshot": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+          "validationStatus": "passed",
+          "exitCode": 0,
+          "reason": null,
+          "rawOutput": "{\"targetId\":\"validation-1\",\"status\":\"passed\",\"snapshot\":\"198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038\",\"workspaceId\":\"81feee76-8e51-4f7c-9e97-9f9e23c83a6e\",\"exitCode\":0,\"stdout\":\"\u2714 maps a world point into inverted canvas Y (2.571753ms)\\n\u2139 tests 1\\n\u2139 suites 0\\n\u2139 pass 1\\n\u2139 fail 0\\n\u2139 cancelled 0\\n\u2139 skipped 0\\n\u2139 todo 0\\n\u2139 duration_ms 142.789823\\n\",\"stderr\":\"\",\"stdoutTruncated\":false,\"stderrTruncated\":false,\"reason\":null,\"finalValidationRequired\":true}"
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "/tmp/dope-c14-r3-isolated-accept",
+    "runId": "49c9271d-940c-451c-8de8-6bdb5f2194ea",
+    "requested": 8,
+    "terminal": 8,
+    "matchedCount": true,
+    "calls": [
+      {
+        "requestedAt": "2026-11-29T03:48:47.130Z",
+        "tool": "read",
+        "rawArguments": {
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T03:48:50.899Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": "src/game.js",
+          "kind": "read",
+          "outputBytes": 665,
+          "rawOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n\nconst canvas = typeof document === 'undefined' ? null : document.getElementById('game');\nif (canvas) {\n  const ctx = canvas.getContext('2d');\n  const expected = { x: 40, y: 92 };\n  const actual = worldToCanvas({ x: 20, y: 4 }, { height: 100, scale: 2 });\n  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 200, 100);\n  ctx.strokeStyle = '#16803a'; ctx.lineWidth = 3;\n  ctx.beginPath(); ctx.arc(expected.x, expected.y, 6, 0, Math.PI * 2); ctx.stroke();\n  ctx.fillStyle = '#d92323';\n  ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\n}\n",
+          "modelOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n\nconst canvas = typeof document === 'undefined' ? null : document.getElementById('game');\nif (canvas) {\n  const ctx = canvas.getContext('2d');\n  const expected = { x: 40, y: 92 };\n  const actual = worldToCanvas({ x: 20, y: 4 }, { height: 100, scale: 2 });\n  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 200, 100);\n  ctx.strokeStyle = '#16803a'; ctx.lineWidth = 3;\n  ctx.beginPath(); ctx.arc(expected.x, expected.y, 6, 0, Math.PI * 2); ctx.stroke();\n  ctx.fillStyle = '#d92323';\n  ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\n}\n"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:49:01.765Z",
+        "tool": "edit",
+        "rawArguments": {
+          "edits": [
+            {
+              "newText": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };\n}",
+              "oldText": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, and y: point.y };\n}"
+            }
+          ],
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T03:49:02.685Z",
+        "terminalPhase": "recoverable",
+        "terminalDetail": {
+          "kind": "edit",
+          "outputBytes": 75,
+          "feedback": "EDIT_MATCH_CONFLICT: Read the file again and supply one unique exact match.",
+          "rawOutput": "EDIT_MATCH_CONFLICT: Read the file again and supply one unique exact match.",
+          "modelOutput": "EDIT_MATCH_CONFLICT: Read the file again and supply one unique exact match."
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:49:07.594Z",
+        "tool": "read",
+        "rawArguments": {
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T03:49:12.304Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": "src/game.js",
+          "kind": "read",
+          "outputBytes": 665,
+          "rawOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n\nconst canvas = typeof document === 'undefined' ? null : document.getElementById('game');\nif (canvas) {\n  const ctx = canvas.getContext('2d');\n  const expected = { x: 40, y: 92 };\n  const actual = worldToCanvas({ x: 20, y: 4 }, { height: 100, scale: 2 });\n  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 200, 100);\n  ctx.strokeStyle = '#16803a'; ctx.lineWidth = 3;\n  ctx.beginPath(); ctx.arc(expected.x, expected.y, 6, 0, Math.PI * 2); ctx.stroke();\n  ctx.fillStyle = '#d92323';\n  ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\n}\n",
+          "modelOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n\nconst canvas = typeof document === 'undefined' ? null : document.getElementById('game');\nif (canvas) {\n  const ctx = canvas.getContext('2d');\n  const expected = { x: 40, y: 92 };\n  const actual = worldToCanvas({ x: 20, y: 4 }, { height: 100, scale: 2 });\n  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 200, 100);\n  ctx.strokeStyle = '#16803a'; ctx.lineWidth = 3;\n  ctx.beginPath(); ctx.arc(expected.x, expected.y, 6, 0, Math.PI * 2); ctx.stroke();\n  ctx.fillStyle = '#d92323';\n  ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\n}\n"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:49:21.723Z",
+        "tool": "edit",
+        "rawArguments": {
+          "edits": [
+            {
+              "newText": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };\n}",
+              "oldText": "export function worldToCanvas(point, and viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}"
+            }
+          ],
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T03:49:22.436Z",
+        "terminalPhase": "recoverable",
+        "terminalDetail": {
+          "kind": "edit",
+          "outputBytes": 75,
+          "feedback": "EDIT_MATCH_CONFLICT: Read the file again and supply one unique exact match.",
+          "rawOutput": "EDIT_MATCH_CONFLICT: Read the file again and supply one unique exact match.",
+          "modelOutput": "EDIT_MATCH_CONFLICT: Read the file again and supply one unique exact match."
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:49:36.033Z",
+        "tool": "edit",
+        "rawArguments": {
+          "edits": [
+            {
+              "newText": "  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };",
+              "oldText": "  return { x: point.x * viewport.scale, y: point.y };"
+            }
+          ],
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T03:49:36.666Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": "src/game.js",
+          "kind": "edit",
+          "outputBytes": 178,
+          "rawOutput": "Successfully edited src/game.js\n-   return { x: point.x * viewport.scale, y: point.y };\n+   return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };",
+          "modelOutput": "Successfully edited src/game.js\n-   return { x: point.x * viewport.scale, y: point.y };\n+   return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:49:44.874Z",
+        "tool": "edit",
+        "rawArguments": {
+          "edits": [
+            {
+              "newText": "  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };",
+              "oldText": "  return { x: point.x * viewport.scale, y: point.y };"
+            }
+          ],
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T03:49:45.487Z",
+        "terminalPhase": "recoverable",
+        "terminalDetail": {
+          "kind": "edit",
+          "outputBytes": 75,
+          "feedback": "EDIT_MATCH_CONFLICT: Read the file again and supply one unique exact match.",
+          "rawOutput": "EDIT_MATCH_CONFLICT: Read the file again and supply one unique exact match.",
+          "modelOutput": "EDIT_MATCH_CONFLICT: Read the file again and supply one unique exact match."
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:50:08.654Z",
+        "tool": "read",
+        "rawArguments": {
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T03:50:20.360Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": "src/game.js",
+          "kind": "read",
+          "outputBytes": 700,
+          "rawOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };\n}\n\nconst canvas = typeof document === 'undefined' ? null : document.getElementById('game');\nif (canvas) {\n  const ctx = canvas.getContext('2d');\n  const expected = { x: 40, y: 92 };\n  const actual = worldToCanvas({ x: 20, y: 4 }, { height: 100, scale: 2 });\n  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 200, 100);\n  ctx.strokeStyle = '#16803a'; ctx.lineWidth = 3;\n  ctx.beginPath(); ctx.arc(expected.x, expected.y, 6, 0, Math.PI * 2); ctx.stroke();\n  ctx.fillStyle = '#d92323';\n  ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\n}\n",
+          "modelOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };\n}\n\nconst canvas = typeof document === 'undefined' ? null : document.getElementById('game');\nif (canvas) {\n  const ctx = canvas.getContext('2d');\n  const expected = { x: 40, y: 92 };\n  const actual = worldToCanvas({ x: 20, y: 4 }, { height: 100, scale: 2 });\n  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 200, 100);\n  ctx.strokeStyle = '#16803a'; ctx.lineWidth = 3;\n  ctx.beginPath(); ctx.arc(expected.x, expected.y, 6, 0, Math.PI * 2); ctx.stroke();\n  ctx.fillStyle = '#d92323';\n  ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\n}\n"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:50:45.667Z",
+        "tool": "read",
+        "rawArguments": {
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T03:50:46.589Z",
+        "terminalPhase": "denied",
+        "terminalDetail": {
+          "rawOutput": "Local Work model changed during execution"
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "/tmp/dope-c14-r3-isolated-accept-retry",
+    "runId": "dda33e41-dbc8-499e-a4d1-d5bcf668b931",
+    "requested": 3,
+    "terminal": 3,
+    "matchedCount": true,
+    "calls": [
+      {
+        "requestedAt": "2026-11-29T03:54:21.067Z",
+        "tool": "read",
+        "rawArguments": {
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T03:54:24.586Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": "src/game.js",
+          "kind": "read",
+          "outputBytes": 665,
+          "rawOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n\nconst canvas = typeof document === 'undefined' ? null : document.getElementById('game');\nif (canvas) {\n  const ctx = canvas.getContext('2d');\n  const expected = { x: 40, y: 92 };\n  const actual = worldToCanvas({ x: 20, y: 4 }, { height: 100, scale: 2 });\n  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 200, 100);\n  ctx.strokeStyle = '#16803a'; ctx.lineWidth = 3;\n  ctx.beginPath(); ctx.arc(expected.x, expected.y, 6, 0, Math.PI * 2); ctx.stroke();\n  ctx.fillStyle = '#d92323';\n  ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\n}\n",
+          "modelOutput": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n\nconst canvas = typeof document === 'undefined' ? null : document.getElementById('game');\nif (canvas) {\n  const ctx = canvas.getContext('2d');\n  const expected = { x: 40, y: 92 };\n  const actual = worldToCanvas({ x: 20, y: 4 }, { height: 100, scale: 2 });\n  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 200, 100);\n  ctx.strokeStyle = '#16803a'; ctx.lineWidth = 3;\n  ctx.beginPath(); ctx.arc(expected.x, expected.y, 6, 0, Math.PI * 2); ctx.stroke();\n  ctx.fillStyle = '#d92323';\n  ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\n}\n"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:54:30.772Z",
+        "tool": "edit",
+        "rawArguments": {
+          "edits": [
+            {
+              "newText": "y: viewport.height - point.y * viewport.scale",
+              "oldText": "y: point.y"
+            }
+          ],
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T03:54:31.422Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "path": "src/game.js",
+          "kind": "edit",
+          "outputBytes": 92,
+          "rawOutput": "Successfully edited src/game.js\n- y: point.y\n+ y: viewport.height - point.y * viewport.scale",
+          "modelOutput": "Successfully edited src/game.js\n- y: point.y\n+ y: viewport.height - point.y * viewport.scale"
+        }
+      },
+      {
+        "requestedAt": "2026-11-29T03:54:37.647Z",
+        "tool": "run_validation",
+        "rawArguments": {
+          "targetId": "validation-1"
+        },
+        "terminalAt": "2026-11-29T03:54:43.233Z",
+        "terminalPhase": "completed",
+        "terminalDetail": {
+          "targetId": "validation-1",
+          "snapshot": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+          "validationStatus": "passed",
+          "exitCode": 0,
+          "reason": null,
+          "rawOutput": "{\"targetId\":\"validation-1\",\"status\":\"passed\",\"snapshot\":\"198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038\",\"workspaceId\":\"298b1a67-4c09-4af2-b631-0f6061291e1e\",\"exitCode\":0,\"stdout\":\"\u2714 maps a world point into inverted canvas Y (1.093926ms)\\n\u2139 tests 1\\n\u2139 suites 0\\n\u2139 pass 1\\n\u2139 fail 0\\n\u2139 cancelled 0\\n\u2139 skipped 0\\n\u2139 todo 0\\n\u2139 duration_ms 62.422061\\n\",\"stderr\":\"\",\"stdoutTruncated\":false,\"stderrTruncated\":false,\"reason\":null,\"finalValidationRequired\":true}"
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "/tmp/dope-c14-r3-recovery-conflict",
+    "runId": "9b2219c4-0d91-4573-b5a0-d68530c6efe0",
+    "requested": 2,
+    "terminal": 2,
+    "matchedCount": true,
+    "calls": [
+      {
+        "requestedAt": "2026-11-29T04:02:59.851Z",
+        "tool": "read",
+        "rawArguments": {
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T04:03:00.314Z",
+        "terminalPhase": "completed"
+      },
+      {
+        "requestedAt": "2026-11-29T04:03:07.316Z",
+        "tool": "edit",
+        "rawArguments": {
+          "edits": [
+            {
+              "newText": "y: viewport.height - point.y * viewport.scale",
+              "oldText": "y: point.y"
+            }
+          ],
+          "path": "./src/game.js"
+        },
+        "terminalAt": "2026-11-29T04:03:07.729Z",
+        "terminalPhase": "completed"
+      }
+    ]
+  }
+]

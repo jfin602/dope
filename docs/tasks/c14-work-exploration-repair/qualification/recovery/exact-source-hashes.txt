@@ -1,0 +1,13 @@
+2026-11-28T20:40:35-06:00
+58a0e0d12d06be7cfedb3b5fde2e785f82029693
+3:  "version": "0.14.0",
+1e9cf8e2bc24a95c833ed64f7da6c2729f4541fcf6e8f322c4685f66db810693  packages/theia-extension/src/node/history-work-git.ts
+45fd77a14366ca7d5e35b937e35a369b5fd8cfe2ebad980cadf85d2ba78132b9  packages/theia-extension/src/browser/history-widget.ts
+3cd2ae3a658ed12146b53368eefc5fe0e63cea1a3fcc431bb1d55b07578e7a1d  test/unit/history-work-git.test.ts
+873bca9373c823891d3c9fda0bcf9da2ff0b878c98cf2884646e1cc657664dd4  packages/theia-extension/lib/node/history-work-git.js
+bb2d8185a7c8e220f4d0c256848892d19f9fb8344fe54fe8da9b8151cfa65766  packages/theia-extension/lib/browser/history-widget.js
+93b8ed7f26018287b2542c878419eaafdc6ca2f7e2e25a2b1f099b52c03dfc68  apps/browser/lib/frontend/bundle.js
+99d3476ebdbacb38f52c4a50a84dd4e29038ede9fee16df62c83f95bf8dd8f98  apps/browser/lib/frontend/bundle.css
+1718cb2662d0e7864cf2fc68522ce9e7c5bba5c23cb608d978ba8021ca4f4c0a  apps/browser/lib/backend/main.js
+c8b0c56c47f087fdb70b2a8fa012cc2387741ad764f33ebccbf279288346606e  apps/electron/lib/backend/main.js
+e034b24d1c4f4fdbaecc6206f823a669760963d8b1eacfe7a5dc4c7c50ebdfdf  -

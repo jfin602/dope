@@ -56,8 +56,8 @@ function dopeValidation(results: readonly ValidationResult[]): Extract<HistoryEn
 
 export function historyAgentRunStatus(run: AgentRun): HistoryEntry['status'] {
     return { kind: 'agent-run', state: run.status, validation: dopeValidation(run.validationResults),
-        ...(run.executionMode === 'direct' ? { executionMode: 'direct' as const,
-            appliedFiles: run.directApplied?.filter(item => item.result === 'applied').length ??
+        ...(run.executionMode ? { executionMode: run.executionMode } : {}),
+        ...(run.executionMode === 'direct' ? { appliedFiles: run.directApplied?.filter(item => item.result === 'applied').length ??
                 run.appliedFiles?.length ?? 0,
             revertedFiles: run.directReverts?.filter(item => item.result === 'reverted').length ?? 0,
             revertConflicts: run.directReverts?.filter(item => item.result === 'conflict').length ?? 0,
@@ -105,7 +105,7 @@ export async function readHistoryWorkGitMetadata(project: HistoryProject, observ
             tasks.set(id, task);
             result.entries.push({ ...project, kind: 'event', source: 'agent', sourceId: `task:${id}`,
                 owner: { kind: 'agent-task', taskId: id }, title: task.objective.slice(0, 120),
-                status: { kind: 'owner', label: `AgentTask (${task.origin.kind})` }, availability: 'available',
+                status: { kind: 'owner', label: `AgentTask (${task.executionMode ?? 'isolated'})` }, availability: 'available',
                 occurredAt: task.createdAt, observedAt: null });
         }
         const runIds = await recordIds(root, 'runs');

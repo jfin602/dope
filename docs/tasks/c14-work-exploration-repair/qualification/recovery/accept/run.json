@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "id": "16da0122-1b94-4ecd-91a3-0669b549ffc4",
+  "taskId": "ce3b71e6-3910-4cc0-9cc0-64e7fcc40020",
+  "status": "completed",
+  "grantId": "916cefb7-84f7-4a17-8880-b1fff6cef61e",
+  "grantRevision": 1,
+  "executionMode": "isolated",
+  "requestedPolicy": {
+    "kind": "exact",
+    "connectionId": "98c9cf59-9550-4e91-a63f-141f990d5913",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it"
+  },
+  "projectRoot": ".",
+  "toolSelection": {
+    "catalogRevision": 6,
+    "projectUri": "file:///tmp/dope-c14-p4r1-base-_6grbyrl",
+    "taskId": "ce3b71e6-3910-4cc0-9cc0-64e7fcc40020",
+    "grantRevision": 1,
+    "connectionId": "98c9cf59-9550-4e91-a63f-141f990d5913",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "piVersion": "1.4.0",
+    "executionMode": "isolated",
+    "grantId": "916cefb7-84f7-4a17-8880-b1fff6cef61e",
+    "tools": [
+      {
+        "id": "read",
+        "schemaRevision": 1,
+        "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+      },
+      {
+        "id": "edit",
+        "schemaRevision": 1,
+        "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+      },
+      {
+        "id": "run_validation",
+        "schemaRevision": 1,
+        "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+      }
+    ]
+  },
+  "taskContract": {
+    "taskId": "ce3b71e6-3910-4cc0-9cc0-64e7fcc40020",
+    "taskHash": "d3ce2300d95f68e7ee93821b673b5c5790fb161237247421a39f6c41799e1054",
+    "objective": "In this disposable coordinate fixture, read src/game.js and make one exact edit: replace \"y: point.y\" with \"y: viewport.height - (point.y * viewport.scale)\". Run the approved validation after the edit, then report what changed. Use only the selected tools.",
+    "instructionsHash": "96358b1b1530f6bcef78e44f363af74545c3d0626beeed395d2e520a35d6ca68",
+    "acceptance": "unknown",
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "planning": "unknown",
+    "roadmap": "unknown",
+    "grant": {
+      "id": "916cefb7-84f7-4a17-8880-b1fff6cef61e",
+      "revision": 1,
+      "acceptedAt": "2026-11-29T02:40:04.485Z",
+      "permissionsHash": "af697397705106cb7f5c43ac05694b8176fcb68e9f75bc52bdff4dacca9ea664"
+    },
+    "sourceHead": "5a6a3ef2c9b0a3f113cbc35bba2d8efd3752eeb0"
+  },
+  "createdAt": "2026-11-29T02:40:05.113Z",
+  "startedAt": "2026-11-29T02:40:05.113Z",
+  "endedAt": "2026-11-29T02:41:35.911Z",
+  "executionWorkspace": {
+    "id": "d107cfa4-8456-47cd-ba8c-442d4aa6a22f",
+    "basisHead": "5a6a3ef2c9b0a3f113cbc35bba2d8efd3752eeb0"
+  },
+  "provenance": {
+    "version": 1,
+    "connectionId": "98c9cf59-9550-4e91-a63f-141f990d5913",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "providerId": "local",
+    "runtimeKind": "local",
+    "adapterId": "pi-local-work"
+  },
+  "basis": {
+    "head": "5a6a3ef2c9b0a3f113cbc35bba2d8efd3752eeb0",
+    "clean": true,
+    "metadataChanged": false
+  },
+  "changedFiles": [
+    "src/game.js"
+  ],
+  "validationResults": [
+    {
+      "version": 1,
+      "kind": "test",
+      "label": "Required validation",
+      "status": "passed",
+      "durationMs": 157,
+      "owner": "dope",
+      "command": "scripts/check-phase01.sh",
+      "candidateFingerprint": "6be492d895ebbb859c5f5c6193b0fba67731f73c20609ba41421a21f5f98b55c",
+      "workspaceId": "0115a928-e45e-4e3d-961b-cd8dbb24e0a3",
+      "exitCode": 0,
+      "stdout": "✔ maps a world point into inverted canvas Y (2.322842ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 91.097757\n",
+      "stderr": "",
+      "stdoutTruncated": false,
+      "stderrTruncated": false
+    }
+  ],
+  "finalGit": {
+    "head": "5a6a3ef2c9b0a3f113cbc35bba2d8efd3752eeb0",
+    "clean": false,
+    "headChanged": false,
+    "metadataChanged": false,
+    "statuses": [
+      {
+        "code": " M",
+        "path": "src/game.js"
+      }
+    ],
+    "truncated": false
+  },
+  "changeSummary": {
+    "version": 1,
+    "filesChanged": 1,
+    "insertions": 1,
+    "deletions": 1,
+    "summary": "1 task files changed; 1 bounded text insertions, 1 deletions; 0 untracked bytes",
+    "truncated": false
+  },
+  "validationBasis": "execution-workspace",
+  "candidateDelta": {
+    "version": 1,
+    "effects": [
+      {
+        "kind": "modify",
+        "path": "src/game.js",
+        "before": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+        "after": "9e7802bdc7ff26ecd93016e61c273525154a0d71c88e9f97141da336239aafcb"
+      }
+    ]
+  },
+  "candidateFingerprint": "6be492d895ebbb859c5f5c6193b0fba67731f73c20609ba41421a21f5f98b55c",
+  "candidateReview": {
+    "state": "ready",
+    "revision": 0,
+    "candidateFingerprint": "6be492d895ebbb859c5f5c6193b0fba67731f73c20609ba41421a21f5f98b55c",
+    "diff": "diff --git a/src/game.js b/src/game.js\n--- a/src/game.js\n+++ b/src/game.js\n@@ -2,1 +2,1 @@\n-  return { x: point.x * viewport.scale, y: point.y };\n+  return { x: point.x * viewport.scale, y: viewport.height - (point.y * viewport.scale) };\n",
+    "diffTruncated": false,
+    "changedPaths": [
+      "src/game.js"
+    ],
+    "validation": [
+      {
+        "version": 1,
+        "kind": "test",
+        "label": "Required validation",
+        "status": "passed",
+        "durationMs": 157,
+        "owner": "dope",
+        "command": "scripts/check-phase01.sh",
+        "candidateFingerprint": "6be492d895ebbb859c5f5c6193b0fba67731f73c20609ba41421a21f5f98b55c",
+        "workspaceId": "0115a928-e45e-4e3d-961b-cd8dbb24e0a3",
+        "exitCode": 0,
+        "stdout": "✔ maps a world point into inverted canvas Y (2.322842ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 91.097757\n",
+        "stderr": "",
+        "stdoutTruncated": false,
+        "stderrTruncated": false
+      }
+    ]
+  },
+  "reviewDecision": {
+    "kind": "accept",
+    "revision": 1,
+    "at": "2026-11-29T02:41:35.212Z",
+    "candidateFingerprint": "6be492d895ebbb859c5f5c6193b0fba67731f73c20609ba41421a21f5f98b55c"
+  },
+  "authorityDecision": {
+    "allowed": true,
+    "blocked": []
+  },
+  "appliedFiles": [
+    "src/game.js"
+  ]
+}

@@ -1,0 +1,3 @@
+3a87441b564f0656c8963571ad01dea8b6119972dfe6630107d9584c94125b85  docs/tasks/c14-work-exploration-repair/qualification/P3-closeout.md
+633d8c465efcfb5aef35ee3be2b192bb6bfb8339b5da4e9cf6223472863aa9be  docs/tasks/c14-work-exploration-repair/qualification/P4-find-closeout.md
+f1a5d63dc394b6347717ac8ac13ea4d1438aa1add7e5cdac2d3ffc5c1845a571  docs/tasks/c14-work-exploration-repair/qualification/evidence/p4/preserved-integrity.txt

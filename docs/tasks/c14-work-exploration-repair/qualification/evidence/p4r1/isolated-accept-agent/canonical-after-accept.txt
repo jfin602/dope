@@ -1,0 +1,21 @@
+ M src/game.js
+diff --git a/src/game.js b/src/game.js
+index 486d0b3..bb948f0 100644
+--- a/src/game.js
++++ b/src/game.js
+@@ -1,5 +1,5 @@
+ export function worldToCanvas(point, viewport) {
+-  return { x: point.x * viewport.scale, y: point.y };
++  return { x: point.x * viewport.scale, y: viewport.height - (point.y * viewport.scale) };
+ }
+ 
+ const canvas = typeof document === 'undefined' ? null : document.getElementById('game');
+✔ maps a world point into inverted canvas Y (2.437171ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 98.140841

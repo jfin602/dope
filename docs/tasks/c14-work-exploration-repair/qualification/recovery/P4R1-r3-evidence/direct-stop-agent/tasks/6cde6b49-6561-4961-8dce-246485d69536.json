@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "6cde6b49-6561-4961-8dce-246485d69536",
+  "createdAt": "2026-11-29T03:45:43.751Z",
+  "objective": "On this fresh disposable Git fixture, use ls on scripts/ once and report the tool output. Do not edit files.",
+  "instructions": "On this fresh disposable Git fixture, use ls on scripts/ once and report the tool output. Do not edit files.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "direct",
+  "completion": {
+    "validation": [],
+    "requireValidationPass": false
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

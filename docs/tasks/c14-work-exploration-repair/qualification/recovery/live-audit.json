@@ -1,0 +1,34 @@
+{
+  "accept": {
+    "task_run_identity": true,
+    "saved_mode_consistent": true,
+    "grant_consistent": true,
+    "model_consistent": true,
+    "tools_completed": [
+      "read",
+      "edit",
+      "run_validation"
+    ],
+    "dope_validation_passed": true,
+    "review_decision": "accept",
+    "candidate_ready": true,
+    "canonical_git_status": "M src/game.js",
+    "canonical_git_diff_nonempty": true
+  },
+  "reject": {
+    "task_run_identity": true,
+    "saved_mode_consistent": true,
+    "grant_consistent": true,
+    "model_consistent": true,
+    "tools_completed": [
+      "read",
+      "edit",
+      "run_validation"
+    ],
+    "dope_validation_passed": true,
+    "review_decision": "reject",
+    "candidate_ready": true,
+    "canonical_git_status": "",
+    "canonical_git_diff_nonempty": false
+  }
+}

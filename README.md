@@ -1,3 +1,5 @@
+> **Current product status (2026-11-28):** See [the source-backed status and qualification limits](docs/CURRENT-STATE.md). The package is `0.14.0`; Direct Work, selected Pi Work tools, `/gen-stack`, and AI Center MCP wiring exist in source. The dated approval and gate notices below describe their original source epochs, even where they say **current**, **not implemented**, or name older versions.
+
 > **2026-11-05 OWNER-APPROVED PHASE 13 ROADMAP→WORK:** [ADR 0051](docs/decisions/0051-roadmap-work-evidence-lifecycle.md), [contract](docs/planning/p13/roadmap-work-lifecycle-contract.md), [Phase 13 plan](docs/planning/p13/phase-13-plan.md) and [p13 prompt stack](docs/tasks/p13/README.md) establish the Roadmap as project entry/control center and source-bound Work evidence as the only Gate qualification input. Owner-approved coherent `0.13.0` version-only baseline: `f908c447` (13 manifests/20 internal pins, no code/lockfile/test changes). Former Phase 13 LSKM scope is deferred unassigned. Architecture/prompt authoring only; no implementation, Run, GREEN or Phase 12 retroactive closeout.
 
 > **2026-11-04 ROADMAP/CHAT POLISH FORWARD DOCS (NOT RUN):** [ADR 0050](docs/decisions/0050-roadmap-chat-polish-and-review-controls.md) and [c12-rm-orch-polish](docs/tasks/c12-rm-orch-polish/README.md) preserve the successful Qwen3.5-9B continuous Pi Roadmap flow while stabilizing source-drift tests, adding ordinary owner Apply History, replacing review text buttons with protruding icon-only top-right tabs, removing duplicate Chat tool-call disclosure, and enforcing footer-last Chat layout. P1–P3 source corrections run first via the existing runner; P4 is manual closeout, with M1–M3 UI/browser prompts separately executed **after** runner work. Historical P3 NOT GREEN remains unchanged. Documentation/prompt authoring only, no product code or qualification change.
@@ -24,7 +26,7 @@ The understanding must survive the session as durable project knowledge.
 
 Dope is a fresh project. It is not George v2 and has no compatibility requirement with George. George is process and implementation prior art only.
 
-## Current gate
+## Historical gate snapshots
 
 **`c11-brainstorm` P8 repair (2026-10-17):** [Dated report](docs/tasks/c11-brainstorm/qualification/p8-repair-loop/2026-10-17.md) records browser fixes for automatic canonical Roadmap refresh and correction phase membership on local uncommitted `0.11.8` source. Full check passed; security negatives and native Electron GUI remain evidence gaps. The original P8 NOT GREEN record is preserved. Phase 11 remains OPEN / NOT QUALIFIED.
 

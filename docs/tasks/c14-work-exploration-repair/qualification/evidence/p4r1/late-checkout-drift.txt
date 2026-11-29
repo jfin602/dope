@@ -1,0 +1,27 @@
+2026-11-28T20:16:29-06:00
+58a0e0d12d06be7cfedb3b5fde2e785f82029693
+1 .M N... 100644 100644 100644 b3923672c912e1282881754ae3c0734d66214a9b b3923672c912e1282881754ae3c0734d66214a9b docs/tasks/c14-work-exploration-repair/README.md
+1 .M N... 100644 100644 100644 de233fb91aef61986fd218d22026571937869bca de233fb91aef61986fd218d22026571937869bca packages/contracts/src/ai-credential-service.ts
+1 .M N... 100644 100644 100644 59d1a9e169f9a66d5e5008cbbde4848b7a566571 59d1a9e169f9a66d5e5008cbbde4848b7a566571 packages/theia-extension/src/browser/frontend-module.ts
+1 .M N... 100644 100644 100644 9934812beb993f0bd5e778be85166213db988f1f 9934812beb993f0bd5e778be85166213db988f1f packages/theia-extension/src/browser/roadmap-canvas-widget.ts
+1 .M N... 100644 100644 100644 7051c7c74334945d4a47184cd2654cad0d1be007 7051c7c74334945d4a47184cd2654cad0d1be007 packages/theia-extension/src/browser/roadmap-viewport.ts
+1 .M N... 100644 100644 100644 69b7d12a9299ca8fd839ee7895e05238d984d739 69b7d12a9299ca8fd839ee7895e05238d984d739 packages/theia-extension/src/browser/software-map-controller.ts
+1 .M N... 100644 100644 100644 e0f4f31da9a1fcd6f3bef787b3812d673deb6bc3 e0f4f31da9a1fcd6f3bef787b3812d673deb6bc3 packages/theia-extension/src/node/ai-credential-backend.ts
+1 .M N... 100644 100644 100644 5cb4eeda9d02f6863c716bb299605a369b9075c7 5cb4eeda9d02f6863c716bb299605a369b9075c7 packages/theia-extension/src/node/ai-credential-manager.ts
+1 .M N... 100644 100644 100644 fa5b7df816a87cd9a546073f0709084a92284cdf fa5b7df816a87cd9a546073f0709084a92284cdf test/unit/ai-credentials.test.ts
+1 .M N... 100644 100644 100644 df9e025a346e1734e7401b8d3d69bd510a35b90c df9e025a346e1734e7401b8d3d69bd510a35b90c test/unit/roadmap-viewport.test.ts
+1 .M N... 100644 100644 100644 72036c2f563cc73332b0c56d1ec0c3ecbb7c7cfe 72036c2f563cc73332b0c56d1ec0c3ecbb7c7cfe test/unit/software-map-ui.test.ts
+? docs/tasks/c14-work-exploration-repair/P4R1-remaining-blockers-manual-qualification.txt
+? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/
+49e92e19f2888d37437a4251b1d01b9e369df2d1d575244ff588dfcbb8590d35  packages/agent-core/src/node/work-find.ts
+34188521e0c7f79128af096184c5f458eaa8f50f83f34b03f40af220406fb39c  packages/agent-core/src/node/repository-inspection.ts
+9b9f9888705334c0e4cb838a0e65c3017449c37f96d032dbd0c1ac68c6be7805  packages/theia-extension/src/node/pi-work-execution.ts
+056d94b20242362657182d8b73d18fc16432957de9b9ed2f53c9977863eb054a  packages/pi-runtime/worker.mjs
+31f139fe21cb6540af4b72ab7324a6eb61780399c68a0ac24c790af3d481f613  apps/browser/lib/frontend/bundle.js
+eb17265720fb6ef6deef32d5d17ddee3ef6508fd07ff01e1e7515e726c5b26b0  apps/browser/lib/backend/main.js
+db093a9a933b70cc3c2cac944bd1499b4268ea9a313dc4bdfcaabae1fab044e5  apps/electron/lib/backend/main.js
+2026-11-28 18:10:37.902774996 -0600 apps/browser/lib/frontend/bundle.js
+2026-11-28 18:10:39.540844264 -0600 apps/browser/lib/backend/main.js
+2026-11-28 18:11:42.557345053 -0600 apps/electron/lib/backend/main.js
+2026-11-28 19:54:10.410251281 -0600 packages/contracts/src/ai-credential-service.ts
+2026-11-28 19:54:10.409251410 -0600 packages/theia-extension/src/browser/frontend-module.ts

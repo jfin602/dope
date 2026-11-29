@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "id": "7bb6f108-d86a-44b4-91f0-3ffe41899a02",
+  "createdAt": "2026-11-29T02:42:56.963Z",
+  "objective": "In this disposable coordinate fixture, read src/game.js and make one exact edit: replace \"y: point.y\" with \"y: viewport.height - (point.y * viewport.scale)\". Run the approved validation after the edit, then report what changed. Use only the selected tools.",
+  "instructions": "In this disposable coordinate fixture, read src/game.js and make one exact edit: replace \"y: point.y\" with \"y: viewport.height - (point.y * viewport.scale)\". Run the approved validation after the edit, then report what changed. Use only the selected tools.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "exact",
+    "connectionId": "98c9cf59-9550-4e91-a63f-141f990d5913",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "isolated",
+  "completion": {
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "requireValidationPass": true
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

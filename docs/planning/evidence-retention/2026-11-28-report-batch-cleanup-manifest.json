@@ -1,0 +1,319 @@
+{
+  "date": "2026-11-28",
+  "scope": "report-linked qualification evidence",
+  "status": "removed",
+  "verification": {
+    "trackedAndClean": true,
+    "regularFiles": true,
+    "openHandles": "none reported by lsof",
+    "externalMarkdownLinks": "none after summary updates",
+    "freshSha256SizeGitAndLinkCheck": "passed immediately before unlink",
+    "postRemoval": "all 39 paths absent",
+    "thirdBatchFreshSha256SizeGitOpenHandleAndLinkCheck": "passed immediately before unlink"
+  },
+  "batches": [
+    {
+      "name": "c10-horizontal-color/P11 failed browser replay",
+      "retainedEquivalent": "docs/tasks/c10-horizontal-color/qualification/p11-repair-loop/summary.md",
+      "reason": "superseded report; source-bound verdict and material observations retained in current summary",
+      "files": [
+        {
+          "path": "docs/tasks/c10-horizontal-color/qualification/p11-repair-loop/final-browser-qualification.md",
+          "sha256": "c4083d2f8c7f6bb8800834207282002673b31edbed2ef9aebcc202178dcf7a76",
+          "logicalBytes": 6805,
+          "allocatedBytes": 8192,
+          "type": "report"
+        },
+        {
+          "path": "docs/tasks/c10-horizontal-color/qualification/p11-repair-loop/evidence/final-settled.png",
+          "sha256": "77b0097397424094fad411f11a405bdebe5a59ea797277f6a7a1425d7efc3b4e",
+          "logicalBytes": 131886,
+          "allocatedBytes": 135168,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-horizontal-color/qualification/p11-repair-loop/evidence/final-prompts-expanded.png",
+          "sha256": "70aa68569e63d45a3a42763d50cf141fe4fa2eb0a37daffc86243faf787e0df9",
+          "logicalBytes": 124221,
+          "allocatedBytes": 126976,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-horizontal-color/qualification/p11-repair-loop/evidence/final-hide-count-mismatch.png",
+          "sha256": "0d0bedb04a207a82f31c479345fc50db7e17aeab09033f43611867dc778198ec",
+          "logicalBytes": 173244,
+          "allocatedBytes": 176128,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-horizontal-color/qualification/p11-repair-loop/evidence/final-stored-dependency.png",
+          "sha256": "bffff36d5523ee1a288bf3c8cad2a0ce3f0d243f4c5f5ac451fe38cea166dc87",
+          "logicalBytes": 60556,
+          "allocatedBytes": 61440,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-horizontal-color/qualification/p11-repair-loop/evidence/final-light-theme.png",
+          "sha256": "e364e7aac9243d52129addde7d64ff1210b8844e72c5672701cb2a2a5107c3cc",
+          "logicalBytes": 124684,
+          "allocatedBytes": 126976,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-horizontal-color/qualification/p11-repair-loop/evidence/final-narrow-editor-focused.png",
+          "sha256": "7a6c87e18639a02a1f61159edf4a35a6ef9a9297d0f446a27b4184ff5163724d",
+          "logicalBytes": 167241,
+          "allocatedBytes": 167936,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-horizontal-color/qualification/p11-repair-loop/evidence/final-narrow-overlay.png",
+          "sha256": "185cc693dd36f7c4baeba84a580ec2a0e23f1e9b1198fd73e835dbcd15f05cac",
+          "logicalBytes": 181093,
+          "allocatedBytes": 184320,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-horizontal-color/qualification/p11-repair-loop/evidence/final-saved-chat-beside-roadmap.png",
+          "sha256": "b5cb6942be5121e554e097a9d256e13133bdff9284f0f2bd72d64b79df01f58f",
+          "logicalBytes": 124746,
+          "allocatedBytes": 126976,
+          "type": "visual"
+        }
+      ]
+    },
+    {
+      "name": "c13-docs-view/P9 superseded Documents viewport",
+      "retainedEquivalent": "docs/tasks/c13-docs-view/qualification/owner-closeout-2026-11-08.md",
+      "reason": "superseded report; source-bound verdict and material observations retained in current summary",
+      "files": [
+        {
+          "path": "docs/tasks/c13-docs-view/qualification/p9-documents-workspace-closeout.md",
+          "sha256": "cde20421ec067250509c04bf52fdd837dee3f2a03a29d4d4555f1da7b8d0bc4b",
+          "logicalBytes": 13024,
+          "allocatedBytes": 16384,
+          "type": "report"
+        },
+        {
+          "path": "docs/tasks/c13-docs-view/qualification/p9-light-theme.png",
+          "sha256": "d3aa76ac53cfcc408b1d8a84704380371590b70d7d785cfdfb82d07ce964e6b9",
+          "logicalBytes": 73150,
+          "allocatedBytes": 73728,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c13-docs-view/qualification/p9-light-theme-repaired.png",
+          "sha256": "130442a5aa41adffd2005b55a9ac5b8b7b1a095160e33687f2dc0f5024e485df",
+          "logicalBytes": 65280,
+          "allocatedBytes": 65536,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c13-docs-view/qualification/p9-narrow.png",
+          "sha256": "9c88fd1fdbbd7aeddf4857010624e602d1d8127fabb9ef039a9c18c161387016",
+          "logicalBytes": 66556,
+          "allocatedBytes": 69632,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c13-docs-view/qualification/p9-conflict.png",
+          "sha256": "c6b6539a18a0647bc2bbc6deb8c520492455cc229fe180d7908a6d516e428986",
+          "logicalBytes": 69197,
+          "allocatedBytes": 69632,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c13-docs-view/qualification/p9-applied-history.png",
+          "sha256": "2e0ca2fbae3753ce82f863ff680b914f037abe0c19208933885cf2fee2f0c255",
+          "logicalBytes": 34673,
+          "allocatedBytes": 36864,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c13-docs-view/qualification/p9-docs-history.png",
+          "sha256": "e32b84454b68bcfc1075c4b0e59b2ed52d91c49990c33038825ded5ae68ee588",
+          "logicalBytes": 79781,
+          "allocatedBytes": 81920,
+          "type": "visual"
+        }
+      ]
+    },
+    {
+      "name": "c10-green-recovery/R3 preliminary NOT GREEN cycle",
+      "retainedEquivalent": "docs/tasks/c10-green-recovery/qualification/r3-interface/family-summary.md",
+      "reason": "preliminary failed cycle superseded by four repair cycles and final R3 qualification; source-bound verdict and limits retained in family summary",
+      "files": [
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/cycle-1.md",
+          "sha256": "1dcbda05e37d13400ebc3324af9bbf827816e01073640a05a4ee68177918e80b",
+          "logicalBytes": 15139,
+          "allocatedBytes": 16384,
+          "type": "report"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/browser-initial.png",
+          "sha256": "ca96888848c3aaea32f9c286490ac335207a61565d3af1cce0e02dabe8f25cd8",
+          "logicalBytes": 108593,
+          "allocatedBytes": 110592,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/browser-phase10-selected.png",
+          "sha256": "93d61e8b0de31d2acd3e949be8b9f93df04738b460b5ac1ea538008542445acd",
+          "logicalBytes": 138534,
+          "allocatedBytes": 139264,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/browser-prompts-expanded.png",
+          "sha256": "c7c2f9c0ac48d7acdc1740abc38b3b13b2d36808d225a52436092a84d75c2345",
+          "logicalBytes": 156799,
+          "allocatedBytes": 159744,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/browser-reload.png",
+          "sha256": "8ad1fab499db0a40077edd9673d8500dd18a1480278f106517cc13f3a7578505",
+          "logicalBytes": 125417,
+          "allocatedBytes": 126976,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/interaction-manifest.md",
+          "sha256": "d7900a0bd245bb553af649ac59375d19d69676b4e0c0215f4edc004ad2d47692",
+          "logicalBytes": 3384,
+          "allocatedBytes": 4096,
+          "type": "evidence-index"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/manifest.sha256",
+          "sha256": "4dc2c07b7d6526c54893f7e3be67b85c58032aa4544286698d55697a5d37b927",
+          "logicalBytes": 3293,
+          "allocatedBytes": 4096,
+          "type": "evidence-index"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-high-contrast-light.png",
+          "sha256": "f8406361a584499655d10257c00e52ef773836009e448a564107cc1ef6c48b3a",
+          "logicalBytes": 94047,
+          "allocatedBytes": 94208,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-ideas-empty.png",
+          "sha256": "584dc75af51afb5a321848fb8051aa0ea7b42e513d17cd29745e66ec41c7c70a",
+          "logicalBytes": 144117,
+          "allocatedBytes": 147456,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-imported.png",
+          "sha256": "1eb0b9a364e153b218d26658cf9e64fe7b929aed87e5a93c7db1bbe1bf27c560",
+          "logicalBytes": 85454,
+          "allocatedBytes": 86016,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-keyboard-end-focused.png",
+          "sha256": "3d97b08436cd1299f7fcba950e15fb2057c62fc17fdbd6188d2d39bccd5a88e2",
+          "logicalBytes": 96807,
+          "allocatedBytes": 98304,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-keyboard-end.png",
+          "sha256": "c9976ebdb152caa1bab4b910a20db0646a76d651114769979c0be49dc5d3cd80",
+          "logicalBytes": 132141,
+          "allocatedBytes": 135168,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-keyboard-home.png",
+          "sha256": "5170794931b46bf698a1738846f7278f7277b81972a0f6f5be3711543add15cf",
+          "logicalBytes": 138298,
+          "allocatedBytes": 139264,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-keyboard-right.png",
+          "sha256": "c2d78f0ebd8a073733893332cf3fa041ee0607533a0c0314689f2e2a1dc19ac4",
+          "logicalBytes": 129154,
+          "allocatedBytes": 131072,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-light-theme.png",
+          "sha256": "6b1f9fa05552b8d9b6a1432491a496bc079f3f748f30af72dfcd227b99bc53ce",
+          "logicalBytes": 96925,
+          "allocatedBytes": 98304,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-phase10-focused.png",
+          "sha256": "462e29e58e4de189c8cd4a64418d4ccbf6ad06d637b1513947d6435465b36463",
+          "logicalBytes": 153967,
+          "allocatedBytes": 155648,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-phase10-selected.png",
+          "sha256": "2b8ad408fa0710da092476ccaf67858039ecb5a18db5d4e06b0ddf7fe02f88c5",
+          "logicalBytes": 125418,
+          "allocatedBytes": 126976,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-prompts-expanded.png",
+          "sha256": "eee4c15998e38f75a7a4d6e5152b9f68ee211a2066191bb8f865353ecc24d5ee",
+          "logicalBytes": 139629,
+          "allocatedBytes": 143360,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-ready.png",
+          "sha256": "5c13af77d9afc1da0b47df712476256dc2364d6b290021728921c4d42f006cfc",
+          "logicalBytes": 27476,
+          "allocatedBytes": 28672,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-reload.png",
+          "sha256": "f2c1a7540897653e9deeca020625bbafdd4f614925ab202c80b5bebcc12bbf27",
+          "logicalBytes": 105887,
+          "allocatedBytes": 106496,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-source-changed.png",
+          "sha256": "fcc3c7e0c44b87d5c3c29a31c717b613124e878279470a07deeab6aa3b88faaa",
+          "logicalBytes": 107629,
+          "allocatedBytes": 110592,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-source-review.png",
+          "sha256": "c9adb48d1e0aeb2902024866fed948aa584f9ec5ff21d1bb4122e855fd439119",
+          "logicalBytes": 159144,
+          "allocatedBytes": 159744,
+          "type": "visual"
+        },
+        {
+          "path": "docs/tasks/c10-green-recovery/qualification/r3-interface/evidence/native-source-reviewed.png",
+          "sha256": "70eb1ab4d42d34da49ac58c1c9f15a90d7635541912facbe8bf08ac595757f92",
+          "logicalBytes": 129219,
+          "allocatedBytes": 131072,
+          "type": "visual"
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "files": 39,
+    "reports": 3,
+    "visuals": 34,
+    "evidenceIndexes": 2,
+    "logicalBytes": 3912608,
+    "allocatedBytes": 3981312,
+    "reclaimedAllocatedBytes": 3981312
+  }
+}

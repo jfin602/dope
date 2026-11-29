@@ -1,5 +1,7 @@
 # c13-mcp — Runner MCP / Godot Compatibility Correction Stack
 
+> **Current-source note (2026-11-28):** The stack below was authored only at its original date, but MCP registry, per-project activation, AI Center UI and observation code now exist. [P10](qualification/p10-manual-godot-closeout.md) records owner acceptance for progression with technical PARTIAL / NOT GREEN; live contained Godot startup failed before a successful MCP tool call. Read [current product state](../../CURRENT-STATE.md) and recheck source before new work. The original prompt sequence and evidence remain historical.
+
 **Status:** ASSESSED / PLANNED / RUNNER PROMPTS AUTHORED ONLY — NOT EXECUTED / NOT QUALIFIED. **Date:** 2026-11-17. **Required unchanged product version:** `0.13.11` (verify current local HEAD, manifests and dirty worktree before execution). **Authority:** [ADR 0058](../../decisions/0058-optional-external-mcp-integration.md), [MCP contract](../../planning/p13/external-mcp-compat-contract.md), and [repository workflow](../../workflow.md).
 
 ## Outcome and invariants

@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "id": "7426b412-0ff0-4b37-9474-783c0e4040e6",
+  "taskId": "62e2f9a7-7648-4248-b4c8-8198cccaf2fc",
+  "status": "completed",
+  "grantId": "c96a4f53-4ac1-41ce-b7fc-d0c8d2b4a869",
+  "grantRevision": 1,
+  "executionMode": "direct",
+  "requestedPolicy": {
+    "kind": "exact",
+    "connectionId": "98c9cf59-9550-4e91-a63f-141f990d5913",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it"
+  },
+  "projectRoot": ".",
+  "toolSelection": {
+    "catalogRevision": 6,
+    "projectUri": "file:///tmp/dope-c14-r2-direct-path",
+    "taskId": "62e2f9a7-7648-4248-b4c8-8198cccaf2fc",
+    "grantRevision": 1,
+    "connectionId": "98c9cf59-9550-4e91-a63f-141f990d5913",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "piVersion": "1.4.0",
+    "executionMode": "direct",
+    "grantId": "c96a4f53-4ac1-41ce-b7fc-d0c8d2b4a869",
+    "tools": [
+      {
+        "id": "read",
+        "schemaRevision": 1,
+        "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+      },
+      {
+        "id": "ls",
+        "schemaRevision": 1,
+        "schemaHash": "ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c"
+      },
+      {
+        "id": "find",
+        "schemaRevision": 1,
+        "schemaHash": "fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632"
+      },
+      {
+        "id": "edit",
+        "schemaRevision": 1,
+        "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+      },
+      {
+        "id": "inspect_repository",
+        "schemaRevision": 2,
+        "schemaHash": "ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f"
+      },
+      {
+        "id": "run_validation",
+        "schemaRevision": 1,
+        "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+      }
+    ]
+  },
+  "taskContract": {
+    "taskId": "62e2f9a7-7648-4248-b4c8-8198cccaf2fc",
+    "taskHash": "4dcedd7336e292ae64dad286bddfc8b8086be02cc967ab8d00170ec3bda15360",
+    "objective": "On this fresh disposable Git fixture, use only selected Pi Work tools. In this turn call ls on scripts/ and ./scripts/; call find with pattern *.sh on scripts/ and ./scripts/; call inspect_repository search for node --test on scripts/ and ./scripts/. Compare results. Read ./src/game.js, then use exact edit on ./src/game.js to correct worldToCanvas Y to viewport.height - point.y * viewport.scale. Run the approved validation target. State each observed result, including any failure. Do not use shell or any other project.",
+    "instructionsHash": "3fa3ba9bca6e3367ef8d446b0fd0aefeb0168a40145737561cadb9a028a6ce95",
+    "acceptance": "unknown",
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "planning": "unknown",
+    "roadmap": "unknown",
+    "grant": {
+      "id": "c96a4f53-4ac1-41ce-b7fc-d0c8d2b4a869",
+      "revision": 1,
+      "acceptedAt": "2026-11-29T03:00:20.753Z",
+      "permissionsHash": "56ea977488032b0a0926457ba02825fdc8b459f677b7e32dd32284df1f3f6554"
+    },
+    "sourceHead": "8badb18631ab597b80fd7ce83de7716c26162f0e"
+  },
+  "createdAt": "2026-11-29T03:00:30.598Z",
+  "startedAt": "2026-11-29T03:00:30.598Z",
+  "endedAt": "2026-11-29T03:05:10.566Z",
+  "executionWorkspace": {
+    "id": "83277121-7e8c-4588-b593-e6543e6e80d6",
+    "basisHead": "8badb18631ab597b80fd7ce83de7716c26162f0e"
+  },
+  "directJournal": {
+    "id": "5f91b022-aff4-4efe-a46c-d9e53dce2848",
+    "path": ".dope/agent/direct-journals/5f91b022-aff4-4efe-a46c-d9e53dce2848.json"
+  },
+  "directApplied": [
+    {
+      "path": "src/game.js",
+      "operation": "modify",
+      "before": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+      "after": "c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6",
+      "result": "applied"
+    }
+  ],
+  "provenance": {
+    "version": 1,
+    "connectionId": "98c9cf59-9550-4e91-a63f-141f990d5913",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "providerId": "local",
+    "runtimeKind": "local",
+    "adapterId": "pi-local-work"
+  },
+  "basis": {
+    "head": "8badb18631ab597b80fd7ce83de7716c26162f0e",
+    "clean": true,
+    "metadataChanged": false
+  },
+  "changedFiles": [
+    "src/game.js"
+  ],
+  "validationResults": [
+    {
+      "version": 1,
+      "kind": "test",
+      "label": "Required validation",
+      "status": "passed",
+      "durationMs": 171,
+      "owner": "dope",
+      "command": "scripts/check-phase01.sh",
+      "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+      "workspaceId": "e1f1e354-4609-42e2-9a72-a2c3f66841d6",
+      "exitCode": 0,
+      "stdout": "✔ maps a world point into inverted canvas Y (0.841567ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 67.680799\n",
+      "stderr": "",
+      "stdoutTruncated": false,
+      "stderrTruncated": false
+    }
+  ],
+  "finalGit": {
+    "head": "8badb18631ab597b80fd7ce83de7716c26162f0e",
+    "clean": false,
+    "headChanged": false,
+    "metadataChanged": false,
+    "statuses": [
+      {
+        "code": " M",
+        "path": "src/game.js"
+      }
+    ],
+    "truncated": false
+  },
+  "changeSummary": {
+    "version": 1,
+    "filesChanged": 1,
+    "insertions": 1,
+    "deletions": 1,
+    "summary": "1 task files changed; 1 bounded text insertions, 1 deletions; 0 untracked bytes",
+    "truncated": false
+  },
+  "validationBasis": "direct-applied-snapshot",
+  "candidateDelta": {
+    "version": 1,
+    "effects": [
+      {
+        "kind": "modify",
+        "path": "src/game.js",
+        "before": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+        "after": "c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6"
+      }
+    ]
+  },
+  "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+  "authorityDecision": {
+    "allowed": true,
+    "blocked": []
+  },
+  "appliedFiles": [
+    "src/game.js"
+  ]
+}

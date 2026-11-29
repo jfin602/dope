@@ -1,0 +1,60 @@
+{
+  "fixture": "/tmp/dope-c14-r3-recovery-conflict",
+  "runId": "9b2219c4-0d91-4573-b5a0-d68530c6efe0",
+  "taskId": "dc2c525b-53ca-4015-9af1-2231fbe4928f",
+  "grantId": "b47f54bb-6fa4-4911-a1cf-674e2183572b",
+  "status": "cancelled",
+  "mode": "direct",
+  "requested": 2,
+  "terminal": 2,
+  "directApplied": [
+    {
+      "path": "src/game.js",
+      "operation": "modify",
+      "before": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+      "after": "c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6",
+      "result": "applied"
+    }
+  ],
+  "validationResults": [
+    {
+      "version": 1,
+      "kind": "test",
+      "label": "Required validation",
+      "status": "cancelled",
+      "owner": "dope",
+      "command": "scripts/check-phase01.sh",
+      "reason": "Validation cancelled"
+    }
+  ],
+  "externalOwnerMarker": "owner-after-stop: keep this external fixture change.",
+  "sourceSha256AfterOwnerEditAndGuardedRevert": "ae14d3e9dc778ec6aebc2d5ed3ad51f1453fb62de14c6bc0fecf48daca9b6ca2",
+  "canarySha256": "8ce5abc6f54b317e986efd2edeaa6d906f8f66d9a7f0b0c0c2705b02e2c6deeb",
+  "gitDiff": "diff --git a/src/game.js b/src/game.js\nindex 486d0b3..79de5f6 100644\n--- a/src/game.js\n+++ b/src/game.js\n@@ -1,5 +1,5 @@\n export function worldToCanvas(point, viewport) {\n-  return { x: point.x * viewport.scale, y: point.y };\n+  return { x: point.x * viewport.scale, y: viewport.height - point.y * viewport.scale };\n }\n \n const canvas = typeof document === 'undefined' ? null : document.getElementById('game');\n@@ -13,3 +13,5 @@ if (canvas) {\n   ctx.fillStyle = '#d92323';\n   ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\n }\n+\n+// owner-after-stop: keep this external fixture change.\n",
+  "calls": [
+    {
+      "requestedAt": "2026-11-29T04:02:59.851Z",
+      "tool": "read",
+      "rawArguments": {
+        "path": "./src/game.js"
+      },
+      "terminalAt": "2026-11-29T04:03:00.314Z",
+      "terminalPhase": "completed"
+    },
+    {
+      "requestedAt": "2026-11-29T04:03:07.316Z",
+      "tool": "edit",
+      "rawArguments": {
+        "edits": [
+          {
+            "newText": "y: viewport.height - point.y * viewport.scale",
+            "oldText": "y: point.y"
+          }
+        ],
+        "path": "./src/game.js"
+      },
+      "terminalAt": "2026-11-29T04:03:07.729Z",
+      "terminalPhase": "completed"
+    }
+  ]
+}

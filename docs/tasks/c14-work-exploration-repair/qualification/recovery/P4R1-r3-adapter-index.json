@@ -1,0 +1,337 @@
+[
+  {
+    "label": "path-positive",
+    "tier": "deterministic adapter injection; no real model or browser",
+    "sourceHead": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "project": "/tmp/dope-c14-p4r1-inject-path-positive-65040926",
+    "executionRoot": "/tmp/dope-execution-475wvB/work",
+    "mode": "direct",
+    "selected": [
+      "read",
+      "ls",
+      "find",
+      "inspect_repository"
+    ],
+    "grantId": "audit-grant-path-positive",
+    "schemaRevision": 6,
+    "piVersion": "1.4.0",
+    "replies": [
+      {
+        "id": 1,
+        "name": "ls",
+        "input": "{\"path\":\"scripts/\"}",
+        "status": "completed",
+        "output": "check-phase01.sh"
+      },
+      {
+        "id": 2,
+        "name": "ls",
+        "input": "{\"path\":\"./scripts/\"}",
+        "status": "completed",
+        "output": "check-phase01.sh"
+      },
+      {
+        "id": 3,
+        "name": "ls",
+        "input": "exact-workspace-absolute-scripts-slash",
+        "status": "completed",
+        "output": "check-phase01.sh"
+      },
+      {
+        "id": 4,
+        "name": "find",
+        "input": "{\"path\":\"scripts/\",\"pattern\":\"*.sh\"}",
+        "status": "completed",
+        "output": "{\"exists\":true,\"results\":[\"check-phase01.sh\"]}"
+      },
+      {
+        "id": 5,
+        "name": "find",
+        "input": "{\"path\":\"./scripts/\",\"pattern\":\"*.sh\"}",
+        "status": "completed",
+        "output": "{\"exists\":true,\"results\":[\"check-phase01.sh\"]}"
+      },
+      {
+        "id": 6,
+        "name": "find",
+        "input": "exact-workspace-absolute-scripts-slash",
+        "status": "completed",
+        "output": "{\"exists\":true,\"results\":[\"check-phase01.sh\"]}"
+      },
+      {
+        "id": 7,
+        "name": "inspect_repository",
+        "input": "{\"operation\":\"search\",\"query\":\"node --test\",\"path\":\"scripts/\"}",
+        "status": "completed",
+        "output": "{\"results\":[\"scripts/check-phase01.sh:3:node --test test/coordinates.test.mjs\"],\"truncated\":false,\"scannedFiles\":1}"
+      },
+      {
+        "id": 8,
+        "name": "inspect_repository",
+        "input": "{\"operation\":\"search\",\"query\":\"node --test\",\"path\":\"./scripts/\"}",
+        "status": "completed",
+        "output": "{\"results\":[\"scripts/check-phase01.sh:3:node --test test/coordinates.test.mjs\"],\"truncated\":false,\"scannedFiles\":1}"
+      },
+      {
+        "id": 9,
+        "name": "inspect_repository",
+        "input": "exact-workspace-absolute-scripts-slash",
+        "status": "completed",
+        "output": "{\"results\":[\"scripts/check-phase01.sh:3:node --test test/coordinates.test.mjs\"],\"truncated\":false,\"scannedFiles\":1}"
+      },
+      {
+        "id": 10,
+        "name": "read",
+        "input": "{\"path\":\"./src/game.js\"}",
+        "status": "completed",
+        "output": "export function worldToCanvas(point, viewport) {\n  return { x: point.x * viewport.scale, y: point.y };\n}\n\nconst canvas = typeof document === 'undefined' ? null : document.getElementById('game');\nif (canvas) {\n  const ctx = canvas.getContext('2d');\n  const expected = { x: 40, y: 92 };\n  const actual = worldToCanvas({ x: 20, y: 4 }, { height: 100, scale: 2 });\n  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 200, 100);\n  ctx.strokeStyle = '#16803a'; ctx.lineWidth = 3;\n  ctx.beginPath(); ctx.arc(expected.x, expected.y, 6, 0, Math.PI * 2); ctx.stroke();\n  ctx.fillStyle = '#d92323';\n  ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\n}\n"
+      },
+      {
+        "id": 11,
+        "name": "find",
+        "input": "{\"pattern\":\"*.ts\"}",
+        "status": "completed",
+        "output": "{\"exists\":true,\"results\":[]}"
+      },
+      {
+        "id": 12,
+        "name": "find",
+        "input": "{\"path\":\"empty\",\"pattern\":\"*\"}",
+        "status": "completed",
+        "output": "{\"exists\":true,\"results\":[]}"
+      },
+      {
+        "id": 13,
+        "name": "find",
+        "input": "{\"path\":\"missing\",\"pattern\":\"*\"}",
+        "status": "completed",
+        "output": "{\"exists\":false,\"results\":[]}"
+      },
+      {
+        "id": 14,
+        "name": "find",
+        "input": "{\"pattern\":\"ignored.txt\"}",
+        "status": "completed",
+        "output": "{\"exists\":true,\"results\":[]}"
+      },
+      {
+        "id": 15,
+        "name": "find",
+        "input": "{\"pattern\":\"many/*.txt\",\"limit\":1}",
+        "status": "completed",
+        "output": "{\"exists\":true,\"results\":[\"many/file-0000.txt\"]}"
+      },
+      {
+        "id": 16,
+        "name": "find",
+        "input": "{\"pattern\":\"many/*.txt\",\"limit\":1000}",
+        "status": "completed",
+        "output": "{\"exists\":true,\"results\":[\"many/file-0000.txt\",\"many/file-0001.txt\",\"many/file-0002.txt\",\"many/file-0003.txt\",\"many/file-0004.txt\",\"many/file-0005.txt\",\"many/file-0006.txt\",\"many/file-0007.txt\",\"many/file-0008.txt\",\"many/file-0009.txt\",\"many/file-0010.txt\",\"many/file-0011.txt\",\"many/file-0012.txt\",\"many/file-0013.txt\",\"many/file-0014.txt\",\"many/file-0015.txt\",\"many/file-0016.txt\",\"many/file-0017.txt\",\"many/file-0018.txt\",\"many/file-0019.txt\",\"many/file-0020.txt\",\"many/file-0021.txt\",\"many/file-0022.txt\",\"many/file-0023.txt\",\"many/file-0024.txt\",\"many/file-0025.txt\",\"many/file-0026.txt\",\"many/file-0027.txt\",\"many/file-0028.txt\",\"many/file-0029.txt\",\"many/file-0030.txt\",\"many/file-0031.txt\",\"many/file-0032.txt\",\"many/file-0033.txt\",\"many/file-0034.txt\",\"many/file-0035.txt\",\"many/file-0036.txt\",\"many/file-0037.txt\",\"many/file-0038.txt\",\"many/file-0039.txt\",\"many/file-0040.txt\",\"many/file-0041.txt\",\"many/file-0042.txt\",\"many/file-0043.txt\",\"many/file-0044.txt\",\"many/file-0045.txt\",\"many/file-0046.txt\",\"many/file-0047.txt\",\"many/file-0048.txt\",\"many/file-0049.txt\",\"many/file-0050.txt\",\"many/file-0051.txt\",\"many/file-0052.txt\",\"many/file-0053.txt\",\"many/file-0054.txt\",\"many/file-0055.txt\",\"many/file-0056.txt\",\"many/file-0057.txt\",\"many/file-0058.txt\",\"many/file-0059.txt\",\"many/file-0060.txt\",\"many/file-0061.txt\",\"many/file-0062.txt\",\"many/file-0063.txt\",\"many/file-0064.txt\",\"many/file-0065.txt\",\"many/file-0066.txt\",\"many/file-0067.txt\",\"many/file-0068.txt\",\"many/file-0069.txt\",\"many/file-0070.txt\",\"many/file-0071.txt\",\"many/file-0072.txt\",\"many/file-0073.txt\",\"many/file-0074.txt\",\"many/file-0075.txt\",\"many/file-0076.txt\",\"many/file-0077.txt\",\"many/file-0078.txt\",\"many/file-0079.txt\",\"many/file-0080.txt\",\"many/file-0081.txt\",\"many/file-0082.txt\",\"many/file-0083.txt\",\"many/file-0084.txt\",\"many/file-0085.txt\",\"many/file-0086.txt\",\"many/file-0087.txt\",\"many/file-0088.txt\",\"many/file-0089.txt\",\"many/file-0090.txt\",\"many/file-0091.txt\",\"many/file-0092.txt\",\"many/file-0093.txt\",\"many/file-0094.txt\",\"many/file-0095.txt\",\"many/file-0096.txt\",\"many/file-0097.txt\",\"many/file-0098.txt\",\"many/file-0099.txt\",\"many/file-0100.txt\",\"many/file-0101.txt\",\"many/file-0102.txt\",\"many/file-0103.txt\",\"many/file-0104.txt\",\"many/file-0105.txt\",\"many/file-0106.txt\",\"many/file-0107.txt\",\"many/file-0108.txt\",\"many/file-0109.txt\",\"many/file-0110.txt\",\"many/file-0111.txt\",\"many/file-0112.txt\",\"many/file-0113.txt\",\"many/file-0114.txt\",\"many/file-0115.txt\",\"many/file-0116.txt\",\"many/file-0117.txt\",\"many/file-0118.txt\",\"many/file-0119.txt\",\"many/file-0120.txt\",\"many/file-0121.txt\",\"many/file-0122.txt\",\"many/file-0123.txt\",\"many/file-0124.txt\",\"many/file-0125.txt\",\"many/file-0126.txt\",\"many/file-0127.txt\",\"many/file-0128.txt\",\"many/file-0129.txt\",\"many/file-0130.txt\",\"many/file-0131.txt\",\"many/file-0132.txt\",\"many/file-0133.txt\",\"many/file-0134.txt\",\"many/file-0135.txt\",\"many/file-0136.txt\",\"many/file-0137.txt\",\"many/file-0138.txt\",\"many/file-0139.txt\",\"many/file-0140.txt\",\"many/file-0141.txt\",\"many/file-0142.txt\",\"many/file-0143.txt\",\"many/file-0144.txt\",\"many/file-0145.txt\",\"many/file-0146.txt\",\"many/file-0147.txt\",\"many/file-0148.txt\",\"many/file-0149.txt\",\"many/file-0150.txt\",\"many/file-0151.txt\",\"many/file-0152.txt\",\"many/file-0153.txt\",\"many/file-0154.txt\",\"many/file-0155.txt\",\"many/file-0156.txt\",\"many/file-0157.txt\",\"many/file-0158.txt\",\"many/file-0159.txt\",\"many/file-0160.txt\",\"many/file-0161.txt\",\"many/file-0162.txt\",\"many/file-0163.txt\",\"many/file-0164.txt\",\"many/file-0165.txt\",\"many/file-0166.txt\",\"many/file-0167.txt\",\"many/file-0168.txt\",\"many/file-0169.txt\",\"many/file-0170.txt\",\"many/file-0171.txt\",\"many/file-0172.txt\",\"many/file-0173.txt\",\"many/file-0174.txt\",\"many/file-0175.txt\",\"many/file-0176.txt\",\"many/file-0177.txt\",\"many/file-0178.txt\",\"many/file-0179.txt\",\"many/file-0180.txt\",\"many/file-0181.txt\",\"many/file-0182.txt\",\"many/file-0183.txt\",\"many/file-0184.txt\",\"many/file-0185.txt\",\"many/file-0186.txt\",\"many/file-0187.txt\",\"many/file-0188.txt\",\"many/file-0189.txt\",\"many/file-0190.txt\",\"many/file-0191.txt\",\"many/file-0192.txt\",\"many/file-0193.txt\",\"many/file-0194.txt\",\"many/file-0195.txt\",\"many/file-0196.txt\",\"many/file-0197.txt\",\"many/file-0198.txt\",\"many/file-0199.txt\",\"many/file-0200.txt\",\"many/file-0201.txt\",\"many/file-0202.txt\",\"many/file-0203.txt\",\"many/file-0204.txt\",\"many/file-0205.txt\",\"many/file-0206.txt\",\"many/file-0207.txt\",\"many/file-0208.txt\",\"many/file-0209.txt\",\"many/file-0210.txt\",\"many/file-0211.txt\",\"many/file-0212.txt\",\"many/file-0213.txt\",\"many/file-0214.txt\",\"many/file-0215.txt\",\"many/file-0216.txt\",\"many/file-0217.txt\",\"many/file-0218.txt\",\"many/file-0219.txt\",\"many/file-0220.txt\",\"many/file-0221.txt\",\"many/file-0222.txt\",\"many/file-0223.txt\",\"many/file-0224.txt\",\"many/file-0225.txt\",\"many/file-0226.txt\",\"many/file-0227.txt\",\"many/file-0228.txt\",\"many/file-0229.txt\",\"many/file-0230.txt\",\"many/file-0231.txt\",\"many/file-0232.txt\",\"many/file-0233.txt\",\"many/file-0234.txt\",\"many/file-0235.txt\",\"many/file-0236.txt\",\"many/file-0237.txt\",\"many/file-0238.txt\",\"many/file-0239.txt\",\"many/file-0240.txt\",\"many/file-0241.txt\",\"many/file-0242.txt\",\"many/file-0243.txt\",\"many/file-0244.txt\",\"many/file-0245.txt\",\"many/file-0246.txt\",\"many/file-0247.txt\",\"many/file-0248.txt\",\"many/file-0249.txt\",\"many/file-0250.txt\",\"many/file-0251.txt\",\"many/file-0252.txt\",\"many/file-0253.txt\",\"many/file-0254.txt\",\"many/file-0255.txt\",\"many/file-0256.txt\",\"many/file-0257.txt\",\"many/file-0258.txt\",\"many/file-0259.txt\",\"many/file-0260.txt\",\"many/file-0261.txt\",\"many/file-0262.txt\",\"many/file-0263.txt\",\"many/file-0264.txt\",\"many/file-0265.txt\",\"many/file-0266.txt\",\"many/file-0267.txt\",\"many/file-0268.txt\",\"many/file-0269.txt\",\"many/file-0270.txt\",\"many/file-0271.txt\",\"many/file-0272.txt\",\"many/file-0273.txt\",\"many/file-0274.txt\",\"many/file-0275.txt\",\"many/file-0276.txt\",\"many/file-0277.txt\",\"many/file-0278.txt\",\"many/file-0279.txt\",\"many/file-0280.txt\",\"many/file-0281.txt\",\"many/file-0282.txt\",\"many/file-0283.txt\",\"many/file-0284.txt\",\"many/file-0285.txt\",\"many/file-0286.txt\",\"many/file-0287.txt\",\"many/file-0288.txt\",\"many/file-0289.txt\",\"many/file-0290.txt\",\"many/file-0291.txt\",\"many/file-0292.txt\",\"many/file-0293.txt\",\"many/file-0294.txt\",\"many/file-0295.txt\",\"many/file-0296.txt\",\"many/file-0297.txt\",\"many/file-0298.txt\",\"many/file-0299.txt\",\"many/file-0300.txt\",\"many/file-0301.txt\",\"many/file-0302.txt\",\"many/file-0303.txt\",\"many/file-0304.txt\",\"many/file-0305.txt\",\"many/file-0306.txt\",\"many/file-0307.txt\",\"many/file-0308.txt\",\"many/file-0309.txt\",\"many/file-0310.txt\",\"many/file-0311.txt\",\"many/file-0312.txt\",\"many/file-0313.txt\",\"many/file-0314.txt\",\"many/file-0315.txt\",\"many/file-0316.txt\",\"many/file-0317.txt\",\"many/file-0318.txt\",\"many/file-0319.txt\",\"many/file-0320.txt\",\"many/file-0321.txt\",\"many/file-0322.txt\",\"many/file-0323.txt\",\"many/file-0324.txt\",\"many/file-0325.txt\",\"many/file-0326.txt\",\"many/file-0327.txt\",\"many/file-0328.txt\",\"many/file-0329.txt\",\"many/file-0330.txt\",\"many/file-0331.txt\",\"many/file-0332.txt\",\"many/file-0333.txt\",\"many/file-0334.txt\",\"many/file-0335.txt\",\"many/file-0336.txt\",\"many/file-0337.txt\",\"many/file-0338.txt\",\"many/file-0339.txt\",\"many/file-0340.txt\",\"many/file-0341.txt\",\"many/file-0342.txt\",\"many/file-0343.txt\",\"many/file-0344.txt\",\"many/file-0345.txt\",\"many/file-0346.txt\",\"many/file-0347.txt\",\"many/file-0348.txt\",\"many/file-0349.txt\",\"many/file-0350.txt\",\"many/file-0351.txt\",\"many/file-0352.txt\",\"many/file-0353.txt\",\"many/file-0354.txt\",\"many/file-0355.txt\",\"many/file-0356.txt\",\"many/file-0357.txt\",\"many/file-0358.txt\",\"many/file-0359.txt\",\"many/file-0360.txt\",\"many/file-0361.txt\",\"many/file-0362.txt\",\"many/file-0363.txt\",\"many/file-0364.txt\",\"many/file-0365.txt\",\"many/file-0366.txt\",\"many/file-0367.txt\",\"many/file-0368.txt\",\"many/file-0369.txt\",\"many/file-0370.txt\",\"many/file-0371.txt\",\"many/file-0372.txt\",\"many/file-0373.txt\",\"many/file-0374.txt\",\"many/file-0375.txt\",\"many/file-0376.txt\",\"many/file-0377.txt\",\"many/file-0378.txt\",\"many/file-0379.txt\",\"many/file-0380.txt\",\"many/file-0381.txt\",\"many/file-0382.txt\",\"many/file-0383.txt\",\"many/file-0384.txt\",\"many/file-0385.txt\",\"many/file-0386.txt\",\"many/file-0387.txt\",\"many/file-0388.txt\",\"many/file-0389.txt\",\"many/file-0390.txt\",\"many/file-0391.txt\",\"many/file-0392.txt\",\"many/file-0393.txt\",\"many/file-0394.txt\",\"many/file-0395.txt\",\"many/file-0396.txt\",\"many/file-0397.txt\",\"many/file-0398.txt\",\"many/file-0399.txt\",\"many/file-0400.txt\",\"many/file-0401.txt\",\"many/file-0402.txt\",\"many/file-0403.txt\",\"many/file-0404.txt\",\"many/file-0405.txt\",\"many/file-0406.txt\",\"many/file-0407.txt\",\"many/file-0408.txt\",\"many/file-0409.txt\",\"many/file-0410.txt\",\"many/file-0411.txt\",\"many/file-0412.txt\",\"many/file-0413.txt\",\"many/file-0414.txt\",\"many/file-0415.txt\",\"many/file-0416.txt\",\"many/file-0417.txt\",\"many/file-0418.txt\",\"many/file-0419.txt\",\"many/file-0420.txt\",\"many/file-0421.txt\",\"many/file-0422.txt\",\"many/file-0423.txt\",\"many/file-0424.txt\",\"many/file-0425.txt\",\"many/file-0426.txt\",\"many/file-0427.txt\",\"many/file-0428.txt\",\"many/file-0429.txt\",\"many/file-0430.txt\",\"many/file-0431.txt\",\"many/file-0432.txt\",\"many/file-0433.txt\",\"many/file-0434.txt\",\"many/file-0435.txt\",\"many/file-0436.txt\",\"many/file-0437.txt\",\"many/file-0438.txt\",\"many/file-0439.txt\",\"many/file-0440.txt\",\"many/file-0441.txt\",\"many/file-0442.txt\",\"many/file-0443.txt\",\"many/file-0444.txt\",\"many/file-0445.txt\",\"many/file-0446.txt\",\"many/file-0447.txt\",\"many/file-0448.txt\",\"many/file-0449.txt\",\"many/file-0450.txt\",\"many/file-0451.txt\",\"many/file-0452.txt\",\"many/file-0453.txt\",\"many/file-0454.txt\",\"many/file-0455.txt\",\"many/file-0456.txt\",\"many/file-0457.txt\",\"many/file-0458.txt\",\"many/file-0459.txt\",\"many/file-0460.txt\",\"many/file-0461.txt\",\"many/file-0462.txt\",\"many/file-0463.txt\",\"many/file-0464.txt\",\"many/file-0465.txt\",\"many/file-0466.txt\",\"many/file-0467.txt\",\"many/file-0468.txt\",\"many/file-0469.txt\",\"many/file-0470.txt\",\"many/file-0471.txt\",\"many/file-0472.txt\",\"many/file-0473.txt\",\"many/file-0474.txt\",\"many/file-0475.txt\",\"many/file-0476.txt\",\"many/file-0477.txt\",\"many/file-0478.txt\",\"many/file-0479.txt\",\"many/file-0480.txt\",\"many/file-0481.txt\",\"many/file-0482.txt\",\"many/file-0483.txt\",\"many/file-0484.txt\",\"many/file-0485.txt\",\"many/file-0486.txt\",\"many/file-0487.txt\",\"many/file-0488.txt\",\"many/file-0489.txt\",\"many/file-0490.txt\",\"many/file-0491.txt\",\"many/file-0492.txt\",\"many/file-0493.txt\",\"many/file-0494.txt\",\"many/file-0495.txt\",\"many/file-0496.txt\",\"many/file-0497.txt\",\"many/file-0498.txt\",\"many/file-0499.txt\",\"many/file-0500.txt\",\"many/file-0501.txt\",\"many/file-0502.txt\",\"many/file-0503.txt\",\"many/file-0504.txt\",\"many/file-0505.txt\",\"many/file-0506.txt\",\"many/file-0507.txt\",\"many/file-0508.txt\",\"many/file-0509.txt\",\"many/file-0510.txt\",\"many/file-0511.txt\",\"many/file-0512.txt\",\"many/file-0513.txt\",\"many/file-0514.txt\",\"many/file-0515.txt\",\"many/file-0516.txt\",\"many/file-0517.txt\",\"many/file-0518.txt\",\"many/file-0519.txt\",\"many/file-0520.txt\",\"many/file-0521.txt\",\"many/file-0522.txt\",\"many/file-0523.txt\",\"many/file-0524.txt\",\"many/file-0525.txt\",\"many/file-0526.txt\",\"many/file-0527.txt\",\"many/file-0528.txt\",\"many/file-0529.txt\",\"many/file-0530.txt\",\"many/file-0531.txt\",\"many/file-0532.txt\",\"many/file-0533.txt\",\"many/file-0534.txt\",\"many/file-0535.txt\",\"many/file-0536.txt\",\"many/file-0537.txt\",\"many/file-0538.txt\",\"many/file-0539.txt\",\"many/file-0540.txt\",\"many/file-0541.txt\",\"many/file-0542.txt\",\"many/file-0543.txt\",\"many/file-0544.txt\",\"many/file-0545.txt\",\"many/file-0546.txt\",\"many/file-0547.txt\",\"many/file-0548.txt\",\"many/file-0549.txt\",\"many/file-0550.txt\",\"many/file-0551.txt\",\"many/file-0552.txt\",\"many/file-0553.txt\",\"many/file-0554.txt\",\"many/file-0555.txt\",\"many/file-0556.txt\",\"many/file-0557.txt\",\"many/file-0558.txt\",\"many/file-0559.txt\",\"many/file-0560.txt\",\"many/file-0561.txt\",\"many/file-0562.txt\",\"many/file-0563.txt\",\"many/file-0564.txt\",\"many/file-0565.txt\",\"many/file-0566.txt\",\"many/file-0567.txt\",\"many/file-0568.txt\",\"many/file-0569.txt\",\"many/file-0570.txt\",\"many/file-0571.txt\",\"many/file-0572.txt\",\"many/file-0573.txt\",\"many/file-0574.txt\",\"many/file-0575.txt\",\"many/file-0576.txt\",\"many/file-0577.txt\",\"many/file-0578.txt\",\"many/file-0579.txt\",\"many/file-0580.txt\",\"many/file-0581.txt\",\"many/file-0582.txt\",\"many/file-0583.txt\",\"many/file-0584.txt\",\"many/file-0585.txt\",\"many/file-0586.txt\",\"many/file-0587.txt\",\"many/file-0588.txt\",\"many/file-0589.txt\",\"many/file-0590.txt\",\"many/file-0591.txt\",\"many/file-0592.txt\",\"many/file-0593.txt\",\"many/file-0594.txt\",\"many/file-0595.txt\",\"many/file-0596.txt\",\"many/file-0597.txt\",\"many/file-0598.txt\",\"many/file-0599.txt\",\"many/file-0600.txt\",\"many/file-0601.txt\",\"many/file-0602.txt\",\"many/file-0603.txt\",\"many/file-0604.txt\",\"many/file-0605.txt\",\"many/file-0606.txt\",\"many/file-0607.txt\",\"many/file-0608.txt\",\"many/file-0609.txt\",\"many/file-0610.txt\",\"many/file-0611.txt\",\"many/file-0612.txt\",\"many/file-0613.txt\",\"many/file-0614.txt\",\"many/file-0615.txt\",\"many/file-0616.txt\",\"many/file-0617.txt\",\"many/file-0618.txt\",\"many/file-0619.txt\",\"many/file-0620.txt\",\"many/file-0621.txt\",\"many/file-0622.txt\",\"many/file-0623.txt\",\"many/file-0624.txt\",\"many/file-0625.txt\",\"many/file-0626.txt\",\"many/file-0627.txt\",\"many/file-0628.txt\",\"many/file-0629.txt\",\"many/file-0630.txt\",\"many/file-0631.txt\",\"many/file-0632.txt\",\"many/file-0633.txt\",\"many/file-0634.txt\",\"many/file-0635.txt\",\"many/file-0636.txt\",\"many/file-0637.txt\",\"many/file-0638.txt\",\"many/file-0639.txt\",\"many/file-0640.txt\",\"many/file-0641.txt\",\"many/file-0642.txt\",\"many/file-0643.txt\",\"many/file-0644.txt\",\"many/file-0645.txt\",\"many/file-0646.txt\",\"many/file-0647.txt\",\"many/file-0648.txt\",\"many/file-0649.txt\",\"many/file-0650.txt\",\"many/file-0651.txt\",\"many/file-0652.txt\",\"many/file-0653.txt\",\"many/file-0654.txt\",\"many/file-0655.txt\",\"many/file-0656.txt\",\"many/file-0657.txt\",\"many/file-0658.txt\",\"many/file-0659.txt\",\"many/file-0660.txt\",\"many/file-0661.txt\",\"many/file-0662.txt\",\"many/file-0663.txt\",\"many/file-0664.txt\",\"many/file-0665.txt\",\"many/file-0666.txt\",\"many/file-0667.txt\",\"many/file-0668.txt\",\"many/file-0669.txt\",\"many/file-0670.txt\",\"many/file-0671.txt\",\"many/file-0672.txt\",\"many/file-0673.txt\",\"many/file-0674.txt\",\"many/file-0675.txt\",\"many/file-0676.txt\",\"many/file-0677.txt\",\"many/file-0678.txt\",\"many/file-0679.txt\",\"many/file-0680.txt\",\"many/file-0681.txt\",\"many/file-0682.txt\",\"many/file-0683.txt\",\"many/file-0684.txt\",\"many/file-0685.txt\",\"many/file-0686.txt\",\"many/file-0687.txt\",\"many/file-0688.txt\",\"many/file-0689.txt\",\"many/file-0690.txt\",\"many/file-0691.txt\",\"many/file-0692.txt\",\"many/file-0693.txt\",\"many/file-0694.txt\",\"many/file-0695.txt\",\"many/file-0696.txt\",\"many/file-0697.txt\",\"many/file-0698.txt\",\"many/file-0699.txt\",\"many/file-0700.txt\",\"many/file-0701.txt\",\"many/file-0702.txt\",\"many/file-0703.txt\",\"many/file-0704.txt\",\"many/file-0705.txt\",\"many/file-0706.txt\",\"many/file-0707.txt\",\"many/file-0708.txt\",\"many/file-0709.txt\",\"many/file-0710.txt\",\"many/file-0711.txt\",\"many/file-0712.txt\",\"many/file-0713.txt\",\"many/file-0714.txt\",\"many/file-0715.txt\",\"many/file-0716.txt\",\"many/file-0717.txt\",\"many/file-0718.txt\",\"many/file-0719.txt\",\"many/file-0720.txt\",\"many/file-0721.txt\",\"many/file-0722.txt\",\"many/file-0723.txt\",\"many/file-0724.txt\",\"many/file-0725.txt\",\"many/file-0726.txt\",\"many/file-0727.txt\",\"many/file-0728.txt\",\"many/file-0729.txt\",\"many/file-0730.txt\",\"many/file-0731.txt\",\"many/file-0732.txt\",\"many/file-0733.txt\",\"many/file-0734.txt\",\"many/file-0735.txt\",\"many/file-0736.txt\",\"many/file-0737.txt\",\"many/file-0738.txt\",\"many/file-0739.txt\",\"many/file-0740.txt\",\"many/file-0741.txt\",\"many/file-0742.txt\",\"many/file-0743.txt\",\"many/file-0744.txt\",\"many/file-0745.txt\",\"many/file-0746.txt\",\"many/file-0747.txt\",\"many/file-0748.txt\",\"many/file-0749.txt\",\"many/file-0750.txt\",\"many/file-0751.txt\",\"many/file-0752.txt\",\"many/file-0753.txt\",\"many/file-0754.txt\",\"many/file-0755.txt\",\"many/file-0756.txt\",\"many/file-0757.txt\",\"many/file-0758.txt\",\"many/file-0759.txt\",\"many/file-0760.txt\",\"many/file-0761.txt\",\"many/file-0762.txt\",\"many/file-0763.txt\",\"many/file-0764.txt\",\"many/file-0765.txt\",\"many/file-0766.txt\",\"many/file-0767.txt\",\"many/file-0768.txt\",\"many/file-0769.txt\",\"many/file-0770.txt\",\"many/file-0771.txt\",\"many/file-0772.txt\",\"many/file-0773.txt\",\"many/file-0774.txt\",\"many/file-0775.txt\",\"many/file-0776.txt\",\"many/file-0777.txt\",\"many/file-0778.txt\",\"many/file-0779.txt\",\"many/file-0780.txt\",\"many/file-0781.txt\",\"many/file-0782.txt\",\"many/file-0783.txt\",\"many/file-0784.txt\",\"many/file-0785.txt\",\"many/file-0786.txt\",\"many/file-0787.txt\",\"many/file-0788.txt\",\"many/file-0789.txt\",\"many/file-0790.txt\",\"many/file-0791.txt\",\"many/file-0792.txt\",\"many/file-0793.txt\",\"many/file-0794.txt\",\"many/file-0795.txt\",\"many/file-0796.txt\",\"many/file-0797.txt\",\"many/file-0798.txt\",\"many/file-0799.txt\",\"many/file-0800.txt\",\"many/file-0801.txt\",\"many/file-0802.txt\",\"many/file-0803.txt\",\"many/file-0804.txt\",\"many/file-0805.txt\",\"many/file-0806.txt\",\"many/file-0807.txt\",\"many/file-0808.txt\",\"many/file-0809.txt\",\"many/file-0810.txt\",\"many/file-0811.txt\",\"many/file-0812.txt\",\"many/file-0813.txt\",\"many/file-0814.txt\",\"many/file-0815.txt\",\"many/file-0816.txt\",\"many/file-0817.txt\",\"many/file-0818.txt\",\"many/file-0819.txt\",\"many/file-0820.txt\",\"many/file-0821.txt\",\"many/file-0822.txt\",\"many/file-0823.txt\",\"many/file-0824.txt\",\"many/file-0825.txt\",\"many/file-0826.txt\",\"many/file-0827.txt\",\"many/file-0828.txt\",\"many/file-0829.txt\",\"many/file-0830.txt\",\"many/file-0831.txt\",\"many/file-0832.txt\",\"many/file-0833.txt\",\"many/file-0834.txt\",\"many/file-0835.txt\",\"many/file-0836.txt\",\"many/file-0837.txt\",\"many/file-0838.txt\",\"many/file-0839.txt\",\"many/file-0840.txt\",\"many/file-0841.txt\",\"many/file-0842.txt\",\"many/file-0843.txt\",\"many/file-0844.txt\",\"many/file-0845.txt\",\"many/file-0846.txt\",\"many/file-0847.txt\",\"many/file-0848.txt\",\"many/file-0849.txt\",\"many/file-0850.txt\",\"many/file-0851.txt\",\"many/file-0852.txt\",\"many/file-0853.txt\",\"many/file-0854.txt\",\"many/file-0855.txt\",\"many/file-0856.txt\",\"many/file-0857.txt\",\"many/file-0858.txt\",\"many/file-0859.txt\",\"many/file-0860.txt\",\"many/file-0861.txt\",\"many/file-0862.txt\",\"many/file-0863.txt\",\"many/file-0864.txt\",\"many/file-0865.txt\",\"many/file-0866.txt\",\"many/file-0867.txt\",\"many/file-0868.txt\",\"many/file-0869.txt\",\"many/file-0870.txt\",\"many/file-0871.txt\",\"many/file-0872.txt\",\"many/file-0873.txt\",\"many/file-0874.txt\",\"many/file-0875.txt\",\"many/file-0876.txt\",\"many/file-0877.txt\",\"many/file-0878.txt\",\"many/file-0879.txt\",\"many/file-0880.txt\",\"many/file-0881.txt\",\"many/file-0882.txt\",\"many/file-0883.txt\",\"many/file-0884.txt\",\"many/file-0885.txt\",\"many/file-0886.txt\",\"many/file-0887.txt\",\"many/file-0888.txt\",\"many/file-0889.txt\",\"many/file-0890.txt\",\"many/file-0891.txt\",\"many/file-0892.txt\",\"many/file-0893.txt\",\"many/file-0894.txt\",\"many/file-0895.txt\",\"many/file-0896.txt\",\"many/file-0897.txt\",\"many/file-0898.txt\",\"many/file-0899.txt\",\"many/file-0900.txt\",\"many/file-0901.txt\",\"many/file-0902.txt\",\"many/file-0903.txt\",\"many/file-0904.txt\",\"many/file-0905.txt\",\"many/file-0906.txt\",\"many/file-0907.txt\",\"many/file-0908.txt\",\"many/file-0909.txt\",\"many/file-0910.txt\",\"many/file-0911.txt\",\"many/file-0912.txt\",\"many/file-0913.txt\",\"many/file-0914.txt\",\"many/file-0915.txt\",\"many/file-0916.txt\",\"many/file-0917.txt\",\"many/file-0918.txt\",\"many/file-0919.txt\",\"many/file-0920.txt\",\"many/file-0921.txt\",\"many/file-0922.txt\",\"many/file-0923.txt\",\"many/file-0924.txt\",\"many/file-0925.txt\",\"many/file-0926.txt\",\"many/file-0927.txt\",\"many/file-0928.txt\",\"many/file-0929.txt\",\"many/file-0930.txt\",\"many/file-0931.txt\",\"many/file-0932.txt\",\"many/file-0933.txt\",\"many/file-0934.txt\",\"many/file-0935.txt\",\"many/file-0936.txt\",\"many/file-0937.txt\",\"many/file-0938.txt\",\"many/file-0939.txt\",\"many/file-0940.txt\",\"many/file-0941.txt\",\"many/file-0942.txt\",\"many/file-0943.txt\",\"many/file-0944.txt\",\"many/file-0945.txt\",\"many/file-0946.txt\",\"many/file-0947.txt\",\"many/file-0948.txt\",\"many/file-0949.txt\",\"many/file-0950.txt\",\"many/file-0951.txt\",\"many/file-0952.txt\",\"many/file-0953.txt\",\"many/file-0954.txt\",\"many/file-0955.txt\",\"many/file-0956.txt\",\"many/file-0957.txt\",\"many/file-0958.txt\",\"many/file-0959.txt\",\"many/file-0960.txt\",\"many/file-0961.txt\",\"many/file-0962.txt\",\"many/file-0963.txt\",\"many/file-0964.txt\",\"many/file-0965.txt\",\"many/file-0966.txt\",\"many/file-0967.txt\",\"many/file-0968.txt\",\"many/file-0969.txt\",\"many/file-0970.txt\",\"many/file-0971.txt\",\"many/file-0972.txt\",\"many/file-0973.txt\",\"many/file-0974.txt\",\"many/file-0975.txt\",\"many/file-0976.txt\",\"many/file-0977.txt\",\"many/file-0978.txt\",\"many/file-0979.txt\",\"many/file-0980.txt\",\"many/file-0981.txt\",\"many/file-0982.txt\",\"many/file-0983.txt\",\"many/file-0984.txt\",\"many/file-0985.txt\",\"many/file-0986.txt\",\"many/file-0987.txt\",\"many/file-0988.txt\",\"many/file-0989.txt\",\"many/file-0990.txt\",\"many/file-0991.txt\",\"many/file-0992.txt\",\"many/file-0993.txt\",\"many/file-0994.txt\",\"many/file-0995.txt\",\"many/file-0996.txt\",\"many/file-0997.txt\",\"many/file-0998.txt\",\"many/file-0999.txt\"]}"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"path\":\"scripts\",\"kind\":\"ls\",\"outputBytes\":16,\"rawOutput\":\"check-phase01.sh\",\"modelOutput\":\"check-phase01.sh\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"path\":\"scripts\",\"kind\":\"ls\",\"outputBytes\":16,\"rawOutput\":\"check-phase01.sh\",\"modelOutput\":\"check-phase01.sh\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"path\":\"scripts\",\"kind\":\"ls\",\"outputBytes\":16,\"rawOutput\":\"check-phase01.sh\",\"modelOutput\":\"check-phase01.sh\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"pattern\":\"*.sh\",\"path\":\"scripts\",\"outputBytes\":46,\"rawOutput\":\"{\\\"exists\\\":true,\\\"results\\\":[\\\"check-phase01.sh\\\"]}\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"pattern\":\"*.sh\",\"path\":\"scripts\",\"outputBytes\":46,\"rawOutput\":\"{\\\"exists\\\":true,\\\"results\\\":[\\\"check-phase01.sh\\\"]}\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"pattern\":\"*.sh\",\"path\":\"scripts\",\"outputBytes\":46,\"rawOutput\":\"{\\\"exists\\\":true,\\\"results\\\":[\\\"check-phase01.sh\\\"]}\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"operation\":\"search\",\"path\":\"scripts\",\"outputBytes\":115,\"truncated\":false,\"rawOutput\":\"{\\\"results\\\":[\\\"scripts/check-phase01.sh:3:node --test test/coordinates.test.mjs\\\"],\\\"truncated\\\":false,\\\"scannedFiles\\\":1}\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"operation\":\"search\",\"path\":\"scripts\",\"outputBytes\":115,\"truncated\":false,\"rawOutput\":\"{\\\"results\\\":[\\\"scripts/check-phase01.sh:3:node --test test/coordinates.test.mjs\\\"],\\\"truncated\\\":false,\\\"scannedFiles\\\":1}\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"operation\":\"search\",\"path\":\"scripts\",\"outputBytes\":115,\"truncated\":false,\"rawOutput\":\"{\\\"results\\\":[\\\"scripts/check-phase01.sh:3:node --test test/coordinates.test.mjs\\\"],\\\"truncated\\\":false,\\\"scannedFiles\\\":1}\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"path\":\"src/game.js\",\"kind\":\"read\",\"outputBytes\":665,\"rawOutput\":\"export function worldToCanvas(point, viewport) {\\n  return { x: point.x * viewport.scale, y: point.y };\\n}\\n\\nconst canvas = typeof document === 'undefined' ? null : document.getElementById('game');\\nif (canvas) {\\n  const ctx = canvas.getContext('2d');\\n  const expected = { x: 40, y: 92 };\\n  const actual = worldToCanvas({ x: 20, y: 4 }, { height: 100, scale: 2 });\\n  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 200, 100);\\n  ctx.strokeStyle = '#16803a'; ctx.lineWidth = 3;\\n  ctx.beginPath(); ctx.arc(expected.x, expected.y, 6, 0, Math.PI * 2); ctx.stroke();\\n  ctx.fillStyle = '#d92323';\\n  ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\\n}\\n\",\"modelOutput\":\"export function worldToCanvas(point, viewport) {\\n  return { x: point.x * viewport.scale, y: point.y };\\n}\\n\\nconst canvas = typeof document === 'undefined' ? null : document.getElementById('game');\\nif (canvas) {\\n  const ctx = canvas.getContext('2d');\\n  const expected = { x: 40, y: 92 };\\n  const actual = worldToCanvas({ x: 20, y: 4 }, { height: 100, scale: 2 });\\n  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 200, 100);\\n  ctx.strokeStyle = '#16803a'; ctx.lineWidth = 3;\\n  ctx.beginPath(); ctx.arc(expected.x, expected.y, 6, 0, Math.PI * 2); ctx.stroke();\\n  ctx.fillStyle = '#d92323';\\n  ctx.beginPath(); ctx.arc(actual.x, actual.y, 4, 0, Math.PI * 2); ctx.fill();\\n}\\n\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"pattern\":\"*.ts\",\"path\":\".\",\"outputBytes\":28,\"rawOutput\":\"{\\\"exists\\\":true,\\\"results\\\":[]}\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"pattern\":\"*\",\"path\":\"empty\",\"outputBytes\":28,\"rawOutput\":\"{\\\"exists\\\":true,\\\"results\\\":[]}\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"pattern\":\"*\",\"path\":\"missing\",\"outputBytes\":29,\"rawOutput\":\"{\\\"exists\\\":false,\\\"results\\\":[]}\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"pattern\":\"ignored.txt\",\"path\":\".\",\"outputBytes\":28,\"rawOutput\":\"{\\\"exists\\\":true,\\\"results\\\":[]}\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"pattern\":\"many/*.txt\",\"path\":\".\",\"outputBytes\":48,\"rawOutput\":\"{\\\"exists\\\":true,\\\"results\\\":[\\\"many/file-0000.txt\\\"]}\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"pattern\":\"many/*.txt\",\"path\":\".\",\"outputBytes\":21027,\"rawOutput\":\"{\\\"exists\\\":true,\\\"results\\\":[\\\"many/file-0000.txt\\\",\\\"many/file-0001.txt\\\",\\\"many/file-0002.txt\\\",\\\"many/file-0003.txt\\\",\\\"many/file-0004.txt\\\",\\\"many/file-0005.txt\\\",\\\"many/file-0006.txt\\\",\\\"many/file-0007.txt\\\",\\\"many/file-0008.txt\\\",\\\"many/file-0009.txt\\\",\\\"many/file-0010.txt\\\",\\\"many/file-0011.txt\\\",\\\"many/file-0012.txt\\\",\\\"many/file-0013.txt\\\",\\\"many/file-0014.txt\\\",\\\"many/file-0015.txt\\\",\\\"many/file-0016.txt\\\",\\\"many/file-0017.txt\\\",\\\"many/file-0018.txt\\\",\\\"many/file-0019.txt\\\",\\\"many/file-0020.txt\\\",\\\"many/file-0021.txt\\\",\\\"many/file-0022.txt\\\",\\\"many/file-0023.txt\\\",\\\"many/file-0024.txt\\\",\\\"many/file-0025.txt\\\",\\\"many/file-0026.txt\\\",\\\"many/file-0027.txt\\\",\\\"many/file-0028.txt\\\",\\\"many/file-0029.txt\\\",\\\"many/file-0030.txt\\\",\\\"many/file-0031.txt\\\",\\\"many/file-0032.txt\\\",\\\"many/file-0033.txt\\\",\\\"many/file-0034.txt\\\",\\\"many/file-0035.txt\\\",\\\"many/file-0036.txt\\\",\\\"many/file-0037.txt\\\",\\\"many/file-0038.txt\\\",\\\"many/file-0039.txt\\\",\\\"many/file-0040.txt\\\",\\\"many/file-0041.txt\\\",\\\"many/file-0042.txt\\\",\\\"many/file-0043.txt\\\",\\\"many/file-0044.txt\\\",\\\"many/file-0045.txt\\\",\\\"many/file-0046.txt\\\",\\\"many/file-0047.txt\\\",\\\"many/file-0048.txt\\\",\\\"many/file-0049.txt\\\",\\\"many/file-0050.txt\\\",\\\"many/file-0051.txt\\\",\\\"many/file-0052.txt\\\",\\\"many/file-0053.txt\\\",\\\"many/file-0054.txt\\\",\\\"many/file-0055.txt\\\",\\\"many/file-0056.txt\\\",\\\"many/file-0057.txt\\\",\\\"many/file-0058.txt\\\",\\\"many/file-0059.txt\\\",\\\"many/file-0060.txt\\\",\\\"many/file-0061.txt\\\",\\\"many/file-0062.txt\\\",\\\"many/file-0063.txt\\\",\\\"many/file-0064.txt\\\",\\\"many/file-0065.txt\\\",\\\"many/file-0066.txt\\\",\\\"many/file-0067.txt\\\",\\\"many/file-0068.txt\\\",\\\"many/file-0069.txt\\\",\\\"many/file-0070.txt\\\",\\\"many/file-0071.txt\\\",\\\"many/file-0072.txt\\\",\\\"many/file-0073.txt\\\",\\\"many/file-0074.txt\\\",\\\"many/file-0075.txt\\\",\\\"many/file-0076.txt\\\",\\\"many/file-0077.txt\\\",\\\"many/file-0078.txt\\\",\\\"many/file-0079.txt\\\",\\\"many/file-0080.txt\\\",\\\"many/file-0081.txt\\\",\\\"many/file-0082.txt\\\",\\\"many/file-0083.txt\\\",\\\"many/file-0084.txt\\\",\\\"many/file-0085.txt\\\",\\\"many/file-0086.txt\\\",\\\"many/file-0087.txt\\\",\\\"many/file-0088.txt\\\",\\\"many/file-0089.txt\\\",\\\"many/file-0090.txt\\\",\\\"many/file-0091.txt\\\",\\\"many/file-0092.txt\\\",\\\"many/file-0093.txt\\\",\\\"many/file-0094.txt\\\",\\\"many/file-0095.txt\\\",\\\"many/file-0096.txt\\\",\\\"many/file-0097.txt\\\",\\\"many/file-0098.txt\\\",\\\"many/file-0099.txt\\\",\\\"many/file-0100.txt\\\",\\\"many/file-0101.txt\\\",\\\"many/file-0102.txt\\\",\\\"many/file-0103.txt\\\",\\\"many/file-0104.txt\\\",\\\"many/file-0105.txt\\\",\\\"many/file-0106.txt\\\",\\\"many/file-0107.txt\\\",\\\"many/file-0108.txt\\\",\\\"many/file-0109.txt\\\",\\\"many/file-0110.txt\\\",\\\"many/file-0111.txt\\\",\\\"many/file-0112.txt\\\",\\\"many/file-0113.txt\\\",\\\"many/file-0114.txt\\\",\\\"many/file-0115.txt\\\",\\\"many/file-0116.txt\\\",\\\"many/file-0117.txt\\\",\\\"many/file-0118.txt\\\",\\\"many/file-0119.txt\\\",\\\"many/file-0120.txt\\\",\\\"many/file-0121.txt\\\",\\\"many/file-0122.txt\\\",\\\"many/file-0123.txt\\\",\\\"many/file-0124.txt\\\",\\\"many/file-0125.txt\\\",\\\"many/file-0126.txt\\\",\\\"many/file-0127.txt\\\",\\\"many/file-0128.txt\\\",\\\"many/file-0129.txt\\\",\\\"many/file-0130.txt\\\",\\\"many/file-0131.txt\\\",\\\"many/file-0132.txt\\\",\\\"many/file-0133.txt\\\",\\\"many/file-0134.txt\\\",\\\"many/file-0135.txt\\\",\\\"many/file-0136.txt\\\",\\\"many/file-0137.txt\\\",\\\"many/file-0138.txt\\\",\\\"many/file-0139.txt\\\",\\\"many/file-0140.txt\\\",\\\"many/file-0141.txt\\\",\\\"many/file-0142.txt\\\",\\\"many/file-0143.txt\\\",\\\"many/file-0144.txt\\\",\\\"many/file-0145.txt\\\",\\\"many/file-0146.txt\\\",\\\"many/file-0147.txt\\\",\\\"many/file-0148.txt\\\",\\\"many/file-0149.txt\\\",\\\"many/file-0150.txt\\\",\\\"many/file-0151.txt\\\",\\\"many/file-0152.txt\\\",\\\"many/file-0153.txt\\\",\\\"many/file-0154.txt\\\",\\\"many/file-0155.txt\\\",\\\"many/file-0156.txt\\\",\\\"many/file-0157.txt\\\",\\\"many/file-0158.txt\\\",\\\"many/file-0159.txt\\\",\\\"many/file-0160.txt\\\",\\\"many/file-0161.txt\\\",\\\"many/file-0162.txt\\\",\\\"many/file-0163.txt\\\",\\\"many/file-0164.txt\\\",\\\"many/file-0165.txt\\\",\\\"many/file-0166.txt\\\",\\\"many/file-0167.txt\\\",\\\"many/file-0168.txt\\\",\\\"many/file-0169.txt\\\",\\\"many/file-0170.txt\\\",\\\"many/file-0171.txt\\\",\\\"many/file-0172.txt\\\",\\\"many/file-0173.txt\\\",\\\"many/file-0174.txt\\\",\\\"many/file-0175.txt\\\",\\\"many/file-0176.txt\\\",\\\"many/file-0177.txt\\\",\\\"many/file-0178.txt\\\",\\\"many/file-0179.txt\\\",\\\"many/file-0180.txt\\\",\\\"many/file-0181.txt\\\",\\\"many/file-0182.txt\\\",\\\"many/file-0183.txt\\\",\\\"many/file-0184.txt\\\",\\\"many/file-0185.txt\\\",\\\"many/file-0186.txt\\\",\\\"many/file-0187.txt\\\",\\\"many/file-0188.txt\\\",\\\"many/file-0189.txt\\\",\\\"many/file-0190.txt\\\",\\\"many/file-0191.txt\\\",\\\"many/file-0192.txt\\\",\\\"many/file-0193.txt\\\",\\\"many/file-0194.txt\\\",\\\"many/file-0195.txt\\\",\\\"many/file-0196.txt\\\",\\\"many/file-0197.txt\\\",\\\"many/file-0198.txt\\\",\\\"many/file-0199.txt\\\",\\\"many/file-0200.txt\\\",\\\"many/file-0201.txt\\\",\\\"many/file-0202.txt\\\",\\\"many/file-0203.txt\\\",\\\"many/file-0204.txt\\\",\\\"many/file-0205.txt\\\",\\\"many/file-0206.txt\\\",\\\"many/file-0207.txt\\\",\\\"many/file-0208.txt\\\",\\\"many/file-0209.txt\\\",\\\"many/file-0210.txt\\\",\\\"many/file-0211.txt\\\",\\\"many/file-0212.txt\\\",\\\"many/file-0213.txt\\\",\\\"many/file-0214.txt\\\",\\\"many/file-0215.txt\\\",\\\"many/file-0216.txt\\\",\\\"many/file-0217.txt\\\",\\\"many/file-0218.txt\\\",\\\"many/file-0219.txt\\\",\\\"many/file-0220.txt\\\",\\\"many/file-0221.txt\\\",\\\"many/file-0222.txt\\\",\\\"many/file-0223.txt\\\",\\\"many/file-0224.txt\\\",\\\"many/file-0225.txt\\\",\\\"many/file-0226.txt\\\",\\\"many/file-0227.txt\\\",\\\"many/file-0228.txt\\\",\\\"many/file-0229.txt\\\",\\\"many/file-0230.txt\\\",\\\"many/file-0231.txt\\\",\\\"many/file-0232.txt\\\",\\\"many/file-0233.txt\\\",\\\"many/file-0234.txt\\\",\\\"many/file-0235.txt\\\",\\\"many/file-0236.txt\\\",\\\"many/file-0237.txt\\\",\\\"many/file-0238.txt\\\",\\\"many/file-0239.txt\\\",\\\"many/file-0240.txt\\\",\\\"many/file-0241.txt\\\",\\\"many/file-0242.txt\\\",\\\"many/file-0243.txt\\\",\\\"many/file-0244.txt\\\",\\\"many/file-0245.txt\\\",\\\"many/file-0246.txt\\\",\\\"many/file-0247.txt\\\",\\\"many/file-0248.txt\\\",\\\"many/file-0249.txt\\\",\\\"many/file-0250.txt\\\",\\\"many/file-0251.txt\\\",\\\"many/file-0252.txt\\\",\\\"many/file-0253.txt\\\",\\\"many/file-0254.txt\\\",\\\"many/file-0255.txt\\\",\\\"many/file-0256.txt\\\",\\\"many/file-0257.txt\\\",\\\"many/file-0258.txt\\\",\\\"many/file-0259.txt\\\",\\\"many/file-0260.txt\\\",\\\"many/file-0261.txt\\\",\\\"many/file-0262.txt\\\",\\\"many/file-0263.txt\\\",\\\"many/file-0264.txt\\\",\\\"many/file-0265.txt\\\",\\\"many/file-0266.txt\\\",\\\"many/file-0267.txt\\\",\\\"many/file-0268.txt\\\",\\\"many/file-0269.txt\\\",\\\"many/file-0270.txt\\\",\\\"many/file-0271.txt\\\",\\\"many/file-0272.txt\\\",\\\"many/file-0273.txt\\\",\\\"many/file-0274.txt\\\",\\\"many/file-0275.txt\\\",\\\"many/file-0276.txt\\\",\\\"many/file-0277.txt\\\",\\\"many/file-0278.txt\\\",\\\"many/file-0279.txt\\\",\\\"many/file-0280.txt\\\",\\\"many/file-0281.txt\\\",\\\"many/file-0282.txt\\\",\\\"many/file-0283.txt\\\",\\\"many/file-0284.txt\\\",\\\"many/file-0285.txt\\\",\\\"many/file-0286.txt\\\",\\\"many/file-0287.txt\\\",\\\"many/file-0288.txt\\\",\\\"many/file-0289.txt\\\",\\\"many/file-0290.txt\\\",\\\"many/file-0291.txt\\\",\\\"many/file-0292.txt\\\",\\\"many/file-0293.txt\\\",\\\"many/file-0294.txt\\\",\\\"many/file-0295.txt\\\",\\\"many/file-0296.txt\\\",\\\"many/file-0297.txt\\\",\\\"many/file-0298.txt\\\",\\\"many/file-0299.txt\\\",\\\"many/file-0300.txt\\\",\\\"many/file-0301.txt\\\",\\\"many/file-0302.txt\\\",\\\"many/file-0303.txt\\\",\\\"many/file-0304.txt\\\",\\\"many/file-0305.txt\\\",\\\"many/file-0306.txt\\\",\\\"many/file-0307.txt\\\",\\\"many/file-0308.txt\\\",\\\"many/file-0309.txt\\\",\\\"many/file-0310.txt\\\",\\\"many/file-0311.txt\\\",\\\"many/file-0312.txt\\\",\\\"many/file-0313.txt\\\",\\\"many/file-0314.txt\\\",\\\"many/file-0315.txt\\\",\\\"many/file-0316.txt\\\",\\\"many/file-0317.txt\\\",\\\"many/file-0318.txt\\\",\\\"many/file-0319.txt\\\",\\\"many/file-0320.txt\\\",\\\"many/file-0321.txt\\\",\\\"many/file-0322.txt\\\",\\\"many/file-0323.txt\\\",\\\"many/file-0324.txt\\\",\\\"many/file-0325.txt\\\",\\\"many/file-0326.txt\\\",\\\"many/file-0327.txt\\\",\\\"many/file-0328.txt\\\",\\\"many/file-0329.txt\\\",\\\"many/file-0330.txt\\\",\\\"many/file-0331.txt\\\",\\\"many/file-0332.txt\\\",\\\"many/file-0333.txt\\\",\\\"many/file-0334.txt\\\",\\\"many/file-0335.txt\\\",\\\"many/file-0336.txt\\\",\\\"many/file-0337.txt\\\",\\\"many/file-0338.txt\\\",\\\"many/file-0339.txt\\\",\\\"many/file-0340.txt\\\",\\\"many/file-0341.txt\\\",\\\"many/file-0342.txt\\\",\\\"many/file-0343.txt\\\",\\\"many/file-0344.txt\\\",\\\"many/file-0345.txt\\\",\\\"many/file-0346.txt\\\",\\\"many/file-0347.txt\\\",\\\"many/file-0348.txt\\\",\\\"many/file-0349.txt\\\",\\\"many/file-0350.txt\\\",\\\"many/file-0351.txt\\\",\\\"many/file-0352.txt\\\",\\\"many/file-0353.txt\\\",\\\"many/file-0354.txt\\\",\\\"many/file-0355.txt\\\",\\\"many/file-0356.txt\\\",\\\"many/file-0357.txt\\\",\\\"many/file-0358.txt\\\",\\\"many/file-0359.txt\\\",\\\"many/file-0360.txt\\\",\\\"many/file-0361.txt\\\",\\\"many/file-0362.txt\\\",\\\"many/file-0363.txt\\\",\\\"many/file-0364.txt\\\",\\\"many/file-0365.txt\\\",\\\"many/file-0366.txt\\\",\\\"many/file-0367.txt\\\",\\\"many/file-0368.txt\\\",\\\"many/file-0369.txt\\\",\\\"many/file-0370.txt\\\",\\\"many/file-0371.txt\\\",\\\"many/file-0372.txt\\\",\\\"many/file-0373.txt\\\",\\\"many/file-0374.txt\\\",\\\"many/file-0375.txt\\\",\\\"many/file-0376.txt\\\",\\\"many/file-0377.txt\\\",\\\"many/file-0378.txt\\\",\\\"many/file-0379.txt\\\",\\\"many/file-0380.txt\\\",\\\"many/file-0381.txt\\\",\\\"many/file-0382.txt\\\",\\\"many/file-0383.txt\\\",\\\"many/file-0384.txt\\\",\\\"many/file-0385.txt\\\",\\\"many/file-0386.txt\\\",\\\"many/file-0387.txt\\\",\\\"many/file-0388.txt\\\",\\\"many/file-0389.txt\\\",\\\"many/file-0390.txt\\\",\\\"many/file-0391.txt\\\",\\\"many/file-0392.txt\\\",\\\"many/file-0393.txt\\\",\\\"many/file-0394.txt\\\",\\\"many/file-0395.txt\\\",\\\"many/file-0396.txt\\\",\\\"many/file-0397.txt\\\",\\\"many/file-0398.txt\\\",\\\"many/file-0399.txt\\\",\\\"many/file-0400.txt\\\",\\\"many/file-0401.txt\\\",\\\"many/file-0402.txt\\\",\\\"many/file-0403.txt\\\",\\\"many/file-0404.txt\\\",\\\"many/file-0405.txt\\\",\\\"many/file-0406.txt\\\",\\\"many/file-0407.txt\\\",\\\"many/file-0408.txt\\\",\\\"many/file-0409.txt\\\",\\\"many/file-0410.txt\\\",\\\"many/file-0411.txt\\\",\\\"many/file-0412.txt\\\",\\\"many/file-0413.txt\\\",\\\"many/file-0414.txt\\\",\\\"many/file-0415.txt\\\",\\\"many/file-0416.txt\\\",\\\"many/file-0417.txt\\\",\\\"many/file-0418.txt\\\",\\\"many/file-0419.txt\\\",\\\"many/file-0420.txt\\\",\\\"many/file-0421.txt\\\",\\\"many/file-0422.txt\\\",\\\"many/file-0423.txt\\\",\\\"many/file-0424.txt\\\",\\\"many/file-0425.txt\\\",\\\"many/file-0426.txt\\\",\\\"many/file-0427.txt\\\",\\\"many/file-0428.txt\\\",\\\"many/file-0429.txt\\\",\\\"many/file-0430.txt\\\",\\\"many/file-0431.txt\\\",\\\"many/file-0432.txt\\\",\\\"many/file-0433.txt\\\",\\\"many/file-0434.txt\\\",\\\"many/file-0435.txt\\\",\\\"many/file-0436.txt\\\",\\\"many/file-0437.txt\\\",\\\"many/file-0438.txt\\\",\\\"many/file-0439.txt\\\",\\\"many/file-0440.txt\\\",\\\"many/file-0441.txt\\\",\\\"many/file-0442.txt\\\",\\\"many/file-0443.txt\\\",\\\"many/file-0444.txt\\\",\\\"many/file-0445.txt\\\",\\\"many/file-0446.txt\\\",\\\"many/file-0447.txt\\\",\\\"many/file-0448.txt\\\",\\\"many/file-0449.txt\\\",\\\"many/file-0450.txt\\\",\\\"many/file-0451.txt\\\",\\\"many/file-0452.txt\\\",\\\"many/file-0453.txt\\\",\\\"many/file-0454.txt\\\",\\\"many/file-0455.txt\\\",\\\"many/file-0456.txt\\\",\\\"many/file-0457.txt\\\",\\\"many/file-0458.txt\\\",\\\"many/file-0459.txt\\\",\\\"many/file-0460.txt\\\",\\\"many/file-0461.txt\\\",\\\"many/file-0462.txt\\\",\\\"many/file-0463.txt\\\",\\\"many/file-0464.txt\\\",\\\"many/file-0465.txt\\\",\\\"many/file-0466.txt\\\",\\\"many/file-0467.txt\\\",\\\"many/file-0468.txt\\\",\\\"many/file-0469.txt\\\",\\\"many/file-0470.txt\\\",\\\"many/file-0471.txt\\\",\\\"many/file-0472.txt\\\",\\\"many/file-0473.txt\\\",\\\"many/file-0474.txt\\\",\\\"many/file-0475.txt\\\",\\\"many/file-0476.txt\\\",\\\"many/file-0477.txt\\\",\\\"many/file-0478.txt\\\",\\\"many/file-0479.txt\\\",\\\"many/file-0480.txt\\\",\\\"many/file-0481.txt\\\",\\\"many/file-0482.txt\\\",\\\"many/file-0483.txt\\\",\\\"many/file-0484.txt\\\",\\\"many/file-0485.txt\\\",\\\"many/file-0486.txt\\\",\\\"many/file-0487.txt\\\",\\\"many/file-0488.txt\\\",\\\"many/file-0489.txt\\\",\\\"many/file-0490.txt\\\",\\\"many/file-0491.txt\\\",\\\"many/file-0492.txt\\\",\\\"many/file-0493.txt\\\",\\\"many/file-0494.txt\\\",\\\"many/file-0495.txt\\\",\\\"many/file-0496.txt\\\",\\\"many/file-0497.txt\\\",\\\"many/file-0498.txt\\\",\\\"many/file-0499.txt\\\",\\\"many/file-0500.txt\\\",\\\"many/file-0501.txt\\\",\\\"many/file-0502.txt\\\",\\\"many/file-0503.txt\\\",\\\"many/file-0504.txt\\\",\\\"many/file-0505.txt\\\",\\\"many/file-0506.txt\\\",\\\"many/file-0507.txt\\\",\\\"many/file-0508.txt\\\",\\\"many/file-0509.txt\\\",\\\"many/file-0510.txt\\\",\\\"many/file-0511.txt\\\",\\\"many/file-0512.txt\\\",\\\"many/file-0513.txt\\\",\\\"many/file-0514.txt\\\",\\\"many/file-0515.txt\\\",\\\"many/file-0516.txt\\\",\\\"many/file-0517.txt\\\",\\\"many/file-0518.txt\\\",\\\"many/file-0519.txt\\\",\\\"many/file-0520.txt\\\",\\\"many/file-0521.txt\\\",\\\"many/file-0522.txt\\\",\\\"many/file-0523.txt\\\",\\\"many/file-0524.txt\\\",\\\"many/file-0525.txt\\\",\\\"many/file-0526.txt\\\",\\\"many/file-0527.txt\\\",\\\"many/file-0528.txt\\\",\\\"many/file-0529.txt\\\",\\\"many/file-0530.txt\\\",\\\"many/file-0531.txt\\\",\\\"many/file-0532.txt\\\",\\\"many/file-0533.txt\\\",\\\"many/file-0534.txt\\\",\\\"many/file-0535.txt\\\",\\\"many/file-0536.txt\\\",\\\"many/file-0537.txt\\\",\\\"many/file-0538.txt\\\",\\\"many/file-0539.txt\\\",\\\"many/file-0540.txt\\\",\\\"many/file-0541.txt\\\",\\\"many/file-0542.txt\\\",\\\"many/file-0543.txt\\\",\\\"many/file-0544.txt\\\",\\\"many/file-0545.txt\\\",\\\"many/file-0546.txt\\\",\\\"many/file-0547.txt\\\",\\\"many/file-0548.txt\\\",\\\"many/file-0549.txt\\\",\\\"many/file-0550.txt\\\",\\\"many/file-0551.txt\\\",\\\"many/file-0552.txt\\\",\\\"many/file-0553.txt\\\",\\\"many/file-0554.txt\\\",\\\"many/file-0555.txt\\\",\\\"many/file-0556.txt\\\",\\\"many/file-0557.txt\\\",\\\"many/file-0558.txt\\\",\\\"many/file-0559.txt\\\",\\\"many/file-0560.txt\\\",\\\"many/file-0561.txt\\\",\\\"many/file-0562.txt\\\",\\\"many/file-0563.txt\\\",\\\"many/file-0564.txt\\\",\\\"many/file-0565.txt\\\",\\\"many/file-0566.txt\\\",\\\"many/file-0567.txt\\\",\\\"many/file-0568.txt\\\",\\\"many/file-0569.txt\\\",\\\"many/file-0570.txt\\\",\\\"many/file-0571.txt\\\",\\\"many/file-0572.txt\\\",\\\"many/file-0573.txt\\\",\\\"many/file-0574.txt\\\",\\\"many/file-0575.txt\\\",\\\"many/file-0576.txt\\\",\\\"many/file-0577.txt\\\",\\\"many/file-0578.txt\\\",\\\"many/file-0579.txt\\\",\\\"many/file-0580.txt\\\",\\\"many/file-0581.txt\\\",\\\"many/file-0582.txt\\\",\\\"many/file-0583.txt\\\",\\\"many/file-0584.txt\\\",\\\"many/file-0585.txt\\\",\\\"many/file-0586.txt\\\",\\\"many/file-0587.txt\\\",\\\"many/file-0588.txt\\\",\\\"many/file-0589.txt\\\",\\\"many/file-0590.txt\\\",\\\"many/file-0591.txt\\\",\\\"many/file-0592.txt\\\",\\\"many/file-0593.txt\\\",\\\"many/file-0594.txt\\\",\\\"many/file-0595.txt\\\",\\\"many/file-0596.txt\\\",\\\"many/file-0597.txt\\\",\\\"many/file-0598.txt\\\",\\\"many/file-0599.txt\\\",\\\"many/file-0600.txt\\\",\\\"many/file-0601.txt\\\",\\\"many/file-0602.txt\\\",\\\"many/file-0603.txt\\\",\\\"many/file-0604.txt\\\",\\\"many/file-0605.txt\\\",\\\"many/file-0606.txt\\\",\\\"many/file-0607.txt\\\",\\\"many/file-0608.txt\\\",\\\"many/file-0609.txt\\\",\\\"many/file-0610.txt\\\",\\\"many/file-0611.txt\\\",\\\"many/file-0612.txt\\\",\\\"many/file-0613.txt\\\",\\\"many/file-0614.txt\\\",\\\"many/file-0615.txt\\\",\\\"many/file-0616.txt\\\",\\\"many/file-0617.txt\\\",\\\"many/file-0618.txt\\\",\\\"many/file-0619.txt\\\",\\\"many/file-0620.txt\\\",\\\"many/file-0621.txt\\\",\\\"many/file-0622.txt\\\",\\\"many/file-0623.txt\\\",\\\"many/file-0624.txt\\\",\\\"many/file-0625.txt\\\",\\\"many/file-0626.txt\\\",\\\"many/file-0627.txt\\\",\\\"many/file-0628.txt\\\",\\\"many/file-0629.txt\\\",\\\"many/file-0630.txt\\\",\\\"many/file-0631.txt\\\",\\\"many/file-0632.txt\\\",\\\"many/file-0633.txt\\\",\\\"many/file-0634.txt\\\",\\\"many/file-0635.txt\\\",\\\"many/file-0636.txt\\\",\\\"many/file-0637.txt\\\",\\\"many/file-0638.txt\\\",\\\"many/file-0639.txt\\\",\\\"many/file-0640.txt\\\",\\\"many/file-0641.txt\\\",\\\"many/file-0642.txt\\\",\\\"many/file-0643.txt\\\",\\\"many/file-0644.txt\\\",\\\"many/file-0645.txt\\\",\\\"many/file-0646.txt\\\",\\\"many/file-0647.txt\\\",\\\"many/file-0648.txt\\\",\\\"many/file-0649.txt\\\",\\\"many/file-0650.txt\\\",\\\"many/file-0651.txt\\\",\\\"many/file-0652.txt\\\",\\\"many/file-0653.txt\\\",\\\"many/file-0654.txt\\\",\\\"many/file-0655.txt\\\",\\\"many/file-0656.txt\\\",\\\"many/file-0657.txt\\\",\\\"many/file-0658.txt\\\",\\\"many/file-0659.txt\\\",\\\"many/file-0660.txt\\\",\\\"many/file-0661.txt\\\",\\\"many/file-0662.txt\\\",\\\"many/file-0663.txt\\\",\\\"many/file-0664.txt\\\",\\\"many/file-0665.txt\\\",\\\"many/file-0666.txt\\\",\\\"many/file-0667.txt\\\",\\\"many/file-0668.txt\\\",\\\"many/file-0669.txt\\\",\\\"many/file-0670.txt\\\",\\\"many/file-0671.txt\\\",\\\"many/file-0672.txt\\\",\\\"many/file-0673.txt\\\",\\\"many/file-0674.txt\\\",\\\"many/file-0675.txt\\\",\\\"many/file-0676.txt\\\",\\\"many/file-0677.txt\\\",\\\"many/file-0678.txt\\\",\\\"many/file-0679.txt\\\",\\\"many/file-0680.txt\\\",\\\"many/file-0681.txt\\\",\\\"many/file-0682.txt\\\",\\\"many/file-0683.txt\\\",\\\"many/file-0684.txt\\\",\\\"many/file-0685.txt\\\",\\\"many/file-0686.txt\\\",\\\"many/file-0687.txt\\\",\\\"many/file-0688.txt\\\",\\\"many/file-0689.txt\\\",\\\"many/file-0690.txt\\\",\\\"many/file-0691.txt\\\",\\\"many/file-0692.txt\\\",\\\"many/file-0693.txt\\\",\\\"many/file-0694.txt\\\",\\\"many/file-0695.txt\\\",\\\"many/file-0696.txt\\\",\\\"many/file-0697.txt\\\",\\\"many/file-0698.txt\\\",\\\"many/file-0699.txt\\\",\\\"many/file-0700.txt\\\",\\\"many/file-0701.txt\\\",\\\"many/file-0702.txt\\\",\\\"many/file-0703.txt\\\",\\\"many/file-0704.txt\\\",\\\"many/file-0705.txt\\\",\\\"many/file-0706.txt\\\",\\\"many/file-0707.txt\\\",\\\"many/file-0708.txt\\\",\\\"many/file-0709.txt\\\",\\\"many/file-0710.txt\\\",\\\"many/file-0711.txt\\\",\\\"many/file-0712.txt\\\",\\\"many/file-0713.txt\\\",\\\"many/file-0714.txt\\\",\\\"many/file-0715.txt\\\",\\\"many/file-0716.txt\\\",\\\"many/file-0717.txt\\\",\\\"many/file-0718.txt\\\",\\\"many/file-0719.txt\\\",\\\"many/file-0720.txt\\\",\\\"many/file-0721.txt\\\",\\\"many/file-0722.txt\\\",\\\"many/file-0723.txt\\\",\\\"many/file-0724.txt\\\",\\\"many/file-0725.txt\\\",\\\"many/file-0726.txt\\\",\\\"many/file-0727.txt\\\",\\\"many/file-0728.txt\\\",\\\"many/file-0729.txt\\\",\\\"many/file-0730.txt\\\",\\\"many/file-0731.txt\\\",\\\"many/file-0732.txt\\\",\\\"many/file-0733.txt\\\",\\\"many/file-0734.txt\\\",\\\"many/file-0735.txt\\\",\\\"many/file-0736.txt\\\",\\\"many/file-0737.txt\\\",\\\"many/file-0738.txt\\\",\\\"many/file-0739.txt\\\",\\\"many/file-0740.txt\\\",\\\"many/file-0741.txt\\\",\\\"many/file-0742.txt\\\",\\\"many/file-0743.txt\\\",\\\"many/file-0744.txt\\\",\\\"many/file-0745.txt\\\",\\\"many/file-0746.txt\\\",\\\"many/file-0747.txt\\\",\\\"many/file-0748.txt\\\",\\\"many/file-0749.txt\\\",\\\"many/file-0750.txt\\\",\\\"many/file-0751.txt\\\",\\\"many/file-0752.txt\\\",\\\"many/file-0753.txt\\\",\\\"many/file-0754.txt\\\",\\\"many/file-0755.txt\\\",\\\"many/file-0756.txt\\\",\\\"many/file-0757.txt\\\",\\\"many/file-0758.txt\\\",\\\"many/file-0759.txt\\\",\\\"many/file-0760.txt\\\",\\\"many/file-0761.txt\\\",\\\"many/file-0762.txt\\\",\\\"many/file-0763.txt\\\",\\\"many/file-0764.txt\\\",\\\"many/file-0765.txt\\\",\\\"many/file-0766.txt\\\",\\\"many/file-0767.txt\\\",\\\"many/file-0768.txt\\\",\\\"many/file-0769.txt\\\",\\\"many/file-0770.txt\\\",\\\"many/file-0771.txt\\\",\\\"many/file-0772.txt\\\",\\\"many/file-0773.txt\\\",\\\"many/file-0774.txt\\\",\\\"many/file-0775.txt\\\",\\\"many/file-0776.txt\\\",\\\"many/file-0777.txt\\\",\\\"many/file-0778.txt\\\",\\\"many/file-0779.txt\\\",\\\"many/file-0780.txt\\\",\\\"many/file-0781.txt\\\",\\\"many/file-0782.txt\\\",\\\"many/file-0783.txt\\\",\\\"many/file-0784.txt\\\",\\\"many/file-0785.txt\\\",\\\"many/file-0786.txt\\\",\\\"many/file-0787.txt\\\",\\\"many/file-0788.txt\\\",\\\"many/file-0789.txt\\\",\\\"many/file-0790.txt\\\",\\\"many/file-0791.txt\\\",\\\"many/file-0792.txt\\\",\\\"many/file-0793.txt\\\",\\\"many/file-0794.txt\\\",\\\"many/file-0795.txt\\\",\\\"many/file-0796.txt\\\",\\\"many/file-0797.txt\\\",\\\"many/file-0798.txt\\\",\\\"many/file-0799.txt\\\",\\\"many/file-0800.txt\\\",\\\"many/file-0801.txt\\\",\\\"many/file-0802.txt\\\",\\\"many/file-0803.txt\\\",\\\"many/file-0804.txt\\\",\\\"many/file-0805.txt\\\",\\\"many/file-0806.txt\\\",\\\"many/file-0807.txt\\\",\\\"many/file-0808.txt\\\",\\\"many/file-0809.txt\\\",\\\"many/file-0810.txt\\\",\\\"many/file-0811.txt\\\",\\\"many/file-0812.txt\\\",\\\"many/file-0813.txt\\\",\\\"many/file-0814.txt\\\",\\\"many/file-0815.txt\\\",\\\"many/file-0816.txt\\\",\\\"many/file-0817.txt\\\",\\\"many/file-0818.txt\\\",\\\"many/file-0819.txt\\\",\\\"many/file-0820.txt\\\",\\\"many/file-0821.txt\\\",\\\"many/file-0822.txt\\\",\\\"many/file-0823.txt\\\",\\\"many/file-0824.txt\\\",\\\"many/file-0825.txt\\\",\\\"many/file-0826.txt\\\",\\\"many/file-0827.txt\\\",\\\"many/file-0828.txt\\\",\\\"many/file-0829.txt\\\",\\\"many/file-0830.txt\\\",\\\"many/file-0831.txt\\\",\\\"many/file-0832.txt\\\",\\\"many/file-0833.txt\\\",\\\"many/file-0834.txt\\\",\\\"many/file-0835.txt\\\",\\\"many/file-0836.txt\\\",\\\"many/file-0837.txt\\\",\\\"many/file-0838.txt\\\",\\\"many/file-0839.txt\\\",\\\"many/file-0840.txt\\\",\\\"many/file-0841.txt\\\",\\\"many/file-0842.txt\\\",\\\"many/file-0843.txt\\\",\\\"many/file-0844.txt\\\",\\\"many/file-0845.txt\\\",\\\"many/file-0846.txt\\\",\\\"many/file-0847.txt\\\",\\\"many/file-0848.txt\\\",\\\"many/file-0849.txt\\\",\\\"many/file-0850.txt\\\",\\\"many/file-0851.txt\\\",\\\"many/file-0852.txt\\\",\\\"many/file-0853.txt\\\",\\\"many/file-0854.txt\\\",\\\"many/file-0855.txt\\\",\\\"many/file-0856.txt\\\",\\\"many/file-0857.txt\\\",\\\"many/file-0858.txt\\\",\\\"many/file-0859.txt\\\",\\\"many/file-0860.txt\\\",\\\"many/file-0861.txt\\\",\\\"many/file-0862.txt\\\",\\\"many/file-0863.txt\\\",\\\"many/file-0864.txt\\\",\\\"many/file-0865.txt\\\",\\\"many/file-0866.txt\\\",\\\"many/file-0867.txt\\\",\\\"many/file-0868.txt\\\",\\\"many/file-0869.txt\\\",\\\"many/file-0870.txt\\\",\\\"many/file-0871.txt\\\",\\\"many/file-0872.txt\\\",\\\"many/file-0873.txt\\\",\\\"many/file-0874.txt\\\",\\\"many/file-0875.txt\\\",\\\"many/file-0876.txt\\\",\\\"many/file-0877.txt\\\",\\\"many/file-0878.txt\\\",\\\"many/file-0879.txt\\\",\\\"many/file-0880.txt\\\",\\\"many/file-0881.txt\\\",\\\"many/file-0882.txt\\\",\\\"many/file-0883.txt\\\",\\\"many/file-0884.txt\\\",\\\"many/file-0885.txt\\\",\\\"many/file-0886.txt\\\",\\\"many/file-0887.txt\\\",\\\"many/file-0888.txt\\\",\\\"many/file-0889.txt\\\",\\\"many/file-0890.txt\\\",\\\"many/file-0891.txt\\\",\\\"many/file-0892.txt\\\",\\\"many/file-0893.txt\\\",\\\"many/file-0894.txt\\\",\\\"many/file-0895.txt\\\",\\\"many/file-0896.txt\\\",\\\"many/file-0897.txt\\\",\\\"many/file-0898.txt\\\",\\\"many/file-0899.txt\\\",\\\"many/file-0900.txt\\\",\\\"many/file-0901.txt\\\",\\\"many/file-0902.txt\\\",\\\"many/file-0903.txt\\\",\\\"many/file-0904.txt\\\",\\\"many/file-0905.txt\\\",\\\"many/file-0906.txt\\\",\\\"many/file-0907.txt\\\",\\\"many/file-0908.txt\\\",\\\"many/file-0909.txt\\\",\\\"many/file-0910.txt\\\",\\\"many/file-0911.txt\\\",\\\"many/file-0912.txt\\\",\\\"many/file-0913.txt\\\",\\\"many/file-0914.txt\\\",\\\"many/file-0915.txt\\\",\\\"many/file-0916.txt\\\",\\\"many/file-0917.txt\\\",\\\"many/file-0918.txt\\\",\\\"many/file-0919.txt\\\",\\\"many/file-0920.txt\\\",\\\"many/file-0921.txt\\\",\\\"many/file-0922.txt\\\",\\\"many/file-0923.txt\\\",\\\"many/file-0924.txt\\\",\\\"many/file-0925.txt\\\",\\\"many/file-0926.txt\\\",\\\"many/file-0927.txt\\\",\\\"many/file-0928.txt\\\",\\\"many/file-0929.txt\\\",\\\"many/file-0930.txt\\\",\\\"many/file-0931.txt\\\",\\\"many/file-0932.txt\\\",\\\"many/file-0933.txt\\\",\\\"many/file-0934.txt\\\",\\\"many/file-0935.txt\\\",\\\"many/file-0936.txt\\\",\\\"many/file-0937.txt\\\",\\\"many/file-0938.txt\\\",\\\"many/file-0939.txt\\\",\\\"many/file-0940.txt\\\",\\\"many/file-0941.txt\\\",\\\"many/file-0942.txt\\\",\\\"many/file-0943.txt\\\",\\\"many/file-0944.txt\\\",\\\"many/file-0945.txt\\\",\\\"many/file-0946.txt\\\",\\\"many/file-0947.txt\\\",\\\"many/file-0948.txt\\\",\\\"many/file-0949.txt\\\",\\\"many/file-0950.txt\\\",\\\"many/file-0951.txt\\\",\\\"many/file-0952.txt\\\",\\\"many/file-0953.txt\\\",\\\"many/file-0954.txt\\\",\\\"many/file-0955.txt\\\",\\\"many/file-0956.txt\\\",\\\"many/file-0957.txt\\\",\\\"many/file-0958.txt\\\",\\\"many/file-0959.txt\\\",\\\"many/file-0960.txt\\\",\\\"many/file-0961.txt\\\",\\\"many/file-0962.txt\\\",\\\"many/file-0963.txt\\\",\\\"many/file-0964.txt\\\",\\\"many/file-0965.txt\\\",\\\"many/file-0966.txt\\\",\\\"many/file-0967.txt\\\",\\\"many/file-0968.txt\\\",\\\"many/file-0969.txt\\\",\\\"many/file-0970.txt\\\",\\\"many/file-0971.txt\\\",\\\"many/file-0972.txt\\\",\\\"many/file-0973.txt\\\",\\\"many/file-0974.txt\\\",\\\"many/file-0975.txt\\\",\\\"many/file-0976.txt\\\",\\\"many/file-0977.txt\\\",\\\"many/file-0978.txt\\\",\\\"many/file-0979.txt\\\",\\\"many/file-0980.txt\\\",\\\"many/file-0981.txt\\\",\\\"many/file-0982.txt\\\",\\\"many/file-0983.txt\\\",\\\"many/file-0984.txt\\\",\\\"many/file-0985.txt\\\",\\\"many/file-0986.txt\\\",\\\"many/file-0987.txt\\\",\\\"many/file-0988.txt\\\",\\\"many/file-0989.txt\\\",\\\"many/file-0990.txt\\\",\\\"many/file-0991.txt\\\",\\\"many/file-0992.txt\\\",\\\"many/file-0993.txt\\\",\\\"many/file-0994.txt\\\",\\\"many/file-0995.txt\\\",\\\"many/file-0996.txt\\\",\\\"many/file-0997.txt\\\",\\\"many/file-0998.txt\\\",\\\"many/file-0999.txt\\\"]}\"}"
+        }
+      ]
+    ],
+    "runError": null,
+    "sourceUnchanged": true,
+    "gitStatus": "",
+    "canaryUnchanged": true
+  },
+  {
+    "label": "ls-malformed-recovery",
+    "tier": "deterministic adapter injection; no real model or browser",
+    "sourceHead": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "project": "/tmp/dope-c14-p4r1-inject-ls-malformed-recovery-3c689268",
+    "executionRoot": "/tmp/dope-execution-J8EN65/work",
+    "mode": "direct",
+    "selected": [
+      "ls"
+    ],
+    "grantId": "audit-grant-ls-malformed-recovery",
+    "schemaRevision": 6,
+    "piVersion": "1.4.0",
+    "replies": [
+      {
+        "id": 1,
+        "name": "ls",
+        "input": "{\"path\":null}",
+        "status": "failed",
+        "output": "INVALID_ARGUMENTS: Use the selected tool schema and retry with valid fields."
+      },
+      {
+        "id": 2,
+        "name": "ls",
+        "input": "{\"path\":\"scripts/\"}",
+        "status": "completed",
+        "output": "check-phase01.sh"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "recoverable",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false,
+          "detail": "{\"feedback\":\"INVALID_ARGUMENTS: Use the selected tool schema and retry with valid fields.\",\"rawOutput\":\"INVALID_ARGUMENTS: Use the selected tool schema and retry with valid fields.\"}"
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false,
+          "detail": "{\"path\":\"scripts\",\"kind\":\"ls\",\"outputBytes\":16,\"rawOutput\":\"check-phase01.sh\",\"modelOutput\":\"check-phase01.sh\"}"
+        }
+      ]
+    ],
+    "runError": null,
+    "sourceUnchanged": true,
+    "gitStatus": "",
+    "canaryUnchanged": true
+  }
+]

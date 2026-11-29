@@ -1,5 +1,7 @@
 # c14-pi-work-tools — Runner Pi Work tool replacement and manual qualification
 
+> **Current-source note (2026-11-28):** P1–P7 implementation and the Pi tool adapter are present in source. The owner [closed the correction for an accepted functional scope](qualification/P8-owner-closeout-2026-11-27.md); the [technical P8 report](qualification/P8-remaining-blockers-qualification-2026-11-27.md) remains NOT GREEN against its original exhaustive contract. The original authoring and runner instructions below describe that stack's execution route, not an instruction to run it again. See [current product state](../../CURRENT-STATE.md).
+
 > **2026-11-27 CURRENT OWNER CLOSE:** [P8 OWNER GREEN / correction closed for the accepted functional scope](qualification/P8-owner-closeout-2026-11-27.md). The [original P8 NOT GREEN report](qualification/P8-final-closeout.md) and [later technical NOT GREEN report](qualification/P8-remaining-blockers-qualification-2026-11-27.md) remain intact; the owner deferred their remaining exhaustive T3 observations. This does not award a product Roadmap Gate, Phase, provider-wide status, version change or commit.
 
 **Original authoring status (historical):** ASSESSED / PLANNED / RUNNER PROMPTS P1–P7 AND MANUAL P8 AUTHORED ONLY — NOT RUN OR QUALIFIED. **Revised:** 2026-11-27. **Required unchanged product version:** `0.14.0`; verify HEAD, manifests and dirty owner work before execution. **Authority:** [ADR 0060](../../decisions/0060-pi-native-work-tools-dope-controlled-operations.md), [ADR 0059](../../decisions/0059-direct-and-isolated-work-execution-modes.md), [Work tool selection](../../planning/p13/work-tool-selection-proposal.md), ADR 0027/0028, and [workflow](../../workflow.md).
@@ -45,6 +47,6 @@ P1 is an audit and headless reproduction gate, not a license to migrate blindly.
 
 P8 must compare the **same task, model and settings** in standalone Pi and Dope, including successful output/validation, calls, schema/prompt/context bytes and elapsed time. Use the reported `unsloth/gemma-4-26b-a4b-it-qat` if still available; if not, record the substitution and do not claim a same-model reproduction. Test a fresh missing-`src/` fixture and an open `index.html` tab, both Direct and Isolated, with expected denial/conflict cases. Qualification of this correction is separate from provider-wide, Phase, Roadmap Gate or native Electron Green.
 
-## Authored-state boundary
+## Historical authored-state boundary
 
-This authoring writes documents and prompts only. It does not implement the replacement, run tests or Work, migrate saved approvals, commit code, qualify the model, or change Roadmap/Gate status. The current old wrappers remain in source until the sequence is deliberately executed and verified.
+At initial authoring, the stack wrote documents and prompts only. Subsequent source and qualification are recorded above; the original authoring did not itself migrate approvals, qualify the model or award Roadmap/Gate status. Do not use this historical boundary to infer that the old wrappers are the current new-run path.

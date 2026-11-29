@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "id": "62e2f9a7-7648-4248-b4c8-8198cccaf2fc",
+  "createdAt": "2026-11-29T03:00:20.479Z",
+  "objective": "On this fresh disposable Git fixture, use only selected Pi Work tools. In this turn call ls on scripts/ and ./scripts/; call find with pattern *.sh on scripts/ and ./scripts/; call inspect_repository search for node --test on scripts/ and ./scripts/. Compare results. Read ./src/game.js, then use exact edit on ./src/game.js to correct worldToCanvas Y to viewport.height - point.y * viewport.scale. Run the approved validation target. State each observed result, including any failure. Do not use shell or any other project.",
+  "instructions": "On this fresh disposable Git fixture, use only selected Pi Work tools. In this turn call ls on scripts/ and ./scripts/; call find with pattern *.sh on scripts/ and ./scripts/; call inspect_repository search for node --test on scripts/ and ./scripts/. Compare results. Read ./src/game.js, then use exact edit on ./src/game.js to correct worldToCanvas Y to viewport.height - point.y * viewport.scale. Run the approved validation target. State each observed result, including any failure. Do not use shell or any other project.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "exact",
+    "connectionId": "98c9cf59-9550-4e91-a63f-141f990d5913",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "direct",
+  "completion": {
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "requireValidationPass": true
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

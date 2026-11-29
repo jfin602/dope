@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "b2da88dc-4891-45e1-88b4-0dcd8eb0a1ca",
+  "createdAt": "2026-11-29T03:36:32.430Z",
+  "objective": "On this disposable Git project, use only the selected ls tool. In one Pi turn, first invoke ls with the explicit JSON arguments {\"path\":null}. This is intentionally malformed; do not omit the path key and do not replace null with a string. Observe its tool error. Then invoke ls with {\"path\":\"scripts/\"} as the corrected call. In your final answer, distinguish the two actual tool receipts from any intended call. Do not edit files.",
+  "instructions": "On this disposable Git project, use only the selected ls tool. In one Pi turn, first invoke ls with the explicit JSON arguments {\"path\":null}. This is intentionally malformed; do not omit the path key and do not replace null with a string. Observe its tool error. Then invoke ls with {\"path\":\"scripts/\"} as the corrected call. In your final answer, distinguish the two actual tool receipts from any intended call. Do not edit files.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "direct",
+  "completion": {
+    "validation": [],
+    "requireValidationPass": false
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

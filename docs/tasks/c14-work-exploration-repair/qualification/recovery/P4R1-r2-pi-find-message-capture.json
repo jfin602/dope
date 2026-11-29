@@ -1,0 +1,24 @@
+{
+  "tier": "actual Pi worker + built Dope Find broker + next request to real local model; synthetic initial tool call",
+  "sourceHead": "8badb18631ab597b80fd7ce83de7716c26162f0e",
+  "project": "/tmp/dope-c14-r2-pi-message-ea4acad6",
+  "workspaceRoot": "/tmp/dope-execution-4Iapyb/work",
+  "model": "gemma-4-a4b-98e-v7-coderx-it",
+  "provider": "http://127.0.0.1:1234/v1",
+  "selectedTools": [
+    "find"
+  ],
+  "grantId": "pi-message-grant",
+  "rawBrokerOutput": "{\"exists\":true,\"results\":[\"check-phase01.sh\"]}",
+  "modelVisibleToolMessages": [
+    {
+      "tool_call_id": "capture-find-1",
+      "content": "check-phase01.sh"
+    }
+  ],
+  "providerCalls": 2,
+  "workerToolCalls": 1,
+  "finalText": "done",
+  "error": null,
+  "sourceUnchanged": true
+}

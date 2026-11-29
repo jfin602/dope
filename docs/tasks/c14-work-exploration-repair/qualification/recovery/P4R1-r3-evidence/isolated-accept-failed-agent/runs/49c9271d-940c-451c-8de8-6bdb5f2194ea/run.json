@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "id": "49c9271d-940c-451c-8de8-6bdb5f2194ea",
+  "taskId": "2ef09e02-325f-4752-bf37-68eb455e63e8",
+  "status": "failed",
+  "grantId": "69fc3c9d-f98a-4998-a368-b6d2effb9bf5",
+  "grantRevision": 1,
+  "executionMode": "isolated",
+  "requestedPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "projectRoot": ".",
+  "toolSelection": {
+    "catalogRevision": 6,
+    "projectUri": "file:///tmp/dope-c14-r3-isolated-accept",
+    "taskId": "2ef09e02-325f-4752-bf37-68eb455e63e8",
+    "grantRevision": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "piVersion": "1.4.0",
+    "executionMode": "isolated",
+    "grantId": "69fc3c9d-f98a-4998-a368-b6d2effb9bf5",
+    "tools": [
+      {
+        "id": "read",
+        "schemaRevision": 1,
+        "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+      },
+      {
+        "id": "edit",
+        "schemaRevision": 1,
+        "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+      },
+      {
+        "id": "run_validation",
+        "schemaRevision": 1,
+        "schemaHash": "3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884"
+      }
+    ]
+  },
+  "taskContract": {
+    "taskId": "2ef09e02-325f-4752-bf37-68eb455e63e8",
+    "taskHash": "5091e21111c32e985cae2cc24963b63d44ea9665d1993b7bad3e47d4b0061505",
+    "objective": "On this fresh disposable Git fixture, read ./src/game.js. Fix worldToCanvas so the Y coordinate uses viewport.height minus point.y times viewport.scale; make only that exact source edit. Run the selected exact validation script scripts/check-phase01.sh after editing. Report the actual tool results. Do not modify any other file.",
+    "instructionsHash": "a30f8c39494844204852f3472c8410be67e704203daa690253955e1ddb429b38",
+    "acceptance": "unknown",
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "planning": "unknown",
+    "roadmap": "unknown",
+    "grant": {
+      "id": "69fc3c9d-f98a-4998-a368-b6d2effb9bf5",
+      "revision": 1,
+      "acceptedAt": "2026-11-29T03:48:14.410Z",
+      "permissionsHash": "5f2afe0f3db11b2e25aad74c67339bf921b562e4e9641db60d509bf990fb1c1f"
+    },
+    "sourceHead": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c"
+  },
+  "createdAt": "2026-11-29T03:48:17.572Z",
+  "startedAt": "2026-11-29T03:48:17.572Z",
+  "endedAt": "2026-11-29T03:50:57.270Z",
+  "executionWorkspace": {
+    "id": "edb8e725-3530-4b0c-83c1-d3c945e7244f",
+    "basisHead": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c"
+  },
+  "provenance": {
+    "version": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "providerId": "local",
+    "runtimeKind": "local",
+    "adapterId": "pi-local-work",
+    "policyRevision": 40
+  },
+  "basis": {
+    "head": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "clean": true,
+    "metadataChanged": false
+  },
+  "changedFiles": [],
+  "validationResults": [
+    {
+      "version": 1,
+      "kind": "test",
+      "label": "Required validation",
+      "status": "not-started",
+      "owner": "dope",
+      "command": "scripts/check-phase01.sh",
+      "reason": "Provider or candidate did not reach validation"
+    }
+  ],
+  "finalGit": {
+    "head": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "clean": true,
+    "headChanged": false,
+    "metadataChanged": false,
+    "statuses": [],
+    "truncated": false
+  },
+  "changeSummary": {
+    "version": 1,
+    "filesChanged": 0,
+    "insertions": 0,
+    "deletions": 0,
+    "summary": "0 task files changed; 0 bounded text insertions, 0 deletions; 0 untracked bytes",
+    "truncated": false
+  },
+  "validationBasis": "execution-workspace",
+  "candidateDelta": {
+    "version": 1,
+    "effects": [
+      {
+        "kind": "modify",
+        "path": "src/game.js",
+        "before": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+        "after": "c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6"
+      }
+    ]
+  },
+  "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+  "outcome": {
+    "code": "authority-denied",
+    "summary": "Execution authority denied"
+  }
+}

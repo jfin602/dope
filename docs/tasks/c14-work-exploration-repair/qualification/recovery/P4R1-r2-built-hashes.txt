@@ -1,0 +1,8 @@
+1718cb2662d0e7864cf2fc68522ce9e7c5bba5c23cb608d978ba8021ca4f4c0a  apps/browser/lib/backend/main.js
+93b8ed7f26018287b2542c878419eaafdc6ca2f7e2e25a2b1f099b52c03dfc68  apps/browser/lib/frontend/bundle.js
+c8b0c56c47f087fdb70b2a8fa012cc2387741ad764f33ebccbf279288346606e  apps/electron/lib/backend/main.js
+844ec29cc4c2234f856081ec296841d793a346c6942521b5e04e4954e230dc17  apps/electron/lib/frontend/bundle.js
+f443267d83d66b19f2c2a327e4180d5fbea3883629baeff5b66e9f913a02b17b  packages/theia-extension/lib/node/pi-work-execution.js
+a45ee7929f62a6df1dd5167451b11f534908ad06bf2d62d4e4ef49fd844f1711  packages/agent-core/lib/node/work-find.js
+45543d9b0f0fa4abb557072efaeb0973d4ff3429d5e2a977655dcfc39f2a5a18  packages/agent-core/lib/node/repository-inspection.js
+056d94b20242362657182d8b73d18fc16432957de9b9ed2f53c9977863eb054a  packages/pi-runtime/worker.mjs

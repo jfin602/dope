@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "id": "dc2c525b-53ca-4015-9af1-2231fbe4928f",
+  "createdAt": "2026-11-29T04:02:36.670Z",
+  "objective": "On this fresh disposable Git fixture, read ./src/game.js. Use the selected edit tool to replace the unique exact oldText \"y: point.y\" with newText \"y: viewport.height - point.y * viewport.scale\" in ./src/game.js. Do not modify any other file. Report the edit receipt.",
+  "instructions": "On this fresh disposable Git fixture, read ./src/game.js. Use the selected edit tool to replace the unique exact oldText \"y: point.y\" with newText \"y: viewport.height - point.y * viewport.scale\" in ./src/game.js. Do not modify any other file. Report the edit receipt.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "direct",
+  "completion": {
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "requireValidationPass": true
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "label": "ls-symlink",
+  "tier": "deterministic adapter injection; no real model or browser",
+  "sourceHead": "d49a986873fffe86b3377b8d8d420c8dc1f30c65",
+  "project": "/tmp/dope-c14-p4r1-inject-ls-symlink-3d17924f",
+  "executionRoot": "/tmp/dope-execution-q3AstW/work",
+  "mode": "direct",
+  "selected": [
+    "read",
+    "ls",
+    "find",
+    "inspect_repository"
+  ],
+  "grantId": "audit-grant-ls-symlink",
+  "schemaRevision": 6,
+  "piVersion": "1.4.0",
+  "replies": [
+    {
+      "id": 1,
+      "name": "ls",
+      "input": "{\"path\":\"src/escape/\"}",
+      "status": "denied",
+      "output": ""
+    }
+  ],
+  "terminals": [
+    [
+      {
+        "phase": "denied",
+        "stage": "broker-execute",
+        "brokerInvoked": true,
+        "effectExecuted": false,
+        "detail": "{\"kind\":\"ls\",\"outputBytes\":0,\"rawOutput\":\"\",\"modelOutput\":\"\"}"
+      }
+    ]
+  ],
+  "runError": null,
+  "sourceUnchanged": true,
+  "gitStatus": "",
+  "canaryUnchanged": true,
+  "events": [
+    {
+      "kind": "status",
+      "summary": "Pi Work started"
+    },
+    {
+      "kind": "provider-event",
+      "summary": "Pi source Git HEAD d49a986873fffe86b3377b8d8d420c8dc1f30c65; execution snapshot SHA-256 b64079bc06416680aa07a4e9f50cbb13676cf258615f901e378e8ca7dc7f875a"
+    },
+    {
+      "kind": "work-observation",
+      "toolId": "pi-1",
+      "toolName": "ls",
+      "phase": "requested",
+      "brokerInvoked": false,
+      "detail": "{\"rawArguments\":{\"path\":\"src/escape/\"},\"fields\":[\"path\"],\"argumentType\":\"object\"}"
+    },
+    {
+      "kind": "work-observation",
+      "toolId": "pi-1",
+      "toolName": "ls",
+      "phase": "validating",
+      "brokerInvoked": false,
+      "stage": "request-parse",
+      "detail": "{\"fields\":[\"path\"],\"path\":\"src/escape/\",\"pathStatus\":\"project-relative\"}",
+      "effectExecuted": false
+    },
+    {
+      "kind": "work-observation",
+      "toolId": "pi-1",
+      "toolName": "ls",
+      "phase": "validating",
+      "brokerInvoked": false,
+      "stage": "request-parse",
+      "detail": "{\"fields\":[\"path\"],\"path\":\"src/escape/\",\"pathStatus\":\"project-relative\",\"resolvedProjectPath\":\"src/escape\"}",
+      "effectExecuted": false
+    },
+    {
+      "kind": "work-observation",
+      "toolId": "pi-1",
+      "toolName": "ls",
+      "phase": "denied",
+      "brokerInvoked": true,
+      "stage": "broker-execute",
+      "detail": "{\"kind\":\"ls\",\"outputBytes\":0,\"rawOutput\":\"\",\"modelOutput\":\"\"}",
+      "effectExecuted": false
+    },
+    {
+      "kind": "provider-event",
+      "summary": "Pi applied-source snapshot SHA-256 b64079bc06416680aa07a4e9f50cbb13676cf258615f901e378e8ca7dc7f875a; delta SHA-256 af6252ab4daf1227f86e39091729cc08911fcdd2f63faf577032927a38f5d5fe"
+    },
+    {
+      "kind": "agent-message",
+      "summary": "Pi Work response",
+      "text": "Audit injection complete.",
+      "truncated": false,
+      "redacted": false
+    }
+  ]
+}

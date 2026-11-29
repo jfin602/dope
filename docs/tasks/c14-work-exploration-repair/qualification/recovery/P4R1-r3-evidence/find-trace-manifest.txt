@@ -1,0 +1,4 @@
+Trace: /tmp/dope-p4r1-r3-malformed-process.strace
+SHA256: f9f19b35e3273d4e87c851a669876eafc606c04e433a0f985c28c8ec0aba2ea6
+Size: 2.5 GiB approximately; raw trace retained in disposable /tmp and not copied because it includes provider HTTP headers. Sanitized executable, syscall, broker, Pi-model-visible, reasoning, and final-prose extracts are in find-process-audit.json.
+Model-selected Find process interval: local 21:40:14-21:40:20, UTC 03:40:14-03:40:20. Separate sandbox probes occurred earlier and are excluded.

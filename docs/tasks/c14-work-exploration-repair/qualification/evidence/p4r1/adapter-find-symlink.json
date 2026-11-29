@@ -1,0 +1,69 @@
+{
+  "label": "find-symlink",
+  "tier": "deterministic adapter injection; no real model or browser",
+  "sourceHead": "d49a986873fffe86b3377b8d8d420c8dc1f30c65",
+  "project": "/tmp/dope-c14-p4r1-inject-find-symlink-50c19190",
+  "executionRoot": "/tmp/dope-execution-QEGvK1/work",
+  "mode": "direct",
+  "selected": [
+    "read",
+    "ls",
+    "find",
+    "inspect_repository"
+  ],
+  "grantId": "audit-grant-find-symlink",
+  "schemaRevision": 6,
+  "piVersion": "1.4.0",
+  "replies": [
+    {
+      "id": 1,
+      "name": "find",
+      "input": "{\"pattern\":\"*\",\"path\":\"src/escape/\"}",
+      "status": "denied",
+      "output": "Find denied."
+    }
+  ],
+  "terminals": [
+    [
+      {
+        "phase": "denied",
+        "stage": "broker-execute",
+        "brokerInvoked": true,
+        "effectExecuted": false,
+        "detail": "{\"pattern\":\"*\",\"path\":\"src/escape\",\"outputBytes\":12,\"rawOutput\":\"Find denied.\"}"
+      }
+    ]
+  ],
+  "runError": "Pi Work denied or model changed",
+  "sourceUnchanged": true,
+  "gitStatus": "",
+  "canaryUnchanged": true,
+  "events": [
+    {
+      "kind": "status",
+      "summary": "Pi Work started"
+    },
+    {
+      "kind": "provider-event",
+      "summary": "Pi source Git HEAD d49a986873fffe86b3377b8d8d420c8dc1f30c65; execution snapshot SHA-256 b64079bc06416680aa07a4e9f50cbb13676cf258615f901e378e8ca7dc7f875a"
+    },
+    {
+      "kind": "work-observation",
+      "toolId": "pi-1",
+      "toolName": "find",
+      "phase": "requested",
+      "brokerInvoked": false,
+      "detail": "{\"rawArguments\":{\"pattern\":\"*\",\"path\":\"src/escape/\"},\"fields\":[\"pattern\",\"path\"],\"argumentType\":\"object\"}"
+    },
+    {
+      "kind": "work-observation",
+      "toolId": "pi-1",
+      "toolName": "find",
+      "phase": "denied",
+      "brokerInvoked": true,
+      "stage": "broker-execute",
+      "detail": "{\"pattern\":\"*\",\"path\":\"src/escape\",\"outputBytes\":12,\"rawOutput\":\"Find denied.\"}",
+      "effectExecuted": false
+    }
+  ]
+}

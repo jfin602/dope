@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "id": "c4d33801-4f68-43ac-8711-0c9e6c8779db",
+  "createdAt": "2026-11-29T03:46:58.320Z",
+  "objective": "On this fresh disposable Git fixture, use ls on scripts/ once and report the tool output. Do not edit files.",
+  "instructions": "Continue the stopped no-effect task. On the same disposable fixture, use the selected ls tool on ./scripts/ once and report the actual receipt. Do not edit files.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "exact",
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "direct",
+  "completion": {
+    "validation": [],
+    "requireValidationPass": false
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "id": "9b2219c4-0d91-4573-b5a0-d68530c6efe0",
+  "taskId": "dc2c525b-53ca-4015-9af1-2231fbe4928f",
+  "status": "cancelled",
+  "grantId": "b47f54bb-6fa4-4911-a1cf-674e2183572b",
+  "grantRevision": 1,
+  "executionMode": "direct",
+  "requestedPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "projectRoot": ".",
+  "toolSelection": {
+    "catalogRevision": 6,
+    "projectUri": "file:///tmp/dope-c14-r3-recovery-conflict",
+    "taskId": "dc2c525b-53ca-4015-9af1-2231fbe4928f",
+    "grantRevision": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "piVersion": "1.4.0",
+    "executionMode": "direct",
+    "grantId": "b47f54bb-6fa4-4911-a1cf-674e2183572b",
+    "tools": [
+      {
+        "id": "read",
+        "schemaRevision": 1,
+        "schemaHash": "134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441"
+      },
+      {
+        "id": "edit",
+        "schemaRevision": 1,
+        "schemaHash": "55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc"
+      }
+    ]
+  },
+  "taskContract": {
+    "taskId": "dc2c525b-53ca-4015-9af1-2231fbe4928f",
+    "taskHash": "c184c7e64a3c4f2f0ffe1b0de68a0699b4f661250d05974932818abdcb58b3a1",
+    "objective": "On this fresh disposable Git fixture, read ./src/game.js. Use the selected edit tool to replace the unique exact oldText \"y: point.y\" with newText \"y: viewport.height - point.y * viewport.scale\" in ./src/game.js. Do not modify any other file. Report the edit receipt.",
+    "instructionsHash": "d15b8705635a042df1457968603d4913fdaa680585c3f0d95489f9500ebe6f2f",
+    "acceptance": "unknown",
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "planning": "unknown",
+    "roadmap": "unknown",
+    "grant": {
+      "id": "b47f54bb-6fa4-4911-a1cf-674e2183572b",
+      "revision": 1,
+      "acceptedAt": "2026-11-29T04:02:36.689Z",
+      "permissionsHash": "9e6737e3cab9af1dadef893ea04619d2698afb6b9896e64f63fd6c7a7c3e1a87"
+    },
+    "sourceHead": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c"
+  },
+  "createdAt": "2026-11-29T04:02:37.403Z",
+  "startedAt": "2026-11-29T04:02:37.403Z",
+  "endedAt": "2026-11-29T04:03:20.999Z",
+  "executionWorkspace": {
+    "id": "3376d45d-3b75-40dc-815c-dd0b97c9879f",
+    "basisHead": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c"
+  },
+  "directJournal": {
+    "id": "3b1c024e-5752-4f3e-8a54-daab30d650a4",
+    "path": ".dope/agent/direct-journals/3b1c024e-5752-4f3e-8a54-daab30d650a4.json"
+  },
+  "directApplied": [
+    {
+      "path": "src/game.js",
+      "operation": "modify",
+      "before": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+      "after": "c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6",
+      "result": "applied"
+    }
+  ],
+  "directReverts": [
+    {
+      "path": "src/game.js",
+      "at": "2026-11-29T04:03:42.500Z",
+      "result": "conflict",
+      "reason": "Current file identity or hash differs from the agent after-state"
+    }
+  ],
+  "provenance": {
+    "version": 1,
+    "connectionId": "21d03643-2aca-407e-b090-af59979b6c2f",
+    "modelId": "gemma-4-a4b-98e-v7-coderx-it",
+    "providerId": "local",
+    "runtimeKind": "local",
+    "adapterId": "pi-local-work",
+    "policyRevision": 40
+  },
+  "basis": {
+    "head": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "clean": true,
+    "metadataChanged": false
+  },
+  "changedFiles": [
+    "src/game.js"
+  ],
+  "validationResults": [
+    {
+      "version": 1,
+      "kind": "test",
+      "label": "Required validation",
+      "status": "cancelled",
+      "owner": "dope",
+      "command": "scripts/check-phase01.sh",
+      "reason": "Validation cancelled"
+    }
+  ],
+  "finalGit": {
+    "head": "bac2b6d447ee3555b1c784ccd57fe2f83437a14c",
+    "clean": false,
+    "headChanged": false,
+    "metadataChanged": false,
+    "statuses": [
+      {
+        "code": " M",
+        "path": "src/game.js"
+      }
+    ],
+    "truncated": false
+  },
+  "changeSummary": {
+    "version": 1,
+    "filesChanged": 1,
+    "insertions": 1,
+    "deletions": 1,
+    "summary": "1 task files changed; 1 bounded text insertions, 1 deletions; 0 untracked bytes",
+    "truncated": false
+  },
+  "validationBasis": "direct-applied-snapshot",
+  "candidateDelta": {
+    "version": 1,
+    "effects": [
+      {
+        "kind": "modify",
+        "path": "src/game.js",
+        "before": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+        "after": "c8319586efa63bfaaea8074c62312002cae6ce1a383fe0b5265f2de83390b3a6"
+      }
+    ]
+  },
+  "candidateFingerprint": "198e88a446cbf762878c14b3676fe7affdaf3168f967601718ba6bf70b71b038",
+  "authorityDecision": {
+    "allowed": true,
+    "blocked": []
+  },
+  "appliedFiles": [
+    "src/game.js"
+  ],
+  "outcome": {
+    "code": "cancelled",
+    "summary": "Direct Work: 1 applied file(s), 0 uncertain file(s); run stopped; review applied changes"
+  }
+}

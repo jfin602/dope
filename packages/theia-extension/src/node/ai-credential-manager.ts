@@ -11,8 +11,6 @@ export interface SecureCredentialStore {
 }
 
 const service = 'Dope AI Connections';
-const legacyService = 'Dope Gemini';
-const legacyAccount = 'AI Studio API key';
 
 export async function osSecureStore(): Promise<SecureCredentialStore | undefined> {
     try {
@@ -108,32 +106,5 @@ export class AICredentialManager {
         const name = providerEnvironmentName(connection);
         return preferred === 'environment' ? (name ? this.environment[name]?.trim() : undefined) :
             secure || (name ? this.environment[name]?.trim() : undefined);
-    }
-    async reuseSoftwareMapGemini(id: AIConnectionId): Promise<boolean> {
-        const connection = await this.connection(id);
-        if (connection.config.type !== 'gemini') throw new Error('Invalid credential migration target');
-        const store = await this.store();
-        if (!store) throw new Error('OS secure storage unavailable');
-        try {
-            if (await store.getPassword(service, id)) return false;
-            const legacy = await store.getPassword(legacyService, legacyAccount);
-            if (!legacy) return false;
-            await store.setPassword(service, id, legacy);
-        } catch { throw new Error('OS secure storage unavailable'); }
-        this.changed(id);
-        return true;
-    }
-    async retireSoftwareMapGemini(id: AIConnectionId): Promise<void> {
-        const connection = await this.connection(id);
-        if (connection.config.type !== 'gemini') throw new Error('Invalid credential migration target');
-        const store = await this.store();
-        if (!store) throw new Error('OS secure storage unavailable');
-        try {
-            const destination = await store.getPassword(service, id);
-            if (!destination) throw new Error('Destination credential missing');
-            const legacy = await store.getPassword(legacyService, legacyAccount);
-            if (legacy && legacy !== destination) throw new Error('Legacy credential differs from destination');
-            if (legacy) await store.deletePassword(legacyService, legacyAccount);
-        } catch { throw new Error('Could not retire legacy Gemini credential'); }
     }
 }

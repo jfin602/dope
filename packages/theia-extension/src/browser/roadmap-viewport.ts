@@ -36,10 +36,6 @@ export function roadmapProposalCamera(bounds: { x: number; y: number; width: num
 export const roadmapViewportKey = (uri: string, projectId: string): string =>
     `dope.roadmap.viewport.v2:${encodeURIComponent(uri)}:${encodeURIComponent(projectId)}`;
 
-/** Keep the old key untouched so the original vertical Arrange work remains recoverable. */
-export const roadmapLegacyViewportKey = (uri: string, projectId: string): string =>
-    `dope.roadmap.viewport.v1:${encodeURIComponent(uri)}:${encodeURIComponent(projectId)}`;
-
 /** React Flow also reports camera changes caused by mounting and graph measurement. */
 export function roadmapUserViewportEvent(value: unknown): boolean {
     if (!value || typeof value !== 'object') return false;
@@ -69,20 +65,18 @@ export function readRoadmapViewport(value: unknown, projectId: string): RoadmapV
     if (!value || typeof value !== 'object') return empty();
     const item = value as Partial<RoadmapViewportState>;
     if (item.projectId !== projectId) return empty();
-    const horizontal = item.version === 2 && item.orientation === 'horizontal';
-    const legacy = (value as { version?: unknown }).version === 1;
-    if (!horizontal && !legacy) return empty();
+    if (item.version !== 2 || item.orientation !== 'horizontal') return empty();
     const ids = (list: unknown): string[] => Array.isArray(list) ?
         [...new Set(list.filter((id): id is string => typeof id === 'string' && id.length > 0))].slice(0, 2048) : [];
     const placements: RoadmapViewportState['placements'] = {};
-    if (horizontal && item.placements && typeof item.placements === 'object' && !Array.isArray(item.placements))
+    if (item.placements && typeof item.placements === 'object' && !Array.isArray(item.placements))
         for (const [id, position] of Object.entries(item.placements).slice(0, 2048))
             if (id && id !== '__proto__' && id !== 'constructor' && id !== 'prototype' && point(position))
                 placements[id] = { x: position.x, y: position.y };
     const viewport = item.viewport;
     // Earlier v2 builds saved fit-all on mount. At world-detail zoom that value has no
     // provenance; a marked intentional Fit remains restorable at the same zoom.
-    const validViewport = horizontal && point(viewport) && typeof viewport.zoom === 'number' &&
+    const validViewport = point(viewport) && typeof viewport.zoom === 'number' &&
         Number.isFinite(viewport.zoom) && viewport.zoom >= 0.2 && viewport.zoom <= 2 &&
         (item.viewportIntent === 'user' || viewport.zoom >= 0.56);
     return { version: 2, orientation: 'horizontal', projectId,

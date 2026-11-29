@@ -1,0 +1,169 @@
+2026-11-29T03:00:10Z
+58a0e0d12d06be7cfedb3b5fde2e785f82029693
+ M AGENTS.md
+ M BOOT.md
+ M README.md
+ M docs/ARCHITECTURE.md
+ M docs/planning/evidence-retention/README.md
+ M docs/project-overview.md
+ M docs/roadmap/mvp-roadmap.md
+ M docs/tasks/c10-green-recovery/qualification/r3-interface/cycle-1.md
+ M docs/tasks/c10-horizontal-color/README.md
+ D docs/tasks/c10-horizontal-color/qualification/p11-repair-loop/evidence/cycle-1-browser-phase6-gutter.png
+ M docs/tasks/c10-horizontal-color/qualification/p11-repair-loop/summary.md
+ D docs/tasks/c12-reasoning-streaming/qualification/evidence/2026-10-31-final-collapsed.png
+ D docs/tasks/c12-reasoning-streaming/qualification/evidence/2026-10-31-live-reasoning-12.png
+ D docs/tasks/c12-reasoning-streaming/qualification/evidence/2026-10-31-live-reasoning-natural-flow.png
+ D docs/tasks/c12-reasoning-streaming/qualification/evidence/2026-10-31-live-reasoning-stream.png
+ D docs/tasks/c12-reasoning-streaming/qualification/evidence/2026-10-31-qwen-reasoning-complete.png
+ D docs/tasks/c12-reasoning-streaming/qualification/evidence/2026-10-31-read-loop.png
+ M docs/tasks/c13-docs-view/qualification/owner-closeout-2026-11-08.md
+ M docs/tasks/c13-gen-stack/README.md
+ M docs/tasks/c13-mcp/README.md
+ M docs/tasks/c14-pi-work-tools/README.md
+ M docs/tasks/c14-work-exploration-repair/README.md
+ M docs/workflow.md
+ M packages/contracts/src/ai-credential-service.ts
+ M packages/theia-extension/src/browser/frontend-module.ts
+ M packages/theia-extension/src/browser/history-widget.ts
+ M packages/theia-extension/src/browser/roadmap-canvas-widget.ts
+ M packages/theia-extension/src/browser/roadmap-viewport.ts
+ M packages/theia-extension/src/browser/software-map-controller.ts
+ M packages/theia-extension/src/node/ai-credential-backend.ts
+ M packages/theia-extension/src/node/ai-credential-manager.ts
+ M packages/theia-extension/src/node/history-work-git.ts
+ M test/unit/ai-credentials.test.ts
+ M test/unit/history-work-git.test.ts
+ M test/unit/roadmap-viewport.test.ts
+ M test/unit/software-map-ui.test.ts
+?? docs/CURRENT-STATE.md
+?? docs/planning/evidence-retention/2026-11-28-report-batch-cleanup-manifest.json
+?? docs/planning/evidence-retention/2026-11-28-report-batch-review.md
+?? docs/planning/evidence-retention/2026-11-28-visual-cleanup-manifest.json
+?? docs/planning/evidence-retention/2026-11-28-visual-review.md
+?? docs/tasks/c14-work-exploration-repair/P4R1-remaining-blockers-manual-qualification.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/P4R1-closeout.md
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-audit-index.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-audit.mjs
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-find-argument-error.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-find-double-separator.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-find-forged-schema.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-find-limit-over.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-find-malformed-type.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-find-null.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-find-outside.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-find-pattern-utf8-over.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-find-protected-dope.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-find-protected-git.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-find-stale-source.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-find-symlink.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-find-traversal.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-find-unknown-field.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-find-unselected.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-inspect-git-command.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-inspect-network-command.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-inspect-removed-paths.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-ls-double-separator.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-ls-malformed-recovery.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-ls-null.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-ls-path-utf8-over.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-ls-symlink.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-ls-trailing-file.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-path-positive.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-shell-unselected.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/adapter-validation-unselected.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/bundle-hashes.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/create-fixture.py
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/direct-owner-conflict.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/direct-retry-agent/direct-journals/after-owner-conflict.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/direct-retry-agent/direct-journals/dcc30981-107a-45f4-b602-0c19559d14eb.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/direct-retry-agent/direct-journals/owner-conflict-source.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/direct-retry-agent/git-status-diff.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/direct-retry-agent/runs/871706dd-e583-4687-86ba-f728d53b81cd/events.jsonl
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/direct-retry-agent/runs/871706dd-e583-4687-86ba-f728d53b81cd/run.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/direct-retry-agent/runs/871706dd-e583-4687-86ba-f728d53b81cd/transcript.jsonl
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/direct-retry-agent/tasks/1299aaf6-fea5-4743-a01f-90fb9b2c5a1b.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/direct-retry-agent/validation-after.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/direct-retry-agent/work-sessions/871706dd-e583-4687-86ba-f728d53b81cd/session.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/direct-retry-call-audit.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/direct-retry-finished.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/direct-retry-review.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/direct-start-review.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/find-bounds-audit.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/find-bounds-audit.mjs
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/fixture-identity.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/historical-integrity.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-accept-agent/canonical-after-accept.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-accept-agent/canonical-before-accept.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-accept-agent/runs/6ed95cac-5910-46fd-aad0-a6aa4a9f031a/events.jsonl
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-accept-agent/runs/6ed95cac-5910-46fd-aad0-a6aa4a9f031a/map-impact.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-accept-agent/runs/6ed95cac-5910-46fd-aad0-a6aa4a9f031a/run.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-accept-agent/runs/6ed95cac-5910-46fd-aad0-a6aa4a9f031a/transcript.jsonl
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-accept-agent/work-sessions/6ed95cac-5910-46fd-aad0-a6aa4a9f031a/session.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-accept-call-audit.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-accept-candidate-review.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-accept-review.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-accepted-history-mislabeled.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-accepted.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-before-stop.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-candidate-review.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-history-mislabeled.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-reject-agent/canonical-after-reject.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-reject-agent/canonical-before-reject.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-reject-agent/runs/ac49e1f4-80a6-4585-915b-f1823d1dfaa4/events.jsonl
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-reject-agent/runs/ac49e1f4-80a6-4585-915b-f1823d1dfaa4/run.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-reject-agent/runs/ac49e1f4-80a6-4585-915b-f1823d1dfaa4/transcript.jsonl
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-reject-agent/work-sessions/ac49e1f4-80a6-4585-915b-f1823d1dfaa4/session.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-reject-call-audit.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-reject-review.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/isolated-rejected.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/late-checkout-drift.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/native-window-later.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/native-window-later.xwd
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/native-window.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/native-window.xwd
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/path-continuation-auto-review.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/path-segment-review.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/pi-find-message-capture.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/pi-find-message-capture.mjs
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/preview-after.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/preview-before.png
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/sandbox-confinement.json
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/sandbox-confinement.mjs
+?? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/source-preflight.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-r2-adapter-audit.mjs
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-r2-built-hashes.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-r2-fixture-base.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-r2-fixture-pre-hashes.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-r2-live-process.strace
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-r2-model-api.json
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-r2-prelive-status.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-r2-source-hashes.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-r2-tracked-diff-hash.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-1-closeout.md
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/P4R1-recovery-2-preflight.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/accept/ce3b71e6-3910-4cc0-9cc0-64e7fcc40020.json
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/accept/events.jsonl
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/accept/git-diff.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/accept/git-status.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/accept/run.json
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/accept/session.json
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/accept/transcript.jsonl
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/exact-source-hashes.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/final-source-status.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/fixture-accept.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/fixture-reject.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/live-audit.json
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/live-summary.json
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/preserved-p4r1-evidence-hashes.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/preserved-reports-hashes.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/reject/7bb6f108-d86a-44b4-91f0-3ffe41899a02.json
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/reject/events.jsonl
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/reject/git-diff.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/reject/git-status.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/reject/run.json
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/reject/session.json
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/reject/transcript.jsonl
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/source-preflight.txt
+?? docs/tasks/c14-work-exploration-repair/qualification/recovery/ui-observations.md
+0.14.0

@@ -35,7 +35,7 @@ import { NextPhaseLoader, ProposedChange, ProposedCriterionRow, ProposedGateCard
     type ProposalChange, type ProposedFieldSave } from './roadmap-proposal-cards';
 import { proposalEntityOperations, proposalPendingChanges, proposalReviewScope } from './roadmap-proposal-selection';
 import { readRoadmapViewport, roadmapGestures, roadmapInitialCamera, roadmapInitialTarget, roadmapKeyboardAction, roadmapKeyboardCamera, roadmapUserViewportEvent,
-    roadmapViewportKey, roadmapLegacyViewportKey, roadmapViewportSnapshot, roadmapProposalCamera,
+    roadmapViewportKey, roadmapViewportSnapshot, roadmapProposalCamera,
     type RoadmapViewportState } from './roadmap-viewport';
 import './dope.css';
 
@@ -1603,7 +1603,6 @@ export class RoadmapCanvasWidget extends BaseWidget {
                 let stored: unknown;
                 try {
                     stored = await this.storage?.getData(nextKey);
-                    if (stored === undefined) stored = await this.storage?.getData(roadmapLegacyViewportKey(projectUri, index.projectId));
                 } catch { /* Default layout remains available. */ }
                 if (this.isDisposed || request !== this.request) return;
                 this.saveKey = nextKey;

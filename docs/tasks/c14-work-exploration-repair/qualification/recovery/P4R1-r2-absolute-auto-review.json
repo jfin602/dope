@@ -1,0 +1,12 @@
+{
+  "tier": "connected browser UI; automatic review, before Pi delivery",
+  "fixture": "/tmp/dope-c14-r2-direct-path",
+  "runId": "7426b412-0ff0-4b37-9474-783c0e4040e6",
+  "messagePurpose": "ls, find, and inspect_repository on the exact execution-workspace absolute scripts directory with one trailing slash",
+  "literalPath": "/tmp/dope-execution-Nfchik/work/scripts/",
+  "uiResult": "Agent state contains credential or private-path shaped text",
+  "unconfirmedMessageId": "397437ef-a8e4-4d08-bbfc-b7942cc2b2be",
+  "deliveredToPi": false,
+  "retryAttempted": false,
+  "liveModelAbsolutePathObservation": false
+}

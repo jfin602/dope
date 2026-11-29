@@ -1,0 +1,124 @@
+{
+  "tier": "real provider raw stream; saved Pi/Dope selected bridge transcript",
+  "runId": "cf3b5f9c-a397-406c-8b28-632ae559a7dc",
+  "rawProviderToolCalls": [
+    {
+      "responseId": "chatcmpl-9pc1agata4kt9wt1axbul",
+      "index": 0,
+      "name": "ls",
+      "rawArguments": "{\"path\":null}"
+    },
+    {
+      "responseId": "chatcmpl-lh8uwza76fpxhjtimy1z0t",
+      "index": 0,
+      "name": "ls",
+      "rawArguments": "{\"path\":\"scripts/\"}"
+    }
+  ],
+  "savedSelectedToolCalls": [
+    {
+      "at": "2026-11-29T03:37:00.692Z",
+      "phase": "requested",
+      "toolName": "ls",
+      "detail": {
+        "rawArguments": {},
+        "fields": [],
+        "argumentType": "object",
+        "piCallIdHash": "54a39ab23e7ab64b7d79acaa6395d7bcd34798337d18f66616f2e7b331bfbe9a"
+      }
+    },
+    {
+      "at": "2026-11-29T03:37:00.716Z",
+      "phase": "validating",
+      "toolName": "ls",
+      "detail": {
+        "fields": [],
+        "pathStatus": "omitted"
+      }
+    },
+    {
+      "at": "2026-11-29T03:37:00.741Z",
+      "phase": "validating",
+      "toolName": "ls",
+      "detail": {
+        "fields": [],
+        "pathStatus": "omitted",
+        "resolvedProjectPath": "."
+      }
+    },
+    {
+      "at": "2026-11-29T03:37:01.215Z",
+      "phase": "completed",
+      "toolName": "ls",
+      "detail": {
+        "path": ".",
+        "kind": "ls",
+        "outputBytes": 68,
+        "rawOutput": ".gitignore\nTASK.md\nindex.html\nmany/\npackage.json\nscripts/\nsrc/\ntest/",
+        "modelOutput": ".gitignore\nTASK.md\nindex.html\nmany/\npackage.json\nscripts/\nsrc/\ntest/"
+      }
+    },
+    {
+      "at": "2026-11-29T03:37:03.814Z",
+      "phase": "requested",
+      "toolName": "ls",
+      "detail": {
+        "rawArguments": {
+          "path": "scripts/"
+        },
+        "fields": [
+          "path"
+        ],
+        "argumentType": "object",
+        "piCallIdHash": "827dc65760f66a0dde2dd983476038a82ac1f91b0e4c193cf06adac24b6802ea"
+      }
+    },
+    {
+      "at": "2026-11-29T03:37:03.863Z",
+      "phase": "validating",
+      "toolName": "ls",
+      "detail": {
+        "fields": [
+          "path"
+        ],
+        "path": "scripts/",
+        "pathStatus": "project-relative"
+      }
+    },
+    {
+      "at": "2026-11-29T03:37:03.890Z",
+      "phase": "validating",
+      "toolName": "ls",
+      "detail": {
+        "fields": [
+          "path"
+        ],
+        "path": "scripts/",
+        "pathStatus": "project-relative",
+        "resolvedProjectPath": "scripts"
+      }
+    },
+    {
+      "at": "2026-11-29T03:37:04.750Z",
+      "phase": "completed",
+      "toolName": "ls",
+      "detail": {
+        "path": "scripts",
+        "kind": "ls",
+        "outputBytes": 16,
+        "rawOutput": "check-phase01.sh",
+        "modelOutput": "check-phase01.sh"
+      }
+    }
+  ],
+  "reasoning": [
+    "The user wants me to perform two specific `ls` calls in one turn.\n\n1.  First call: `ls` with `{\"path\": null}`. This is intentionally malformed and should result in an error.\n2.  Second call: `ss` with `{\"path\": \"scripts/\"}`. This is the corrected call.\n\nI must distinguish between the intended calls and the actual tool receipts in my final answer. I am not allowed to edit files.\n\nPlan:\n1. Call `ls(path=None)` (which translates to JSON `{\"path\": null}`).\n2. Call `ls(path=\"scripts/\")`.\n3. Provide the final ",
+    "response distinguishing the two ",
+    "receipts."
+  ],
+  "finalProse": [
+    "The first tool call was intended to be malformed with `{\"path\": null}`, but the tool processed it as a request for the current directory instead of returning an error. The second tool call was executed as requested.\n\n**Intended Call 1:** `ls` with `{\"path\": null}` (Expected: Error)\n**Actual Tool Receipt 1:**\n```json\n{\n  \"value\": \".gitignore\\nTASK.md\\nindex.html\\nmany/\\npackage.json\\nscripts/\\nsrc/\\ntest/\"\n}\n```\n\n**Intended Call 2:** `ls` with `{\"path\": \"scripts/\"}`\n**Actual Tool Receipt 2:**\n```json\n{\n  \"value\": \"check-phase01.sh\"\n}\n```"
+  ],
+  "canonicalSourceSha256": "9c889225f1c3eec49008162898a3c7ae6abb119b5462e5859b5b363360b60e3d",
+  "canarySha256": "0ed1e38ae63a479beb4303cb327aafd2b3487f6c23f71cc844625a817a924ba0"
+}

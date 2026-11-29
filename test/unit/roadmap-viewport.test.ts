@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { readRoadmapViewport, roadmapGestures, roadmapInitialCamera, roadmapInitialTarget, roadmapKeyboardAction, roadmapKeyboardCamera,
-    roadmapUserViewportEvent, roadmapViewportKey, roadmapLegacyViewportKey, roadmapViewportSnapshot, roadmapProposalCamera } from
+    roadmapUserViewportEvent, roadmapViewportKey, roadmapViewportSnapshot, roadmapProposalCamera } from
     '../../packages/theia-extension/src/browser/roadmap-viewport.ts';
 
 const widget = readFileSync(resolve(import.meta.dirname, '../../packages/theia-extension/src/browser/roadmap-canvas-widget.ts'), 'utf8');
@@ -39,7 +39,6 @@ test('viewport state restores only within matching project and rejects corrupt c
     const keyA = roadmapViewportKey('file:///one', 'id');
     const keyB = roadmapViewportKey('file:///two', 'id');
     assert.notEqual(keyA, keyB);
-    assert.notEqual(keyA, roadmapLegacyViewportKey('file:///one', 'id'));
     const saved = roadmapViewportSnapshot('id', { x: -123, y: 45, zoom: 1.4 }, 'c1',
         new Set(['p1']), new Set(['p2']), new Map([['c1', { x: 111, y: 222 }]]));
     const restored = readRoadmapViewport(JSON.parse(JSON.stringify(saved)), 'id');
@@ -57,11 +56,11 @@ test('viewport state restores only within matching project and rejects corrupt c
     assert.deepEqual(readRoadmapViewport(saved, 'other').expanded, []);
     assert.deepEqual(readRoadmapViewport(saved, 'other').collapsed, []);
     const legacy = { ...saved, version: 1, orientation: undefined };
-    const migrated = readRoadmapViewport(legacy, 'id');
-    assert.equal(migrated.selectedId, 'c1');
-    assert.deepEqual(migrated.expanded, ['p1']);
-    assert.equal(migrated.viewport, undefined);
-    assert.deepEqual(migrated.placements, {});
+    const retired = readRoadmapViewport(legacy, 'id');
+    assert.equal(retired.selectedId, undefined);
+    assert.deepEqual(retired.expanded, []);
+    assert.equal(retired.viewport, undefined);
+    assert.deepEqual(retired.placements, {});
     assert.deepEqual(readRoadmapViewport({ ...saved, orientation: 'vertical' }, 'id').placements, {});
     assert.equal(readRoadmapViewport({ ...saved, viewport: { x: 0, y: 0, zoom: 99 } }, 'id').viewport, undefined);
     assert.equal(readRoadmapViewport({ ...saved, viewportIntent: undefined,
@@ -70,7 +69,6 @@ test('viewport state restores only within matching project and rejects corrupt c
         { x: -50, y: 20, zoom: 0.2 }); // Explicit Fit is intentional, even at world zoom.
     assert.deepEqual(readRoadmapViewport({ ...saved, viewportIntent: undefined }, 'id').viewport, saved.viewport);
     assert.deepEqual(readRoadmapViewport(JSON.parse(JSON.stringify(restored)), 'id'), restored);
-    assert.match(widget, /roadmapLegacyViewportKey\(projectUri, index\.projectId\)/);
     assert.doesNotMatch(widget, /else requestAnimationFrame\(\(\) => .*fitView/);
     assert.match(widget, /this\.intentionalCamera\(flow => flow\.fitView\(\{ padding: 0\.12, maxZoom: 1 \}\)\)/);
     assert.match(widget, /setTimeout\(\(\) => this\.flushPresentation\(\), 350\)/);

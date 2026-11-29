@@ -509,8 +509,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
         })).inSingletonScope();
     bind(SoftwareMapController).toDynamicValue(context => new SoftwareMapController(
         () => context.container.get(SoftwareMapService) as SoftwareMapService & RpcServer<SoftwareMapClient>,
-        () => {}, context.container.get(StorageService), context.container.get(AIRegistryService),
-        context.container.get(AICredentialService), context.container.get(AIRolePolicyService))).inSingletonScope();
+        () => {}, context.container.get(AIRegistryService), context.container.get(AIRolePolicyService))).inSingletonScope();
     bind(PlanningMapController).toDynamicValue(context => new PlanningMapController(context.container.get(SoftwareMapController),
         () => ServiceConnectionProvider.createProxy<VisualPlanningService>(context.container, visualPlanningServicePath),
         context.container.get(AgentRuntimeService),

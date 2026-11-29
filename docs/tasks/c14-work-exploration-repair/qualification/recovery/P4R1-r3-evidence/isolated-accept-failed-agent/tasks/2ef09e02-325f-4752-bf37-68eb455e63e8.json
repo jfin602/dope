@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "id": "2ef09e02-325f-4752-bf37-68eb455e63e8",
+  "createdAt": "2026-11-29T03:48:14.387Z",
+  "objective": "On this fresh disposable Git fixture, read ./src/game.js. Fix worldToCanvas so the Y coordinate uses viewport.height minus point.y times viewport.scale; make only that exact source edit. Run the selected exact validation script scripts/check-phase01.sh after editing. Report the actual tool results. Do not modify any other file.",
+  "instructions": "On this fresh disposable Git fixture, read ./src/game.js. Fix worldToCanvas so the Y coordinate uses viewport.height minus point.y times viewport.scale; make only that exact source edit. Run the selected exact validation script scripts/check-phase01.sh after editing. Report the actual tool results. Do not modify any other file.",
+  "projectRoot": ".",
+  "modelPolicy": {
+    "kind": "follow-coding-agent"
+  },
+  "controls": {},
+  "authority": {
+    "profile": "phase-8b-project"
+  },
+  "executionMode": "isolated",
+  "completion": {
+    "validation": [
+      {
+        "kind": "test",
+        "label": "Required validation",
+        "command": "scripts/check-phase01.sh"
+      }
+    ],
+    "requireValidationPass": true
+  },
+  "origin": {
+    "kind": "direct"
+  },
+  "reviewPolicy": {
+    "kind": "required"
+  }
+}

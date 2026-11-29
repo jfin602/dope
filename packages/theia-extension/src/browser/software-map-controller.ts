@@ -1,18 +1,11 @@
 import { parseArchitecture, parseAnalysisProgressEvent, branchFingerprint, targetBranch, suggestArchitectureId, reviewDeclaration, reviewDiagnostics } from '@dope/software-map';
 import type { ArchitectureDeclaration, ArchitectureReview, ArchitectureReviewNode, ArchitectureViolation, CurrentArchitecture, SaveArchitectureResult, Evidence, FlowQuery, FlowQueryResult, GraphNode, SoftwareMapPage, SoftwareMapRelationshipRequest, GraphRelationship, SoftwareMapStatus, SoftwareMapClient, SoftwareMapService, SoftwareMapInitializationStatus, AnalysisProgressEvent, SynthesisDryRunReport, TargetedRefinementResult, ProposedArchitectureNode } from '@dope/software-map';
 import type { AIInventoryState, AIRegistryService } from '@dope/contracts/lib/ai-registry-service';
-import type { AICredentialService } from '@dope/contracts/lib/ai-credential-service';
-import { AI_REGISTRY_VERSION, resolveAIRole } from '@dope/ai';
+import { resolveAIRole } from '@dope/ai';
 import type { AIRolePolicyService } from '@dope/contracts/lib/ai-role-policy-service';
 
 export type SoftwareMapConnection = SoftwareMapService & { setClient(client: SoftwareMapClient | undefined): void };
-export interface SynthesisPreferenceStore {
-    getData<T>(key: string): Promise<T | undefined>;
-    setData<T>(key: string, value: T): Promise<void>;
-}
-const preferenceKey = 'dope.smap.synthesis';
 const declinedThisSession = new Set<string>();
-type SynthesisChoice = { kind: 'local' | 'gemini'; endpoint: string; model: string; geminiModel?: string };
 
 export function declarationFromDraft(draft: ArchitectureReviewNode[]): ArchitectureDeclaration {
     const issues = reviewDiagnostics(draft);
@@ -96,8 +89,7 @@ export class SoftwareMapController {
     private disposed = false;
 
     constructor(private readonly connect: () => SoftwareMapConnection, private readonly changed: () => void,
-        private readonly preferences?: SynthesisPreferenceStore, private readonly registry?: AIRegistryService,
-        private readonly credentials?: AICredentialService, private readonly roles?: Pick<AIRolePolicyService, 'list'>) { }
+        private readonly registry?: AIRegistryService, private readonly roles?: Pick<AIRolePolicyService, 'list'>) { }
 
     private current(project: number, request: number): boolean {
         return !this.disposed && project === this.project && request === this.request;
@@ -245,8 +237,6 @@ export class SoftwareMapController {
         this.notify();
         try {
             await this.refreshInventory();
-            const choice = await this.preferences?.getData<SynthesisChoice>(preferenceKey);
-            if (choice && this.inventory && this.registry) await this.convergeLegacyChoice(choice);
             if (project !== this.project || request !== this.setupRequest) return;
             if (!this.connectionId && this.inventory && this.roles) {
                 try {
@@ -277,49 +267,6 @@ export class SoftwareMapController {
         } catch (error) {
             if (project === this.project && request === this.setupRequest) { this.error = String(error); this.notify(); }
         }
-    }
-    private async convergeLegacyChoice(choice: SynthesisChoice): Promise<void> {
-        if (!this.registry || !this.inventory || !this.preferences) return;
-        const modelId = choice.kind === 'gemini' ? choice.geminiModel : choice.model;
-        if (!modelId) return;
-        const matches = this.inventory.registry.connections.filter(item => item.config.type === choice.kind &&
-            (choice.kind === 'gemini' ? item.id === 'dope-smap-legacy-gemini' :
-                item.config.type === 'local' && item.config.endpoint === choice.endpoint));
-        if (matches.length > 1) return;
-        let match = matches[0];
-        if (!match) {
-            const id = `dope-smap-legacy-${choice.kind}`;
-            if (this.inventory.registry.connections.some(item => item.id === id)) return;
-            const config = choice.kind === 'gemini' ? { type: 'gemini' as const } :
-                { type: 'local' as const, runtime: 'lm-studio' as const, endpoint: choice.endpoint };
-            const connection = { version: AI_REGISTRY_VERSION, id, alias: `Migrated Software Map ${choice.kind}`,
-                lifecycle: 'enabled' as const, config, preferredModelId: modelId };
-            await this.registry.mutate({ version: AI_REGISTRY_VERSION, expectedRevision: this.inventory.registry.revision,
-                mutation: { type: 'create-connection', connection } });
-            match = connection;
-            await this.refreshInventory();
-        }
-        if (choice.kind === 'gemini' && this.credentials) {
-            const copied = await this.credentials.reuseSoftwareMapGemini(match.id);
-            if (copied) {
-                const snapshot = await this.registry.list();
-                await this.registry.mutate({ version: AI_REGISTRY_VERSION, expectedRevision: snapshot.revision,
-                    mutation: { type: 'update-connection', id: match.id, changes: { alias: match.alias,
-                        lifecycle: match.lifecycle, config: match.config, credential: { source: 'secure', status: 'available' } } } });
-            }
-        }
-        if (!this.inventory?.registry.models.some(item => item.connectionId === match.id && item.providerModelKey === modelId)) {
-            await this.registry.refreshModels(match.id);
-            await this.refreshInventory();
-        }
-        if (!this.inventory?.registry.models.some(item => item.connectionId === match.id && item.providerModelKey === modelId)) return;
-        this.connectionId = match.id; this.modelId = modelId;
-        const capacity = this.selectedModel()?.limits.contextWindowTokens;
-        this.contextWindowTokens = capacity?.source === 'configured' ? capacity.value ?? 0 : 0;
-        if (choice.kind === 'gemini' && this.credentials && (await this.credentials.status(match.id)).sources.some(
-            source => source.source === 'secure' && source.status === 'available'))
-            await this.credentials.retireSoftwareMapGemini(match.id);
-        await this.preferences.setData(preferenceKey, undefined);
     }
     async dryRun(): Promise<void> {
         if (!this.connection || !this.handle || this.initialization?.state === 'analyzing') return;

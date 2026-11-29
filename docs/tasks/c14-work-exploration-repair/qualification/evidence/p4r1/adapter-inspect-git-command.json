@@ -1,0 +1,77 @@
+{
+  "label": "inspect-git-command",
+  "tier": "deterministic adapter injection; no real model or browser",
+  "sourceHead": "d49a986873fffe86b3377b8d8d420c8dc1f30c65",
+  "project": "/tmp/dope-c14-p4r1-inject-inspect-git-command-579c21aa",
+  "executionRoot": "/tmp/dope-execution-CfsyrP/work",
+  "mode": "direct",
+  "selected": [
+    "read",
+    "ls",
+    "find",
+    "inspect_repository"
+  ],
+  "grantId": "audit-grant-inspect-git-command",
+  "schemaRevision": 6,
+  "piVersion": "1.4.0",
+  "replies": [
+    {
+      "id": 1,
+      "name": "inspect_repository",
+      "input": "{\"operation\":\"status\",\"command\":\"git reset --hard\"}",
+      "thrown": "Pi Work tool denied"
+    }
+  ],
+  "terminals": [
+    [
+      {
+        "phase": "denied",
+        "stage": "request-parse",
+        "brokerInvoked": false,
+        "effectExecuted": false,
+        "detail": "{\"rawOutput\":\"Invalid or unauthorized repository inspection request\"}"
+      }
+    ]
+  ],
+  "runError": "Pi Work denied or model changed",
+  "sourceUnchanged": true,
+  "gitStatus": "",
+  "canaryUnchanged": true,
+  "events": [
+    {
+      "kind": "status",
+      "summary": "Pi Work started"
+    },
+    {
+      "kind": "provider-event",
+      "summary": "Pi source Git HEAD d49a986873fffe86b3377b8d8d420c8dc1f30c65; execution snapshot SHA-256 b64079bc06416680aa07a4e9f50cbb13676cf258615f901e378e8ca7dc7f875a"
+    },
+    {
+      "kind": "work-observation",
+      "toolId": "pi-1",
+      "toolName": "inspect_repository",
+      "phase": "requested",
+      "brokerInvoked": false,
+      "detail": "{\"rawArguments\":{\"operation\":\"status\",\"command\":\"git reset --hard\"},\"fields\":[\"operation\",\"command\"],\"argumentType\":\"object\"}"
+    },
+    {
+      "kind": "work-observation",
+      "toolId": "pi-1",
+      "toolName": "inspect_repository",
+      "phase": "denied",
+      "brokerInvoked": false,
+      "stage": "request-parse",
+      "code": "INVALID_OR_UNAUTHORIZED_ARGUMENTS",
+      "effectExecuted": false,
+      "detail": "{\"rawOutput\":\"Invalid or unauthorized repository inspection request\"}"
+    },
+    {
+      "kind": "provider-event",
+      "summary": "Pi Work tool stopped at request-parse"
+    },
+    {
+      "kind": "authority-denied",
+      "summary": "Pi Work tool denied at request-parse"
+    }
+  ]
+}

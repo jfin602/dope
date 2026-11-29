@@ -1,0 +1,842 @@
+[
+  {
+    "label": "path-positive",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "ls",
+        "status": "completed"
+      },
+      {
+        "name": "ls",
+        "status": "completed"
+      },
+      {
+        "name": "ls",
+        "status": "completed"
+      },
+      {
+        "name": "find",
+        "status": "completed"
+      },
+      {
+        "name": "find",
+        "status": "completed"
+      },
+      {
+        "name": "find",
+        "status": "completed"
+      },
+      {
+        "name": "inspect_repository",
+        "status": "completed"
+      },
+      {
+        "name": "inspect_repository",
+        "status": "completed"
+      },
+      {
+        "name": "inspect_repository",
+        "status": "completed"
+      },
+      {
+        "name": "read",
+        "status": "completed"
+      },
+      {
+        "name": "find",
+        "status": "completed"
+      },
+      {
+        "name": "find",
+        "status": "completed"
+      },
+      {
+        "name": "find",
+        "status": "completed"
+      },
+      {
+        "name": "find",
+        "status": "completed"
+      },
+      {
+        "name": "find",
+        "status": "completed"
+      },
+      {
+        "name": "find",
+        "status": "completed"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": null,
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "ls-null",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "ls",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "ls-double-separator",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "ls",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "ls-symlink",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "ls",
+        "status": "denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": null,
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "ls-trailing-file",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "ls",
+        "status": "failed"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "failed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": null,
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "find-null",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "find",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "find-double-separator",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "find",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "find-protected-git",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "find",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "find-protected-dope",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "find",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "find-traversal",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "find",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "find-outside",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "find",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "find-symlink",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "find",
+        "status": "denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "find-malformed-type",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "find",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "find-limit-over",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "find",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "find-pattern-utf8-over",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "find",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "ls-path-utf8-over",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "ls",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "find-unknown-field",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "find",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "find-unselected",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "find",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-check",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "find-forged-schema",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "find",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-check",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "inspect-removed-paths",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "inspect_repository",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "inspect-git-command",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "inspect_repository",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "inspect-network-command",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "inspect_repository",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "shell-unselected",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "bash",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-check",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "validation-unselected",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "run_validation",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "request-check",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "find-argument-error",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "find",
+        "status": "failed"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "recoverable",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": null,
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  },
+  {
+    "label": "find-stale-source",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "find",
+        "thrown": "Pi Work tool denied"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "denied",
+          "stage": "candidate-check",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": "Pi Work denied or model changed",
+    "sourceUnchanged": false,
+    "canaryUnchanged": true,
+    "gitStatus": "M src/game.js"
+  },
+  {
+    "label": "ls-malformed-recovery",
+    "mode": "direct",
+    "replies": [
+      {
+        "name": "ls",
+        "status": "failed"
+      },
+      {
+        "name": "ls",
+        "status": "completed"
+      }
+    ],
+    "terminals": [
+      [
+        {
+          "phase": "recoverable",
+          "stage": "request-parse",
+          "brokerInvoked": false,
+          "effectExecuted": false
+        }
+      ],
+      [
+        {
+          "phase": "completed",
+          "stage": "broker-execute",
+          "brokerInvoked": true,
+          "effectExecuted": false
+        }
+      ]
+    ],
+    "runError": null,
+    "sourceUnchanged": true,
+    "canaryUnchanged": true,
+    "gitStatus": ""
+  }
+]

@@ -1,0 +1,18 @@
+2026-11-28T18:10:17-06:00
+58a0e0d12d06be7cfedb3b5fde2e785f82029693
+1 .M N... 100644 100644 100644 b3923672c912e1282881754ae3c0734d66214a9b b3923672c912e1282881754ae3c0734d66214a9b docs/tasks/c14-work-exploration-repair/README.md
+? docs/tasks/c14-work-exploration-repair/P4R1-remaining-blockers-manual-qualification.txt
+? docs/tasks/c14-work-exploration-repair/qualification/evidence/p4r1/
+0.14.0
+1.4.0
+49e92e19f2888d37437a4251b1d01b9e369df2d1d575244ff588dfcbb8590d35  packages/agent-core/src/node/work-find.ts
+34188521e0c7f79128af096184c5f458eaa8f50f83f34b03f40af220406fb39c  packages/agent-core/src/node/repository-inspection.ts
+0a78c767747db4209fbcf255fcad2f4fa215483c100d1e6f9b284acd036dae90  packages/agent-core/src/work-tool-selection.ts
+a0ab3c881c8cecc30c1ea8200e0d02ad7de1473d8632bb3c8c600686656d32d6  packages/agent-core/src/node/local-tool-sandbox.ts
+1a5859caa59a8e253785e06cc9ee41fb6f8921220aedfc2ddad16c8a4e794edf  packages/agent-core/src/node/direct-work-journal.ts
+3562554e9520fc50848b362503e0c02009d533c17895b85fdc7e2c6b4fe19b0e  packages/agent-core/src/node/execution-workspace.ts
+9b9f9888705334c0e4cb838a0e65c3017449c37f96d032dbd0c1ac68c6be7805  packages/theia-extension/src/node/pi-work-execution.ts
+2d32f56f70cd18a3e4597df84ee583d463a6d82f8524f9a5c9ec5015b1f953ec  packages/theia-extension/src/node/agent-execution-runtime.ts
+056d94b20242362657182d8b73d18fc16432957de9b9ed2f53c9977863eb054a  packages/pi-runtime/worker.mjs
+fc99b655b412f81cc5953ae35a50f4583a85106ec80a696751c9e31b8a39e3c1  docs/tasks/c14-work-exploration-repair/README.md
+b2c0aece733935525dc426c863e131c34aba74af823747d4345db79b2ae47439  docs/tasks/c14-work-exploration-repair/P4R1-remaining-blockers-manual-qualification.txt
