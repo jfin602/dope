@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentStore } from '../../packages/agent-core/lib/node/agent-store.js';
@@ -125,6 +125,96 @@ test('cancelled Work retains its partial request without inventing a result or f
     assert.equal(entries.some(entry => entry.kind === 'message'), false);
 }));
 
+test('one thousand mixed records retain order, exact local bodies, command joins and page boundaries after restart', async () => fixture(async (root, store, file) => {
+    const body = 'password=abc123 /home/owner/source';
+    for (let index = 0; index < 250; index++) {
+        const toolId = `tool-${index}`;
+        await store.appendTranscript(root, 'run-1', { kind: 'reasoning', at, text: body, verbatim: true });
+        await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId, toolName: 'write',
+            phase: 'requested', detail: JSON.stringify({ content: body }) });
+        await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId, toolName: 'write',
+            phase: 'completed', detail: JSON.stringify({ modelResult: body }), effectExecuted: true });
+        await store.appendTranscript(root, 'run-1', { kind: 'message', at, text: body, verbatim: true });
+    }
+    assert.equal((await readFile(file, 'utf8')).split('\n').length - 1, 1000);
+    const reopened = new AgentStore();
+    let cursor = 0;
+    const seen: number[] = [];
+    do {
+        const page = await reopened.readTranscript(root, 'run-1', cursor, 100);
+        seen.push(...page.entries.map(entry => entry.sequence));
+        cursor = page.nextSequence;
+        if (!page.hasMore) break;
+    } while (true);
+    assert.deepEqual(seen, Array.from({ length: 1000 }, (_, index) => index + 1));
+    assert.equal((await reopened.readTranscript(root, 'run-1', 998, 2)).entries[0].kind, 'work');
+    assert.equal((await reopened.readTranscript(root, 'run-1', 997, 3)).entries[0].detail,
+        JSON.stringify({ content: body }));
+    await reopened.appendTranscript(root, 'run-1', { kind: 'command-start', at, commandId: 'cmd-long', command: 'pwd' });
+    await reopened.appendTranscript(root, 'run-1', { kind: 'command-finish', at, commandId: 'cmd-long', status: 'completed' });
+    const joined = (await new AgentStore().readTranscript(root, 'run-1', 1000, 2)).entries[0];
+    assert.equal(joined.kind, 'command');
+    assert.equal(joined.completedSequence, 1002);
+}));
+
+test('torn final receipt yields an incomplete marker and cannot be retried as a completed effect', async () => fixture(async (root, store, file) => {
+    await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId: 'tool-1', toolName: 'write',
+        phase: 'requested', detail: '{"content":"exact"}' });
+    await appendFile(file, '{"version":1,"runId":"run-1","sequence":2,"kind":"work","phase":"completed"');
+    const page = await new AgentStore().readTranscript(root, 'run-1', 0, 10);
+    assert.deepEqual(page.entries.map(entry => entry.kind), ['work', 'marker']);
+    assert.equal(page.entries[1].code, 'transcript-incomplete');
+    assert.equal(page.incomplete, true);
+    assert.equal(page.entries.some(entry => entry.kind === 'work' && entry.phase === 'completed'), false);
+    assert.deepEqual(await store.appendTranscript(root, 'run-1', { kind: 'marker', at, code: 'run-ended' }),
+        { recorded: false, incomplete: true, sequence: 2 });
+}));
+
+test('torn UTF-8 tail preserves the complete prefix and reports incompleteness', async () => fixture(async (root, store, file) => {
+    await store.appendTranscript(root, 'run-1', { kind: 'message', at, text: 'complete' });
+    await appendFile(file, Buffer.from([0xc3]));
+    const page = await new AgentStore().readTranscript(root, 'run-1', 0, 10);
+    assert.equal(page.entries[0].text, 'complete');
+    assert.equal(page.entries[1].code, 'transcript-incomplete');
+    assert.equal(page.incomplete, true);
+}));
+
+test('uncertain append before and after a partial write re-reads the durable prefix', async () => fixture(async (root, store, file) => {
+    const original = (store as any).appendTranscriptLine.bind(store);
+    (store as any).appendTranscriptLine = async () => { throw new Error('injected pre-write failure'); };
+    await assert.rejects(store.appendTranscript(root, 'run-1', { kind: 'message', at, text: 'first' }), /pre-write/);
+    assert.equal((await new AgentStore().readTranscript(root, 'run-1', 0, 1)).state, 'not-recorded');
+    (store as any).appendTranscriptLine = original;
+    await store.appendTranscript(root, 'run-1', { kind: 'message', at, text: 'first' });
+    (store as any).appendTranscriptLine = async (_file: string, line: string) => {
+        await appendFile(file, line.slice(0, 20));
+        throw new Error('injected partial write');
+    };
+    await assert.rejects(store.appendTranscript(root, 'run-1', { kind: 'message', at, text: 'second' }), /partial write/);
+    const page = await new AgentStore().readTranscript(root, 'run-1', 0, 10);
+    assert.deepEqual(page.entries.map(entry => entry.sequence), [1, 2]);
+    assert.equal(page.incomplete, true);
+    assert.equal(page.entries[1].kind, 'marker');
+}));
+
+test('64 MiB ceiling writes one explicit incomplete marker without discarding the old JSONL prefix', async () => fixture(async (root, store, file) => {
+    const detail = 'x'.repeat(199_900);
+    const prefix = Array.from({ length: 335 }, (_, index) => JSON.stringify({ version: 1, runId: 'run-1',
+        sequence: index + 1, at, kind: 'work', toolId: `tool-${index}`, toolName: 'write',
+        phase: 'requested', detail }) + '\n').join('');
+    assert.ok(Buffer.byteLength(prefix) < 64 * 1024 * 1024);
+    await writeFile(file, prefix);
+    const result = await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId: 'last',
+        toolName: 'write', phase: 'requested', detail });
+    assert.deepEqual(result, { recorded: false, incomplete: true, sequence: 336 });
+    const saved = await readFile(file, 'utf8');
+    assert.ok(saved.startsWith(prefix));
+    const page = await new AgentStore().readTranscript(root, 'run-1', 335, 1);
+    assert.equal(page.incomplete, true);
+    assert.equal(page.entries[0].kind, 'marker');
+    assert.equal(page.entries[0].code, 'transcript-incomplete');
+}));
+
 test('bounded content redacts secrets and private paths, rejects non-visible content and marks ceiling', async () => fixture(async (root, store, file) => {
     await store.appendTranscript(root, 'run-1', { kind: 'message', at,
         text: `A normal explanation with password=abc123 and /home/alice/private/file, then ${'x'.repeat(13_000)}` });
@@ -166,7 +256,7 @@ test('malformed, future, path escape and symlink transcript fail closed', async 
     await assert.rejects(store.readTranscript(root, '../run-1', 0, 1), /identity/);
     await assert.rejects(store.appendTranscript(root, '../run-1', { kind: 'message', at, text: 'hello' }), /identity/);
     for (const contents of ['{"version":2,"runId":"run-1","sequence":1,"at":"2026-10-08T12:00:00Z","kind":"message","text":"hi","truncated":false}\n',
-        '{broken}\n', '{"version":1}\n', 'partial',
+        '{broken}\n', '{"version":1}\n',
         JSON.stringify({ version: 1, runId: 'run-1', sequence: 1, at, kind: 'command-finish', commandId: 'orphan', status: 'completed' }) + '\n',
         JSON.stringify({ version: 1, runId: 'run-1', sequence: 1, at, kind: 'message', text: 'password=private', truncated: false }) + '\n']) {
         await writeFile(file, contents);

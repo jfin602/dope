@@ -262,7 +262,7 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
             activity.append(command);
         } else if (entry.code === 'transcript-incomplete' || entry.code === 'observation-omitted') {
             reasoningGroup = undefined;
-            note(entry.code === 'transcript-incomplete' ? 'Transcript truncated: recording limit reached.' :
+            note(entry.code === 'transcript-incomplete' ? 'Transcript incomplete: recording limit or interrupted write.' :
                 'Some activity was omitted from the saved transcript.', activity);
         }
     }

@@ -59,7 +59,7 @@ function checked<T>(value: unknown, parse: (value: unknown) => T): T {
 
 export class AgentStore implements AgentTranscriptStorage {
     private readonly transcriptCache = new Map<string, { identity: string; records: AgentTranscriptRecord[];
-        entries: AgentTranscriptEntry[]; text: string; recorded: boolean }>();
+        entries: AgentTranscriptEntry[]; bytes: number; recorded: boolean }>();
     private readonly listeners = new Set<(root: string, change: { kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session'; id: string }) => void>();
 
     onChange(listener: (root: string, change: { kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session'; id: string }) => void): () => void {
@@ -392,14 +392,22 @@ export class AgentStore implements AgentTranscriptStorage {
         } catch (error) { if (missing(error)) return false; throw error; }
     }
 
-    private async bytes(file: string, max: number): Promise<string | undefined> {
+    private async bytes(file: string, max: number, allowTornTail = false): Promise<string | undefined> {
         if (!await this.file(file)) return undefined;
         const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
         try {
             const info = await handle.stat();
             if (!info.isFile() || info.size > max) throw new Error('Oversized agent file');
-            try { return new TextDecoder('utf-8', { fatal: true }).decode(await handle.readFile()); }
-            catch { throw new Error('Corrupt or unsupported agent bytes'); }
+            const data = await handle.readFile();
+            try { return new TextDecoder('utf-8', { fatal: true }).decode(data); }
+            catch {
+                if (allowTornTail && data.at(-1) !== 10) {
+                    const end = data.lastIndexOf(10);
+                    try { return new TextDecoder('utf-8', { fatal: true }).decode(data.subarray(0, end + 1)) + '�'; }
+                    catch { /* A complete record is corrupt. */ }
+                }
+                throw new Error('Corrupt or unsupported agent bytes');
+            }
         } finally { await handle.close(); }
     }
 
@@ -430,26 +438,33 @@ export class AgentStore implements AgentTranscriptStorage {
         } finally { await rm(temp, { force: true }); }
     }
 
-    private async atomicTranscript(file: string, text: string): Promise<void> {
-        if (Buffer.byteLength(text) > AGENT_TRANSCRIPT_BYTES_LIMIT) throw new Error('Agent transcript exceeds size limit');
-        const temp = `${file}.${randomUUID()}.tmp`;
-        let replaced = false;
+    private async appendTranscriptLine(file: string, line: string): Promise<void> {
+        let created = false;
+        let writing = false;
         try {
-            const handle = await open(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
-            try { await handle.writeFile(text); await handle.sync(); } finally { await handle.close(); }
-            await this.file(file);
-            await rename(temp, file);
-            replaced = true;
-            const parent = await open(resolve(file, '..'), constants.O_RDONLY);
-            try { await parent.sync(); } finally { await parent.close(); }
+            const exists = await this.file(file);
+            const handle = await open(file, constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW |
+                (exists ? 0 : constants.O_CREAT | constants.O_EXCL), 0o600);
+            created = !exists;
+            try {
+                const info = await handle.stat();
+                if (!info.isFile() || info.nlink !== 1) throw new Error('Unsafe agent file');
+                writing = true;
+                await handle.writeFile(line);
+                await handle.sync();
+            } finally { await handle.close(); }
+            if (created) {
+                const parent = await open(resolve(file, '..'), constants.O_RDONLY);
+                try { await parent.sync(); } finally { await parent.close(); }
+            }
         } catch (error) {
-            if (replaced) throw new Error('Agent transcript write outcome uncertain; re-read before retrying');
+            if (writing) throw new Error('Agent transcript write outcome uncertain; re-read before retrying');
             throw error;
-        } finally { await rm(temp, { force: true }); }
+        }
     }
 
     private async transcript(root: string, runId: string): Promise<{ records: AgentTranscriptRecord[];
-        entries: AgentTranscriptEntry[]; text: string; recorded: boolean }> {
+        entries: AgentTranscriptEntry[]; bytes: number; recorded: boolean }> {
         const dir = await this.runDir(root, runId, false);
         if (!dir || !await this.readRun(root, runId)) throw new Error('Agent run missing');
         const file = join(dir, 'transcript.jsonl');
@@ -460,12 +475,13 @@ export class AgentStore implements AgentTranscriptStorage {
         const cached = this.transcriptCache.get(file);
         if (cached && identity && cached.identity === identity) return cached;
         this.transcriptCache.delete(file);
-        const text = exists ? await this.bytes(file, AGENT_TRANSCRIPT_BYTES_LIMIT) : undefined;
-        if (text === undefined) return { records: [], entries: [], text: '', recorded: false };
+        const text = exists ? await this.bytes(file, AGENT_TRANSCRIPT_BYTES_LIMIT, true) : undefined;
+        if (text === undefined) return { records: [], entries: [], bytes: 0, recorded: false };
         try {
-            if (text && !text.endsWith('\n')) throw new Error('Partial transcript');
-            const lines = text ? text.slice(0, -1).split('\n') : [];
-            if (lines.length > AGENT_TRANSCRIPT_ENTRY_LIMIT) throw new Error('Too many transcript records');
+            const torn = !!text && !text.endsWith('\n');
+            const end = torn ? text.lastIndexOf('\n') : text.length - 1;
+            const lines = end < 0 ? [] : text.slice(0, end).split('\n');
+            if (lines.length + Number(torn) > AGENT_TRANSCRIPT_ENTRY_LIMIT) throw new Error('Too many transcript records');
             const records: AgentTranscriptRecord[] = [];
             const entries: AgentTranscriptEntry[] = [];
             const commands = new Map<string, number>();
@@ -495,7 +511,13 @@ export class AgentStore implements AgentTranscriptStorage {
                         ...(item.output === undefined ? {} : { output: item.output, outputTruncated: item.outputTruncated }) });
                 } else entries.push(item);
             }
-            const snapshot = { records, entries, text, recorded: true, identity: identity! };
+            if (torn) {
+                const marker: AgentTranscriptRecord = { version: 1, runId, sequence: records.length + 1,
+                    at: records.at(-1)?.at ?? new Date(0).toISOString(), kind: 'marker', code: 'transcript-incomplete' };
+                records.push(marker);
+                entries.push(marker);
+            }
+            const snapshot = { records, entries, bytes: info!.size, recorded: true, identity: identity! };
             this.transcriptCache.set(file, snapshot);
             if (this.transcriptCache.size > 4) this.transcriptCache.delete(this.transcriptCache.keys().next().value!);
             return snapshot;
@@ -523,7 +545,7 @@ export class AgentStore implements AgentTranscriptStorage {
         const dir = await this.runDir(root, runId, false);
         if (!dir) throw new Error('Agent run missing');
         return this.locked(dir, async () => {
-            const { records, text } = await this.transcript(root, runId);
+            const { records, entries, bytes } = await this.transcript(root, runId);
             if (records.some(item => item.kind === 'marker' && item.code === 'transcript-incomplete'))
                 return { recorded: false, incomplete: true, sequence: records.length };
             const item = prepareAgentTranscriptRecord(runId, records.length + 1, input);
@@ -541,12 +563,13 @@ export class AgentStore implements AgentTranscriptStorage {
                 at: item.at, kind: 'marker', code: 'transcript-incomplete' })}\n`;
             const limited = records.length + 2 > AGENT_TRANSCRIPT_ENTRY_LIMIT ||
                 Buffer.byteLength(line) > AGENT_TRANSCRIPT_RECORD_BYTES_LIMIT ||
-                Buffer.byteLength(text) + Buffer.byteLength(line) + Buffer.byteLength(marker) > AGENT_TRANSCRIPT_BYTES_LIMIT;
+                bytes + Buffer.byteLength(line) + Buffer.byteLength(marker) > AGENT_TRANSCRIPT_BYTES_LIMIT;
             const file = join(dir, 'transcript.jsonl');
-            await this.atomicTranscript(file, text + (limited ? marker : line));
+            this.transcriptCache.delete(file);
+            await this.appendTranscriptLine(file, limited ? marker : line);
             const storedRecord: AgentTranscriptRecord = limited ? { version: 1, runId,
                 sequence: records.length + 1, at: item.at, kind: 'marker', code: 'transcript-incomplete' } : item;
-            const nextEntries = [...(this.transcriptCache.get(file)?.entries ?? [])];
+            const nextEntries = [...entries];
             if (storedRecord.kind === 'command-finish') {
                 const index = nextEntries.findIndex(entry => entry.kind === 'command' && entry.commandId === storedRecord.commandId);
                 const start = nextEntries[index];
@@ -563,7 +586,7 @@ export class AgentStore implements AgentTranscriptStorage {
             } else nextEntries.push(storedRecord);
             const info = await stat(file);
             this.transcriptCache.set(file, { identity: `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`,
-                records: [...records, storedRecord], entries: nextEntries, text: text + (limited ? marker : line), recorded: true });
+                records: [...records, storedRecord], entries: nextEntries, bytes: info.size, recorded: true });
             if (this.transcriptCache.size > 4) this.transcriptCache.delete(this.transcriptCache.keys().next().value!);
             this.notify(root, 'transcript', runId);
             return { recorded: !limited, incomplete: limited, sequence: records.length + 1 };
