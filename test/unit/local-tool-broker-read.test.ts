@@ -43,6 +43,15 @@ test('broker reads only candidate files under the fixed grant and isolated Linux
 
         assert.deepEqual(await run('read', 'src/main.ts'), { id: 'call-1', name: 'read',
             status: 'completed', output: 'candidate source', truncated: false });
+        // A second broker call must observe newly created private paths after a cached read.
+        await writeFile(join(work, '.env.new'), 'hidden after read');
+        await mkdir(join(work, 'node_modules', 'fixture'), { recursive: true });
+        await writeFile(join(work, 'node_modules', 'fixture', 'secret.key'), 'hidden dependency');
+        assert.equal((await brokerLocalRead(request, { id: 'new-env', name: 'read',
+            arguments: { path: '.env.new', maxBytes: 100 } }, undefined, workspace)).status, 'denied');
+        assert.equal((await brokerLocalRead(request, { id: 'new-secret', name: 'read',
+            arguments: { path: 'node_modules/fixture/secret.key', maxBytes: 100 } }, undefined, workspace)).status, 'denied');
+        assert.doesNotMatch((await run('list', '.')).output, /\.env\.new/);
         const root = await run('list', '.', 1);
         assert.equal(root.status, 'completed');
         assert.equal(root.truncated, true);

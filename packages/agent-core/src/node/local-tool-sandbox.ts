@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { lstat, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile, mkdir, open } from 'node:fs/promises';
+import type { Dirent } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
@@ -63,37 +64,80 @@ function noNetworkSocketsFilter(): Buffer {
     return buffer;
 }
 
-async function protectedEntries(root: string, requireWorkState: boolean,
-    requireGitControl: boolean, allowGitignore = false): Promise<string[]> {
-    const masks: string[] = [];
-    let count = 0;
-    async function visit(directory: string): Promise<void> {
-        for (const entry of await readdir(directory, { withFileTypes: true })) {
-            if (++count > MAX_ENTRIES) throw new LocalSandboxUnavailable('workspace scan limit exceeded');
-            const path = join(directory, entry.name);
-            const name = entry.name.toLowerCase();
-            const chatPrivate = !requireWorkState && ((name.startsWith('.') &&
-                !(allowGitignore && name === '.gitignore')) ||
-                /^(?:secrets?|credentials?|private)(?:[._-]|$)/u.test(name));
-            if (PRIVATE_NAMES.has(name) || chatPrivate) {
-                // The mount targets must already exist. Never create a mount target in the candidate.
-                if (entry.isSymbolicLink() || !(entry.isDirectory() || entry.isFile()))
-                    throw new LocalSandboxUnavailable('protected path is not a regular file or directory');
-                masks.push(path + (entry.isDirectory() ? '/' : ''));
-            } else if (privateFile(name)) {
-                if (!entry.isFile() || entry.isSymbolicLink())
-                    throw new LocalSandboxUnavailable('environment file is not a regular file');
-                masks.push(path);
-            } else if (entry.isDirectory() && !entry.isSymbolicLink()) await visit(path);
+type DirectoryEntry = Pick<Dirent, 'name' | 'isDirectory' | 'isFile' | 'isSymbolicLink'>;
+type DirectoryRead = (directory: string) => Promise<DirectoryEntry[]>;
+interface CachedDirectory { identity: string; masks: string[]; children: string[]; entries: number }
+
+/** Directory metadata is checked on every call; only unchanged directory listings are reused.
+ * A create, rename, symlink swap or directory replacement changes its parent's ctime or identity. */
+export function createLocalMaskScanner(enumerate: DirectoryRead = directory =>
+    readdir(directory, { withFileTypes: true })): (root: string, requireWorkState: boolean,
+    requireGitControl: boolean, allowGitignore?: boolean) => Promise<{ masks: string[]; entryWalks: number }> {
+    const plans = new Map<string, Map<string, CachedDirectory>>();
+    return async (root, requireWorkState, requireGitControl, allowGitignore = false) => {
+        const key = JSON.stringify([root, requireWorkState, requireGitControl, allowGitignore]);
+        const cache = plans.get(key) ?? new Map<string, CachedDirectory>();
+        if (!plans.has(key)) {
+            plans.set(key, cache);
+            if (plans.size > 8) plans.delete(plans.keys().next().value!);
         }
-    }
-    await visit(root);
-    if (requireWorkState) for (const name of requireGitControl ? ['.git', '.dope'] : ['.dope']) {
-        if (!masks.includes(join(root, name) + '/'))
-            throw new LocalSandboxUnavailable(`workspace ${name} mount target missing`);
-    }
-    return masks;
+        const masks: string[] = [];
+        const seen = new Set<string>();
+        let count = 0, dependencyDirectories = 0, entryWalks = 0;
+        async function visit(directory: string, dependency: boolean): Promise<void> {
+            const state = await lstat(directory, { bigint: true });
+            if (!state.isDirectory() || state.isSymbolicLink())
+                throw new LocalSandboxUnavailable('workspace directory changed');
+            const identity = `${state.dev}:${state.ino}:${state.ctimeNs}:${state.mtimeNs}`;
+            let saved = cache.get(directory);
+            if (!saved || saved.identity !== identity) {
+                const localMasks: string[] = [];
+                const children: string[] = [];
+                let entries = 0;
+                for (const entry of await enumerate(directory)) {
+                    entryWalks++; entries++;
+                    const path = join(directory, entry.name);
+                    const name = entry.name.toLowerCase();
+                    const chatPrivate = !requireWorkState && ((name.startsWith('.') &&
+                        !(allowGitignore && name === '.gitignore')) ||
+                        /^(?:secrets?|credentials?|private)(?:[._-]|$)/u.test(name));
+                    if (PRIVATE_NAMES.has(name) || chatPrivate) {
+                        if (entry.isSymbolicLink() || !(entry.isDirectory() || entry.isFile()))
+                            throw new LocalSandboxUnavailable('protected path is not a regular file or directory');
+                        localMasks.push(path + (entry.isDirectory() ? '/' : ''));
+                    } else if (privateFile(name)) {
+                        if (!entry.isFile() || entry.isSymbolicLink())
+                            throw new LocalSandboxUnavailable('environment file is not a regular file');
+                        localMasks.push(path);
+                    } else if (entry.isDirectory() && !entry.isSymbolicLink()) children.push(path);
+                }
+                saved = { identity, masks: localMasks, children, entries };
+                cache.set(directory, saved);
+            }
+            // Dependency files are bounded by ExecutionWorkspace's byte budget. Count
+            // dependency directories and all ordinary entries against the scan ceiling.
+            if (dependency) dependencyDirectories += saved.children.length;
+            else count += saved.entries;
+            if (count > MAX_ENTRIES || dependencyDirectories > MAX_ENTRIES)
+                throw new LocalSandboxUnavailable('workspace scan limit exceeded');
+            seen.add(directory);
+            masks.push(...saved.masks);
+            for (const child of saved.children) await visit(child,
+                dependency || child.split(sep).at(-1) === 'node_modules');
+        }
+        try {
+            await visit(root, false);
+            if (requireWorkState) for (const name of requireGitControl ? ['.git', '.dope'] : ['.dope']) {
+                if (!masks.includes(join(root, name) + '/'))
+                    throw new LocalSandboxUnavailable(`workspace ${name} mount target missing`);
+            }
+            for (const path of cache.keys()) if (!seen.has(path)) cache.delete(path);
+            return { masks, entryWalks };
+        } catch (error) { plans.delete(key); throw error; }
+    };
 }
+
+const protectedEntries = createLocalMaskScanner();
 
 async function executable(value: string, expected: string): Promise<string> {
     if (!isAbsolute(value) || value.includes('\0')) throw new LocalSandboxUnavailable('malformed executable policy');
@@ -120,7 +164,7 @@ export async function launchLocalSandboxedTool(policy: LocalSandboxPolicy, comma
         throw new LocalSandboxUnavailable('workspace root is not canonical');
     const bwrap = await executable(policy.bwrapExecutable ?? '/usr/bin/bwrap', '/usr/bin/bwrap');
     const unshare = await executable(policy.unshareExecutable ?? '/usr/bin/unshare', '/usr/bin/unshare');
-    const masks = await protectedEntries(root, !policy.readOnlyWorkspace,
+    const { masks } = await protectedEntries(root, !policy.readOnlyWorkspace,
         policy.requireGitControl !== false, policy.allowGitignore === true);
     // The current Node runtime is a trusted executable, mounted read-only at a fixed path.
     // No caller-selected host executable or private home is exposed to the namespace.
