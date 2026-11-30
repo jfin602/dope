@@ -19,7 +19,7 @@ export class ExplorerInlineNewFileCommands extends WorkspaceCommandContribution 
                     const parent = await this.getDirectory(uri);
                     if (!parent) return;
                     const explorer = await this.widgetManager.getOrCreateWidget<ExplorerSearchWidget>(FILE_NAVIGATOR_ID);
-                    await explorer.startFileCreation(parent.resource, async name => {
+                    await explorer.startCreation(parent.resource, 'file', async name => {
                         const error = await this.validateFileName(name, parent, true);
                         if (error) return error;
                         try {
@@ -27,6 +27,26 @@ export class ExplorerInlineNewFileCommands extends WorkspaceCommandContribution 
                             await this.fileService.create(fileUri);
                             this.fireCreateNewFile({ parent: parent.resource, uri: fileUri });
                             await open(this.openerService, fileUri);
+                            return undefined;
+                        } catch (cause) {
+                            return cause instanceof Error ? cause.message : String(cause);
+                        }
+                    });
+                }
+            }));
+        registry.registerHandler(WorkspaceCommands.NEW_FOLDER.id,
+            this.newWorkspaceRootUriAwareCommandHandler({
+                execute: async uri => {
+                    const parent = await this.getDirectory(uri);
+                    if (!parent) return;
+                    const explorer = await this.widgetManager.getOrCreateWidget<ExplorerSearchWidget>(FILE_NAVIGATOR_ID);
+                    await explorer.startCreation(parent.resource, 'folder', async name => {
+                        const error = await this.validateFileName(name, parent, true);
+                        if (error) return error;
+                        try {
+                            const folderUri = parent.resource.resolve(name);
+                            await this.fileService.createFolder(folderUri);
+                            this.fireCreateNewFile({ parent: parent.resource, uri: folderUri });
                             return undefined;
                         } catch (cause) {
                             return cause instanceof Error ? cause.message : String(cause);

@@ -1,10 +1,11 @@
 import * as React from '@theia/core/shared/react';
 import { inject, injectable } from '@theia/core/shared/inversify';
-import { ExpandableTreeNode, TreeModel, TreeNode, TreeWidget } from '@theia/core/lib/browser';
+import { ExpandableTreeNode, NodeProps, TreeModel, TreeNode, TreeWidget } from '@theia/core/lib/browser';
 import URI from '@theia/core/lib/common/uri';
 import { FileNavigatorWidget } from '@theia/navigator/lib/browser/navigator-widget';
 import { WorkspaceSearchFilterService } from '@theia/workspace/lib/browser';
 import { FileSearchService } from '@theia/file-search/lib/common/file-search-service';
+import { DirNode } from '@theia/filesystem/lib/browser';
 
 /** A small file-name filter on the existing navigator, backed by Theia's file search. */
 @injectable()
@@ -20,16 +21,16 @@ export class ExplorerSearchWidget extends FileNavigatorWidget {
     private timer: ReturnType<typeof setTimeout> | undefined;
     private readonly searchInput = React.createRef<HTMLInputElement>();
     private controlsNode: HTMLDivElement | undefined;
-    private creation: { parent: URI; name: string; error: string; busy: boolean;
+    private creation: { parent: URI; kind: 'file' | 'folder'; name: string; error: string; busy: boolean;
         submit: (name: string) => Promise<string | undefined> } | undefined;
     private readonly creationInput = React.createRef<HTMLInputElement>();
 
     /** Show the naming field in the existing Explorer tree, under the chosen directory. */
-    async startFileCreation(parent: URI, submit: (name: string) => Promise<string | undefined>): Promise<void> {
+    async startCreation(parent: URI, kind: 'file' | 'folder', submit: (name: string) => Promise<string | undefined>): Promise<void> {
         this.clearSearch();
         const node = await this.model.revealFile(parent);
         if (node && ExpandableTreeNode.is(node) && !node.expanded) await this.model.expandNode(node);
-        this.creation = { parent, name: '', error: '', busy: false, submit };
+        this.creation = { parent, kind, name: '', error: '', busy: false, submit };
         this.updateRows();
     }
 
@@ -44,7 +45,7 @@ export class ExplorerSearchWidget extends FileNavigatorWidget {
         const creation = this.creation;
         if (!creation || creation.busy) return;
         if (!creation.name.trim()) {
-            creation.error = 'Enter a file name';
+            creation.error = `Enter a ${creation.kind} name`;
             this.update();
             return;
         }
@@ -69,10 +70,28 @@ export class ExplorerSearchWidget extends FileNavigatorWidget {
         const parentIndex = rows.findIndex(([, row]) => 'uri' in row.node &&
             (row.node as TreeNode & { uri: URI }).uri.toString() === this.creation?.parent.toString());
         const depth = parentIndex < 0 ? 0 : rows[parentIndex][1].depth + 1;
-        const index = parentIndex < 0 ? 0 : parentIndex + 1;
+        let index = parentIndex < 0 ? 0 : parentIndex + 1;
+        for (let i = index; i < rows.length; i++) {
+            const sibling = rows[i][1];
+            if (sibling.depth < depth) break;
+            if (sibling.depth === depth) {
+                if (this.creation.kind === 'folder' && !DirNode.is(sibling.node)) break;
+                index = i + 1;
+            } else if (i === index) {
+                index = i + 1;
+            }
+        }
         rows.splice(index, 0, ['dope-inline-new-file', { node: { id: 'dope-inline-new-file', parent: undefined }, index, depth }]);
         this.rows = new Map(rows.map(([id, row], position) => [id, { ...row, index: position }]));
         this.update();
+    }
+
+    protected override renderIcon(node: TreeNode, props: NodeProps): React.ReactNode {
+        return DirNode.is(node) ? undefined : super.renderIcon(node, props);
+    }
+
+    protected override needsExpansionTogglePadding(_node: TreeNode): boolean {
+        return false;
     }
 
     protected override doRenderNodeRow(row: TreeWidget.NodeRow): React.ReactNode {
@@ -83,11 +102,18 @@ export class ExplorerSearchWidget extends FileNavigatorWidget {
             style: { paddingLeft: `${this.getPaddingLeft(row.node, { depth: row.depth })}px` },
             onKeyDown: (event: React.KeyboardEvent) => event.stopPropagation()
         },
-        React.createElement('span', { className: 'codicon codicon-new-file', 'aria-hidden': true }),
+        React.createElement('span', { className: `codicon codicon-${creation.kind}`, 'aria-hidden': true }),
         React.createElement('div', { className: 'dope-explorer-new-file-field' },
             React.createElement('input', {
-                ref: node => { this.creationInput.current = node; if (node && document.activeElement !== node) node.focus(); },
-                type: 'text', 'aria-label': 'New file name', 'aria-invalid': !!creation.error,
+                ref: node => {
+                    this.creationInput.current?.removeEventListener('keydown', this.handleCreationKeyDown);
+                    this.creationInput.current = node;
+                    if (node) {
+                        node.addEventListener('keydown', this.handleCreationKeyDown);
+                        if (document.activeElement !== node) node.focus();
+                    }
+                },
+                type: 'text', 'aria-label': `New ${creation.kind} name`, 'aria-invalid': !!creation.error,
                 'aria-describedby': creation.error ? 'dope-explorer-new-file-error' : undefined,
                 value: creation.name, disabled: creation.busy,
                 onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -95,14 +121,17 @@ export class ExplorerSearchWidget extends FileNavigatorWidget {
                     creation.error = '';
                     this.update();
                 },
-                onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
-                    if (event.key === 'Enter') { event.preventDefault(); void this.commitFileCreation(); }
-                    if (event.key === 'Escape') { event.preventDefault(); this.cancelFileCreation(); }
-                },
                 onBlur: () => { if (!creation.busy) this.cancelFileCreation(); }
             }),
             creation.error ? React.createElement('div', { id: 'dope-explorer-new-file-error', role: 'alert' }, creation.error) : undefined));
     }
+
+    private readonly handleCreationKeyDown = (event: KeyboardEvent): void => {
+        // Theia's tree search handles printable keys on the navigator root.
+        event.stopPropagation();
+        if (event.key === 'Enter') { event.preventDefault(); void this.commitFileCreation(); }
+        if (event.key === 'Escape') { event.preventDefault(); this.cancelFileCreation(); }
+    };
 
     private readonly setControlsNode = (node: HTMLDivElement | null): void => {
         this.controlsNode?.removeEventListener('keydown', this.handleControlKeyDown, true);
