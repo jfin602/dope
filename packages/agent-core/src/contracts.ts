@@ -20,7 +20,7 @@ export interface WorkItemScope {
 export type AgentModelPolicy =
     | { kind: 'follow-coding-agent' }
     | { kind: 'exact'; connectionId: string; modelId: string };
-export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh';
+export type ReasoningEffort = 'off' | 'low' | 'medium' | 'high' | 'xhigh';
 export interface ExecutionControls { reasoningEffort?: ReasoningEffort }
 export interface ValidationTarget { kind: 'test' | 'build' | 'typecheck'; label: string; command?: string }
 export interface CompletionPolicy { validation: ValidationTarget[]; requireValidationPass: boolean }
@@ -262,7 +262,7 @@ export function parseAgentTask(value: unknown): AgentTask {
         ...(x.projectId === undefined ? {} : { projectId: id(x.projectId) }),
         modelPolicy: parseAgentModelPolicy(x.modelPolicy),
         controls: { ...(controls.reasoningEffort === undefined ? {} :
-            { reasoningEffort: select(controls.reasoningEffort, ['low', 'medium', 'high', 'xhigh'] as const) }) },
+            { reasoningEffort: select(controls.reasoningEffort, ['off', 'low', 'medium', 'high', 'xhigh'] as const) }) },
         authority: { profile: 'phase-8b-project' },
         ...(x.executionMode === undefined ? {} : { executionMode: select(x.executionMode, ['isolated', 'direct'] as const) }),
         completion: { validation, requireValidationPass: bool(completion.requireValidationPass) },

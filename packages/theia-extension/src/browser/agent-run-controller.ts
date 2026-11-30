@@ -8,7 +8,10 @@ import type { AIRolePolicyService } from '@dope/contracts/lib/ai-role-policy-ser
 import type { AgentRuntimeService, PendingWorkMCPObservation, WorktreeReview } from '@dope/contracts/lib/agent-runtime-service';
 import { hasApprovedWorkCommand, type WorkToolPreferences } from './work-tool-preferences';
 
-export interface AgentTarget { connectionId: string; modelId: string; label: string; locality: 'local' | 'hosted'; context?: number }
+export type PiReasoningLevel = 'off' | 'low' | 'medium' | 'high';
+const piReasoningLevels: readonly PiReasoningLevel[] = ['off', 'low', 'medium', 'high'];
+export interface AgentTarget { connectionId: string; modelId: string; label: string; locality: 'local' | 'hosted';
+    context?: number; reasoningLevels: readonly PiReasoningLevel[] }
 export class AgentRunController {
     project?: string;
     handle?: string;
@@ -32,6 +35,7 @@ export class AgentRunController {
     forkedFromRunId?: string;
     validationCommand = '';
     executionMode: 'isolated' | 'direct' = 'direct';
+    reasoningLevel: PiReasoningLevel = 'off';
     worktreeReview?: WorktreeReview;
     commitMessage = 'Checkpoint before Work';
     policy: AgentModelPolicy = { kind: 'follow-coding-agent' };
@@ -49,6 +53,7 @@ export class AgentRunController {
         this.task = undefined; this.events = []; this.sequence = 0; this.accepted = false; this.hostedProjectDataAuthorized = false;
         this.mcpOffer = undefined; this.mcpAccepted = false; this.pendingMCP = [];
         this.objective = ''; this.instructions = ''; this.validationCommand = ''; this.executionMode = 'direct';
+        this.reasoningLevel = 'off';
         this.worktreeReview = undefined;
         this.forkedFromRunId = undefined;
         this.changed();
@@ -106,6 +111,9 @@ export class AgentRunController {
             const previous = this.resolved;
             this.exactTargets = result.targets;
             this.resolved = result.target;
+            if (result.target?.locality === 'local' &&
+                !result.target.reasoningLevels.includes(this.reasoningLevel))
+                this.reasoningLevel = result.target.reasoningLevels[0];
             if (previous && (!result.target || previous.connectionId !== result.target.connectionId ||
                 previous.modelId !== result.target.modelId || previous.locality !== result.target.locality)) {
                 this.accepted = false; this.hostedProjectDataAuthorized = false;
@@ -130,7 +138,13 @@ export class AgentRunController {
     private labelTarget(state: AIInventoryState, connectionId: string, modelId: string): AgentTarget {
         const connection = state.registry.connections.find(item => item.id === connectionId);
         const model = state.registry.models.find(item => item.connectionId === connectionId && item.providerModelKey === modelId);
+        const reasoning = model?.capabilities.localReasoning?.source === 'provider-reported' ?
+            model.capabilities.localReasoning.value : undefined;
+        const reasoningLevels = reasoning?.format === 'qwen-chat-template' ?
+            (reasoning.values.includes('on') ? ['medium'] : []) :
+            piReasoningLevels.filter(level => level === 'off' || reasoning?.values.includes(level));
         return { connectionId, modelId, label: `${connection?.alias ?? 'Connection'} · ${model?.label ?? 'Model'}`,
+            reasoningLevels: model?.locality === 'local' ? reasoningLevels as PiReasoningLevel[] : [],
             locality: model?.locality ?? 'hosted', context: state.loadedLocalModels?.find(item =>
                 item.connectionId === connectionId && item.providerModelKey === modelId)?.contextWindowTokens };
     }
@@ -141,7 +155,7 @@ export class AgentRunController {
         this.accepted = false; this.worktreeReview = undefined; }
     prepareNewWork(): void {
         this.objective = ''; this.instructions = ''; this.validationCommand = '';
-        this.executionMode = 'direct'; this.policy = { kind: 'follow-coding-agent' };
+        this.executionMode = 'direct'; this.reasoningLevel = 'off'; this.policy = { kind: 'follow-coding-agent' };
         this.forkedFromRunId = undefined; this.worktreeReview = undefined;
         this.commitMessage = 'Checkpoint before Work'; this.message = '';
         this.accepted = false; this.hostedProjectDataAuthorized = false; this.mcpAccepted = false;
@@ -153,6 +167,10 @@ export class AgentRunController {
         this.worktreeReview = undefined; if (notify) this.changed(); }
     setExecutionMode(mode: 'isolated' | 'direct'): void {
         this.executionMode = mode; this.worktreeReview = undefined; this.changed();
+    }
+    setReasoningLevel(level: PiReasoningLevel): void {
+        if (!piReasoningLevels.includes(level)) return;
+        this.reasoningLevel = level; this.worktreeReview = undefined; this.changed();
     }
     cancelWorktreeReview(): void { this.worktreeReview = undefined; this.message = ''; this.changed(); }
     async commitWorktree(): Promise<AgentRun | undefined> {
@@ -184,12 +202,14 @@ export class AgentRunController {
         (this.resolved?.locality !== 'local' || !this.tools ||
             !this.tools.resolve(this.project ?? '', 'direct', hasApprovedWorkCommand(this.validationCommand),
                 this.mcpAccepted, !!this.validationCommand.trim()).unavailable.length) &&
+        (this.resolved?.locality !== 'local' || this.resolved.reasoningLevels.includes(this.reasoningLevel)) &&
         this.objective.trim() && this.instructions.trim() && !this.busy && !this.runs.some(run =>
             ['pending', 'running', 'blocked', 'cancelling'].includes(run.status))); }
     async start(continueDirty = false): Promise<AgentRun | undefined> {
         if (!this.canStart || !this.handle || !this.project) return;
         const toolChoice = this.tools && JSON.stringify(this.tools.choice(this.project, 'direct'));
-        const approvedDraft = JSON.stringify([this.objective, this.instructions, this.validationCommand, this.policy, this.executionMode]);
+        const approvedDraft = JSON.stringify([this.objective, this.instructions, this.validationCommand,
+            this.policy, this.executionMode, this.reasoningLevel]);
         this.busy = true; this.message = ''; this.changed();
         try {
             const review = await this.runtime.previewWorktree(this.handle);
@@ -207,9 +227,12 @@ export class AgentRunController {
             if (!fresh || fresh.connectionId !== shown.connectionId || fresh.modelId !== shown.modelId ||
                 fresh.locality !== shown.locality || (fresh.locality === 'hosted' && !this.hostedProjectDataAuthorized))
                 throw new Error('Coding Agent selection changed. Review the target and approve again.');
+            if (fresh.locality === 'local' && !fresh.reasoningLevels.includes(this.reasoningLevel))
+                throw new Error('Selected Pi reasoning level is unavailable for this model. Review the choice and start again.');
             if (this.tools && toolChoice !== JSON.stringify(this.tools.choice(this.project, 'direct')))
                 throw new Error('Work tool selection changed. Review the tools and start again.');
-            if (approvedDraft !== JSON.stringify([this.objective, this.instructions, this.validationCommand, this.policy, this.executionMode]))
+            if (approvedDraft !== JSON.stringify([this.objective, this.instructions, this.validationCommand,
+                this.policy, this.executionMode, this.reasoningLevel]))
                 throw new Error('Work task changed. Review the task and start again.');
             let mcpScope: WorkMCPObservationScope | undefined;
             if (this.mcpAccepted && this.tools?.resolve(this.project, 'direct',
@@ -228,7 +251,8 @@ export class AgentRunController {
             const hostedAuthorized = shown.locality === 'hosted' && this.hostedProjectDataAuthorized;
             const task = parseAgentTask({ version: AGENT_SCHEMA_VERSION, id: crypto.randomUUID(), createdAt: new Date().toISOString(),
                 objective: this.objective.trim(), instructions: this.instructions.trim(), projectRoot: '.',
-                modelPolicy: this.policy, controls: {}, authority: { profile: 'phase-8b-project' },
+                modelPolicy: this.policy, controls: fresh.locality === 'local' ?
+                    { reasoningEffort: this.reasoningLevel } : {}, authority: { profile: 'phase-8b-project' },
                 executionMode: this.executionMode,
                 completion: { validation: this.validationCommand.trim() ?
                     [{ kind: 'test', label: 'Required validation', command: this.validationCommand.trim() }] : [],

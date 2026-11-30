@@ -728,7 +728,7 @@ test('Local loaded capacity change before start fails closed', async () => fixtu
     assert.equal((f as any).localAdapter.starts.length, 0);
 }, { kind: 'exact', connectionId: 'local-1', modelId: 'local-model' }));
 
-test('Local rejects unsupported reasoning controls before an AgentRun or adapter effect', async () => fixture(async f => {
+test('Non-Pi Local adapters reject reasoning controls before an AgentRun or effect', async () => fixture(async f => {
     enableLocal(f);
     await assert.rejects(f.backend.start(f.handle, pathToFileURL(f.root).href, 'task-1', grant(), false),
         /does not support reasoning effort/);

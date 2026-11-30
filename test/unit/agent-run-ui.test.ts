@@ -73,7 +73,32 @@ test('Prepare Work shows the Direct default and both mode consequences immediate
     assert.match(source, /new Option\('Direct Work — Default', 'direct'\)/);
     assert.match(source, /The agent edits your open project as it works\. Changes appear in the editor immediately\. You can review changes and safely revert agent-owned edits\./);
     assert.match(source, /The agent edits a separate copy\. Your project stays unchanged until you review and accept the candidate\./);
-    assert.match(source, /modeLabel, modeDetail, directUnavailable, toolSection/);
+    assert.match(source, /modeLabel, reasoningLabel, modeDetail/);
+    assert.match(source, /Pi reasoning: /);
+});
+
+test('each new local Work task saves its approved Pi reasoning level', async () => {
+    const h = harness();
+    h.inventory.registry.connections.push({ version: 1, id: 'local', alias: 'LM Studio', lifecycle: 'enabled',
+        config: { type: 'local', runtime: 'lm-studio', endpoint: 'http://127.0.0.1:1234' } } as any);
+    h.inventory.observations.push({ connectionId: 'local', health: 'ready' });
+    const model = { ...h.inventory.registry.models[0], connectionId: 'local', providerModelKey: 'gpt-oss',
+        locality: 'local', capabilities: { ...h.inventory.registry.models[0].capabilities } } as any;
+    model.capabilities.localReasoning = { source: 'provider-reported',
+        value: { values: ['off', 'low', 'medium', 'high'], default: 'medium', format: 'effort' } };
+    h.inventory.registry.models.push(model);
+    (h.inventory as any).loadedLocalModels = [{ connectionId: 'local', providerModelKey: 'gpt-oss', contextWindowTokens: 8192 }];
+    h.policy.policies.find(item => item.roleId === 'coding-agent')!.preferred =
+        { type: 'exact', target: { connectionId: 'local', modelId: 'gpt-oss' } };
+    await h.controller.attach('file:///project');
+    h.controller.edit('Inspect', 'Inspect the fixture');
+    h.controller.setReasoningLevel('high');
+    assert.equal(h.controller.canStart, true, `${h.controller.targetMessage}; ${JSON.stringify(h.controller.resolved)}`);
+    await h.controller.start();
+    assert.deepEqual((h.task as any).controls, { reasoningEffort: 'high' });
+    h.finish('completed');
+    h.controller.prepareNewWork();
+    assert.equal(h.controller.reasoningLevel, 'off');
 });
 
 test('New Work starts with a fresh draft after a cancelled session', async () => {

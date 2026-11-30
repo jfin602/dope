@@ -23,7 +23,7 @@ function localReasoning(entry: any): ConnectedModel['capabilities']['localReason
         options.every(value => ['off', 'on'].includes(value)) && options.includes('on'))
         return { values: ['on'], default: 'on', format: 'qwen-chat-template' };
     if (entry.architecture === 'gpt-oss' && options.every(value => ['low', 'medium', 'high'].includes(value)))
-        return { values: options, default: reported.default, format: 'effort' };
+        return { values: ['off', ...options], default: reported.default, format: 'effort' };
     return undefined;
 }
 const failure = (provider: string, status: number): ModelRuntimeFailure => {

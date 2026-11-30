@@ -136,17 +136,30 @@ test('Pi binding follows reported modes rather than a model name', async () => {
     assert.equal(f.calls[1][0].reasoning, true);
     assert.deepEqual(f.calls[1][0].compat, { maxTokensField: 'max_tokens', thinkingFormat: 'qwen-chat-template' });
     assert.equal(f.calls[1][3], 'medium');
+    await f.bridge.bind({ connectionId: 'desk', modelId: 'qwen3.5-9b' }, f.host as any, '/tmp',
+        { reasoningMode: 'medium' });
+    assert.equal(f.calls[2][3], 'medium');
     await assert.rejects(f.bridge.bind({ connectionId: 'desk', modelId: 'qwen3.5-9b' }, f.host as any, '/tmp',
         { reasoningMode: 'off' }), /Reasoning Off is unavailable/);
-    assert.equal(f.calls.length, 2);
+    assert.equal(f.calls.length, 3);
     await assert.rejects(f.bridge.bind({ connectionId: 'desk', modelId: 'qwen3.5-9b' }, f.host as any,
         '/tmp', { reasoningMode: 'high' }), /does not support/);
     f.state.registry.models[0].providerModelKey = 'another-model';
     f.state.loadedLocalModels[0].providerModelKey = 'another-model';
     delete f.state.registry.models[0].capabilities.localReasoning;
     await f.bridge.bind({ connectionId: 'desk', modelId: 'another-model' }, f.host as any, '/tmp');
-    assert.equal(f.calls[2][0].reasoning, false);
-    assert.deepEqual(f.calls[2][0].compat, { maxTokensField: 'max_tokens' });
+    assert.equal(f.calls[3][0].reasoning, false);
+    assert.deepEqual(f.calls[3][0].compat, { maxTokensField: 'max_tokens' });
+});
+
+test('Pi bridge passes each supported GPT effort and Off to the worker', async () => {
+    const f = fixture();
+    f.state.registry.models[0].capabilities.localReasoning = { source: 'provider-reported',
+        value: { values: ['off', 'low', 'medium', 'high'], default: 'medium', format: 'effort' } };
+    for (const level of ['off', 'low', 'medium', 'high'])
+        await f.bridge.bind({ connectionId: 'desk', modelId: 'exact-model' }, f.host as any, '/tmp',
+            { reasoningMode: level });
+    assert.deepEqual(f.calls.map(call => call[3]), ['off', 'low', 'medium', 'high']);
 });
 
 test('Pi Chat binding accepts only the complete brokered tool boundary', async () => {

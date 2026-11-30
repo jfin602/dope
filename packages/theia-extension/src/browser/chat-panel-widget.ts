@@ -1703,6 +1703,17 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         mode.value = controller.executionMode;
         const modeLabel = document.createElement('label'); modeLabel.className = 'dope-work-validation-label';
         modeLabel.append('Execution mode', mode);
+        const reasoning = document.createElement('select'); reasoning.setAttribute('aria-label', 'Pi reasoning level');
+        for (const level of ['off', 'low', 'medium', 'high'] as const) {
+            const option = new Option(level[0].toUpperCase() + level.slice(1), level);
+            option.disabled = !!controller.resolved && !controller.resolved.reasoningLevels.includes(level);
+            reasoning.append(option);
+        }
+        reasoning.value = controller.reasoningLevel;
+        reasoning.disabled = controller.resolved?.locality === 'hosted';
+        reasoning.onchange = () => controller.setReasoningLevel(reasoning.value as typeof controller.reasoningLevel);
+        const reasoningLabel = document.createElement('label'); reasoningLabel.className = 'dope-work-validation-label';
+        reasoningLabel.append('Reasoning', reasoning);
         const modeDetail = document.createElement('p'); modeDetail.className = 'dope-work-detail';
         modeDetail.textContent = controller.executionMode === 'direct' ?
             'The agent edits your open project as it works. Changes appear in the editor immediately. You can review changes and safely revert agent-owned edits.' :
@@ -1805,7 +1816,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             dirtyPanel.append(title, detail, paths, ...(dirty.sourceKind === 'folder' ? [] : [commit]), actions);
         }
         form.onsubmit = event => { event.preventDefault(); void submit(); };
-        settings.append(...(unavailable ? [readiness] : []), modeLabel, modeDetail, directUnavailable, toolSection, validationLabel,
+        settings.append(...(unavailable ? [readiness] : []), modeLabel, reasoningLabel, modeDetail,
+            directUnavailable, toolSection, validationLabel,
             ...(controller.mcpOffer ? [mcpLabel] : []),
             ...(controller.resolved?.locality === 'hosted' ? [hostedMode, hostedLabel] : []),
             ...(dirty && !dirty.clean ? [dirtyPanel] : []), ...(unavailable ? [] : [status]));
@@ -2990,6 +3002,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     paragraph.textContent = text; runDetailsBody.append(paragraph);
                 };
                 runDetail(overview.state);
+                if (run.provenance?.runtimeKind === 'local')
+                    runDetail(`Pi reasoning: ${controller.selectedTask?.controls.reasoningEffort ?? 'not recorded'}`);
                 if (session?.segments.some(segment => segment.runId === run.id)) {
                     runDetail(`Conversation ${session.status.replaceAll('-', ' ')}`);
                     const segments = document.createElement('details'); segments.className = 'dope-work-diagnostics';
@@ -3931,31 +3945,44 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             modelSection.append(this.button('Manage AI connections', () => { void this.aiCenter?.openFromChat(this.id); }));
         if (draft.modelPolicy.type === 'follow-interactive')
             modelSection.append(this.button('Configure Interactive role', () => { void this.aiCenter?.openRole('interactive'); }));
-        const active = this.usableModels().find(entry => this.sameModel(entry.selection, exact));
-        if (!active) {
+        const active = this.usableModels().find(entry => this.sameModel(entry.selection,
+            exact ?? this.selectedModel()));
+        if (!active || !active.controls.length) {
             const note = document.createElement('p'); note.className = 'dope-chat-settings-note';
             note.textContent = exact ? 'This saved model is unavailable. Choose an available model or Follow Interactive role.' :
-                'Reasoning options depend on the Interactive model. Pin an available model to configure them here.';
+                'Select an available model for the next turn or pin a model to configure reasoning.';
             modelSection.append(note);
         } else if (!active.controls.length) {
             const note = document.createElement('p'); note.className = 'dope-chat-settings-note';
             note.textContent = 'No configurable reasoning options are reported for this model.';
             modelSection.append(note);
         }
+        if (!active) {
+            const select = document.createElement('select'); select.disabled = true;
+            for (const level of ['off', 'low', 'medium', 'high'])
+                select.append(new Option(level[0].toUpperCase() + level.slice(1), level));
+            field(modelSection, 'Reasoning', select);
+        }
         for (const control of active?.controls ?? []) {
             const select = document.createElement('select');
-            select.append(new Option('Auto', ''), ...control.values.map(value =>
-                new Option(value === 'on' ? 'On' : value[0].toUpperCase() + value.slice(1), value)));
+            const qwen = control.values.includes('on');
+            select.append(new Option('Model default', ''));
+            for (const level of ['off', 'low', 'medium', 'high']) {
+                const option = new Option(level[0].toUpperCase() + level.slice(1), level);
+                option.disabled = !control.values.includes(qwen && level === 'medium' ? 'on' : level);
+                select.append(option);
+            }
             const selected = draft.reasoningControls?.[control.id];
             if (selected && !control.values.includes(selected)) {
                 const unavailable = new Option(`${selected[0].toUpperCase() + selected.slice(1)} unavailable`, selected);
                 unavailable.disabled = true;
                 select.append(unavailable);
             }
-            select.value = selected ?? '';
+            select.value = selected === 'on' ? 'medium' : selected ?? '';
             select.onchange = () => {
                 draft.reasoningControls = { ...draft.reasoningControls };
-                if (select.value) draft.reasoningControls[control.id] = select.value;
+                if (select.value) draft.reasoningControls[control.id] = qwen && select.value === 'medium' ?
+                    'on' : select.value;
                 else delete draft.reasoningControls[control.id];
             };
             field(modelSection, 'Reasoning', select);
@@ -3966,7 +3993,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                 activeModel?.capabilities.localReasoning?.format === 'qwen-chat-template' &&
                 !control.values.includes('off')) {
                 const note = document.createElement('p');
-                note.textContent = 'Off is unavailable for this LM Studio Qwen model through the Pi tool endpoint. Choose Auto or On.';
+                note.textContent = 'Off is unavailable for this LM Studio Qwen model through the Pi tool endpoint. Choose Model default or Medium.';
                 modelSection.append(note);
             }
         }

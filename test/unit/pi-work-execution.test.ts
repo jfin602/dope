@@ -612,6 +612,7 @@ test('Pi Work model-selected read/edit/test stays in a disposable candidate unti
     let workspace: ExecutionWorkspace | undefined;
     let turn = 0;
     let scopedPrompt = '';
+    let selectedReasoning: string | undefined;
     const calls = [
         { name: 'read', args: { path: 'docs/p3-fixture.md' } },
         { name: 'write', args: { path: 'README.md', content: 'candidate change\n' } },
@@ -677,7 +678,8 @@ test('Pi Work model-selected read/edit/test stays in a disposable candidate unti
         await writeFile(join(workspace.root, 'docs', 'p3-fixture.md'), 'Task requirement: keep candidate changes reviewed.\n');
         const endpoint = 'http://127.0.0.1:9/v1';
         const bridge: any = { async bind(_selection: unknown, host: any, cwd: string,
-            options: { workToolNames: string[] }) {
+            options: { workToolNames: string[]; reasoningMode?: string }) {
+            selectedReasoning = options.reasoningMode;
             const opened = await host.openWorkSession({ id: 'synthetic-local', name: 'Synthetic Local',
                 provider: 'dope-local', api: 'openai-completions', baseUrl: endpoint,
                 reasoning: false, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -691,6 +693,7 @@ test('Pi Work model-selected read/edit/test stays in a disposable candidate unti
         const request = { projectRoot: project, executionRoot: workspace.root, grant, taskId: 'task-1',
             connectionId: 'local', registrationId: 'local', modelId: 'synthetic-local',
             selectedRegistryRevision: 1, selectedLoadedContextTokens: 4096,
+            reasoningEffort: 'high' as const,
             prompt: 'Read [task requirement](docs/p3-fixture.md) for this task, edit README in the candidate, and run the approved test.',
             onEvent(event: unknown) { events.push(event); } };
         let active = true;
@@ -704,6 +707,7 @@ test('Pi Work model-selected read/edit/test stays in a disposable candidate unti
         const startedAt = Date.now();
         const handle = await adapter.start(request);
         await handle.result;
+        assert.equal(selectedReasoning, 'high');
         assert.equal(turn, 5);
         assert.ok(scopedPrompt.indexOf('Applicable project instructions (AGENTS.md') <
             scopedPrompt.indexOf('Read [task requirement](docs/p3-fixture.md) for this task'));

@@ -40,7 +40,7 @@ test('LM Studio reasoning metadata advertises only modes the Pi transport can co
     assert.deepEqual(models[0].capabilities.localReasoning,
         { values: ['on'], default: 'on', format: 'qwen-chat-template' });
     assert.deepEqual(models[1].capabilities.reasoningControls,
-        [{ id: 'reasoning.effort', values: ['low', 'medium', 'high'] }]);
+        [{ id: 'reasoning.effort', values: ['off', 'low', 'medium', 'high'] }]);
     assert.equal(models[2].capabilities.reasoningControls, undefined);
 });
 

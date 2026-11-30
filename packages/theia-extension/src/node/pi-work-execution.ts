@@ -254,7 +254,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
             refresh(path: string): Promise<boolean> }) {}
 
     async start(request: AgentExecutionRequest): Promise<AgentExecutionHandle> {
-        if (this.disposed || request.reasoningEffort || !request.prompt?.trim() ||
+        if (this.disposed || !request.prompt?.trim() ||
             request.connectionId !== request.registrationId) throw new Error('Invalid Pi Work request');
         const grant = parseExecutionGrant(request.grant);
         if (!grant.toolSelection) throw new Error('Local Pi Work requires a reviewed tool selection');
@@ -331,6 +331,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 modelId: request.modelId, registryRevision: request.selectedRegistryRevision,
                 loadedContextTokens: request.selectedLoadedContextTokens }, host, workspace.root,
                 { tools: true, workProcessAvailable: commands.length > 0, workToolNames: selectedBuiltins,
+                    reasoningMode: request.reasoningEffort,
                     ...(mcpObservation ? { mcpTools: mcpObservation.descriptors } : {}) });
             endpoint = binding.endpoint;
             boundRegistryRevision = binding.registryRevision;

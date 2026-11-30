@@ -1048,7 +1048,8 @@ export class AgentExecutionRuntime {
                 throw new Error('Work MCP observation requires the selected Local Pi agent');
             if (resume && JSON.stringify(selected.provenance) !== JSON.stringify(sourceRun?.provenance))
                 throw new Error('Original model binding changed; choose and authorize a new Work task');
-            if (selected.provenance.runtimeKind === 'local' && task.controls.reasoningEffort)
+            if (selected.provenance.runtimeKind === 'local' && task.controls.reasoningEffort &&
+                selected.adapter.id !== 'pi-local-work')
                 throw new Error('Local Coding Agent does not support reasoning effort controls');
             if (this.disposed || active.stopping) throw new Error('Agent Runtime stopped before execution');
             const basis = folderBasis ? await captureSourceBasis(root) : await captureGitBasis(root);

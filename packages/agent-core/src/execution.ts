@@ -40,7 +40,7 @@ export interface AgentExecutionRequest {
     priorDocumentReads?: readonly WorkDocumentRead[];
     /** Checked owner snapshot to retain across native Pi compaction; never a grant. */
     recoveryContext?: string;
-    prompt: string; reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh';
+    prompt: string; reasoningEffort?: 'off' | 'low' | 'medium' | 'high' | 'xhigh';
     /** Opt-in conversational Work. The Dope runtime owns the durable queue and state. */
     workSession?: { onTurnSettled(): Promise<void>; onMessageAccepted(id: string): Promise<void> };
     onEvent(event: AgentExecutionEvent): void;

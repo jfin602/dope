@@ -104,12 +104,14 @@ export class PiModelBridge {
             throw unavailable('Selected Local model is not verified for tools in AI Center');
         const reasoning = model.capabilities.localReasoning?.source === 'provider-reported' ?
             model.capabilities.localReasoning.value : undefined;
-        const requested = options.reasoningMode;
+        const requested = options.reasoningMode === 'medium' && reasoning?.format === 'qwen-chat-template' ?
+            'on' : options.reasoningMode;
         if (requested === 'off' && reasoning?.format === 'qwen-chat-template' &&
             !reasoning.values.includes('off'))
             throw new ModelRuntimeFailure('Reasoning Off is unavailable for this LM Studio Qwen model through the Pi tool endpoint; choose Auto or On',
                 'unsupported-capability');
-        if (requested !== undefined && (!reasoning || !reasoning.values.includes(requested)))
+        if (requested !== undefined && requested !== 'off' &&
+            (!reasoning || !reasoning.values.includes(requested)))
             throw unavailable('Selected Local model does not support that reasoning mode');
         const mode = requested ?? reasoning?.default;
         const thinkingLevel = mode === 'on' ? 'medium' : mode ?? 'off';
