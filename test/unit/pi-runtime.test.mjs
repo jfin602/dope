@@ -1835,6 +1835,73 @@ test('Pi Work registers pinned Pi schemas and relays only selected whole-operati
   }
 });
 
+test('Pi Work Bash uses pinned native schema and formatter with one broker receipt', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'dope-pi-bash-schema-'));
+  const originalFetch = globalThis.fetch;
+  const originalWrite = process.stdout.write;
+  const { createBashToolDefinition } = await import(
+    '../../packages/pi-runtime/node_modules/@earendil-works/pi-coding-agent/dist/core/tools/bash.js');
+  const pinned = createBashToolDefinition('/dope-broker-only', { exposeSessionEnvironment: false,
+    operations: { exec: () => { throw new Error('raw shell unavailable'); } } });
+  const forwarded = [];
+  const modelResults = [];
+  let turn = 0;
+  try {
+    process.stdout.write = function (chunk, ...args) {
+      try {
+        const frame = JSON.parse(String(chunk));
+        if (frame.tool) {
+          forwarded.push(frame.tool);
+          const output = 'status: completed\ncode: OK\nexit_code: 0\nstdout:\nfixture\nstderr:\n';
+          const result = { status: 'completed', piResult: { output, exit_code: 0 },
+            receipt: { callId: 'bash-fixture-1', status: 'completed', code: 'OK', exitCode: 0,
+              outputSha256: createHash('sha256').update(output).digest('hex') } };
+          queueMicrotask(() => { void dispatch({ type: 'tool-result', requestId: frame.id,
+            toolId: frame.tool.id, result: { status: 'completed', output: JSON.stringify(result) } }); });
+          return true;
+        }
+      } catch { /* ordinary output */ }
+      return originalWrite.call(this, chunk, ...args);
+    };
+    globalThis.fetch = async (_url, options) => {
+      const body = JSON.parse(String(options.body));
+      assert.deepEqual(body.tools.map(tool => tool.function.name), ['bash']);
+      assert.equal(JSON.stringify(body.tools[0].function.parameters), JSON.stringify(pinned.parameters));
+      assert.equal(createHash('sha256').update(JSON.stringify(pinned.parameters)).digest('hex'),
+        WORK_TOOL_REGISTRY.find(tool => tool.id === 'bash').schemaHash);
+      modelResults.push(...body.messages.filter(message => message.role === 'tool'));
+      const choices = ++turn === 1 ? [
+        { index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'bash-call-1',
+          type: 'function', function: { name: 'bash', arguments: '{"command":"printf fixture"}' } }] },
+          finish_reason: null },
+        { index: 0, delta: {}, finish_reason: 'tool_calls' }
+      ] : [
+        { index: 0, delta: { role: 'assistant', content: 'Done.' }, finish_reason: null },
+        { index: 0, delta: {}, finish_reason: 'stop' }
+      ];
+      return new Response(choices.map((choice, index) => `data: ${JSON.stringify({
+        id: `bash-${turn}-${index}`, object: 'chat.completion.chunk', created: 1,
+        model: 'offline-fixture', choices: [choice] })}\n\n`).join('') + 'data: [DONE]\n\n',
+      { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    };
+    const opened = await dispatch({ type: 'open', mode: 'work', cwd, model,
+      workProcessAvailable: false, workToolNames: ['bash'] });
+    assert.deepEqual(opened.tools, ['bash']);
+    await dispatch({ type: 'work', id: 87, prompt: 'Run fixture.' });
+    assert.equal(forwarded.length, 1);
+    assert.deepEqual(forwarded[0].arguments, { command: 'printf fixture' });
+    assert.deepEqual(forwarded[0].contract, { revision: WORK_TOOL_CATALOG_REVISION,
+      schemaHash: WORK_TOOL_REGISTRY.find(tool => tool.id === 'bash').schemaHash, piVersion: '1.4.0' });
+    assert.equal(modelResults.length, 1);
+    assert.match(JSON.stringify(modelResults[0]), /status: completed.*fixture/s);
+  } finally {
+    process.stdout.write = originalWrite;
+    globalThis.fetch = originalFetch;
+    await dispatch({ type: 'close' });
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
 test('Pi Work distinguishes explicit null from omitted list path before broker validation', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'dope-pi-null-path-'));
   const originalFetch = globalThis.fetch;
@@ -1968,10 +2035,10 @@ test('Pi Work registers only selected tools and rejects stale or dependent choic
   }
 });
 
-test('Pi host delivers selected repository inspection and validation calls to the Work broker', async () => {
+test('Pi host delivers selected Bash, repository inspection and validation calls to the Work broker', async () => {
   const host = new PiRuntimeHost('/unused');
   const calls = [];
-  host.workSessionTools = new Set(['inspect_repository', 'run_validation']);
+  host.workSessionTools = new Set(['bash', 'inspect_repository', 'run_validation']);
   host.child = { exitCode: null, killed: false, kill() { this.killed = true; },
     stdin: { writableLength: 0, write(line, callback) {
       const frame = JSON.parse(line);
@@ -1986,7 +2053,7 @@ test('Pi host delivers selected repository inspection and validation calls to th
       return { status: 'completed', output: 'broker result' };
     });
     const requestId = host.nextId;
-    for (const [index, name] of ['inspect_repository', 'run_validation'].entries()) {
+    for (const [index, name] of ['bash', 'inspect_repository', 'run_validation'].entries()) {
       const tool = WORK_TOOL_REGISTRY.find(item => item.id === name);
       host.acceptOutput(JSON.stringify({ id: requestId, tool: { id: index + 1, name,
         arguments: {}, contract: { revision: WORK_TOOL_CATALOG_REVISION,
@@ -1996,7 +2063,25 @@ test('Pi host delivers selected repository inspection and validation calls to th
     }
     host.acceptOutput(JSON.stringify({ id: requestId, ok: true, data: { text: 'done' } }) + '\n');
     assert.equal((await turn).text, 'done');
-    assert.deepEqual(calls, ['inspect_repository', 'run_validation']);
+    assert.deepEqual(calls, ['bash', 'inspect_repository', 'run_validation']);
+  } finally { host.dispose(); }
+});
+
+test('Pi host rejects forged Bash outside a selected Work session', async () => {
+  const host = new PiRuntimeHost('/unused');
+  let brokerCalls = 0;
+  host.child = { exitCode: null, killed: false, kill() { this.killed = true; },
+    stdin: { writableLength: 0, write(_line, callback) { callback?.(); return true; } } };
+  try {
+    const turn = host.request({ type: 'turn' }, () => {}, async () => {
+      brokerCalls++; return { status: 'completed', output: 'unsafe' };
+    });
+    const tool = WORK_TOOL_REGISTRY.find(item => item.id === 'bash');
+    host.acceptOutput(JSON.stringify({ id: host.nextId, tool: { id: 1, name: 'bash',
+      arguments: { command: 'echo unsafe' }, contract: { revision: WORK_TOOL_CATALOG_REVISION,
+        schemaHash: tool.schemaHash, piVersion: WORK_PI_VERSION } } }) + '\n');
+    await assert.rejects(turn, /model_tool_call_invalid/);
+    assert.equal(brokerCalls, 0);
   } finally { host.dispose(); }
 });
 

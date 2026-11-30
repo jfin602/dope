@@ -1,7 +1,7 @@
 /** Trusted Work registration. Each eligible definition has a broker implementation;
  * the hashes are independently checked against the pinned Pi/adapter schemas by
  * the worker and again on every broker call. */
-export const WORK_TOOL_CATALOG_REVISION = 7;
+export const WORK_TOOL_CATALOG_REVISION = 8;
 export const WORK_PI_VERSION = '1.4.0';
 export const WORK_TOOL_CATALOG = [
     { id: 'read', group: 'Inspect', name: 'Read', description: 'Read a text file through the Dope broker using the Pi file schema.', effect: 'workspace-read', schemaRevision: 1 },
@@ -47,8 +47,7 @@ export function workToolCatalogFor(context: WorkToolCatalogContext) {
     const eligible = WORK_TOOL_CATALOG.map(tool => {
         const unavailableReason = context.locality !== 'local' ?
             'Individual tools are enforceable only for the local Pi provider' :
-            tool.id === 'bash' ? 'Bash is not registered for model use yet' :
-            tool.group === 'Commands' && !context.commandsAvailable ?
+            tool.group === 'Commands' && tool.id !== 'bash' && !context.commandsAvailable ?
                 'No approved task command' :
             tool.group === 'Validation' && !context.validationAvailable ?
                 'No exact task validation target is approved' :
@@ -81,7 +80,6 @@ export function resolveWorkTools(choice: WorkToolChoice,
     const unavailable: string[] = [];
     for (const id of selected) {
         if (!ids.has(id)) unavailable.push(`${id}: unknown or changed tool`);
-        else if (id === 'bash') unavailable.push('bash: model registration is not available yet');
         else if (!commandsAvailable && (id === 'run_command' || id === 'read_command_output'))
             unavailable.push(`${id}: no approved task command`);
         else if (!validationAvailable && id === 'run_validation')
@@ -91,8 +89,8 @@ export function resolveWorkTools(choice: WorkToolChoice,
     }
     if (!selected.has('run_command') && selected.has('read_command_output'))
         unavailable.push('read_command_output: requires run_command');
-    return { tools: WORK_TOOL_CATALOG.filter(tool => selected.has(tool.id) && tool.id !== 'bash' &&
-        (commandsAvailable || tool.group !== 'Commands') &&
+    return { tools: WORK_TOOL_CATALOG.filter(tool => selected.has(tool.id) &&
+        (commandsAvailable || tool.group !== 'Commands' || tool.id === 'bash') &&
         (validationAvailable || tool.group !== 'Validation') &&
         (externalAvailable || tool.group !== 'External') &&
         (tool.id !== 'read_command_output' || selected.has('run_command'))).map(tool => tool.id), unavailable };

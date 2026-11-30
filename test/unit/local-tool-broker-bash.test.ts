@@ -83,6 +83,25 @@ assert subprocess.run(["git","config","--local","x.y","z"]).returncode != 0'`, '
         assert.doesNotMatch(denied.output, /BAD/u);
         assert.equal(await readFile(outside, 'utf8'), 'outside');
 
+        const directSelection = makeWorkToolSelection({ projectUri: pathToFileURL(project).toString(),
+            taskId: 'bash-task', grantRevision: 0, connectionId: 'local', modelId: 'model',
+            grantId: 'bash-direct-grant', executionMode: 'direct' }, ['bash']);
+        const directGrant = createDefaultExecutionGrant({ id: 'bash-direct-grant', revision: 0,
+            taskId: 'bash-task', acceptedAt: new Date().toISOString(), toolSelection: directSelection });
+        const directRequest = { ...request, grant: directGrant, executionMode: 'direct' as const };
+        const directRead = await brokerLocalBash(directRequest, workspace, 'direct-read',
+            { command: 'cat README.md' }, 'investigate');
+        assert.equal(directRead.status, 'completed', directRead.output);
+        const directDenied = await brokerLocalBash(directRequest, workspace, 'direct-denied',
+            { command: 'touch /work/direct-denied' }, 'investigate');
+        assert.equal(directDenied.status, 'failed');
+        const directTest = await brokerLocalBash(directRequest, workspace, 'direct-test',
+            { command: 'printf test > /work/disposable-only; cat /work/disposable-only' }, 'test');
+        assert.equal(directTest.status, 'completed', directTest.output);
+        assert.match(directTest.output, /stdout:\n?test/);
+        assert.equal(await readFile(join(project, 'direct-denied')).then(() => true).catch(() => false), false);
+        assert.equal(await readFile(join(project, 'disposable-only')).then(() => true).catch(() => false), false);
+
         const flooded = await run("python3 -c 'print(\"😀\" * 30000)'");
         assert.equal(flooded.status, 'completed', flooded.output);
         assert.equal(flooded.receipt.truncated, true);

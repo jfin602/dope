@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { Type } from 'typebox';
 import {
   createAgentSession, createExtensionRuntime, createReadToolDefinition, createWriteToolDefinition,
-  createEditToolDefinition, createLsToolDefinition, createFindToolDefinition, ModelRuntime, SessionManager, SettingsManager
+  createEditToolDefinition, createLsToolDefinition, createFindToolDefinition, createBashToolDefinition,
+  ModelRuntime, SessionManager, SettingsManager
 } from '@earendil-works/pi-coding-agent';
 
 const version = JSON.parse(readFileSync(new URL('./node_modules/@earendil-works/pi-coding-agent/package.json', import.meta.url), 'utf8')).version;
@@ -265,8 +266,8 @@ function isolatedExtension() {
         { systemPrompt: `${event.systemPrompt}\n\n${workRecoveryAnchor}` } : undefined]]]),
     tools: new Map(), messageRenderers: new Map(), commands: new Map(), flags: new Map(), shortcuts: new Map() };
 }
-// Bounded Pi-compatible adapters. Pi Bash is deliberately not registered: its
-// unrestricted command schema cannot satisfy the Work effect ceiling.
+// Bounded Pi-compatible adapters. Native Bash is registered only with injected
+// Dope operations; the SDK's raw shell operations are never selected.
 const WORK_TOOLS = {
   run_command: { kind: Type.Union([Type.Literal('test'), Type.Literal('build')]), commandId: Type.String() },
   read_command_output: { handle: Type.String(), offset: Type.Integer(), maxBytes: Type.Integer() },
@@ -274,13 +275,14 @@ const WORK_TOOLS = {
     query: Type.Optional(Type.String()), path: Type.Optional(Type.String()) },
   run_validation: { targetId: Type.String() }
 };
-const WORK_CATALOG_REVISION = 7;
+const WORK_CATALOG_REVISION = 8;
 const PI_WORK_SCHEMA_HASHES = Object.freeze({
   read: '134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441',
   write: 'e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833',
   edit: '55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc',
   ls: 'ad4ee18683e9c3d6bfa7969709a0683bc9f896099ed6a74db0b6c49444718a0c',
-  find: 'fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632'
+  find: 'fd95c0d507c9b0e6db36704bbe038363f24d43d72d5c5f217dd5c44f94459632',
+  bash: '1ad6bb2c22082daa3c896b8b96ee6f799cbe3c6efeca93a3cbefbb4f9965f1fb'
 });
 const WORK_ADAPTER_SCHEMA_HASHES = Object.freeze({
   run_command: '1899c5839e68fff80875e8fac665418167014806c11b9d01b175985ae3f917f7',
@@ -292,7 +294,9 @@ const WORK_REGISTRATION_HASHES = Object.freeze({ ...PI_WORK_SCHEMA_HASHES, ...WO
 const PI_WORK_DEFINITIONS = Object.freeze(Object.fromEntries([
   createReadToolDefinition('/dope-broker-only'), createWriteToolDefinition('/dope-broker-only'),
   createEditToolDefinition('/dope-broker-only'), createLsToolDefinition('/dope-broker-only'),
-  createFindToolDefinition('/dope-broker-only', { operations: { exists: () => true, glob: () => [] } })
+  createFindToolDefinition('/dope-broker-only', { operations: { exists: () => true, glob: () => [] } }),
+  createBashToolDefinition('/dope-broker-only', { exposeSessionEnvironment: false,
+    operations: { exec: () => { throw new Error('Bash broker callback unavailable'); } } })
 ].map(definition => [definition.name, definition])));
 function attestPiWorkDefinition(name) {
   const definition = PI_WORK_DEFINITIONS[name];
@@ -637,6 +641,45 @@ function workTools() {
   const native = Object.keys(PI_WORK_SCHEMA_HASHES).filter(name => selectedWorkToolNames.includes(name))
     .map(name => {
       const definition = attestPiWorkDefinition(name);
+      if (name === 'bash') return {
+        ...definition,
+        description: `${definition.description} Dope confines each call to the selected Work view and records one terminal receipt.`,
+        async execute(piToolCallId, params, signal, onUpdate, ctx) {
+          if (!workMode || signal?.aborted || !selectedWorkToolNames.includes('bash'))
+            throw new Error('Dope Work Bash unavailable');
+          attestPiWorkDefinition('bash');
+          const id = ++nextToolId;
+          const answer = new Promise((resolve, reject) => pendingTools.set(id,
+            { resolve, reject, requestId: workRequestId, name: 'bash' }));
+          const onAbort = () => { pendingTools.get(id)?.reject(new Error('Dope Work tool cancelled')); pendingTools.delete(id); };
+          signal?.addEventListener('abort', onAbort, { once: true });
+          process.stdout.write(`${JSON.stringify({ id: workRequestId, tool: { id, name: 'bash', arguments: params,
+            piCallIdHash: hash(String(piToolCallId ?? id)),
+            contract: { revision: WORK_CATALOG_REVISION, schemaHash: PI_WORK_SCHEMA_HASHES.bash,
+              piVersion: version } } })}\n`);
+          try {
+            const native = createBashToolDefinition('/dope-broker-only', { exposeSessionEnvironment: false,
+              operations: { exec: async (_command, _cwd, { onData }) => {
+                const response = await answer;
+                const result = JSON.parse(response.output);
+                if (!['completed', 'failed', 'denied', 'cancelled'].includes(result.status) ||
+                    response.status !== (result.status === 'cancelled' ? 'failed' : result.status) ||
+                    !result.piResult || typeof result.piResult.output !== 'string' ||
+                    Buffer.byteLength(result.piResult.output, 'utf8') > 32768 ||
+                    !Number.isSafeInteger(result.piResult.exit_code) ||
+                    !result.receipt || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(result.receipt.callId) ||
+                    typeof result.receipt.code !== 'string' || !result.receipt.code ||
+                    result.receipt.outputSha256 !== hash(result.piResult.output) ||
+                    result.receipt.exitCode !== result.piResult.exit_code ||
+                    result.receipt.status !== result.status)
+                  throw new Error('Invalid Dope Bash receipt');
+                onData(Buffer.from(result.piResult.output, 'utf8'));
+                return { exitCode: result.piResult.exit_code };
+              } } });
+            return await native.execute(piToolCallId, params, signal, onUpdate, ctx);
+          } finally { signal?.removeEventListener('abort', onAbort); pendingTools.delete(id); }
+        }
+      };
       return {
         name, label: definition.label, parameters: definition.parameters,
         // Pi drops null optional fields during validation. Keep an explicit null

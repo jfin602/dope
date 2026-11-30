@@ -475,8 +475,8 @@ export async function recoverLocalBashCall(workspace: ExecutionWorkspace, callId
     } finally { await handle.close(); }
 }
 
-/** Invoked only by a trusted Pi adapter. `view` is Dope's process class, never a model field.
- * P6 will wire this operation to Pi's maintained Bash tool; P5 does not expose it. */
+/** Invoked only by the trusted Pi Bash adapter. `view` is Dope's process class,
+ * never a model field. */
 export async function brokerLocalBash(request: AgentExecutionRequest, workspace: ExecutionWorkspace,
     callId: string, untrusted: unknown, view: LocalBashView,
     signal?: AbortSignal): Promise<LocalBashResult> {

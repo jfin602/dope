@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { execFile } from 'node:child_process';
 import { chmod, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
@@ -27,6 +28,104 @@ const brokerCall = (tool: (call: any) => Promise<any>, call: any) => {
         revision: WORK_TOOL_CATALOG_REVISION, piVersion: WORK_PI_VERSION,
         schemaHash: registration.schemaHash } : undefined });
 };
+
+test('native Bash adapter binds selected Pi calls to one bounded broker receipt', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'dope-pi-bash-adapter-'));
+    let workspace: ExecutionWorkspace | undefined;
+    const events: any[] = [];
+    const seen: any[] = [];
+    try {
+        await writeFile(join(project, 'file.txt'), 'safe\n');
+        await writeFile(join(project, 'smoke.test.js'),
+            "require('node:fs').writeFileSync('/work/scratch-only', 'ok');\n");
+        await execute('git', ['init', '-q', project]);
+        await execute('git', ['add', 'file.txt', 'smoke.test.js'], { cwd: project });
+        await execute('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'basis'], { cwd: project });
+        workspace = await ExecutionWorkspace.create(project);
+        const grant = selectedGrant(project, 'bash-grant', 'bash-task', 'model', ['bash']);
+        const host: any = { async start() {}, async runWork(_prompt: string,
+            onTool: (call: any) => Promise<any>) {
+            const run = async (id: number, command: string) => {
+                const response = await brokerCall(onTool, { id, name: 'bash',
+                    piCallIdHash: String(id).padStart(64, 'a'), arguments: { command } });
+                const result = JSON.parse(response.output);
+                assert.equal(response.status, result.status);
+                seen.push(result);
+                assert.equal(result.receipt.status, result.status);
+                assert.equal(result.receipt.outputSha256,
+                    createHash('sha256').update(result.piResult.output).digest('hex'));
+                return result;
+            };
+            assert.equal((await run(1, 'pwd')).status, 'completed');
+            assert.equal((await run(2, 'cat file.txt')).status, 'completed');
+            assert.equal((await run(3, 'echo changed > /work/file.txt')).status, 'failed');
+            assert.equal((await run(4, 'touch /work/new.txt')).status, 'failed');
+            const testResult = await run(5, '/dope-node --test smoke.test.js');
+            assert.equal(testResult.status, 'completed', testResult.output);
+            return { modelId: 'model', text: 'Checked.' };
+        }, dispose() {} };
+        const adapter = new PiWorkExecutionAdapter({ async bind(_selection: unknown, _host: unknown,
+            _cwd: string, options: { workToolNames: string[] }) {
+            assert.deepEqual(options.workToolNames, ['bash']);
+            return { endpoint: 'http://127.0.0.1:9/v1', registryRevision: 1 };
+        }, async assertWorkSelection() {} } as any,
+        { create: () => host, release() {} } as any, () => workspace!,
+        () => [{ id: 'smoke', kind: 'test', executable: 'node', argv: ['--test', 'smoke.test.js'] }]);
+        const handle = await adapter.start({ projectRoot: project, executionRoot: workspace.root,
+            grant, taskId: 'bash-task', connectionId: 'local', registrationId: 'local',
+            modelId: 'model', prompt: 'Inspect.', onEvent: event => events.push(event) });
+        await handle.result;
+        assert.equal(seen.length, 5);
+        assert.equal(await readFile(join(project, 'file.txt'), 'utf8'), 'safe\n');
+        assert.equal(await readFile(join(workspace.root, 'file.txt'), 'utf8'), 'safe\n');
+        await assert.rejects(readFile(join(project, 'scratch-only')));
+        await assert.rejects(readFile(join(workspace.root, 'scratch-only')));
+        assert.equal(events.filter(event => event.kind === 'work-observation' &&
+            event.toolName === 'bash' && ['completed', 'failed', 'denied'].includes(event.phase)).length, 5);
+        assert.deepEqual(events.filter(event => event.kind === 'work-observation' &&
+            event.toolName === 'bash' && ['completed', 'failed', 'denied'].includes(event.phase))
+            .map(event => event.toolId), ['pi-1', 'pi-2', 'pi-3', 'pi-4', 'pi-5']);
+    } finally { await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
+});
+
+test('Direct Work Bash keeps canonical files unchanged after denied shell writes', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'dope-pi-bash-direct-'));
+    let workspace: ExecutionWorkspace | undefined;
+    try {
+        await writeFile(join(project, 'file.txt'), 'safe\n');
+        await execute('git', ['init', '-q', project]);
+        await execute('git', ['add', 'file.txt'], { cwd: project });
+        await execute('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'basis'], { cwd: project });
+        const head = (await execute('git', ['rev-parse', 'HEAD'], { cwd: project })).stdout.trim();
+        workspace = await ExecutionWorkspace.create(project);
+        const grant = selectedGrant(project, 'bash-direct', 'bash-direct-task', 'model', ['bash'], 'direct');
+        const journal = await DirectWorkJournal.create(project, head, 'bash-direct-task', 'bash-direct-run', grant);
+        workspace.bindDirectBasis(journal);
+        const host: any = { async start() {}, async runWork(_prompt: string,
+            onTool: (call: any) => Promise<any>) {
+            const reply = await brokerCall(onTool, { id: 1, name: 'bash',
+                piCallIdHash: 'b'.repeat(64), arguments: { command: 'echo changed > /work/file.txt' } });
+            const result = JSON.parse(reply.output);
+            assert.equal(reply.status, 'failed');
+            assert.equal(result.status, 'failed');
+            assert.equal(result.receipt.code, 'EXIT_NONZERO');
+            return { modelId: 'model', text: 'Denied.' };
+        }, dispose() {} };
+        const adapter = new PiWorkExecutionAdapter({ async bind() {
+            return { endpoint: 'http://127.0.0.1:9/v1', registryRevision: 1 };
+        }, async assertWorkSelection() {} } as any,
+        { create: () => host, release() {} } as any, () => workspace!, () => [], undefined,
+        () => ({ journal, unsaved: async () => false }));
+        const handle = await adapter.start({ projectRoot: project, executionRoot: workspace.root,
+            executionMode: 'direct', grant, taskId: 'bash-direct-task', runId: 'bash-direct-run',
+            connectionId: 'local', registrationId: 'local', modelId: 'model', prompt: 'Inspect.', onEvent() {} });
+        await handle.result;
+        assert.equal(await readFile(join(project, 'file.txt'), 'utf8'), 'safe\n');
+        assert.equal(journal.changes.length, 0);
+    } finally { await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
+});
 
 test('Pi Work lifetime tool budget spans turns and records the first refused call without a broker effect', async () => {
     const parent = await mkdtemp(join(tmpdir(), 'dope-pi-work-budget-'));

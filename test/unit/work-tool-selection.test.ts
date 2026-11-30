@@ -39,15 +39,16 @@ test('trusted Work catalog includes the reviewed MCP observation with project an
     assert.equal(unavailable.length, 13);
     assert.ok(unavailable.every(tool => !['read_file', 'list_files', 'edit_file'].includes(tool.id)));
     assert.ok(unavailable.every(tool => tool.projectScope !== 'isolated-candidate'));
-    for (const id of ['grep', 'bash', 'powershell'])
+    for (const id of ['grep', 'powershell'])
         assert.ok(unavailable.find(tool => tool.id === id)?.unavailableReason);
     assert.equal(unavailable.find(tool => tool.id === 'find')?.available, true);
     assert.equal(unavailable.find(tool => tool.id === 'mcp_godot_server_info')?.available, false);
     assert.match(unavailable.find(tool => tool.id === 'mcp_godot_server_info')?.unavailableReason ?? '',
         /inactive for this project/);
     assert.match(unavailable.find(tool => tool.id === 'run_command')?.unavailableReason ?? '', /approved task command/);
-    assert.deepEqual(resolveWorkTools({ selected: ['bash'] }, true),
-        { tools: [], unavailable: ['bash: model registration is not available yet'] });
+    assert.deepEqual(resolveWorkTools({ selected: ['bash'] }, false),
+        { tools: ['bash'], unavailable: [] });
+    assert.equal(unavailable.find(tool => tool.id === 'bash')?.available, true);
     assert.equal(unavailable.find(tool => tool.id === 'inspect_repository')?.available, true);
     assert.match(unavailable.find(tool => tool.id === 'run_validation')?.unavailableReason ?? '', /validation target/);
     const offered = workToolCatalogFor({ locality: 'local', commandsAvailable: true,
@@ -74,7 +75,7 @@ test('All, primary and custom filters change rows without changing exact selecti
     assert.deepEqual(prefs.choice(project, 'direct'), before);
     assert.deepEqual(prefs.resolve(project, 'direct', false).tools, ['read', 'edit']);
     assert.ok(filters.find(item => item.id === 'All')?.tools.includes('bash'));
-    assert.equal(catalog.find(tool => tool.id === 'bash')?.available, false);
+    assert.equal(catalog.find(tool => tool.id === 'bash')?.available, true);
 });
 
 test('Work filter widget retains keyboard controls and a horizontally scrollable narrow strip', async () => {
@@ -243,8 +244,12 @@ test('current selection fails on duplicate, removed, changed schema, mode and Pi
         { ...selection.tools[0], schemaHash: '0'.repeat(64) }] }), /Unknown or changed/);
     assert.throws(() => parseWorkToolSelection({ ...selection, piVersion: '1.5.0' }), /Invalid/);
     assert.throws(() => parseWorkToolSelection({ ...selection, executionMode: 'other' }), /Invalid/);
-    for (const revision of [1, 2, 3, 4, 5, 6])
+    for (const revision of [1, 2, 3, 4, 5, 6, 7])
         assert.throws(() => parseWorkToolSelection({ ...selection, catalogRevision: revision }), /Invalid/);
+    const bash = makeWorkToolSelection({ projectUri: project, taskId: 'task-a',
+        grantRevision: 1, ...target, grantId: 'grant-a', executionMode: 'direct' }, ['bash']);
+    assert.throws(() => parseWorkToolSelection({ ...bash, tools: [
+        { ...bash.tools[0], schemaHash: '0'.repeat(64) }] }), /Unknown or changed/);
     for (const id of ['read_file', 'list_files', 'edit_file'])
         assert.throws(() => parseWorkToolSelection({ ...selection,
             tools: [{ id, schemaRevision: 1 }] }), /Unknown or changed/);
