@@ -98,10 +98,12 @@ test('dockable Work panel owns the conversation, history navigation and theme-sa
     assert.match(widget, /tab\.className = 'dope-work-changes-tab'/);
     assert.match(widget, /path\.setAttribute\('aria-label', `Open Git diff for \$\{file\.path\}`\)/);
     assert.match(widget, /if \(changesReview\) tray\.append\(changesReview\)/);
-    assert.match(widget, /row\.append\(fileArea, stat\); tray\.append\(row\)/);
-    assert.match(widget, /if \(revertAllChangesButton\) tray\.append\(revertAllChangesButton\)/);
-    assert.match(widget, /revert\.title = 'Undo'/);
+    assert.match(widget, /row\.append\(fileArea, stat, \.\.\.\(undo \? \[undo\] : \[\]\)\); tray\.append\(row\)/);
+    assert.match(widget, /undoAll\.append\(label, revertAllChangesButton\); tray\.append\(undoAll\)/);
+    assert.match(widget, /undo\.title = 'Undo'/);
     assert.match(widget, /revertAllChangesButton\.title = 'Undo all'/);
+    assert.match(css, /\.dope-work-change-row:hover \{ background: var\(--theia-list-hoverBackground\)/);
+    assert.match(css, /\.dope-dark .*button\.dope-work-change-path:not\(\.dope-work-primary\) \{\s*color: #fff/);
     assert.match(widget, /toolbar\.prepend\(more\); conversationComposer\.prepend\(menu\)/);
     assert.doesNotMatch(css, /\.dope-work-change-file \{[^}]*background:/s);
     assert.match(runningComposer, /if \(this\.workSteerOpen\) \{/);

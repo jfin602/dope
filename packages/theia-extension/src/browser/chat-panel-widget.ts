@@ -3393,23 +3393,27 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     const fileArea = document.createElement('div'); fileArea.className = 'dope-work-change-file';
                     fileArea.append(path);
                     const reviewFile = controller.directReview?.files.find(review => review.path === file.path);
+                    let undo: HTMLButtonElement | undefined;
                     if (reviewFile && !reviewFile.reverted) {
-                        const revert = this.button('', () => void controller.revertDirect([file.path]),
+                        undo = this.button('', () => void controller.revertDirect([file.path]),
                             controller.directReviewBusy || reviewFile.conflict);
-                        revert.className = 'dope-work-change-revert';
-                        revert.title = 'Undo';
-                        revert.setAttribute('aria-label', `Undo changes to ${file.path}`);
+                        undo.className = 'dope-work-change-revert';
+                        undo.title = 'Undo';
+                        undo.setAttribute('aria-label', `Undo changes to ${file.path}`);
                         const icon = document.createElement('span'); icon.className = codicon('discard');
-                        icon.setAttribute('aria-hidden', 'true'); revert.append(icon);
-                        fileArea.append(revert);
+                        icon.setAttribute('aria-hidden', 'true'); undo.append(icon);
                     }
                     const stat = document.createElement('span'); stat.className = 'dope-work-change-stat';
                     stat.append(count('added', file.added), separator(), count('removed', file.removed));
                     stat.setAttribute('aria-label', `${file.added} lines added, ${file.removed} lines removed`);
-                    row.append(fileArea, stat); tray.append(row);
+                    row.append(fileArea, stat, ...(undo ? [undo] : [])); tray.append(row);
                 }
                 if (changesReview) tray.append(changesReview);
-                if (revertAllChangesButton) tray.append(revertAllChangesButton);
+                if (revertAllChangesButton) {
+                    const undoAll = document.createElement('div'); undoAll.className = 'dope-work-undo-all';
+                    const label = document.createElement('small'); label.textContent = 'Undo All';
+                    undoAll.append(label, revertAllChangesButton); tray.append(undoAll);
+                }
                 conversationComposer.prepend(tray);
             }
         }
