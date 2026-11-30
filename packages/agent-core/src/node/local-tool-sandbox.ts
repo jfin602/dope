@@ -3,6 +3,7 @@ import { lstat, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile, mk
 import type { Dirent } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 
 /** A process boundary for future Dope-authorized Local tools. This is not a grant or broker. */
 export interface LocalSandboxPolicy {
@@ -27,6 +28,8 @@ export class LocalSandboxUnavailable extends Error {
 
 // Read results are base64 encoded inside the sandbox; 32 KiB of file data needs over 43 KiB.
 const MAX_OUTPUT = 65_536;
+// A final split UTF-8 code point may decode to a three-byte replacement character.
+const CAPTURE_BYTES = MAX_OUTPUT - 3;
 const MAX_ENTRIES = 100_000;
 const SAFE_ENV = { PATH: '/usr/bin:/bin', HOME: '/home/local', TMPDIR: '/tmp',
     XDG_CACHE_HOME: '/tmp/cache', LC_ALL: 'C' };
@@ -192,9 +195,9 @@ export async function launchLocalSandboxedTool(policy: LocalSandboxPolicy, comma
     args.push('--seccomp', '3', '--new-session', '--chdir', '/work', '--clearenv');
     for (const [name, value] of Object.entries(SAFE_ENV))
         args.push('--setenv', name, name === 'PATH' && policy.readOnlyWorkspace ? `/dope-bin:${value}` : value);
-    args.push('--', ...(policy.readOnlyWorkspace ?
-        ['/usr/bin/prlimit', '--cpu=10:10', '--as=8589934592:8589934592',
-            '--nproc=64:64', '--nofile=128:128', '--fsize=67108864:67108864', '--', ...command] : command));
+    // Shell descendants inherit these limits in both read-only and disposable writable views.
+    args.push('--', '/usr/bin/prlimit', '--cpu=30:30', '--as=8589934592:8589934592',
+        '--nproc=64:64', '--nofile=128:128', '--fsize=67108864:67108864', '--', ...command);
     const filterDirectory = await mkdtemp(join(tmpdir(), 'dope-local-seccomp-'));
     const filterPath = join(filterDirectory, 'filter.bpf');
     let filter: Awaited<ReturnType<typeof open>>;
@@ -216,7 +219,10 @@ export async function launchLocalSandboxedTool(policy: LocalSandboxPolicy, comma
             return;
         }
         void filter.close().finally(() => rm(filterDirectory, { recursive: true, force: true }));
-        let stdout = '', stderr = '', settled = false, timedOut = false, cancelled = false;
+        let stdout = '', stderr = '', stdoutBytes = 0, stderrBytes = 0;
+        const stdoutDecoder = new StringDecoder('utf8');
+        const stderrDecoder = new StringDecoder('utf8');
+        let settled = false, timedOut = false, cancelled = false;
         let stdoutTruncated = false, stderrTruncated = false;
         const kill = () => { if (child.pid) try { process.kill(-child.pid, 'SIGKILL'); } catch { /* exited */ } };
         const abort = () => { cancelled = true; kill(); };
@@ -226,19 +232,23 @@ export async function launchLocalSandboxedTool(policy: LocalSandboxPolicy, comma
         const done = (error?: Error, code?: number | null) => {
             if (settled) return;
             settled = true; clearTimeout(timer); signal?.removeEventListener('abort', abort);
+            stdout += stdoutDecoder.end();
+            stderr += stderrDecoder.end();
             if (error) reject(new LocalSandboxUnavailable('sandbox process could not start'));
             else resolve({ exitCode: code ?? 1, stdout, stderr, timedOut, cancelled,
                 stdoutTruncated, stderrTruncated });
         };
-        child.stdout!.on('data', chunk => {
-            const combined = stdout + chunk;
-            stdoutTruncated ||= combined.length > MAX_OUTPUT;
-            stdout = combined.slice(0, MAX_OUTPUT);
+        child.stdout!.on('data', (chunk: Buffer) => {
+            stdoutTruncated ||= stdoutBytes + chunk.length > CAPTURE_BYTES;
+            const retained = chunk.subarray(0, Math.max(0, CAPTURE_BYTES - stdoutBytes));
+            stdoutBytes += retained.length;
+            stdout += stdoutDecoder.write(retained);
         });
-        child.stderr!.on('data', chunk => {
-            const combined = stderr + chunk;
-            stderrTruncated ||= combined.length > MAX_OUTPUT;
-            stderr = combined.slice(0, MAX_OUTPUT);
+        child.stderr!.on('data', (chunk: Buffer) => {
+            stderrTruncated ||= stderrBytes + chunk.length > CAPTURE_BYTES;
+            const retained = chunk.subarray(0, Math.max(0, CAPTURE_BYTES - stderrBytes));
+            stderrBytes += retained.length;
+            stderr += stderrDecoder.write(retained);
         });
         child.on('error', error => done(error));
         child.on('close', code => done(undefined, code));

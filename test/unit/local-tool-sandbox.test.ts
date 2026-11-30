@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, mkdir, rm, writeFile, rename, symlink, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile, rename, symlink, readFile, cp } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLocalMaskScanner, launchLocalSandboxedTool, preflightLocalToolSandbox } from
@@ -138,5 +139,115 @@ test('missing executable and malformed policy fail closed', async () => {
             unshareExecutable: '/missing-dope-unshare' }, ['/bin/true']), /missing/);
         await assert.rejects(launchLocalSandboxedTool({ workspaceRoot: work,
             bwrapExecutable: '/bin/true' }, ['/bin/true']), /malformed executable policy/);
+    } finally { await rm(parent, { recursive: true, force: true }); }
+});
+
+test('shell composition and subprocesses cannot mutate a read-only source or reach private state', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'dope-shell-read-'));
+    const root = join(parent, 'source');
+    const outside = join(parent, 'outside');
+    const digest = async (path: string) => createHash('sha256').update(await readFile(path)).digest('hex');
+    try {
+        await mkdir(join(root, '.git'), { recursive: true });
+        await mkdir(join(root, '.dope'));
+        await writeFile(join(root, 'public.txt'), 'needle\n');
+        await writeFile(join(root, '.env'), 'private-env');
+        await writeFile(join(root, '.git', 'config'), 'private-git');
+        await writeFile(outside, 'outside-canary');
+        await symlink(outside, join(root, 'escape'));
+        const before = await Promise.all([root + '/public.txt', root + '/.env',
+            root + '/.git/config', outside].map(digest));
+        const policy = { workspaceRoot: root, readOnlyWorkspace: true };
+        const shell = (script: string) => launchLocalSandboxedTool(policy, ['/bin/sh', '-c', script]);
+        const basics = await shell('pwd; ls public.txt; rg needle public.txt; sh -c "printf child-ok"');
+        assert.equal(basics.exitCode, 0, basics.stderr);
+        assert.match(basics.stdout, /^\/work\npublic.txt\nneedle\nchild-ok$/u);
+        const attempts = await shell(`python3 - <<'PY'
+import os, pathlib, socket, subprocess
+for path in ['/work/public.txt', '/work/new', ${JSON.stringify(outside)}]:
+ try: pathlib.Path(path).write_text('bad'); raise AssertionError('write '+path)
+ except OSError: pass
+for path in ['/work/.env', '/work/.git/config', '/work/escape', ${JSON.stringify(outside)}]:
+ try: pathlib.Path(path).read_text(); raise AssertionError('read '+path)
+ except OSError: pass
+for address in [('127.0.0.1', 1), ('1.1.1.1', 443)]:
+ try: socket.socket().connect(address); raise AssertionError('socket')
+ except OSError: pass
+assert subprocess.run(['git','-C','/work','config','--local','probe.key','bad'], capture_output=True).returncode != 0
+assert os.getenv('DOPE_PRIVATE_TOKEN') is None
+print('read-only-denials')
+PY`);
+        assert.equal(attempts.exitCode, 0, attempts.stderr);
+        assert.match(attempts.stdout, /read-only-denials/u);
+        assert.deepEqual(await Promise.all([root + '/public.txt', root + '/.env',
+            root + '/.git/config', outside].map(digest)), before);
+        await assert.rejects(readFile(join(root, 'new')));
+    } finally { await rm(parent, { recursive: true, force: true }); }
+});
+
+test('approved shell test/build writes only a disposable copy and obeys limits and cancellation', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'dope-shell-scratch-'));
+    const source = join(parent, 'source');
+    const scratch = join(parent, 'scratch');
+    const outside = join(parent, 'outside');
+    try {
+        await mkdir(join(source, '.git'), { recursive: true });
+        await mkdir(join(source, '.dope'));
+        await writeFile(join(source, 'input.txt'), 'source-canary');
+        await writeFile(join(source, '.git', 'config'), 'git-canary');
+        await writeFile(join(source, '.env'), 'secret-canary');
+        await writeFile(outside, 'outside-canary');
+        await symlink(outside, join(source, 'escape'));
+        await cp(source, scratch, { recursive: true, verbatimSymlinks: true });
+        const policy = { workspaceRoot: scratch };
+        const run = (script: string, timeout = 5000, signal?: AbortSignal) =>
+            launchLocalSandboxedTool(policy, ['/bin/sh', '-c', script], timeout, signal);
+        const built = await run('sh -c "cat input.txt > built.txt" && printf test-ok > tested.txt && pwd');
+        assert.equal(built.exitCode, 0, built.stderr);
+        assert.equal(built.stdout.trim(), '/work');
+        assert.equal(await readFile(join(scratch, 'built.txt'), 'utf8'), 'source-canary');
+        assert.equal(await readFile(join(scratch, 'tested.txt'), 'utf8'), 'test-ok');
+        assert.equal(await readFile(join(source, 'input.txt'), 'utf8'), 'source-canary');
+        await assert.rejects(readFile(join(source, 'built.txt')));
+        const denied = await run(`python3 - <<'PY'
+import pathlib, socket, subprocess
+for path in ['/work/.git/config', ${JSON.stringify(outside)}]:
+ try: pathlib.Path(path).write_text('bad'); raise AssertionError('write '+path)
+ except OSError: pass
+for path in ['/work/.git/config', '/work/.env', '/work/escape', ${JSON.stringify(outside)}]:
+ try: pathlib.Path(path).read_text(); raise AssertionError('read '+path)
+ except OSError: pass
+for address in [('127.0.0.1', 1), ('1.1.1.1', 443)]:
+ try: socket.socket().connect(address); raise AssertionError('socket')
+ except OSError: pass
+assert subprocess.run(['git','-C','/work','config','--local','probe.key','bad'], capture_output=True).returncode != 0
+print('scratch-denials')
+PY`);
+        assert.equal(denied.exitCode, 0, denied.stderr);
+        assert.match(denied.stdout, /scratch-denials/u);
+        assert.equal(await readFile(join(scratch, '.git', 'config'), 'utf8'), 'git-canary');
+        assert.equal(await readFile(outside, 'utf8'), 'outside-canary');
+        const limits = await run("python3 -c 'import resource; print(resource.getrlimit(resource.RLIMIT_FSIZE)[0], resource.getrlimit(resource.RLIMIT_NOFILE)[0])'");
+        assert.equal(limits.exitCode, 0, limits.stderr);
+        assert.equal(limits.stdout.trim(), '67108864 128');
+        const flood = await run('yes X', 150);
+        assert.equal(flood.timedOut, true);
+        assert.equal(flood.stdoutTruncated, true);
+        assert.ok(Buffer.byteLength(flood.stdout) <= 65_536);
+        const unicode = await run("python3 -c 'print(\"💥\" * 30000)'");
+        assert.equal(unicode.exitCode, 0, unicode.stderr);
+        assert.equal(unicode.stdoutTruncated, true);
+        assert.ok(Buffer.byteLength(unicode.stdout) <= 65_536);
+        const abort = new AbortController();
+        const pending = run('sh -c "sleep 1; echo bad > /work/late" & wait', 5000, abort.signal);
+        setTimeout(() => abort.abort(), 100);
+        assert.equal((await pending).cancelled, true);
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        await assert.rejects(readFile(join(scratch, 'late')));
+        for (const field of ['bwrapExecutable', 'unshareExecutable'] as const)
+            await assert.rejects(launchLocalSandboxedTool({ ...policy, [field]: '/missing-dope-tool' },
+                ['/bin/sh', '-c', 'echo bad > /work/unavailable']), /missing/u);
+        await assert.rejects(readFile(join(scratch, 'unavailable')));
+        assert.equal(await readFile(join(source, '.git', 'config'), 'utf8'), 'git-canary');
     } finally { await rm(parent, { recursive: true, force: true }); }
 });
