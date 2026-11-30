@@ -1,14 +1,21 @@
-import { makeWorkToolSelection, resolveWorkTools, WORK_TOOL_CATALOG, type WorkToolChoice, type WorkToolCustomGroup } from '@dope/agent-core/lib/work-tool-selection';
+import { makeWorkToolSelection, resolveWorkTools, workToolCatalogFor, WORK_TOOL_CATALOG, type WorkToolChoice, type WorkToolCustomGroup } from '@dope/agent-core/lib/work-tool-selection';
+
+export function workToolFilters(catalog: ReturnType<typeof workToolCatalogFor>, groups: readonly WorkToolCustomGroup[]) {
+    return [{ id: 'All', name: 'All', tools: catalog.map(tool => tool.id) },
+        ...['Inspect', 'Discovery', 'Edit', 'Commands', 'Repository', 'Validation', 'External'].map(id =>
+            ({ id, name: id, tools: catalog.filter(tool => tool.group === id).map(tool => tool.id) })),
+        ...groups];
+}
 
 export const WORK_TOOL_PREFERENCES_KEY = 'dope.work-tool-selection.v1';
 const key = WORK_TOOL_PREFERENCES_KEY;
-const initial: WorkToolChoice = { groups: ['Inspect', 'Edit'], allow: [], deny: [] };
+const initial: WorkToolChoice = { selected: ['read', 'ls', 'write', 'edit'] };
 interface Saved { revision: number; groups: WorkToolCustomGroup[];
     defaults: Record<string, WorkToolChoice>; drafts: Record<string, WorkToolChoice> }
-const blank = (): Saved => ({ revision: 3, groups: [], defaults: {}, drafts: {} });
+const blank = (): Saved => ({ revision: 4, groups: [], defaults: {}, drafts: {} });
 const validChoice = (value: unknown): value is WorkToolChoice => !!value && typeof value === 'object' &&
-    ['groups', 'allow', 'deny'].every(field => Array.isArray((value as Record<string, unknown>)[field]) &&
-        ((value as Record<string, unknown>)[field] as unknown[]).every(item => typeof item === 'string'));
+    Object.keys(value).length === 1 && Array.isArray((value as Record<string, unknown>).selected) &&
+    ((value as Record<string, unknown>).selected as unknown[]).every(item => typeof item === 'string');
 export const hasApprovedWorkCommand = (command?: string, kind: 'test' | 'build' | 'typecheck' = 'test'): boolean => {
     if (kind === 'typecheck') return false;
     const words = command?.split(' ');
@@ -46,7 +53,7 @@ export class WorkToolPreferences {
         if (raw === null) return blank();
         try {
             const parsed = JSON.parse(raw) as Saved;
-            if (parsed?.revision === 3 && Array.isArray(parsed.groups) &&
+            if (parsed?.revision === 4 && Array.isArray(parsed.groups) &&
                 parsed.defaults && typeof parsed.defaults === 'object' && !Array.isArray(parsed.defaults) &&
                 parsed.drafts && typeof parsed.drafts === 'object' && !Array.isArray(parsed.drafts) &&
                 Object.keys(parsed).sort().join(',') === 'defaults,drafts,groups,revision' &&
@@ -68,10 +75,10 @@ export class WorkToolPreferences {
     }
     choice(project: string, task: string): WorkToolChoice {
         const saved = this.display();
-        if (!saved) return { groups: [], allow: [], deny: [] };
+        if (!saved) return { selected: [] };
         const value = saved.drafts[`${project}\u0000${task}`] ?? saved.defaults[project];
-        return validChoice(value) ? { groups: [...value.groups], allow: [...value.allow], deny: [...value.deny] } :
-            { groups: [...initial.groups], allow: [], deny: [] };
+        return validChoice(value) ? { selected: [...value.selected] } :
+            { selected: [...initial.selected] };
     }
     saveChoice(project: string, task: string, choice: WorkToolChoice): void {
         if (!validChoice(choice)) throw new Error('Invalid Work tool choices');
@@ -101,7 +108,7 @@ export class WorkToolPreferences {
         if (!this.display()) return { tools: [] as ReturnType<typeof resolveWorkTools>['tools'],
             unavailable: ['Saved Work tool preferences are unsupported; review and reset them before starting Work'] };
         const choice = this.choice(project, task);
-        const resolved = resolveWorkTools(choice, this.groups(), commandsAvailable, externalAvailable, validationAvailable);
+        const resolved = resolveWorkTools(choice, commandsAvailable, externalAvailable, validationAvailable);
         return resolved;
     }
     snapshot(project: string, task: string, taskId: string, grantRevision: number,

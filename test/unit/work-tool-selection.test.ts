@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createDefaultExecutionGrant, parseExecutionGrant } from '../../packages/agent-core/lib/authority.js';
 import { makeWorkToolSelection, parseWorkToolSelection, resolveWorkTools, workToolCatalogFor } from
     '../../packages/agent-core/lib/work-tool-selection.js';
-import { WorkToolPreferences, hasApprovedWorkCommand } from '../../packages/theia-extension/lib/browser/work-tool-preferences.js';
+import { WorkToolPreferences, hasApprovedWorkCommand, workToolFilters } from '../../packages/theia-extension/lib/browser/work-tool-preferences.js';
 
 const target = { connectionId: 'local', modelId: 'model-1' };
 const project = 'file:///tmp/dope-a';
@@ -23,14 +24,11 @@ test('command tools require a validation shape accepted by the sandbox broker', 
     assert.equal(hasApprovedWorkCommand('node --test check.test.js;rm'), false);
 });
 
-test('groups, individual overrides and command dependency resolve with denial precedence', () => {
-    const groups = [{ id: 'small', name: 'Small', tools: ['read', 'edit'] }];
-    const selected = resolveWorkTools({ groups: ['Inspect', 'small'], allow: ['run_command'],
-        deny: ['read', 'run_command'] }, groups, true);
-    assert.deepEqual(selected.tools, ['ls', 'edit']);
-    assert.deepEqual(resolveWorkTools({ groups: [], allow: ['read_command_output'], deny: [] }, [], true),
+test('only individual choices resolve; command dependency remains enforced', () => {
+    assert.deepEqual(resolveWorkTools({ selected: ['ls', 'edit'] }, true).tools, ['ls', 'edit']);
+    assert.deepEqual(resolveWorkTools({ selected: ['read_command_output'] }, true),
         { tools: [], unavailable: ['read_command_output: requires run_command'] });
-    assert.deepEqual(resolveWorkTools({ groups: ['Commands'], allow: [], deny: [] }, [], false),
+    assert.deepEqual(resolveWorkTools({ selected: ['run_command', 'read_command_output'] }, false),
         { tools: [], unavailable: ['run_command: no approved task command',
             'read_command_output: no approved task command'] });
 });
@@ -53,35 +51,61 @@ test('trusted Work catalog includes the reviewed MCP observation with project an
     const offered = workToolCatalogFor({ locality: 'local', commandsAvailable: true,
         externalOffered: true, externalConsent: true });
     assert.equal(offered.find(tool => tool.id === 'mcp_godot_server_info')?.available, true);
-    assert.deepEqual(resolveWorkTools({ groups: ['Inspect'], allow: ['mcp_godot_server_info'], deny: [] },
-        [], true, true).tools, ['read', 'ls', 'mcp_godot_server_info']);
-    assert.match(resolveWorkTools({ groups: [], allow: ['mcp_godot_server_info'], deny: [] },
-        [], true, false).unavailable[0], /observation consent missing/);
-    assert.deepEqual(resolveWorkTools({ groups: ['external'], allow: [], deny: ['mcp_godot_server_info'] },
-        [{ id: 'external', name: 'External', tools: ['mcp_godot_server_info'] }], true, false),
-    { tools: [], unavailable: [] }, 'an explicit denial keeps an unavailable group tool out of Work');
+    assert.deepEqual(resolveWorkTools({ selected: ['mcp_godot_server_info'] }, true, true).tools,
+        ['mcp_godot_server_info']);
+    assert.match(resolveWorkTools({ selected: ['mcp_godot_server_info'] }, true, false)
+        .unavailable[0], /observation consent missing/);
+
 });
 
-test('custom groups persist across instances while task and default choices stay project scoped', () => {
+test('All, primary and custom filters change rows without changing exact selection', () => {
+    const catalog = workToolCatalogFor({ locality: 'local', commandsAvailable: false,
+        externalOffered: false, externalConsent: false });
+    const prefs = new WorkToolPreferences(memory());
+    prefs.saveChoice(project, 'direct', { selected: ['read', 'edit'] });
+    const before = prefs.choice(project, 'direct');
+    const filters = workToolFilters(catalog, [{ id: 'custom', name: 'Custom', tools: ['write'] }]);
+    assert.deepEqual(filters[0].tools, catalog.map(tool => tool.id));
+    assert.deepEqual(filters.find(item => item.id === 'Inspect')?.tools, ['read', 'ls']);
+    assert.deepEqual(filters.find(item => item.id === 'Edit')?.tools, ['write', 'edit']);
+    assert.deepEqual(filters.find(item => item.id === 'custom')?.tools, ['write']);
+    assert.deepEqual(prefs.choice(project, 'direct'), before);
+    assert.deepEqual(prefs.resolve(project, 'direct', false).tools, ['read', 'edit']);
+    assert.ok(filters.find(item => item.id === 'All')?.tools.includes('bash'));
+    assert.equal(catalog.find(tool => tool.id === 'bash')?.available, false);
+});
+
+test('Work filter widget retains keyboard controls and a horizontally scrollable narrow strip', async () => {
+    const widget = await readFile('packages/theia-extension/src/browser/chat-panel-widget.ts', 'utf8');
+    const css = await readFile('packages/theia-extension/src/browser/dope.css', 'utf8');
+    assert.match(widget, /aria-pressed/);
+    assert.match(widget, /ArrowRight.*ArrowLeft/);
+    assert.match(widget, /event\.key === 'Home'.*event\.key === 'End'/);
+    assert.match(widget, /row\.hidden = !filter\.tools\.includes\(id\)/);
+    assert.match(css, /\.dope-work-tool-groups\s*\{[^}]*overflow-x: auto/s);
+    assert.match(css, /\.dope-work-tool-list \[hidden\] \{ display: none; \}/);
+});
+
+test('custom groups remain display metadata and never expand a draft or grant', () => {
     const storage = memory();
     const first = new WorkToolPreferences(storage);
     first.upsertGroup({ id: 'small', name: 'Small', tools: ['read'] });
-    first.saveDefault(project, { groups: ['small'], allow: [], deny: [] });
-    first.saveChoice(project, 'task-a', { groups: ['Inspect'], allow: [], deny: ['read'] });
+    first.saveDefault(project, { selected: ['ls'] });
+    first.saveChoice(project, 'task-a', { selected: ['edit'] });
     const restarted = new WorkToolPreferences(storage);
     assert.deepEqual(restarted.groups().map(group => group.name), ['Small']);
-    assert.deepEqual(restarted.resolve(project, 'task-a', true).tools, ['ls']);
-    assert.deepEqual(restarted.resolve(project, 'task-b', true).tools, ['read']);
-    assert.deepEqual(restarted.resolve('file:///tmp/dope-b', 'task-a', true).tools,
-        ['read', 'ls', 'write', 'edit']);
-    restarted.upsertGroup({ id: 'small', name: 'Small renamed', tools: ['edit'] });
-    assert.deepEqual(restarted.resolve(project, 'task-b', true).tools, ['edit']);
+    assert.deepEqual(restarted.resolve(project, 'task-a', true).tools, ['edit']);
+    assert.deepEqual(restarted.resolve(project, 'task-b', true).tools, ['ls']);
+    restarted.upsertGroup({ id: 'small', name: 'Small renamed', tools: ['write'] });
+    assert.deepEqual(restarted.resolve(project, 'task-a', true).tools, ['edit']);
+    restarted.deleteGroup('small');
+    assert.deepEqual(restarted.resolve(project, 'task-b', true).tools, ['ls']);
 });
 
 test('optional validation leaves command tools out while preserving simple explicit choices', () => {
     const prefs = new WorkToolPreferences(memory());
     assert.deepEqual(prefs.resolve(project, 'direct', false).tools, ['read', 'ls', 'write', 'edit']);
-    prefs.saveChoice(project, 'direct', { groups: [], allow: ['read', 'run_command'], deny: [] });
+    prefs.saveChoice(project, 'direct', { selected: ['read', 'run_command'] });
     assert.deepEqual(prefs.resolve(project, 'direct', false).tools, ['read']);
     assert.deepEqual(prefs.resolve(project, 'direct', true).tools, ['read', 'run_command']);
 });
@@ -90,7 +114,7 @@ test('repository and exact validation are opt-in, independently available, and f
     const prefs = new WorkToolPreferences(memory());
     assert.deepEqual(prefs.resolve(project, 'direct', false, false, true).tools,
         ['read', 'ls', 'write', 'edit'], 'existing presets do not acquire new tools');
-    prefs.saveChoice(project, 'direct', { groups: ['Repository', 'Validation'], allow: [], deny: [] });
+    prefs.saveChoice(project, 'direct', { selected: ['inspect_repository', 'run_validation'] });
     assert.deepEqual(prefs.resolve(project, 'direct', false, false, true).tools,
         ['inspect_repository', 'run_validation']);
     assert.match(prefs.resolve(project, 'direct', false, false, false).unavailable.join(' '),
@@ -110,7 +134,7 @@ test('repository and exact validation are opt-in, independently available, and f
     assert.throws(() => parseWorkToolSelection(archived), /Invalid/);
     assert.throws(() => parseWorkToolSelection({ ...archived, catalogRevision: 6 }),
         /Unknown or changed/);
-    assert.deepEqual(resolveWorkTools({ groups: ['Discovery'], allow: [], deny: [] }, [], false).tools,
+    assert.deepEqual(resolveWorkTools({ selected: ['find'] }, false).tools,
         ['find']);
 });
 
@@ -126,13 +150,25 @@ test('unsupported saved preferences require review and preserve their bytes', ()
     assert.throws(() => restarted.snapshot(project, 'task-new', 'task-new', 1, target,
         false, false, 'grant-x', 'isolated'), /review and reset/);
     assert.throws(() => restarted.saveChoice(project, 'task-new',
-        { groups: ['Repository'], allow: [], deny: [] }), /review and reset/);
+        { selected: ['inspect_repository'] }), /review and reset/);
     assert.equal(storage.getItem('dope.work-tool-selection.v1'), original);
+});
+
+test('revision-three group choices cannot be silently reinterpreted as explicit selections', () => {
+    const storage = memory();
+    const raw = JSON.stringify({ revision: 3, groups: [],
+        defaults: { [project]: { groups: ['Inspect'], allow: [], deny: [] } }, drafts: {} });
+    storage.setItem('dope.work-tool-selection.v1', raw);
+    const prefs = new WorkToolPreferences(storage);
+    assert.deepEqual(prefs.resolve(project, 'direct', true).tools, []);
+    assert.match(prefs.resolve(project, 'direct', true).unavailable[0], /review and reset/);
+    assert.throws(() => prefs.saveChoice(project, 'direct', { selected: ['read'] }), /review and reset/);
+    assert.equal(storage.getItem('dope.work-tool-selection.v1'), raw);
 });
 
 test('a saved legacy file choice requires review before a new Work approval', () => {
     const prefs = new WorkToolPreferences(memory());
-    prefs.saveChoice(project, 'legacy', { groups: [], allow: ['read_file', 'edit_file'], deny: [] });
+    prefs.saveChoice(project, 'legacy', { selected: ['read_file', 'edit_file'] });
     assert.deepEqual(prefs.resolve(project, 'legacy', true).tools, []);
     assert.match(prefs.resolve(project, 'legacy', true).unavailable.join(' '), /unknown or changed tool/);
     assert.throws(() => prefs.snapshot(project, 'legacy', 'new-task', 0, target, true),
@@ -164,15 +200,17 @@ test('saved approval freezes identities and rejects stale catalog, unknown tools
         'a selection is bound to the exact internal grant');
 });
 
-test('a removed group cannot silently expand a draft or produce an approved run', () => {
+test('a custom filter cannot add tools to a frozen approval', () => {
     const prefs = new WorkToolPreferences(memory());
     assert.throws(() => prefs.upsertGroup({ id: 'archived', name: 'Archived', tools: ['read_file'] }),
-        /known tools/, 'archived wrappers cannot enter a new custom group');
-    prefs.upsertGroup({ id: 'custom', name: 'Custom', tools: ['read'] });
-    prefs.saveChoice(project, 'retry:1', { groups: ['custom'], allow: [], deny: [] });
-    prefs.deleteGroup('custom');
-    assert.match(prefs.resolve(project, 'retry:1', true).unavailable[0], /unknown or changed tool/);
-    assert.throws(() => prefs.snapshot(project, 'retry:1', 'new-task', 2, target, true));
+        /known tools/);
+    prefs.saveChoice(project, 'retry:1', { selected: ['read'] });
+    const before = prefs.snapshot(project, 'retry:1', 'new-task', 2, target, true,
+        false, 'grant-a', 'direct');
+    prefs.upsertGroup({ id: 'custom', name: 'Custom', tools: ['write'] });
+    const after = prefs.snapshot(project, 'retry:1', 'new-task', 2, target, true,
+        false, 'grant-a', 'direct');
+    assert.deepEqual(after, before);
 });
 
 test('revision-one defaults cannot load or be silently migrated across projects', () => {
@@ -188,7 +226,7 @@ test('revision-one defaults cannot load or be silently migrated across projects'
         false, 'grant-a', 'isolated'), /review and reset/);
     assert.deepEqual(prefs.resolve('file:///tmp/other', 'new-task', true).tools, []);
     assert.throws(() => prefs.saveChoice(project, 'new-task',
-        { groups: ['Inspect'], allow: [], deny: ['ls'] }), /review and reset/);
+        { selected: ['read'] }), /review and reset/);
     assert.equal(storage.getItem('dope.work-tool-selection.v1'), original);
 });
 

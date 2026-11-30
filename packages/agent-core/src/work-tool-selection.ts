@@ -64,7 +64,7 @@ export function workToolCatalogFor(context: WorkToolCatalogContext) {
         provider: 'local-pi' as const, projectScope: 'selected-work-mode' as const,
         available: false }))];
 }
-export interface WorkToolChoice { groups: string[]; allow: string[]; deny: string[] }
+export interface WorkToolChoice { selected: string[] }
 export interface WorkToolCustomGroup { id: string; name: string; tools: string[] }
 export interface WorkToolSelection {
     catalogRevision: number; projectUri: string; taskId: string; grantRevision: number;
@@ -73,21 +73,11 @@ export interface WorkToolSelection {
     tools: { id: WorkToolId; schemaRevision: number; schemaHash?: string }[];
 }
 const ids = new Set<string>(WORK_TOOL_CATALOG.map(tool => tool.id));
-const unique = (items: readonly string[]) => [...new Set(items)];
-export function resolveWorkTools(choice: WorkToolChoice, customGroups: readonly WorkToolCustomGroup[],
+export function resolveWorkTools(choice: WorkToolChoice,
     commandsAvailable: boolean, externalAvailable = false, validationAvailable = false): { tools: WorkToolId[]; unavailable: string[] } {
-    const selected = new Set<string>(choice.allow);
-    const requested = new Set<string>(choice.allow);
-    for (const group of choice.groups) {
-        const members = ['Inspect', 'Discovery', 'Edit', 'Commands', 'Repository', 'Validation'].includes(group) ?
-            WORK_TOOL_CATALOG.filter(tool => tool.group === group).map(tool => tool.id) :
-            customGroups.find(item => item.id === group)?.tools;
-        if (!members) { requested.add(group); continue; }
-        for (const id of members) { selected.add(id); requested.add(id); }
-    }
-    for (const id of choice.deny) { selected.delete(id); requested.delete(id); }
+    const selected = new Set<string>(choice.selected);
     const unavailable: string[] = [];
-    for (const id of unique([...requested, ...selected])) {
+    for (const id of selected) {
         if (!ids.has(id)) unavailable.push(`${id}: unknown or changed tool`);
         else if (!commandsAvailable && (id === 'run_command' || id === 'read_command_output'))
             unavailable.push(`${id}: no approved task command`);

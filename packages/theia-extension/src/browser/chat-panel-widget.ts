@@ -37,8 +37,9 @@ import type { AgentRuntimeService } from '@dope/contracts/lib/agent-runtime-serv
 import type { AgentRun, AgentTask } from '@dope/agent-core';
 import type { AIRegistryService } from '@dope/contracts/lib/ai-registry-service';
 import type { AIRolePolicyService } from '@dope/contracts/lib/ai-role-policy-service';
-import { EFFECT_KINDS, workToolCatalogFor, verifiedNoEffectWorkSegment } from '@dope/agent-core';
-import { WorkToolPreferences, WORK_TOOL_PREFERENCES_KEY, hasApprovedWorkCommand } from './work-tool-preferences';
+import { EFFECT_KINDS, resolveWorkTools, workToolCatalogFor, verifiedNoEffectWorkSegment } from '@dope/agent-core';
+import type { WorkToolId } from '@dope/agent-core/lib/work-tool-selection';
+import { WorkToolPreferences, WORK_TOOL_PREFERENCES_KEY, hasApprovedWorkCommand, workToolFilters } from './work-tool-preferences';
 import { AgentRunController } from './agent-run-controller';
 import type { HistoryFocusTarget } from '@dope/contracts/lib/history';
 import { panelFocusTarget } from './history-focus-target';
@@ -70,6 +71,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
     readonly workController?: WorkSelectionController;
     readonly directController?: AgentRunController;
     private readonly workTools = new WorkToolPreferences(window.localStorage);
+    private readonly workToolFilter = new Map<string, string>();
     private readonly workToolsStorageChanged = (event: StorageEvent) => {
         if (event.key === WORK_TOOL_PREFERENCES_KEY && this.panel.mode === 'work') this.render();
     };
@@ -1557,7 +1559,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
     }
     private renderWorkTools(project: string, taskKey: string, locality: 'local' | 'hosted' | undefined,
         commandsAvailable: boolean, externalOffered = false, externalAvailable = false,
-        validationAvailable = false): HTMLElement {
+        validationAvailable = false, followUp?: { selected: WorkToolId[]; update: (ids: WorkToolId[]) => void }): HTMLElement {
         const section = document.createElement('section'); section.className = 'dope-work-tools';
         section.tabIndex = -1;
         const heading = document.createElement('h3'); heading.textContent = 'Tools for this Work'; section.append(heading);
@@ -1566,64 +1568,75 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             note.textContent = 'This hosted provider cannot enforce individual Dope tool choices. Its existing sandbox and Work review still apply.';
             section.append(note); return section;
         }
-        const resolved = this.workTools.resolve(project, taskKey, commandsAvailable, externalAvailable, validationAvailable);
-        const choice = this.workTools.choice(project, taskKey);
-        const groups = document.createElement('div'); groups.className = 'dope-work-tool-groups';
-        for (const group of [
-            { id: 'Inspect', name: 'Inspect' }, { id: 'Discovery', name: 'Discovery' }, { id: 'Edit', name: 'Edit' },
-            { id: 'Commands', name: 'Commands' }, { id: 'Repository', name: 'Repository' },
-            { id: 'Validation', name: 'Validation' }, ...this.workTools.groups()]) {
-            const label = document.createElement('label'); label.className = 'dope-work-tool-row';
-            const box = document.createElement('input'); box.type = 'checkbox';
-            box.checked = choice.groups.includes(group.id);
-            box.disabled = (group.id === 'Commands' && !commandsAvailable ||
-                group.id === 'Validation' && !validationAvailable) && !box.checked;
-            box.onchange = () => {
-                const next = this.workTools.choice(project, taskKey);
-                next.groups = box.checked ? [...new Set([...next.groups, group.id])] :
-                    next.groups.filter(id => id !== group.id);
-                this.workTools.saveChoice(project, taskKey, next);
-                this.render();
-            };
-            label.append(box, ` ${group.name}`); groups.append(label);
-        }
-        section.append(groups);
+        const resolved = followUp ? resolveWorkTools({ selected: followUp.selected }, commandsAvailable,
+            externalAvailable, validationAvailable) :
+            this.workTools.resolve(project, taskKey, commandsAvailable, externalAvailable, validationAvailable);
+        const choice = followUp ? { selected: followUp.selected } : this.workTools.choice(project, taskKey);
+        const catalog = workToolCatalogFor({ locality, commandsAvailable, validationAvailable,
+            externalOffered, externalConsent: externalAvailable });
+        const filters = workToolFilters(catalog, this.workTools.groups());
+        const strip = document.createElement('div'); strip.className = 'dope-work-tool-groups';
+        strip.setAttribute('role', 'toolbar'); strip.setAttribute('aria-label', 'Filter Work tools');
         const list = document.createElement('div'); list.className = 'dope-work-tool-list';
-        for (const tool of workToolCatalogFor({ locality, commandsAvailable, validationAvailable,
-            externalOffered, externalConsent: externalAvailable })) {
+        const rows = new Map<string, HTMLElement>();
+        const buttons: HTMLButtonElement[] = [];
+        const filterKey = `${project}\u0000${taskKey}`;
+        const show = (filter: typeof filters[number]) => {
+            this.workToolFilter.set(filterKey, filter.id);
+            for (const [id, row] of rows) row.hidden = !filter.tools.includes(id);
+            for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.filter === filter.id));
+        };
+        for (const filter of filters) {
+            const button = document.createElement('button'); button.type = 'button';
+            button.className = 'dope-work-tool-filter'; button.textContent = filter.name;
+            button.dataset.filter = filter.id;
+            button.setAttribute('aria-pressed', String(filter.id === 'All'));
+            button.onclick = () => show(filter);
+            button.onkeydown = event => {
+                const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+                const index = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
+                    delta ? (buttons.indexOf(button) + delta + buttons.length) % buttons.length : -1;
+                if (index >= 0) { event.preventDefault(); buttons[index].focus(); buttons[index].click(); }
+            };
+            buttons.push(button); strip.append(button);
+        }
+        section.append(strip);
+        for (const tool of catalog) {
             const label = document.createElement('label'); label.className = 'dope-work-tool-row';
             const box = document.createElement('input'); box.type = 'checkbox';
-            box.setAttribute('aria-label', `Add ${tool.id}`);
-            box.checked = resolved.tools.some(id => id === tool.id) ||
-                choice.allow.includes(tool.id) && !choice.deny.includes(tool.id);
-            box.disabled = !tool.available && !box.checked &&
+            box.setAttribute('aria-label', `Select ${tool.id}`);
+            box.checked = choice.selected.includes(tool.id);
+            box.disabled = resolved.unavailable.some(reason => reason.startsWith('Saved Work tool preferences are unsupported')) ||
+                !tool.available && !box.checked &&
                 tool.unavailableReason !== 'Project observation consent is required';
             box.onchange = () => {
-                const next = this.workTools.choice(project, taskKey);
-                if (box.checked) {
-                    next.deny = next.deny.filter(id => id !== tool.id &&
-                        !(tool.id === 'read_command_output' && id === 'run_command'));
-                    next.allow = [...new Set([...next.allow, tool.id,
-                        ...(tool.id === 'read_command_output' ? ['run_command'] : [])])];
-                } else {
-                    next.allow = next.allow.filter(id => id !== tool.id &&
-                        !(tool.id === 'run_command' && id === 'read_command_output'));
-                    next.deny = [...new Set([...next.deny, tool.id,
-                        ...(tool.id === 'run_command' ? ['read_command_output'] : [])])];
-                }
-                this.workTools.saveChoice(project, taskKey, next);
+                const next = followUp ? { selected: [...followUp.selected] } : this.workTools.choice(project, taskKey);
+                next.selected = box.checked ? [...new Set([...next.selected, tool.id])] :
+                    next.selected.filter(id => id !== tool.id);
+                if (followUp) followUp.update(next.selected as WorkToolId[]);
+                else this.workTools.saveChoice(project, taskKey, next);
                 this.render();
             };
             const name = document.createElement('span');
-            name.textContent = `${tool.name} · ${tool.id}${tool.unavailableReason ?
-                ` — ${tool.unavailableReason}` : ''}`;
+            name.textContent = `${tool.name} · ${tool.id}${tool.unavailableReason ? ' · Unavailable' : ''}`;
             name.title = `${tool.description}${tool.unavailableReason ? ` Unavailable: ${tool.unavailableReason}.` : ''}`;
-            label.append(box, name); list.append(label);
+            label.append(box, name); list.append(label); rows.set(tool.id, label);
         }
-        section.append(list);
+        section.append(list); show(filters.find(filter => filter.id === this.workToolFilter.get(filterKey)) ?? filters[0]);
         const effective = document.createElement('small');
-        effective.textContent = `Effective tools: ${resolved.tools.join(', ') || 'none'}`;
+        effective.textContent = `${choice.selected.length} selected · Effective: ${resolved.tools.join(', ') || 'none'}`;
         section.append(effective);
+        const unavailableTools = catalog.filter(tool => tool.unavailableReason);
+        if (unavailableTools.length) {
+            const details = document.createElement('details'); details.className = 'dope-work-tool-unavailable';
+            const summary = document.createElement('summary'); summary.textContent = `${unavailableTools.length} unavailable tools`;
+            const reasons = document.createElement('ul');
+            for (const tool of unavailableTools) {
+                const item = document.createElement('li'); item.textContent = `${tool.id}: ${tool.unavailableReason}`;
+                reasons.append(item);
+            }
+            details.append(summary, reasons); section.append(details);
+        }
         if (resolved.tools.includes('inspect_repository')) { const note = document.createElement('small');
             note.textContent = 'Repository inspection searches literal content in a bounded read-only Work view; status and diff describe that view, not Git history.';
             section.append(note); }
@@ -2869,28 +2882,16 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                                 () => void controller.refreshFollowUpTargets(), controller.followUpTargetsBusy);
                             const modelStatus = document.createElement('p'); modelStatus.className = 'dope-work-detail';
                             modelStatus.textContent = controller.followUpTargetReason;
-                            const tools = document.createElement('div'); tools.className = 'dope-work-tool-list';
-                            for (const tool of workToolCatalogFor({ locality: 'local',
-                                commandsAvailable: controller.selectedTask?.completion.validation.some(item =>
+                            const tools = this.renderWorkTools(controller.project ?? '',
+                                `follow-up:${session.id}`, 'local',
+                                controller.selectedTask?.completion.validation.some(item =>
                                     hasApprovedWorkCommand(item.command, item.kind)) ?? false,
-                                validationAvailable: controller.selectedTask?.completion.validation.some(item => !!item.command?.trim()),
-                                externalOffered: false, externalConsent: false })) {
-                                const label = document.createElement('label'); label.className = 'dope-work-tool-row';
-                                const check = document.createElement('input'); check.type = 'checkbox';
-                                check.checked = controller.followUpToolIds.some(id => id === tool.id);
-                                check.disabled = !tool.available && !check.checked;
-                                if (tool.unavailableReason) label.title = tool.unavailableReason;
-                                check.onchange = () => { controller.followUpToolIds = check.checked ?
-                                    [...controller.followUpToolIds, tool.id as typeof controller.followUpToolIds[number]] :
-                                    controller.followUpToolIds.filter(id => id !== tool.id);
-                                    this.render(); };
-                                label.append(check, ` ${tool.id}${tool.unavailableReason ? ` — ${tool.unavailableReason}` : ''}`);
-                                tools.append(label);
-                            }
-                            const toolHeading = document.createElement('h4');
-                            toolHeading.textContent = 'Tools for this Work';
+                                false, false,
+                                controller.selectedTask?.completion.validation.some(item => !!item.command?.trim()) ?? false,
+                                { selected: controller.followUpToolIds,
+                                    update: ids => { controller.followUpToolIds = ids; } });
                             follow.append(title, facts, model, refreshModels, modelStatus, modeLabel,
-                                modeDescription, toolHeading, tools);
+                                modeDescription, tools);
                             const verifiedNoEffect = verifiedNoEffectWorkSegment(run, session);
                             const uncertain = run.executionMode !== 'direct' && (run.status === 'interrupted' ||
                                 run.status === 'failed' && !verifiedNoEffect ||

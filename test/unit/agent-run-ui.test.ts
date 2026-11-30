@@ -352,8 +352,7 @@ test('direct Local Work requires separate MCP grant acceptance and decides only 
     const stored = new Map<string, string>();
     const tools = new WorkToolPreferences({ getItem: key => stored.get(key) ?? null,
         setItem: (key, value) => { stored.set(key, value); } });
-    tools.saveChoice('file:///project', 'direct', { groups: ['Inspect'],
-        allow: ['mcp_godot_server_info'], deny: [] });
+    tools.saveChoice('file:///project', 'direct', { selected: ['read', 'ls', 'mcp_godot_server_info'] });
     const h = harness(tools);
     const local = { ...h.inventory.registry.models[0], connectionId: 'local', providerModelKey: 'qwen',
         label: 'Qwen', locality: 'local', capabilities: { ...h.inventory.registry.models[0].capabilities,

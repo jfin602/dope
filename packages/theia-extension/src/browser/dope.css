@@ -1921,7 +1921,18 @@ body.theia-light:not(.dope-dark) {
     min-width: 0;
 }
 .dope-work-tools h3 { margin: 0; font-size: 1rem; }
+.dope-work-tool-groups { display: flex; gap: 4px; min-width: 0; overflow-x: auto; padding: 2px;
+    scrollbar-width: thin; }
+.dope-work-tool-filter { flex: none; min-height: 28px; padding: 3px 9px; border-radius: 4px;
+    border: 1px solid var(--theia-panel-border); background: var(--theia-button-secondaryBackground);
+    color: var(--theia-button-secondaryForeground); cursor: pointer; }
+.dope-work-tool-filter[aria-pressed="true"] { border-color: var(--theia-focusBorder); font-weight: 600;
+    text-decoration: underline; }
+.dope-work-tool-filter:focus-visible { outline: 2px solid var(--theia-focusBorder); outline-offset: 1px; }
+.dope-work-tool-unavailable { font-size: 12px; color: var(--theia-descriptionForeground); }
+.dope-work-tool-unavailable ul { margin: 4px 0; padding-left: 1.4rem; }
 .dope-work-tool-list { display: grid; gap: 2px; min-width: 0; }
+.dope-work-tool-list [hidden] { display: none; }
 .dope-work-tool-row { display: flex; align-items: center; gap: 8px; min-height: 28px;
     padding: 3px 6px; border-radius: 4px; cursor: pointer; overflow-wrap: anywhere; }
 .dope-work-tool-row:hover { background: var(--theia-list-hoverBackground); }

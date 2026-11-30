@@ -620,8 +620,7 @@ test('saved WorkItem Local start uses its persisted task ID and separate grant w
     const savedChoices = new Map<string, string>();
     const tools = new WorkToolPreferences({ getItem: key => savedChoices.get(key) ?? null,
         setItem: (key, value) => { savedChoices.set(key, value); } });
-    tools.saveChoice('file:///project', `task:${saved.id}`, { groups: ['Inspect'],
-        allow: ['mcp_godot_server_info'], deny: [] });
+    tools.saveChoice('file:///project', `task:${saved.id}`, { selected: ['read', 'ls', 'mcp_godot_server_info'] });
     const controller = new WorkSelectionController(runtime, () => {}, async () => ({ target, reason: '' }),
         10000, tools);
     controller.project = 'file:///project'; controller.handle = 'handle'; controller.phase.codingAgentReady = true;
