@@ -35,7 +35,7 @@ test('real embedded Work worker retains context and acknowledges exact sequentia
   const host = new PiRuntimeHost();
   try {
     await host.start();
-    const opened = await host.openWorkSession(model, '/tmp', undefined, undefined, false, [], []);
+    const opened = await host.openWorkSession(model, '/tmp', undefined, undefined, [], []);
     assert.deepEqual(opened.tools, []);
     const events = [];
     const first = await host.runWork('First instruction.', async () => assert.fail('Unexpected tool'),
@@ -82,7 +82,7 @@ function fixture(ack = frame => ({ received: true, requestId: frame.requestId, t
   host.child = child;
   const turn = (broker = async () => ({ status: 'completed', output: 'ok' })) =>
     host.request({ type: 'turn' }, undefined, broker);
-  const offer = (requestId, toolId, name = 'read_file', args = {}) =>
+  const offer = (requestId, toolId, name = 'read', args = {}) =>
     host.acceptOutput(JSON.stringify({ id: requestId,
       tool: { id: toolId, name, arguments: args } }) + '\n');
   return { host, frames, child, turn, offer };
@@ -149,7 +149,7 @@ test('two bundled Pi workers accept overlapping tool IDs without cross-session r
       send({ index: 0, delta: {}, finish_reason: 'stop' });
     } else {
       send({ index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0,
-        id: 'call_local_1', type: 'function', function: { name: 'read_file',
+        id: 'call_local_1', type: 'function', function: { name: 'read',
           arguments: '{"path":"src/sample.js"}' } }] }, finish_reason: null });
       send({ index: 0, delta: {}, finish_reason: 'tool_calls' });
     }
@@ -171,7 +171,7 @@ test('two bundled Pi workers accept overlapping tool IDs without cross-session r
       { role: 'user', content: 'Read the fixture source.' }
     ], 512, undefined, async call => {
       assert.equal(call.id, 1);
-      assert.equal(call.name, 'read_file');
+      assert.equal(call.name, 'read');
       effects[index]++;
       return { status: 'completed', output: 'fixture' };
     }))));
@@ -192,7 +192,7 @@ test('duplicate offer and conflicting replay never invoke the broker twice', asy
       const pending = f.turn(async () => { effects++; return { status: 'completed', output: 'ok' }; });
       const id = f.frames[0].id;
       f.offer(id, 1);
-      f.offer(id, 1, 'read_file', replayArgs);
+      f.offer(id, 1, 'read', replayArgs);
       await assert.rejects(pending, error => error.code === 'tool_reply_duplicate' &&
         error.toolFailure?.brokerResultAcknowledged === false);
       assert.equal(effects, 1);
@@ -238,7 +238,7 @@ test('invalid worker frame and invalid broker result have typed failures with no
     const f = fixture();
     try {
       const turn = f.turn(broker);
-      f.offer(f.frames[0].id, 1, name === 'invalid name' ? 'unknown_tool' : 'read_file');
+      f.offer(f.frames[0].id, 1, name === 'invalid name' ? 'unknown_tool' : 'read');
       await assert.rejects(turn, error => error.code === expected &&
         !error.toolFailure?.brokerResultAcknowledged && !String(error).includes('source'));
     } finally { f.host.dispose(); }
@@ -308,7 +308,7 @@ test('offline provider success and seven failure paths retain bounded provenance
         response.end('data: [DONE]\n\n');
       } else if (scenario === 'broker-then-model-error' && calls === 1) {
         send({ index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0,
-          id: 'call_local_1', type: 'function', function: { name: 'read_file',
+          id: 'call_local_1', type: 'function', function: { name: 'read',
             arguments: '{"path":"src/sample.js"}' } }] }, finish_reason: null });
         send({ index: 0, delta: {}, finish_reason: 'tool_calls' });
         send(null, { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 });
@@ -372,7 +372,7 @@ test('adapter and saved Chat retain only validated provider diagnostics and repo
   const detail = { stage: 'model_generation', failureOrigin: 'provider_failure',
     providerSubcause: 'unknown', modelCallStage: 'response_headers',
     lastProviderResponseStatus: 200, brokerResultAcknowledged: false,
-    lastConfirmed: { requestId: 2, toolId: 1, toolName: 'read_file', outcome: 'failed' },
+    lastConfirmed: { requestId: 2, toolId: 1, toolName: 'read', outcome: 'failed' },
     providerUsage: [{ call: 1, inputTokens: 10, outputTokens: 5, totalTokens: 15 }] };
   const failure = classifyPiFailure(new PiWorkerFailure('model_generation', undefined, detail));
   assert.equal(failure.boundaryCode, 'model_generation');
@@ -403,8 +403,8 @@ test('worker policy origin and counts survive host failure without upgrading an 
     await tick();
     f.host.acceptOutput(JSON.stringify({ id, ok: false, errorCode: 'resource_limit',
       failureOrigin: 'tool_budget', toolStarts: 17, toolAcknowledgements: 16,
-      failedToolStart: { ordinal: 17, toolName: 'read_file' },
-      lastToolReceipt: { requestId: id, toolId: 1, toolName: 'read_file', outcome: 'completed' } }) + '\n');
+      failedToolStart: { ordinal: 17, toolName: 'read' },
+      lastToolReceipt: { requestId: id, toolId: 1, toolName: 'read', outcome: 'completed' } }) + '\n');
     await assert.rejects(turn, error => error.code === 'resource_limit' &&
       error.toolFailure?.failureOrigin === 'tool_budget' && error.toolFailure?.toolStarts === 17 &&
       error.toolFailure?.toolAcknowledgements === 16 &&

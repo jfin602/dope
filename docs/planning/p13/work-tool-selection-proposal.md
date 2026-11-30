@@ -4,7 +4,7 @@
 
 ## Current source and objective
 
-At the current owner-dirty P8 correction source, Pi Work offers attested `read`, `ls`, `find`, `write`, `edit` and bounded `bash`, plus `run_validation` and the reviewed Godot MCP observation. `inspect_repository` has been removed from the model-facing catalog and broker; `grep` and `powershell` remain unavailable. Source-bound Work deltas and candidate review diffs remain Dope-owned. Content search requires separately selected confined Bash. Work selections reject removed tool IDs. Chat investigation commands use the separate `investigate_command` interface and retain their own Ask/Allow authority.
+At the committed P8 checkpoint and the subsequent P9 test reconciliation, Pi Work offers attested `read`, `ls`, `find`, `write`, `edit` and bounded `bash`, plus `run_validation` and the reviewed Godot MCP observation. `inspect_repository` has been removed from the model-facing catalog and broker; `grep` and `powershell` remain unavailable. Source-bound Work deltas and candidate review diffs remain Dope-owned. Content search requires separately selected confined Bash. Work selections reject removed tool IDs. Chat investigation commands use the separate `investigate_command` interface and retain their own Ask/Allow authority. See the [P9 integrated qualification](../../tasks/c14-tool-repair/qualification/P9-integrated.md) for exact-source verification.
 
 **Target:** a small Pi-native model-facing tool surface, an explicit individually selected tool set, and Dope-controlled whole-operation enforcement. Do not add a parallel security broker, a second tool selection owner, or another model-facing command wrapper merely to enforce effects.
 

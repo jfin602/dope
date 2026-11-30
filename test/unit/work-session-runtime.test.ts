@@ -25,10 +25,13 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
     const root = await mkdtemp(join(tmpdir(), 'dope-work-session-runtime-'));
     const store = new AgentStore();
     const seen: any[] = [];
+    let releaseFirst!: () => void;
+    const firstResponseHeld = new Promise<void>(resolve => { releaseFirst = resolve; });
     const provider = createServer(async (request, response) => {
         let body = '';
         for await (const part of request) body += part;
         seen.push(JSON.parse(body));
+        if (seen.length === 1) await firstResponseHeld;
         const base = { id: `reply-${seen.length}`, object: 'chat.completion.chunk', created: 1,
             model: 'offline-work' };
         response.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -52,7 +55,7 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
     const factory = new PiRuntimeFactory();
     let runtime!: AgentExecutionRuntime;
     const bridge: any = { async bind(_selection: unknown, host: any, cwd: string, options: any) {
-        await host.openWorkSession(model, cwd, undefined, undefined, false, [], options.workToolNames);
+        await host.openWorkSession(model, cwd, undefined, undefined, [], options.workToolNames);
         return { endpoint, registryRevision: 1 };
     }, async assertWorkSelection() {} };
     const adapter = new PiWorkExecutionAdapter(bridge, factory,
@@ -86,15 +89,7 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
             new Date(Date.now() - 2000).toISOString(), 'Change only src/main.ts to Coral.') as any);
         const firstGrant = grant('grant-one', 'task-one', ['read']);
         const first = await backend.startWorkSession(handle, uri, 'task-one', firstGrant, false);
-        for (let n = 0; n < 300 && (await backend.readWorkSession(handle, first.id))?.status !== 'awaiting-input'; n++)
-            await tick();
-        const waiting = await backend.readWorkSession(handle, first.id);
-        assert.equal(waiting?.status, 'awaiting-input');
-        assert.equal(waiting?.segments[0].executionMode, 'isolated');
-        assert.equal(waiting?.candidateSnapshot?.runId, first.id);
-        assert.deepEqual(await new AgentStore().readWorkCandidateSnapshot(root, first.id,
-            waiting!.candidateSnapshot!.id), waiting!.candidateSnapshot);
-        assert.equal((await backend.readRun(handle, first.id))?.status, 'running');
+        for (let n = 0; n < 300 && !seen.length; n++) await tick();
         const firstPrompt = JSON.stringify(seen[0]);
         assert.match(firstPrompt, /Set the fixture headline to Coral\.\\n\\nChange only src\/main\.ts to Coral\./);
         assert.doesNotMatch(firstPrompt, /DOPE SAVED WORK CONTEXT|CURRENT APPROVED DEVELOPER REQUEST FOR THIS SEGMENT/);
@@ -105,16 +100,21 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         await backend.submitWorkMessage(handle, first.id, 'message-two', 'Second follow-up.');
         await assert.rejects(backend.submitWorkMessage(handle, first.id, 'message-one', 'Changed text.'),
             /ID already used/);
+        releaseFirst();
         for (let n = 0; n < 300; n++) {
             const state = await backend.readWorkSession(handle, first.id);
-            if (state?.status === 'awaiting-input' && state.messages.every(message => message.status === 'delivered')) break;
+            if (state?.status === 'completed' && state.messages.every(message => message.status === 'delivered')) break;
             await tick();
         }
         const delivered = (await backend.readWorkSession(handle, first.id))!;
+        assert.equal(delivered.status, 'completed');
+        assert.equal(delivered.segments[0].executionMode, 'isolated');
+        assert.equal(delivered.candidateSnapshot?.runId, first.id);
+        assert.deepEqual(await new AgentStore().readWorkCandidateSnapshot(root, first.id,
+            delivered.candidateSnapshot!.id), delivered.candidateSnapshot);
         assert.deepEqual(delivered.messages.map(message => [message.id, message.status]),
             [['message-one', 'delivered'], ['message-two', 'delivered']]);
         assert.equal(seen.length, 3, 'retry did not duplicate a model turn');
-        await backend.finishWorkSession(handle, first.id);
         const held = await runtime.waitForRun(root, first.id);
         assert.equal(held.status, 'blocked');
         assert.equal(held.candidateReview?.state, 'ready');
@@ -145,13 +145,13 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         assert.equal(linked?.id, first.id);
         assert.deepEqual(linked?.segments.map(segment => segment.runId), [first.id, second.id]);
         assert.deepEqual(linked?.segments.map(segment => segment.executionMode), ['isolated', 'isolated']);
-        assert.equal(linked?.toolSelectionHash, waiting?.toolSelectionHash);
+        assert.equal(linked?.toolSelectionHash, delivered.toolSelectionHash);
         assert.equal(second.provenance?.modelId, first.provenance?.modelId);
         assert.deepEqual(linked?.segments[1].permissions, expandedGrant.permissions);
         assert.deepEqual(second.toolSelection?.tools.map(tool => tool.id), ['read', 'edit']);
-        for (let n = 0; n < 300 && (await backend.readWorkSession(handle, first.id))?.status !== 'awaiting-input'; n++)
+        for (let n = 0; n < 300 && (await backend.readWorkSession(handle, first.id))?.status !== 'completed'; n++)
             await tick();
-        assert.equal((await backend.readWorkSession(handle, first.id))?.status, 'awaiting-input');
+        assert.equal((await backend.readWorkSession(handle, first.id))?.status, 'completed');
         assert.equal(seen.length, 4);
         const followUpRequest = JSON.stringify(seen[3]);
         assert.match(followUpRequest, /Historical objective for run .*Set the fixture headline to Coral/);
@@ -168,7 +168,6 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         assert.match(followUpRequest, /do not perform or replay them/i);
         assert.equal((await backend.readTask(handle, 'task-two'))?.objective, coralObjective);
         assert.equal((await backend.readRun(handle, second.id))?.taskContract?.objective, coralObjective);
-        await backend.finishWorkSession(handle, first.id);
         const secondHeld = await runtime.waitForRun(root, second.id);
         assert.equal(secondHeld.status, 'blocked');
         assert.equal(secondHeld.validationResults[0]?.status, 'passed');
@@ -228,24 +227,26 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
             'task-four', fourthGrant, false, head, true);
         assert.equal((await backend.readWorkSession(restartedHandle, first.id))?.messages.at(-2)?.status,
             'abandoned');
-        for (let n = 0; n < 600 && (await backend.readWorkSession(restartedHandle, first.id))?.status !== 'awaiting-input'; n++)
+        for (let n = 0; n < 600 && (await backend.readWorkSession(restartedHandle, first.id))?.status !== 'completed'; n++)
             await tick();
-        assert.equal((await backend.readWorkSession(restartedHandle, first.id))?.status, 'awaiting-input',
+        assert.equal((await backend.readWorkSession(restartedHandle, first.id))?.status, 'completed',
             JSON.stringify({ run: await backend.readRun(restartedHandle, fourth.id), seen: seen.length,
                 events: await backend.readEvents(restartedHandle, fourth.id, 0, 100) }));
         for (let n = 0; n < 300; n++) {
             const state = await backend.readWorkSession(restartedHandle, first.id);
-            if (state?.status === 'awaiting-input' && state.messages.at(-1)?.status === 'delivered') break;
+            if (state?.status === 'completed' && state.messages.at(-1)?.status === 'delivered') break;
             await tick();
         }
         assert.equal((await backend.readWorkSession(restartedHandle, first.id))?.messages.at(-1)?.status,
             'delivered', 'safe queued message is delivered after recovery');
         assert.equal(seen.length, 6, 'uncertain message was never replayed and queued message ran once');
-        const stopped = await backend.stop(restartedHandle, fourth.id);
-        assert.equal(stopped.status, 'cancelled');
-        assert.equal((await backend.readWorkSession(restartedHandle, first.id))?.status, 'stopped');
+        const stopped = await backend.readRun(restartedHandle, fourth.id);
+        assert.equal(stopped?.status, 'blocked');
+        assert.equal((await backend.readWorkSession(restartedHandle, first.id))?.status, 'completed');
         assert.equal((await backend.readWorkSession(restartedHandle, first.id))?.candidateSnapshot?.runId,
             fourth.id, 'Stop retains the last settled candidate snapshot');
+        await backend.decideCandidate(restartedHandle, fourth.id, 0,
+            stopped!.candidateReview!.candidateFingerprint, 'reject');
 
         // A recorded authority denial with no candidate, command, or applied effect
         // permits a fresh run in the same conversation without an uncertainty discard.

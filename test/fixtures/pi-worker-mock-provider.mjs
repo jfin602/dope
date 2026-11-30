@@ -18,10 +18,10 @@ export const mockProvider = (stopAfter, completeAt, batchBoundary) => async (_ur
   const operations = Array.from({ length: batch }, (_, index) => {
     const ordinal = next + index;
     return stopAfter === 6 && ordinal === 2 ?
-      { name: 'list_files', arguments: { path: '.' } } :
+      { name: 'ls', arguments: { path: '.' } } :
       stopAfter === 6 && ordinal === 3 ?
         { name: 'search_paths', arguments: { query: 'page' } } :
-        { name: 'read_file', arguments: { path: `src/page-${ordinal}.js`, offset: 0 } };
+        { name: 'read', arguments: { path: `src/page-${ordinal}.js`, offset: 1 } };
   });
   const base = { id: 'offline-assessment', object: 'chat.completion.chunk',
     created: 1, model: 'offline-assessment' };

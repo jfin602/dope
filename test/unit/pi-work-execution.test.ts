@@ -149,7 +149,7 @@ test('Pi Work lifetime tool budget spans turns and records the first refused cal
             if (messageId) stream({ sequence: 1, kind: 'message_accepted', messageId });
             for (let id = (turn - 1) * 16 + 1; id <= Math.min(turn * 16, 33); id++)
                 results.push(await brokerCall(tool, { id, name: 'read', arguments: { path: 'README.md' } }));
-            return { modelId: 'fixture-model', text: `Turn ${turn}` };
+            return { modelId: 'fixture-model', text: `Turn ${turn}`, terminal: true };
         }, dispose() {} };
         const adapter = new PiWorkExecutionAdapter({ async bind() { return { endpoint: 'http://127.0.0.1:9/v1' }; },
             async assertWorkSelection() {} } as any,

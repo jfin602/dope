@@ -24,61 +24,6 @@ export const privatePart = (part: string): boolean => {
         ['secret.', 'token.', 'credential.'].some(s => p.startsWith(s));
 };
 
-/** A fixed program inside the writable candidate mount. All directory traversal uses no-follow
- * descriptors; create is exclusive and modify replaces only a verified regular file. */
-const EDIT_SCRIPT = `import os,sys,json,base64,stat,uuid
-operation,path,encoded,limit=sys.argv[1:]
-def denied():
- print(json.dumps({'status':'denied'})); sys.exit(0)
-parts=path.split('/')
-if not parts or any(not p or p in ('.','..') or p.lower() in ('.git','.dope','.codex','.agents','.ssh','.aws','.config','.gnupg','.kube','.docker','.azure','.npmrc','.yarnrc','.yarnrc.yml','.netrc','.pypirc','.gitconfig','.git-credentials','id_rsa','id_ed25519','credentials.json','secrets','secret','credentials','private','node_modules') or p.lower()=='.env' or p.lower().startswith('.env.') or p.lower().endswith(('.pem','.key','.p12','.pfx')) or p.lower().startswith(('secret.','token.','credential.')) for p in parts): denied()
-try:
- data=base64.b64decode(encoded,validate=True)
- if len(data)>int(limit): denied()
- root=os.open('/work',os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
- parent=root
- for part in parts[:-1]:
-  nextfd=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=parent)
-  if parent!=root: os.close(parent)
-  parent=nextfd
- leaf=parts[-1]
- before=None; mode=0o600
- try:
-  original=os.open(leaf,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=parent)
-  try:
-   info=os.fstat(original)
-   if not stat.S_ISREG(info.st_mode): denied()
-   before=(info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns)
-   mode=stat.S_IMODE(info.st_mode)
-  finally: os.close(original)
- except FileNotFoundError:
-  if operation!='create': denied()
- if operation=='create' and before is not None: denied()
- if operation=='modify' and before is None: denied()
- temp='.dope-edit-'+uuid.uuid4().hex
- try:
-  fd=os.open(temp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,mode,dir_fd=parent)
-  try:
-   os.fchmod(fd,mode)
-   with os.fdopen(fd,'wb',closefd=False) as out: out.write(data); out.flush()
-   os.fsync(fd)
-  finally: os.close(fd)
-  if operation=='create':
-   os.link(temp,leaf,src_dir_fd=parent,dst_dir_fd=parent,follow_symlinks=False)
-  else:
-   now=os.stat(leaf,dir_fd=parent,follow_symlinks=False)
-   if not stat.S_ISREG(now.st_mode) or (now.st_dev,now.st_ino,now.st_size,now.st_mtime_ns)!=before: denied()
-   os.replace(temp,leaf,src_dir_fd=parent,dst_dir_fd=parent)
-  print(json.dumps({'status':'completed'}))
- finally:
-  try: os.unlink(temp,dir_fd=parent)
-  except FileNotFoundError: pass
-except (OSError,ValueError,OverflowError): denied()
-finally:
- if 'parent' in locals() and parent!=root: os.close(parent)
- if 'root' in locals(): os.close(root)
-`;
-
 /** Fixed code runs in P2's isolated /work mount. Path components are opened relative to
  * directory descriptors with O_NOFOLLOW, so a rename or symlink cannot redirect a read. */
 const READ_SCRIPT = `import os,sys,json,base64,stat,hashlib,re
@@ -101,29 +46,25 @@ try:
  if name=='read':
   fd=os.open(parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=current); fds.append(fd)
   if not stat.S_ISREG(os.fstat(fd).st_mode): denied()
-  if offset=='legacy':
-   data=os.read(fd,limit+1)
-   print(json.dumps({'status':'completed','data':base64.b64encode(data[:limit]).decode('ascii'),'truncated':len(data)>limit}))
-  else:
-   before=os.fstat(fd)
-   if before.st_size>33554432: denied()
-   data=os.read(fd,before.st_size+1)
-   after=os.fstat(fd)
-   if (before.st_dev,before.st_ino,before.st_size,before.st_mtime_ns)!=(after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns) or len(data)!=before.st_size: denied()
-   text=data.decode('utf-8')
-   if re.search(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|AKIA[A-Z0-9]{16})\\b|\\b(?:access[_-]?token|api[_-]?key|password|secret|token|authorization)\\s*[:=]\\s*\\S+|\\bBearer\\s+\\S+|<think\\b|(?:^|[\\s"\\x27(])(?:/[A-Za-z0-9._~-]+/[^\\s"\\x27)]+|[A-Za-z]:\\\\Users\\\\[^\\s"\\x27)]+)',text,re.I): denied()
-   start=int(offset)
-   if start<0 or start>len(data):
-    print(json.dumps({'status':'invalid-range','fileBytes':len(data),'digest':hashlib.sha256(data).hexdigest()})); sys.exit(0)
-   try: data[:start].decode('utf-8')
-   except UnicodeDecodeError:
-    print(json.dumps({'status':'invalid-range','fileBytes':len(data),'digest':hashlib.sha256(data).hexdigest()})); sys.exit(0)
-   end=min(len(data),start+limit)
-   while end>start:
-    try: page=data[start:end].decode('utf-8'); break
-    except UnicodeDecodeError: end-=1
-   else: page=''
-   print(json.dumps({'status':'completed','data':base64.b64encode(data[start:end]).decode('ascii'),'truncated':end<len(data),'fileBytes':len(data),'endOffset':end,'digest':hashlib.sha256(data).hexdigest()}))
+  before=os.fstat(fd)
+  if before.st_size>33554432: denied()
+  data=os.read(fd,before.st_size+1)
+  after=os.fstat(fd)
+  if (before.st_dev,before.st_ino,before.st_size,before.st_mtime_ns)!=(after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns) or len(data)!=before.st_size: denied()
+  text=data.decode('utf-8')
+  if re.search(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|AKIA[A-Z0-9]{16})\\b|\\b(?:access[_-]?token|api[_-]?key|password|secret|token|authorization)\\s*[:=]\\s*\\S+|\\bBearer\\s+\\S+|<think\\b|(?:^|[\\s"\\x27(])(?:/[A-Za-z0-9._~-]+/[^\\s"\\x27)]+|[A-Za-z]:\\\\Users\\\\[^\\s"\\x27)]+)',text,re.I): denied()
+  start=int(offset)
+  if start<0 or start>len(data):
+   print(json.dumps({'status':'invalid-range','fileBytes':len(data),'digest':hashlib.sha256(data).hexdigest()})); sys.exit(0)
+  try: data[:start].decode('utf-8')
+  except UnicodeDecodeError:
+   print(json.dumps({'status':'invalid-range','fileBytes':len(data),'digest':hashlib.sha256(data).hexdigest()})); sys.exit(0)
+  end=min(len(data),start+limit)
+  while end>start:
+   try: page=data[start:end].decode('utf-8'); break
+   except UnicodeDecodeError: end-=1
+  else: page=''
+  print(json.dumps({'status':'completed','data':base64.b64encode(data[start:end]).decode('ascii'),'truncated':end<len(data),'fileBytes':len(data),'endOffset':end,'digest':hashlib.sha256(data).hexdigest()}))
  else:
   if parts:
    current=os.open(parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=current); fds.append(current)
@@ -187,13 +128,13 @@ export async function brokerLocalRead(request: AgentExecutionRequest, untrusted:
         if (signal?.aborted) return result(call, 'cancelled');
     } catch { return result(call, 'denied'); }
     const limit = call.name === 'read' ? call.arguments.maxBytes : call.arguments.maxEntries;
-    const ranged = call.name === 'read' ? call.arguments.offset !== undefined : false;
+    const ranged = call.name === 'read';
     try {
         const candidateHash = ranged ? await workspace!.fingerprint() : undefined;
         const sandbox = await launchLocalSandboxedTool({ workspaceRoot: request.executionRoot,
             requireGitControl: workspace!.requiresGitControl },
             ['/usr/bin/python3', '-c', READ_SCRIPT, call.name, call.arguments.path, String(limit),
-                call.name === 'read' && ranged ? String(call.arguments.offset) : 'legacy'], 5000, signal);
+                call.name === 'read' ? String(call.arguments.offset ?? 0) : '0'], 5000, signal);
         if (signal?.aborted) return result(call, 'cancelled');
         if (sandbox.exitCode !== 0) return result(call, 'failed');
         const response: unknown = JSON.parse(sandbox.stdout);
@@ -222,22 +163,20 @@ export async function brokerLocalRead(request: AgentExecutionRequest, untrusted:
                 return result(call, 'failed');
             const bytes = Buffer.from(wire.data, 'base64');
             if (bytes.length > call.arguments.maxBytes) return result(call, 'failed');
-            if (ranged) {
-                if (!Number.isSafeInteger(wire.fileBytes) || !Number.isSafeInteger(wire.endOffset) ||
-                    typeof wire.digest !== 'string' || !/^[a-f0-9]{64}$/u.test(wire.digest) ||
-                    wire.endOffset !== call.arguments.offset! + bytes.length ||
-                    (wire.fileBytes as number) < (wire.endOffset as number)) return result(call, 'failed');
-                const sourceHash = createHash('sha256').update(JSON.stringify([
-                    workspace!.id, workspace!.projectRoot, workspace!.root, call.arguments.path,
-                    candidateHash, wire.digest])).digest('hex');
-                if (await workspace!.fingerprint() !== candidateHash) return result(call, 'denied');
-                if (call.arguments.expectedSourceHash && call.arguments.expectedSourceHash !== sourceHash)
-                    return result(call, 'denied', 'SOURCE_HASH_MISMATCH: The supplied file source identity is not current. Start at offset 0 without expectedSourceHash to obtain a new one.');
-                output = JSON.stringify({ path: call.arguments.path, offset: call.arguments.offset,
-                    endOffset: wire.endOffset, nextOffset: wire.truncated ? wire.endOffset : null,
-                    fileBytes: wire.fileBytes, text: bytes.toString('utf8'),
-                    truncated: wire.truncated, sourceHash, contentHash: wire.digest });
-            } else output = bytes.toString('utf8');
+            if (!Number.isSafeInteger(wire.fileBytes) || !Number.isSafeInteger(wire.endOffset) ||
+                typeof wire.digest !== 'string' || !/^[a-f0-9]{64}$/u.test(wire.digest) ||
+                wire.endOffset !== (call.arguments.offset ?? 0) + bytes.length ||
+                (wire.fileBytes as number) < (wire.endOffset as number)) return result(call, 'failed');
+            const sourceHash = createHash('sha256').update(JSON.stringify([
+                workspace!.id, workspace!.projectRoot, workspace!.root, call.arguments.path,
+                candidateHash, wire.digest])).digest('hex');
+            if (await workspace!.fingerprint() !== candidateHash) return result(call, 'denied');
+            if (call.arguments.expectedSourceHash && call.arguments.expectedSourceHash !== sourceHash)
+                return result(call, 'denied', 'SOURCE_HASH_MISMATCH: The supplied file source identity is not current. Start at offset 0 without expectedSourceHash to obtain a new one.');
+            output = JSON.stringify({ path: call.arguments.path, offset: call.arguments.offset ?? 0,
+                endOffset: wire.endOffset, nextOffset: wire.truncated ? wire.endOffset : null,
+                fileBytes: wire.fileBytes, text: bytes.toString('utf8'),
+                truncated: wire.truncated, sourceHash, contentHash: wire.digest });
         } else {
             if (!Array.isArray(wire.entries) || wire.entries.length > call.arguments.maxEntries ||
                 wire.entries.some(entry => !entry || typeof entry.name !== 'string' ||
@@ -253,42 +192,6 @@ export async function brokerLocalRead(request: AgentExecutionRequest, untrusted:
             output = JSON.stringify(entries);
         } else if (capped) output = bytes.subarray(0, LOCAL_TOOL_LIMITS.resultBytes - 4).toString('utf8');
         return result(call, 'completed', output, wire.truncated || capped);
-    } catch { return result(call, signal?.aborted ? 'cancelled' : 'denied'); }
-}
-
-/** Mutates only an explicitly supplied active ExecutionWorkspace. The request's root is
- * checked against that object rather than accepted as a model-selected destination. */
-export async function brokerLocalEdit(request: AgentExecutionRequest,
-    workspace: ExecutionWorkspace,
-    untrusted: LocalToolRequest, signal?: AbortSignal): Promise<LocalToolResult> {
-    let call: LocalToolRequest;
-    try { [call] = parseLocalToolRequests(JSON.stringify([untrusted])); }
-    catch { return result({ id: 'invalid', name: 'edit', arguments:
-        { operation: 'create', path: 'invalid', content: '' } }, 'denied'); }
-    if (call.name !== 'edit' || !(workspace instanceof ExecutionWorkspace) ||
-        call.arguments.path.split('/').some(privatePart))
-        return result(call, 'denied');
-    if (signal?.aborted) return result(call, 'cancelled');
-    try {
-        const grant = parseExecutionGrant(request.grant);
-        if (grant.taskId !== request.taskId || request.projectRoot !== workspace.projectRoot ||
-            request.executionRoot !== workspace.root || !checkEffect(grant,
-                { kind: 'workspace-write', scope: 'workspace', path: call.arguments.path }).allowed)
-            return result(call, 'denied');
-        await workspace.assertActiveBasis(request.projectRoot, request.executionRoot);
-        if (signal?.aborted) return result(call, 'cancelled');
-        const sandbox = await launchLocalSandboxedTool({ workspaceRoot: workspace.root,
-            requireGitControl: workspace.requiresGitControl },
-            ['/usr/bin/python3', '-c', EDIT_SCRIPT, call.arguments.operation,
-                call.arguments.path, Buffer.from(call.arguments.content, 'utf8').toString('base64'),
-                String(LOCAL_TOOL_LIMITS.editBytes)], 5000, signal);
-        if (signal?.aborted) return result(call, 'cancelled');
-        if (sandbox.exitCode !== 0) return result(call, 'failed');
-        const response: unknown = JSON.parse(sandbox.stdout);
-        if (!response || typeof response !== 'object') return result(call, 'failed');
-        const status = (response as Record<string, unknown>).status;
-        if (status !== 'completed' && status !== 'denied') return result(call, 'failed');
-        return result(call, status);
     } catch { return result(call, signal?.aborted ? 'cancelled' : 'denied'); }
 }
 

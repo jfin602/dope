@@ -3,7 +3,7 @@ import test from 'node:test';
 import { AgentExecutionRuntime } from '../../packages/theia-extension/lib/node/agent-execution-runtime.js';
 
 for (const order of ['before', 'during'] as const) for (const mode of ['direct', 'isolated'] as const)
-test(`Finish ${order} settlement retains ${mode} snapshot and signals once`, async () => {
+test(`Terminal ${order} settlement retains ${mode} snapshot and signals once`, async () => {
     let session: any = { id: 'session', status: 'running', revision: 0, messages: [] };
     let release!: () => void;
     let entered!: () => void;
@@ -35,24 +35,62 @@ test(`Finish ${order} settlement retains ${mode} snapshot and signals once`, asy
         stopping: false, denied: false };
     runtime.active.set('/fixture', active);
     if (order === 'before') {
-        const finish = runtime.finishWorkSession('/fixture', 'session');
-        const settle = runtime.workTurnSettled(active);
-        await Promise.all([finish, settle]);
+        await runtime.workTurnSettled(active, true);
     } else {
-        const settle = runtime.workTurnSettled(active);
+        const settle = runtime.workTurnSettled(active, true);
         await saving;
-        const finish = runtime.finishWorkSession('/fixture', 'session');
         await Promise.resolve();
         assert.equal(signals, 0, 'Pi cannot finish before the snapshot save');
         release();
-        await Promise.all([settle, finish]);
+        await settle;
     }
     assert.equal(session.status, 'finishing');
     assert.equal(session.candidateSnapshot.id, 'snapshot');
-    assert.deepEqual(revisions, [1, 2]);
+    assert.deepEqual(revisions, [1]);
     assert.equal(signals, 1);
-    assert.equal((await runtime.finishWorkSession('/fixture', 'session')).revision, 2);
+    assert.equal((await runtime.finishWorkSession('/fixture', 'session')).revision, 1);
     assert.equal(signals, 1);
+});
+
+test('A terminal turn with a queued message delivers it before later automatic finish', async () => {
+    let session: any = { id: 'session', status: 'running', revision: 0,
+        messages: [{ id: 'queued', status: 'queued' }] };
+    let signals = 0, deliveries = 0;
+    const store: any = { async readWorkSession() { return session; },
+        async saveWorkCandidateSnapshot() { return { id: 'snapshot', runId: 'run', sequence: 1 }; },
+        async updateWorkSession(_root: string, _prior: any, next: any) { session = next; return next; } };
+    const runtime: any = new AgentExecutionRuntime(store, {} as any, {} as any, new Map());
+    const active: any = { root: '/fixture', workSessionId: 'session', run: { id: 'run' },
+        workspace: { root: '/candidate', async assertActiveBasis() {}, async delta() { return { effects: [] }; },
+            async fingerprint() { return 'f'.repeat(64); } },
+        handle: { finishWorkSession() { signals++; }, submitWorkMessage() { deliveries++; } },
+        tail: Promise.resolve(), stopping: false, denied: false };
+    runtime.active.set('/fixture', active);
+    await runtime.workTurnSettled(active, true);
+    assert.equal(signals, 0);
+    assert.equal(deliveries, 1);
+    assert.equal(session.status, 'running');
+    session = { ...session, messages: [{ id: 'queued', status: 'delivered' }] };
+    await runtime.workTurnSettled(active, true);
+    assert.equal(session.status, 'finishing');
+    assert.equal(signals, 1);
+});
+
+test('A provisional turn does not finish an empty Work session', async () => {
+    let session: any = { id: 'session', status: 'running', revision: 0, messages: [] };
+    let signals = 0;
+    const runtime: any = new AgentExecutionRuntime({ async readWorkSession() { return session; },
+        async saveWorkCandidateSnapshot() { return { id: 'snapshot', runId: 'run', sequence: 1 }; },
+        async updateWorkSession(_root: string, _prior: any, next: any) { session = next; return next; } } as any,
+    {} as any, {} as any, new Map());
+    const active: any = { root: '/fixture', workSessionId: 'session', run: { id: 'run' },
+        workspace: { root: '/candidate', async assertActiveBasis() {}, async delta() { return { effects: [] }; },
+            async fingerprint() { return 'f'.repeat(64); } },
+        handle: { finishWorkSession() { signals++; } }, tail: Promise.resolve(), stopping: false, denied: false };
+    runtime.active.set('/fixture', active);
+    await runtime.workTurnSettled(active, false);
+    assert.equal(session.status, 'awaiting-input');
+    assert.equal(signals, 0);
 });
 
 test('Finish leaves queued messages for delivery', async () => {

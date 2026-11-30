@@ -4,11 +4,10 @@ export type LocalToolRequest =
     | { id: string; name: 'read'; arguments: { path: string; maxBytes: number;
         offset?: number; expectedSourceHash?: string } }
     | { id: string; name: 'list'; arguments: { path: string; maxEntries: number } }
-    | { id: string; name: 'edit'; arguments: { operation: 'create' | 'modify'; path: string; content: string } }
 
 export interface LocalToolResult {
     id: string;
-    name: LocalToolRequest['name'];
+    name: LocalToolRequest['name'] | 'edit';
     status: 'completed' | 'denied' | 'failed' | 'cancelled';
     output: string;
     truncated: boolean;
@@ -16,7 +15,7 @@ export interface LocalToolResult {
 
 export const LOCAL_TOOL_LIMITS = Object.freeze({
     jsonBytes: 131_072, calls: 8, pathBytes: 512, readBytes: 32_768,
-    listEntries: 100, editBytes: 65_536, resultBytes: 32_768
+    listEntries: 100, fileWriteBytes: 65_536, resultBytes: 32_768
 });
 
 function object(value: unknown, fields: readonly string[], required = fields): Record<string, unknown> {
@@ -95,13 +94,6 @@ function parseRequest(value: unknown): LocalToolRequest {
         const args = object(call.arguments, ['path', 'maxEntries']);
         return { id, name: 'list', arguments: { path: relativePath(args.path, true),
             maxEntries: boundedInteger(args.maxEntries, LOCAL_TOOL_LIMITS.listEntries) } };
-    }
-    if (call.name === 'edit') {
-        const args = object(call.arguments, ['operation', 'path', 'content']);
-        if (args.operation !== 'create' && args.operation !== 'modify')
-            throw new Error('Unsupported Local edit operation');
-        return { id, name: 'edit', arguments: { operation: args.operation,
-            path: relativePath(args.path), content: boundedText(args.content, LOCAL_TOOL_LIMITS.editBytes) } };
     }
     throw new Error('Unsupported Local tool name');
 }

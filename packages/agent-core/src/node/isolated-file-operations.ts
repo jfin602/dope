@@ -195,7 +195,7 @@ export async function brokerIsolatedFileOperation(request: AgentExecutionRequest
         if (input.kind !== 'write' && input.kind !== 'edit') return denied();
         const payload = input.kind === 'write' ? input.content : input.edits;
         if (input.kind === 'write' && (!validText(payload) ||
-            Buffer.byteLength(payload, 'utf8') > LOCAL_TOOL_LIMITS.editBytes) ||
+            Buffer.byteLength(payload, 'utf8') > LOCAL_TOOL_LIMITS.fileWriteBytes) ||
             input.kind === 'edit' && (!Array.isArray(payload) || payload.length < 1 || payload.length > 32 ||
                 payload.some(edit => !edit || !validText(edit.oldText) || !validText(edit.newText) ||
                     !edit.oldText) ||
@@ -207,7 +207,7 @@ export async function brokerIsolatedFileOperation(request: AgentExecutionRequest
         const sandbox = await launchLocalSandboxedTool({ workspaceRoot: workspace.root,
             requireGitControl: workspace.requiresGitControl },
             ['/usr/bin/python3', '-c', ISOLATED_FILE_SCRIPT, input.kind, path,
-                Buffer.from(JSON.stringify(wirePayload), 'utf8').toString('base64'), String(LOCAL_TOOL_LIMITS.editBytes)],
+                Buffer.from(JSON.stringify(wirePayload), 'utf8').toString('base64'), String(LOCAL_TOOL_LIMITS.fileWriteBytes)],
             5000, signal);
         if (sandbox.cancelled || signal?.aborted || sandbox.timedOut || sandbox.exitCode !== 0)
             return denied('recovery-required');
@@ -217,7 +217,7 @@ export async function brokerIsolatedFileOperation(request: AgentExecutionRequest
         if (response.status === 'completed' && Array.isArray(response.createdDirectories) &&
             response.createdDirectories.every(dir => typeof dir === 'string' &&
                 path.startsWith(`${dir}/`)) && Number.isSafeInteger(response.bytesWritten) &&
-            (response.bytesWritten as number) >= 0 && (response.bytesWritten as number) <= LOCAL_TOOL_LIMITS.editBytes)
+            (response.bytesWritten as number) >= 0 && (response.bytesWritten as number) <= LOCAL_TOOL_LIMITS.fileWriteBytes)
             return { status: 'completed', output: '', createdDirectories: response.createdDirectories,
                 bytesWritten: response.bytesWritten as number };
         if (response.status === 'failed' && ['MISSING_FILE', 'EXISTING_TARGET',

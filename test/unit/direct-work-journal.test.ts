@@ -420,8 +420,8 @@ test('Direct broker mirrors nested whole writes and exact edits into the isolate
                 taskId: 'task-direct', runId: 'run-direct', executionMode: 'direct',
                 connectionId: 'local', registrationId: 'local', modelId: 'model', prompt: '', onEvent() {} };
             const direct = { journal, unsaved: async () => false, refresh: async () => true };
-            const broker = localWorkspaceBroker(request, workspace, [], direct);
-            const execute = (input: any) => broker.executeFileOperation!(input, new AbortController().signal);
+            const broker = localWorkspaceBroker(request, workspace, direct);
+            const execute = (input: any) => broker.executePiFileOperation(input, new AbortController().signal);
             const first = await execute({ id: 'one', kind: 'write', path: 'new/deep/file.txt', content: 'alpha' });
             assert.equal(first.status, 'completed', JSON.stringify(first));
             assert.equal((await execute({ id: 'two', kind: 'write', path: 'new/deep/file.txt', content: 'alpha beta' })).status,
@@ -431,14 +431,13 @@ test('Direct broker mirrors nested whole writes and exact edits into the isolate
             assert.equal(await readFile(join(root, 'new/deep/file.txt'), 'utf8'), 'alpha gamma');
             assert.equal(await readFile(join(workspace.root, 'new/deep/file.txt'), 'utf8'), 'alpha gamma');
             assert.equal(journal.changes.length, 3);
-            const legacy = await broker.execute({ id: 'legacy', name: 'edit',
-                arguments: { operation: 'create', path: 'legacy/deep.txt', content: 'legacy' } },
-                new AbortController().signal);
-            assert.equal(legacy.status, 'denied');
+            assert.equal((await broker.execute({ id: 'retired', name: 'edit',
+                arguments: { operation: 'create', path: 'legacy/deep.txt', content: 'legacy' } } as any,
+                new AbortController().signal)).status, 'denied');
             await assert.rejects(readFile(join(workspace.root, 'legacy/deep.txt'), 'utf8'));
             const forged = localWorkspaceBroker({ ...request, grant: { ...offered,
-                toolSelection: { ...offered.toolSelection, tools: [] } } }, workspace, [], direct);
-            assert.equal((await forged.executeFileOperation!({ id: 'forged', kind: 'write',
+                toolSelection: { ...offered.toolSelection, tools: [] } } }, workspace, direct);
+            assert.equal((await forged.executePiFileOperation({ id: 'forged', kind: 'write',
                 path: 'new/deep/file.txt', content: 'bad' }, new AbortController().signal)).status, 'denied');
         } finally { await workspace.dispose(); }
     }));

@@ -76,7 +76,7 @@ test('supervised Pi Work adapter queues during a brokered tool and retains the s
             acceptedAt: new Date().toISOString(), toolSelection: selection });
         const bridge: any = { async bind(_selection: unknown, host: any, cwd: string, options: any) {
             assert.deepEqual(options.workToolNames, ['read']);
-            await host.openWorkSession(model, cwd, undefined, undefined, false, [], options.workToolNames);
+            await host.openWorkSession(model, cwd, undefined, undefined, [], options.workToolNames);
             return { endpoint: model.baseUrl, registryRevision: 1 };
         }, async assertWorkSelection() {} };
         const adapter = new PiWorkExecutionAdapter(bridge, factory, () => workspace!, () => []);

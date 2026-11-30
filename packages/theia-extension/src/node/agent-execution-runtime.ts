@@ -1205,7 +1205,7 @@ export class AgentExecutionRuntime {
                     `report that conflict before the affected action.` :
                     `${task.objective}\n\n${task.instructions}\n\n${checkedRecovery.text}`,
                 ...(persistentWork ? { workSession: {
-                    onTurnSettled: () => this.workTurnSettled(active),
+                    onTurnSettled: terminal => this.workTurnSettled(active, terminal),
                     onMessageAccepted: (id: string) => this.workMessageAccepted(active, id)
                 } } : {}),
                 ...(task.controls.reasoningEffort ? { reasoningEffort: task.controls.reasoningEffort } : {}),
@@ -1244,7 +1244,7 @@ export class AgentExecutionRuntime {
         }
     }
 
-    private async workTurnSettled(active: Active): Promise<void> {
+    private async workTurnSettled(active: Active, terminal: boolean): Promise<void> {
         if (!active.workSessionId || active.stopping || active.denied) return;
         await this.serial(active, async () => {
             const current = await this.store.readWorkSession(active.root, active.workSessionId!);
@@ -1257,9 +1257,11 @@ export class AgentExecutionRuntime {
                 current.candidateSnapshot.sequence + 1 : 1;
             const candidateSnapshot = await this.store.saveWorkCandidateSnapshot(active.root,
                 active.run.id, active.workspace.root, delta, fingerprint, sequence);
-            const status = current.status === 'finishing' ? 'finishing' : 'awaiting-input';
+            const pending = current.messages.some(message => message.status === 'queued' || message.status === 'delivering');
+            const status = current.status === 'finishing' || terminal && !pending ? 'finishing' : 'awaiting-input';
             await this.store.updateWorkSession(active.root, current,
                 { ...current, status, candidateSnapshot, revision: current.revision + 1 });
+            if (status === 'finishing' && current.status !== 'finishing') active.handle?.finishWorkSession?.();
         });
         await this.scheduleWorkMessage(active);
     }

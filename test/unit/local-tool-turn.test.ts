@@ -58,17 +58,11 @@ test('bounded LM Studio reasoning text is inert on tool and final turns', async 
         .turn(request()), 'unsupported-capability');
 });
 
-test('valid multi-line edit exceeds display reserve but remains within tool context budget', async () => {
-    const content = 'test("clamp", () => {\n  assert.equal(clamp(1, 2, 10), 2);\n});\n'.repeat(9);
+test('retired local edit envelope fails closed', async () => {
     const transport = mock(() => completion({ content: null, tool_calls: [{ id: 'call_1', type: 'function',
-        function: { name: 'edit', arguments: JSON.stringify({ operation: 'modify', path: 'test/math.test.ts', content }) } }] },
+        function: { name: 'edit', arguments: JSON.stringify({ operation: 'modify', path: 'test/math.test.ts', content: 'x' }) } }] },
     'tool_calls'));
-    const result = await transport.turn(request());
-    assert.equal(result.kind, 'tools');
-    if (result.kind === 'tools') {
-        assert.equal(result.calls[0].name, 'edit');
-        if (result.calls[0].name === 'edit') assert.equal(result.calls[0].arguments.content, content);
-    }
+    await assert.rejects(transport.turn(request()), /Unsupported Local tool name|unsupported/i);
 });
 
 test('LM Studio explanatory content on a tool turn remains inert text', async () => {

@@ -15,7 +15,7 @@ const noMap = { snapshot: () => undefined, status: () => ({ state: 'uninitialize
 const target = { connectionId: 'local', modelId: 'chat' };
 // The grounded system instruction alone costs 504 conservative input tokens.
 // Keep enough room for it while testing evidence truncation separately.
-const capabilities = { conversationalText: true, streaming: true, contextWindowTokens: 2048 };
+const capabilities = { conversationalText: true, streaming: true, contextWindowTokens: 16384 };
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'dope-grounded-turn-'));
@@ -379,15 +379,15 @@ test('explicit skill reaches the selected model once and retry keeps the saved b
   }
 });
 
-test('small viable Pi input windows contain no automatic evidence', async () => {
+test('managed Pi input windows contain no automatic evidence', async () => {
   const root = await fixture();
-  const { service, sent } = setup(root, { window: 550 });
+  const { service, sent } = setup(root, { window: 4096 });
   try {
     const turn = await open(service, root);
     const state = await service.read(turn.projectHandle);
     const settings = structuredClone(state.chats[0].settings);
     settings.context.reservedOutputTokens = 0;
-    settings.context.maxInputTokens = 550;
+    settings.context.maxInputTokens = 1024;
     await service.mutate({ projectHandle: turn.projectHandle, expectedRevision: state.revision,
       operation: { type: 'set-settings', chatId: turn.chatId, settings } });
     const preview = await service.runTurn({ ...turn, selectedModel: target, content: 'what is in test/?' });
@@ -409,7 +409,7 @@ test('input window below the grounded instruction minimum fails before model gen
     await service.mutate({ projectHandle: turn.projectHandle, expectedRevision: state.revision,
       operation: { type: 'set-settings', chatId: turn.chatId, settings } });
     await assert.rejects(service.runTurn({ ...turn, selectedModel: target, content: 'what is in test/?' }),
-      /Message exceeds selected model input budget/);
+      /Loaded model context cannot fit the managed operation and safety headroom/);
     assert.equal(sent.length, 0);
   } finally { service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 }); }
 });
@@ -515,7 +515,7 @@ test('a new project handle sends only the new workspace identity', async () => {
     assert.throws(() => second.service.read(a.projectHandle), /Invalid or disposed Chat handle/);
   } finally {
     first.service.dispose(); second.service.dispose();
-    await rm(firstRoot, { recursive: true, force: true });
-    await rm(secondRoot, { recursive: true, force: true });
+    await rm(firstRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 });
+    await rm(secondRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 });
   }
 });

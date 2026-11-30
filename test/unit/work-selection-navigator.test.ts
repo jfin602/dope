@@ -62,7 +62,7 @@ function fixture() {
 }
 
 test('discovery actions reserve persisted IDs for two stacks and History reopens the same owner', async () => {
-    const h = fixture(); await h.controller.attach(project);
+    const h = fixture(); await h.controller.attach(project); await h.controller.phase.attach(project);
     const clickA = () => h.navigator.select({ kind: 'sequence', id: 'a' });
     const clickB = () => h.navigator.select({ kind: 'sequence', id: 'b' });
     assert.deepEqual(await clickA(), { kind: 'sequence', id: 'saved-a' });
@@ -83,7 +83,7 @@ test('discovery actions reserve persisted IDs for two stacks and History reopens
 });
 
 test('rapid opens settle on the latest saved identity without duplicate creation or authority effects', async () => {
-    const h = fixture(); await h.controller.attach(project);
+    const h = fixture(); await h.controller.attach(project); await h.controller.phase.attach(project);
     const release = h.delayNextOpen();
     const first = h.navigator.select({ kind: 'sequence', id: 'a' });
     await Promise.resolve();
@@ -99,7 +99,7 @@ test('rapid opens settle on the latest saved identity without duplicate creation
 });
 
 test('invalid, changed-source, version and foreign IDs leave a truthful recoverable selection', async () => {
-    const h = fixture(); await h.controller.attach(project);
+    const h = fixture(); await h.controller.attach(project); await h.controller.phase.attach(project);
     assert.equal(await h.navigator.select({ kind: 'sequence', id: 'invalid' }), undefined);
     assert.match(h.controller.phase.message, /not a valid Phase Stack/);
     for (const [kind, message] of [['source-changed', /changed while opening/],
@@ -118,7 +118,7 @@ test('invalid, changed-source, version and foreign IDs leave a truthful recovera
 });
 
 test('an existing Work owner keeps the canonical saved ID and receives focus on a second open', async () => {
-    const h = fixture(); await h.controller.attach(project);
+    const h = fixture(); await h.controller.attach(project); await h.controller.phase.attach(project);
     await h.navigator.select({ kind: 'sequence', id: 'a' });
     h.panel.selectWork(undefined);
     let focused = 0;

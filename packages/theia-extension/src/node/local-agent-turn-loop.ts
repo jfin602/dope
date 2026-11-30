@@ -5,7 +5,7 @@ import { parseWorkToolSelection, WORK_TOOL_CATALOG_REVISION,
     WORK_PI_VERSION } from '@dope/agent-core/lib/work-tool-selection';
 import type { LocalToolRequest, LocalToolResult } from '@dope/agent-core/lib/node/local-tool-contracts';
 import { parseLocalToolResult } from '@dope/agent-core/lib/node/local-tool-contracts';
-import { brokerLocalRead, brokerLocalEdit } from '@dope/agent-core/lib/node/local-tool-broker';
+import { brokerLocalRead } from '@dope/agent-core/lib/node/local-tool-broker';
 import { ExecutionWorkspace } from '@dope/agent-core/lib/node/execution-workspace';
 import { DirectWorkJournal } from '@dope/agent-core/lib/node/direct-work-journal';
 import { brokerIsolatedFileOperation } from '@dope/agent-core/lib/node/isolated-file-operations';
@@ -18,7 +18,6 @@ const fail = (message: string, kind: ModelRuntimeFailure['failureClass'] = 'nonr
 export interface LocalTurnLoopBroker {
     execute(call: LocalToolRequest, signal: AbortSignal): Promise<LocalToolResult>;
     assertActive(): Promise<void>;
-    executeFileOperation?(operation: DirectFileOperation, signal: AbortSignal): Promise<LocalToolResult>;
     executePiFileOperation(operation: PiFileOperation, signal: AbortSignal): Promise<LocalToolResult>;
 }
 
@@ -222,13 +221,7 @@ export function localWorkspaceBroker(request: AgentExecutionRequest, workspace: 
         assertActive: () => workspace.assertActiveBasis(request.projectRoot, request.executionRoot),
         executePiFileOperation: (operation, signal) =>
             brokerPiFileOperation(request, workspace, direct, operation, signal),
-        executeFileOperation: direct ? (operation, signal) =>
-            brokerDirectFileOperation(request, workspace, direct, operation, signal) : undefined,
-        execute: (call, signal) => call.name === 'read' || call.name === 'list' ?
-            brokerLocalRead(request, call, signal, workspace) :
-                direct ? Promise.resolve(parseLocalToolResult({ id: call.id, name: 'edit',
-                    status: 'denied', output: '', truncated: false })) :
-                    brokerLocalEdit(request, workspace, call, signal)
+        execute: (call, signal) => brokerLocalRead(request, call, signal, workspace)
     };
 
 }

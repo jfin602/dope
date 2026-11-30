@@ -11,7 +11,7 @@ import { dispatch, beforeNativeCompaction, nativeCompactionOutcome, frameStreamE
 
 test('incremental assessment advertises top-level object tools without command or write access', () => {
   assert.deepEqual(Object.keys(ASSESSMENT_TOOLS).sort(), ['assessment_finish', 'assessment_stage',
-    'assessment_status', 'list_files', 'read_file', 'search_paths', 'search_text']);
+    'assessment_status', 'ls', 'read', 'search_paths', 'search_text']);
   assert.equal(ASSESSMENT_TOOLS.assessment_stage.kind, undefined);
   assert.equal(ASSESSMENT_TOOLS.assessment_stage.count, undefined);
   assert.equal(ASSESSMENT_TOOLS.assessment_stage.work.items.properties.id, undefined);
@@ -19,8 +19,8 @@ test('incremental assessment advertises top-level object tools without command o
   assert.equal(ASSESSMENT_TOOLS.assessment_stage.work.minItems, 1);
   assert.equal(ASSESSMENT_TOOLS.assessment_stage.work.items.properties.dependsOn.items.type, 'integer');
   assert.equal(ASSESSMENT_TOOLS.assessment_stage.sourceClaims.items.properties.quote.type, 'string');
-  assert.equal(ASSESSMENT_TOOLS.read_file.continue.type, 'boolean');
-  assert.equal(PROPOSAL_TOOLS.read_file.continue, undefined);
+  assert.equal(ASSESSMENT_TOOLS.read.properties.offset.type, 'number');
+  assert.equal(PROPOSAL_TOOLS.read.properties.offset.type, 'number');
 });
 
 test('a different local model keeps its prior serialized sampling defaults', async () => {
@@ -133,9 +133,9 @@ test('resolved Assessment policy permits tool 17 and reports its real boundary s
       frame.data?.received === true).length, 1);
     assert.equal(failure.lastToolReceipt?.outcome, 'completed');
     if (stopAfter === 6) assert.deepEqual(frames.filter(frame => frame.tool).map(frame =>
-      frame.tool.name).slice(0, 3), ['read_file', 'list_files', 'search_paths']);
+      frame.tool.name).slice(0, 3), ['read', 'ls', 'search_paths']);
     assert.deepEqual(failure.failedToolStart, stopAfter === 129 ?
-      { ordinal: 129, toolName: 'read_file' } : undefined);
+      { ordinal: 129, toolName: 'read' } : undefined);
     assert.ok(!JSON.stringify(failure).includes('src/page-'));
     assert.notEqual(failure.errorCode, 'tool_protocol_unknown');
   }
@@ -235,14 +235,14 @@ test('host correlates acknowledged tool results and rejects a replay before a se
     });
     const requestId = sent[0].id;
     host.acceptOutput(JSON.stringify({ id: requestId, tool: {
-      id: 1, name: 'read_file', arguments: { path: 'one' } } }) + '\n');
+      id: 1, name: 'read', arguments: { path: 'one' } } }) + '\n');
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(sent[1].requestId, requestId);
     assert.equal(sent[1].toolId, 1);
     assert.equal(host.lastConfirmed?.toolId, 1);
     assert.equal(effects, 1);
     host.acceptOutput(JSON.stringify({ id: requestId, tool: {
-      id: 1, name: 'read_file', arguments: { path: 'different' } } }) + '\n');
+      id: 1, name: 'read', arguments: { path: 'different' } } }) + '\n');
     await assert.rejects(first, error => error.code === 'tool_reply_duplicate' &&
       error.toolFailure?.lastConfirmed?.toolId === 1);
     assert.equal(effects, 1);
@@ -290,7 +290,7 @@ test('host rejects malformed broker replies without reporting an acknowledgement
       async () => ({ status: 'completed', output: { private: 'invalid' } }));
     const requestId = host.nextId;
     host.acceptOutput(JSON.stringify({ id: requestId, tool: {
-      id: 1, name: 'read_file', arguments: { path: 'one' } } }) + '\n');
+      id: 1, name: 'read', arguments: { path: 'one' } } }) + '\n');
     await assert.rejects(turn, error => error.code === 'tool_reply_invalid' &&
       error.toolFailure?.toolId === 1 && !error.toolFailure.brokerResultAcknowledged);
   } finally { host.dispose(); }
@@ -298,6 +298,7 @@ test('host rejects malformed broker replies without reporting an acknowledgement
 
 test('host refuses an unattested native Pi file call before broker execution', async () => {
   const host = new PiRuntimeHost('/unused');
+  host.workSessionTools = new Set(['write']);
   let effects = 0;
   host.child = { exitCode: null, killed: false, kill() { this.killed = true; },
     stdin: { writableLength: 0, write(_line, callback) { callback?.(); return true; } } };
@@ -351,8 +352,8 @@ test('the seven R6 broker operations remain correlated before a rejected next ca
       return { status: 'completed', output: '{}' };
     });
     const requestId = host.nextId;
-    const names = ['list_files', 'search_paths', 'read_file', 'list_files',
-      'read_file', 'read_file', 'search_text'];
+    const names = ['ls', 'search_paths', 'read', 'ls',
+      'read', 'read', 'search_text'];
     for (let index = 0; index < names.length; index++) {
       host.acceptOutput(JSON.stringify({ id: requestId, tool: {
         id: index + 1, name: names[index], arguments: {} } }) + '\n');
@@ -381,7 +382,7 @@ test('a wrong acknowledgement tool ID fails closed without a completed receipt',
     const turn = host.request({ type: 'turn' }, undefined,
       async () => ({ status: 'completed', output: 'read' }));
     host.acceptOutput(JSON.stringify({ id: host.nextId, tool: {
-      id: 1, name: 'read_file', arguments: { path: 'one' } } }) + '\n');
+      id: 1, name: 'read', arguments: { path: 'one' } } }) + '\n');
     await assert.rejects(turn, error => error.code === 'tool_reply_invalid' &&
       error.toolFailure?.toolId === 1 && !error.toolFailure.brokerResultAcknowledged);
     assert.equal(host.lastConfirmed, undefined);
@@ -599,8 +600,8 @@ test('protected proposal session advertises bounded typed tools without command 
   const cwd = await mkdtemp(join(tmpdir(), 'dope-pi-proposal-tools-'));
   try {
     const opened = await dispatch({ type: 'open', mode: 'chat-tools', proposalTools: true, cwd, model });
-    assert.deepEqual(opened.tools.sort(), ['list_files', 'proposal_finish', 'proposal_stage_document',
-      'proposal_stage_prompt', 'proposal_status', 'read_file', 'search_paths', 'search_text']);
+    assert.deepEqual(opened.tools.sort(), ['ls', 'proposal_finish', 'proposal_stage_document',
+      'proposal_stage_prompt', 'proposal_status', 'read', 'search_paths', 'search_text']);
   } finally {
     await dispatch({ type: 'close' });
     await rm(cwd, { recursive: true, force: true });
@@ -611,9 +612,9 @@ test('direct prompt staging exposes only bounded file and status operations', as
   const cwd = await mkdtemp(join(tmpdir(), 'dope-pi-direct-tools-'));
   try {
     const opened = await dispatch({ type: 'open', mode: 'chat-tools', directProposalTools: true, cwd, model });
-    assert.deepEqual(opened.tools.sort(), ['list_files', 'proposal_finish', 'proposal_replace_file',
+    assert.deepEqual(opened.tools.sort(), ['ls', 'proposal_finish', 'proposal_replace_file',
       'proposal_stage_file', 'proposal_status',
-      'read_file', 'search_paths', 'search_text']);
+      'read', 'search_paths', 'search_text']);
     const file = DIRECT_PROPOSAL_TOOLS.proposal_stage_file;
     assert.equal(file.type, 'object');
     assert.deepEqual([...file.required].sort(), ['title', 'body', 'kind', 'complete'].sort());
@@ -631,7 +632,7 @@ test('protected assessment session offers only brokered reads and staged finding
   try {
     const opened = await dispatch({ type: 'open', mode: 'chat-tools', assessmentTools: true, cwd, model });
     assert.deepEqual(opened.tools.sort(), ['assessment_finish', 'assessment_stage',
-      'assessment_status', 'list_files', 'read_file', 'search_paths', 'search_text']);
+      'assessment_status', 'ls', 'read', 'search_paths', 'search_text']);
   } finally {
     await dispatch({ type: 'close' });
     await rm(cwd, { recursive: true, force: true });
@@ -642,9 +643,9 @@ test('protected Plan session advertises bounded steps, correction and finish wit
   const cwd = await mkdtemp(join(tmpdir(), 'dope-pi-plan-tools-'));
   try {
     const opened = await dispatch({ type: 'open', mode: 'chat-tools', planTools: true, cwd, model });
-    assert.deepEqual(opened.tools.sort(), ['list_files', 'plan_correct_step', 'plan_finish',
+    assert.deepEqual(opened.tools.sort(), ['ls', 'plan_correct_step', 'plan_finish',
       'plan_stage_closeout', 'plan_stage_efficiency', 'plan_stage_step', 'plan_status',
-      'read_file', 'search_paths', 'search_text']);
+      'read', 'search_paths', 'search_text']);
     assert.equal(PLAN_TOOLS.plan_stage_step.sourceClaims.type, 'array');
     assert.equal(PLAN_TOOLS.plan_correct_step.step.type, 'object');
   } finally {
@@ -830,7 +831,7 @@ test('bundled Pi constructs and disposes without tools or project extensions', a
 
 test('Pi allows native threshold compaction but rejects effect-uncertain overflow replay', () => {
   const preparation = { previousSummary: undefined,
-    messagesToSummarize: [{ role: 'toolResult', toolName: 'read_file',
+    messagesToSummarize: [{ role: 'toolResult', toolName: 'read',
       content: [{ type: 'text', text: 'status: failed; source unavailable' }] }],
     turnPrefixMessages: [], tokensBefore: 3500, firstKeptEntryId: 'entry-41' };
   assert.equal(beforeNativeCompaction({ preparation, reason: 'threshold', willRetry: false }), undefined);
@@ -1118,7 +1119,7 @@ test('Pi continuation retains one brokered tool result and rejects stale or canc
       const n = requests.length;
       const chunks = n === 1 || n === 3 ? [
         { delta: { role: 'assistant', tool_calls: [{ index: 0, id: n === 1 ? 'call-once' : 'call-after', type: 'function',
-          function: { name: 'read_file', arguments: JSON.stringify({ path: n === 1 ? 'README.md' : 'NEXT.md' }) } }] }, finish_reason: null },
+          function: { name: 'read', arguments: JSON.stringify({ path: n === 1 ? 'README.md' : 'NEXT.md' }) } }] }, finish_reason: null },
         { delta: {}, finish_reason: 'tool_calls' }
       ] : [
         { delta: { role: 'assistant', content: n === 2 ? 'First.' : 'Second.' }, finish_reason: null },
@@ -1560,7 +1561,7 @@ test('Pi bounds repeated unchanged read evidence without fabricating completion'
       requests++;
       const choices = [
         { index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: `read-${requests}`,
-          type: 'function', function: { name: 'read_file', arguments: '{"path":"src/counter.js"}' } }] }, finish_reason: null },
+          type: 'function', function: { name: 'read', arguments: '{"path":"src/counter.js"}' } }] }, finish_reason: null },
         { index: 0, delta: {}, finish_reason: 'tool_calls' }
       ];
       return new Response(choices.map((choice, i) => `data: ${JSON.stringify({ id: `repeat-${requests}-${i}`,
@@ -1570,7 +1571,7 @@ test('Pi bounds repeated unchanged read evidence without fabricating completion'
     await dispatch({ type: 'open', mode: 'chat-tools', cwd, model });
     await assert.rejects(dispatch({ type: 'turn', id: 73, maxOutputTokens: 128,
       messages: [{ role: 'user', content: 'Read src/counter.js' }] }), /Repeated unchanged project evidence/);
-    assert.deepEqual(calls, ['read_file', 'read_file', 'read_file', 'read_file']);
+    assert.deepEqual(calls, ['read', 'read', 'read', 'read']);
     assert.match(seen[3], /identical project evidence was already returned twice/);
     assert.equal(requests, 4);
   } finally {
@@ -1656,7 +1657,7 @@ test('Pi permits changed evidence and ordinary second reads', async () => {
       requests++;
       const choice = requests <= 4 ? [
         { index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: `changed-${requests}`,
-          type: 'function', function: { name: 'read_file', arguments: '{"path":"src/counter.js"}' } }] }, finish_reason: null },
+          type: 'function', function: { name: 'read', arguments: '{"path":"src/counter.js"}' } }] }, finish_reason: null },
         { index: 0, delta: {}, finish_reason: 'tool_calls' }
       ] : [
         { index: 0, delta: { role: 'assistant', content: 'The source changed.' }, finish_reason: null },
@@ -1983,6 +1984,8 @@ test('Pi Work retains one embedded session across sequential model turns', async
     const second = await dispatch({ type: 'work', id: 71, prompt: 'Second instruction.' });
     assert.equal(first.text, 'Answer 1.');
     assert.equal(second.text, 'Answer 2.');
+    assert.equal(first.terminal, true);
+    assert.equal(second.terminal, true);
     assert.equal(requests.length, 2);
     assert.match(JSON.stringify(requests[1].messages), /First instruction/);
     assert.match(JSON.stringify(requests[1].messages), /Answer 1/);

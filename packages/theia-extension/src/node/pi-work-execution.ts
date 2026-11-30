@@ -780,7 +780,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     if (budgetExhausted) throw new Error('Work tool budget exhausted; review saved effects and start a fresh approved segment');
                     break;
                 }
-                await request.workSession.onTurnSettled();
+                if (answer.terminal !== true) throw new Error('Pi Work turn did not settle with a terminal answer');
+                await request.workSession.onTurnSettled(true);
                 if (budgetExhausted) throw new Error('Work tool budget exhausted; review saved effects and start a fresh approved segment');
                 while (!finishRequested && !cancelled && !pendingMessages.length)
                     await new Promise<void>(resolve => { wakeSession = resolve; });

@@ -29,7 +29,7 @@ test(`runtime Direct mode performs brokered canonical edits with ${ownerDirty ? 
     const adapter = { id: 'pi-local-work', dispose() {}, async start(request: any) {
         const workspace = runtime.localWorkspace(request);
         const direct = runtime.localDirect(request);
-        const broker = localWorkspaceBroker(request, workspace, [], direct);
+        const broker = localWorkspaceBroker(request, workspace, direct);
         return { result: (async () => {
             await broker.assertActive();
             const edit = { id: 'edit-1', kind: 'write' as const,
@@ -37,9 +37,9 @@ test(`runtime Direct mode performs brokered canonical edits with ${ownerDirty ? 
             request.onEvent({ kind: 'work-observation', toolId: 'pi-1', toolName: 'write', phase: 'requested' });
             const forged = { ...request, grant: { ...request.grant,
                 toolSelection: { ...request.grant.toolSelection, tools: [] } } };
-            const bypass = localWorkspaceBroker(forged, workspace, [], direct);
+            const bypass = localWorkspaceBroker(forged, workspace, direct);
             assert.equal((await bypass.executePiFileOperation!(edit, new AbortController().signal)).status, 'denied');
-            const reserved = localWorkspaceBroker({ ...request, reservedPaths: ['src/old.txt'] }, workspace, [], direct);
+            const reserved = localWorkspaceBroker({ ...request, reservedPaths: ['src/old.txt'] }, workspace, direct);
             assert.equal((await reserved.executePiFileOperation!(edit, new AbortController().signal)).status, 'denied');
             assert.equal(await readFile(join(root, 'src', 'old.txt'), 'utf8'), ownerDirty ? 'owner before\n' : 'before\n');
             const stop = new AbortController();

@@ -8,9 +8,8 @@ const parse = (calls: unknown) => parseLocalToolRequests(JSON.stringify(calls));
 
 test('Local tool requests have bounded, exact adapter-only shapes', () => {
     const calls = parse([read,
-        { id: 'call-2', name: 'list', arguments: { path: '.', maxEntries: 20 } },
-        { id: 'call-3', name: 'edit', arguments: { operation: 'modify', path: 'src/main.ts', content: 'ok' } }]);
-    assert.equal(calls.length, 3);
+        { id: 'call-2', name: 'list', arguments: { path: '.', maxEntries: 20 } }]);
+    assert.equal(calls.length, 2);
     assert.equal(Object.isFrozen(calls[0].arguments), true);
     assert.deepEqual(parseLocalToolResult({ id: 'call-1', name: 'read', status: 'completed',
         output: 'ok', truncated: false }), { id: 'call-1', name: 'read',
@@ -48,8 +47,6 @@ test('reject malformed, mixed, truncated, oversized, unknown, and repeated calls
         [{ ...read, arguments: { path: 'src/main.ts', offset: 1 } }],
         [{ ...read, arguments: { ...read.arguments, path: 'x'.repeat(LOCAL_TOOL_LIMITS.pathBytes + 1) } }],
         [{ id: 'edit-1', name: 'edit', arguments: { operation: 'delete', path: 'src/a', content: '' } }],
-        [{ id: 'edit-1', name: 'edit', arguments: { operation: 'modify', path: 'src/a',
-            content: 'x'.repeat(LOCAL_TOOL_LIMITS.editBytes + 1) } }],
         [{ id: 'proc-1', name: 'process', arguments: { kind: 'git-write', commandId: 'x' } }],
         [{ id: 'proc-1', name: 'process', arguments: { kind: 'test', commandId: 'x', argv: ['sh'] } }],
         [read, read], Array(LOCAL_TOOL_LIMITS.calls + 1).fill(read)

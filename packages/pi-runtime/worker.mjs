@@ -1296,6 +1296,7 @@ export async function dispatch(message) {
       let pendingReasoning = '';
       let reasoningChunks = 0;
       let reasoningOmitted = false;
+      let piSettled = false;
       const emitWork = (kind, extra = {}) => {
         if (++sequence > 512) throw new Error('Pi Work event limit exceeded');
         message.emit?.({ type: 'work', sequence, kind, ...extra });
@@ -1344,6 +1345,7 @@ export async function dispatch(message) {
         if (['agent_start', 'turn_start', 'turn_end', 'agent_end', 'agent_settled'].includes(event.type)) {
           flushReasoning();
           emitWork(event.type, event.type === 'agent_settled' ? { aborted: event.aborted === true } : {});
+          if (event.type === 'agent_settled') piSettled = event.aborted !== true;
         }
         if (event.type === 'tool_execution_start' || event.type === 'tool_execution_end') {
           flushReasoning();
@@ -1368,10 +1370,11 @@ export async function dispatch(message) {
       finally { flushReasoning(); unsubscribe(); workRequestId = undefined; }
       if (compactionRejected) throw new Error('Pi Work context cannot be compacted safely; retry with a shorter task');
       const assistant = [...session.messages].reverse().find(item => item.role === 'assistant');
-      if (!assistant || assistant.stopReason === 'error' || assistant.stopReason === 'aborted')
+      if (!piSettled || !assistant || assistant.stopReason !== 'stop' || pendingTools.size)
         throw new Error('Pi Work turn failed');
       const fullText = assistant.content.filter(item => item.type === 'text').map(item => item.text).join('');
       return { text: fullText.slice(0, 65536), textTruncated: fullText.length > 65536,
+        terminal: true,
         modelId: assistant.responseModel ?? assistant.model,
         usage: { inputTokens: assistant.usage?.input, outputTokens: assistant.usage?.output,
           totalTokens: assistant.usage?.totalTokens,

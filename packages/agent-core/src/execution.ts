@@ -42,7 +42,7 @@ export interface AgentExecutionRequest {
     recoveryContext?: string;
     prompt: string; reasoningEffort?: 'off' | 'low' | 'medium' | 'high' | 'xhigh';
     /** Opt-in conversational Work. The Dope runtime owns the durable queue and state. */
-    workSession?: { onTurnSettled(): Promise<void>; onMessageAccepted(id: string): Promise<void> };
+    workSession?: { onTurnSettled(terminal: boolean): Promise<void>; onMessageAccepted(id: string): Promise<void> };
     onEvent(event: AgentExecutionEvent): void;
 }
 

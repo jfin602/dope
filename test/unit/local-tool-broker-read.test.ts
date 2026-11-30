@@ -41,8 +41,10 @@ test('broker reads only candidate files under the fixed grant and isolated Linux
         const run = (name: 'read' | 'list', path: string, limit?: number) =>
             brokerLocalRead(request, call(name, path, limit), undefined, workspace);
 
-        assert.deepEqual(await run('read', 'src/main.ts'), { id: 'call-1', name: 'read',
-            status: 'completed', output: 'candidate source', truncated: false });
+        const firstRead = await run('read', 'src/main.ts');
+        assert.equal(firstRead.status, 'completed');
+        assert.equal(JSON.parse(firstRead.output).text, 'candidate source');
+        assert.equal(JSON.parse(firstRead.output).offset, 0);
         // A second broker call must observe newly created private paths after a cached read.
         await writeFile(join(work, '.env.new'), 'hidden after read');
         await mkdir(join(work, 'node_modules', 'fixture'), { recursive: true });
@@ -61,8 +63,10 @@ test('broker reads only candidate files under the fixed grant and isolated Linux
         const fileAsDirectory = await run('list', 'src/main.ts');
         assert.equal(fileAsDirectory.status, 'failed');
         assert.match(fileAsDirectory.output, /^NOT_A_DIRECTORY:.*read/);
-        assert.deepEqual(await run('read', 'large.txt', 16), { id: 'call-1', name: 'read',
-            status: 'completed', output: 'x'.repeat(16), truncated: true });
+        const shortRead = await run('read', 'large.txt', 16);
+        assert.equal(shortRead.status, 'completed');
+        assert.equal(JSON.parse(shortRead.output).text, 'x'.repeat(16));
+        assert.equal(shortRead.truncated, true);
         const source = ('  const café = "😀";\n\treturn café;\n').repeat(650);
         await writeFile(join(work, 'paged.ts'), source);
         let offset = 0;
