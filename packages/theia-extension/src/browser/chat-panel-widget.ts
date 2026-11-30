@@ -3339,11 +3339,18 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         if (conversationComposer && displayedRun?.executionMode === 'direct') {
             conversationComposer.classList.add('dope-work-tabbed-composer');
             const changes = controller.gitChanges;
-            const tab = this.button(`Changes +${changes?.added ?? 0} | +${changes?.removed ?? 0}`, () => {
+            const count = (kind: 'added' | 'removed', value: number) => {
+                const span = document.createElement('span');
+                span.className = `dope-work-change-${kind}`;
+                span.textContent = `+${value}`;
+                return span;
+            };
+            const tab = this.button('Changes', () => {
                 this.workChangesOpen = !this.workChangesOpen;
                 if (this.workChangesOpen) void controller.refreshGitChanges(true);
                 this.render();
             });
+            tab.append(' ', count('added', changes?.added ?? 0), ' | ', count('removed', changes?.removed ?? 0));
             tab.className = 'dope-work-changes-tab';
             tab.setAttribute('aria-expanded', String(this.workChangesOpen));
             tab.setAttribute('aria-controls', 'dope-work-changes-tray');
@@ -3375,7 +3382,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     path.className = 'dope-work-change-path';
                     path.setAttribute('aria-label', `Open Git diff for ${file.path}`);
                     const stat = document.createElement('span'); stat.className = 'dope-work-change-stat';
-                    stat.textContent = `+${file.added} | +${file.removed}`;
+                    stat.append(count('added', file.added), ' | ', count('removed', file.removed));
                     stat.setAttribute('aria-label', `${file.added} lines added, ${file.removed} lines removed`);
                     row.append(path, stat); tray.append(row);
                 }

@@ -956,14 +956,20 @@ body.theia-light:not(.dope-dark) {
 .dope-work-running-composer .dope-chat-model-picker { flex: 1 1 auto; }
 .dope-work-conversation-composer .dope-chat-model-picker select:disabled { opacity: 1;
     color: var(--theia-descriptionForeground); }
-.dope-chat-panel .dope-work-tabbed-composer button:is(.dope-work-steer-tab, .dope-work-changes-tab) {
+.dope-chat-panel .dope-chat-content-work .dope-work-tabbed-composer button:is(.dope-work-steer-tab, .dope-work-changes-tab) {
     position: absolute; bottom: calc(100% - 1px); padding: 4px 12px;
     border: 1px solid var(--theia-widget-border); border-bottom: 0; border-radius: 7px 7px 0 0;
     color: var(--theia-foreground); background: var(--theia-input-background); font-size: 11px; }
 .dope-chat-panel .dope-work-tabbed-composer button.dope-work-steer-tab { right: -1px; }
 .dope-chat-panel .dope-work-tabbed-composer button.dope-work-changes-tab { left: -1px; }
-.dope-chat-panel .dope-work-tabbed-composer button:is(.dope-work-steer-tab, .dope-work-changes-tab):hover {
-    color: var(--dope-primary, var(--theia-focusBorder)); }
+.dope-chat-panel .dope-chat-content-work .dope-work-tabbed-composer button:is(.dope-work-steer-tab, .dope-work-changes-tab):hover:not(:disabled) {
+    color: var(--dope-primary, var(--theia-focusBorder)); background: var(--theia-input-background); }
+.dope-chat-panel .dope-chat-content-work .dope-work-tabbed-composer:focus-within button:is(.dope-work-steer-tab, .dope-work-changes-tab) {
+    border-color: var(--theia-focusBorder); box-shadow: 0 0 0 1px var(--theia-focusBorder); }
+.dope-work-tabbed-composer :is(.dope-work-change-added, .dope-work-change-removed),
+.dope-work-change-stat :is(.dope-work-change-added, .dope-work-change-removed) { font-variant-numeric: tabular-nums; }
+.dope-work-change-added { color: var(--theia-gitDecoration-addedResourceForeground, #79c27d); }
+.dope-work-change-removed { color: var(--theia-gitDecoration-deletedResourceForeground, #e07878); }
 .dope-work-changes-tray { box-sizing: border-box; flex: 0 1 auto; min-height: 0; max-height: 40%;
     overflow: auto; margin: 0 12px; padding: 6px 10px; border: 1px solid var(--theia-widget-border);
     border-radius: 7px; background: var(--theia-editorWidget-background); font-size: 12px; }
