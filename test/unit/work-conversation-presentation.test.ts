@@ -97,7 +97,9 @@ test('dockable Work panel owns the conversation, history navigation and theme-sa
     assert.match(css, /button\.dope-work-steer-tab \{ right: -1px/);
     assert.match(widget, /tab\.className = 'dope-work-changes-tab'/);
     assert.match(widget, /path\.setAttribute\('aria-label', `Open Git diff for \$\{file\.path\}`\)/);
-    assert.match(widget, /if \(changesReview\) tray\.append\(changesReview\)/);
+    assert.match(widget, /if \(changesReview\) tray\.prepend\(changesReview\)/);
+    assert.match(widget, /row\.append\(fileArea, stat\); tray\.append\(row\)/);
+    assert.match(widget, /if \(revertAllChangesButton\) tray\.append\(revertAllChangesButton\)/);
     assert.match(runningComposer, /if \(this\.workSteerOpen\) \{/);
     assert.doesNotMatch(runningComposer, /Finish Work|Queue for this run/);
     assert.match(widget, /if \(run\.status === 'running' && turn\.answeredAt &&[\s\S]*?prompt\.setAttribute\('aria-label', 'New Work prompt'\)/);

@@ -950,6 +950,9 @@ body.theia-light:not(.dope-dark) {
 .dope-work-conversation-composer :is([role="alert"], small.dope-work-detail) {
     margin: 0; }
 .dope-chat-content-work > form.dope-work-tabbed-composer { margin-top: 27px; }
+.dope-work-tabbed-composer { z-index: 1; border-top-left-radius: 0; }
+.dope-chat-panel .dope-work-tabbed-composer:focus-within { box-shadow: none; }
+.dope-work-tabbed-composer:has(.dope-work-steer-tab) { border-top-right-radius: 0; }
 .dope-work-running-composer .dope-chat-composer-toolbar { padding-top: 0; gap: 8px; }
 .dope-work-running-composer .dope-elapsed-time { flex: none; min-width: 28px; white-space: nowrap;
     color: var(--theia-descriptionForeground); font-variant-numeric: tabular-nums; }
@@ -957,28 +960,40 @@ body.theia-light:not(.dope-dark) {
 .dope-work-conversation-composer .dope-chat-model-picker select:disabled { opacity: 1;
     color: var(--theia-descriptionForeground); }
 .dope-chat-panel .dope-chat-content-work .dope-work-tabbed-composer button:is(.dope-work-steer-tab, .dope-work-changes-tab) {
-    position: absolute; bottom: calc(100% - 1px); padding: 4px 12px;
+    position: absolute; z-index: -1; bottom: calc(100% - 11px); padding: 4px 12px 14px;
     border: 1px solid var(--theia-widget-border); border-bottom: 0; border-radius: 7px 7px 0 0;
     color: var(--theia-foreground); background: var(--theia-input-background); font-size: 11px; }
+.dope-chat-panel .dope-work-tabbed-composer button.dope-work-changes-tab::after {
+    content: ''; position: absolute; bottom: 0; left: -1px; right: -1px; height: 12px;
+    box-sizing: border-box; border-left: 1px solid var(--theia-widget-border);
+    background: var(--theia-input-background); pointer-events: none; }
 .dope-chat-panel .dope-work-tabbed-composer button.dope-work-steer-tab { right: -1px; }
 .dope-chat-panel .dope-work-tabbed-composer button.dope-work-changes-tab { left: -1px; }
 .dope-chat-panel .dope-chat-content-work .dope-work-tabbed-composer button:is(.dope-work-steer-tab, .dope-work-changes-tab):hover:not(:disabled) {
     color: var(--dope-primary, var(--theia-focusBorder)); background: var(--theia-input-background); }
 .dope-chat-panel .dope-chat-content-work .dope-work-tabbed-composer:focus-within button:is(.dope-work-steer-tab, .dope-work-changes-tab) {
-    border-color: var(--theia-focusBorder); box-shadow: 0 0 0 1px var(--theia-focusBorder); }
+    border-color: var(--theia-focusBorder); box-shadow: none; }
+.dope-chat-panel .dope-work-tabbed-composer:focus-within button.dope-work-changes-tab::after {
+    border-left-color: var(--theia-focusBorder); }
 .dope-work-tabbed-composer :is(.dope-work-change-added, .dope-work-change-removed),
 .dope-work-change-stat :is(.dope-work-change-added, .dope-work-change-removed) { font-variant-numeric: tabular-nums; }
 .dope-work-change-added { color: var(--theia-gitDecoration-addedResourceForeground, #79c27d); }
 .dope-work-change-removed { color: var(--theia-gitDecoration-deletedResourceForeground, #e07878); }
-.dope-work-changes-tray { box-sizing: border-box; flex: 0 1 auto; min-height: 0; max-height: 40%;
-    overflow: auto; margin: 0 12px; padding: 6px 10px; border: 1px solid var(--theia-widget-border);
-    border-radius: 7px; background: var(--theia-editorWidget-background); font-size: 12px; }
+.dope-work-change-separator { color: var(--theia-descriptionForeground); }
+.dope-work-changes-tray { box-sizing: border-box; flex: 0 1 auto; min-height: 0; max-height: min(40vh, 240px);
+    width: calc(100% + 16px); overflow: auto; margin: -8px -8px 8px; padding: 8px 10px;
+    border-bottom: 1px solid var(--theia-widget-border); border-radius: 0 10px 0 0;
+    background: var(--theia-input-background); font-size: 12px; }
 .dope-work-changes-tray > p { margin: 6px 0; }
 .dope-work-change-row { display: flex; align-items: baseline; gap: 8px; min-width: 0;
     border-bottom: 1px solid var(--theia-widget-border); }
+.dope-work-change-file { display: flex; flex: 1 1 auto; align-items: center; min-width: 0;
+    background: var(--theia-editor-background); }
 .dope-chat-panel .dope-work-change-row button.dope-work-change-path { flex: 1 1 auto; min-width: 0;
     padding: 7px 0; text-align: left; overflow-wrap: anywhere; border: 0; background: transparent;
     color: var(--theia-textLink-foreground); cursor: pointer; }
+.dope-chat-panel .dope-work-change-row button.dope-work-change-revert { flex: none; margin: 0 6px;
+    padding: 2px 7px; font-size: 11px; }
 .dope-work-change-stat { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums;
     color: var(--theia-descriptionForeground); }
 .dope-work-running-composer .dope-work-steer-input-wrap { flex-direction: row; align-items: flex-end;

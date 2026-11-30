@@ -15,6 +15,7 @@ import type { RpcServer } from '@theia/core/lib/common/messaging/proxy-factory';
 import { ServiceConnectionProvider } from '@theia/core/lib/browser/messaging/service-connection-provider';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import { EditorManager } from '@theia/editor/lib/browser/editor-manager';
+import { MonacoDiffEditor } from '@theia/monaco/lib/browser/monaco-diff-editor';
 import { DiffUris } from '@theia/core/lib/browser/diff-uris';
 import { EditorWidgetFactory } from '@theia/editor/lib/browser/editor-widget-factory';
 import { EditorPreviewWidgetFactory } from '@theia/editor-preview/lib/browser/editor-preview-widget-factory';
@@ -184,6 +185,17 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     })).inSingletonScope();
     bind(DopeTooltipContribution).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(DopeTooltipContribution);
+    bind(FrontendApplicationContribution).toDynamicValue(context => ({
+        onStart: () => {
+            const editors = context.container.get(EditorManager);
+            const simplifyDiff = (widget: { editor: unknown }) => {
+                if (widget.editor instanceof MonacoDiffEditor)
+                    widget.editor.diffEditor.updateOptions({ renderOverviewRuler: false });
+            };
+            editors.onCreated(simplifyDiff);
+            editors.all.forEach(simplifyDiff);
+        }
+    })).inSingletonScope();
     rebind(EditorWidgetFactory).to(NativeDocumentEditorWidgetFactory).inSingletonScope();
     rebind(EditorPreviewWidgetFactory).to(NativeDocumentPreviewWidgetFactory).inSingletonScope();
     bind(ProposalDocumentResources).toSelf().inSingletonScope();

@@ -2455,6 +2455,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         };
         let conversationComposer: HTMLElement | undefined;
         let changesReview: HTMLElement | undefined;
+        let revertAllChangesButton: HTMLButtonElement | undefined;
         let followUpReview: HTMLElement | undefined;
         let runSteerComposer: HTMLElement | undefined;
         let runDetailsControl: HTMLElement | undefined;
@@ -3122,15 +3123,10 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                         error.className = 'dope-work-warning'; error.textContent = controller.directReviewError;
                         section.append(error); }
                     if (controller.directReview) {
-                        for (const file of controller.directReview.files) {
-                            if (!file.reverted) section.append(this.button(`Revert ${file.path}`, () =>
-                                void controller.revertDirect([file.path]), controller.directReviewBusy || file.conflict));
-                        }
                         const pending = directBatchRevertPaths(controller.directReview);
-                        if (pending.length) section.append(this.button('Revert Agent Changes', () =>
-                            void controller.revertDirect(pending), controller.directReviewBusy));
-                    } else if (['completed', 'cancelled', 'failed', 'interrupted'].includes(run.status))
-                        section.append(this.button('Review Changes', () => void controller.reviewDirect(), controller.directReviewBusy));
+                        if (pending.length) revertAllChangesButton = this.button('Revert all changes', () =>
+                            void controller.revertDirect(pending), controller.directReviewBusy);
+                    }
                     changesReview = section;
                 }
                 if (run.candidateReview && controller.selectedTask?.reviewPolicy?.kind === 'required') {
@@ -3345,12 +3341,23 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                 span.textContent = `+${value}`;
                 return span;
             };
+            const separator = () => {
+                const span = document.createElement('span');
+                span.className = 'dope-work-change-separator';
+                span.textContent = ' | ';
+                return span;
+            };
             const tab = this.button('Changes', () => {
                 this.workChangesOpen = !this.workChangesOpen;
-                if (this.workChangesOpen) void controller.refreshGitChanges(true);
+                if (this.workChangesOpen) {
+                    void controller.refreshGitChanges(true);
+                    if (!controller.directReview && !controller.directReviewBusy &&
+                        ['completed', 'cancelled', 'failed', 'interrupted'].includes(displayedRun.status))
+                        void controller.reviewDirect();
+                }
                 this.render();
             });
-            tab.append(' ', count('added', changes?.added ?? 0), ' | ', count('removed', changes?.removed ?? 0));
+            tab.append(' ', count('added', changes?.added ?? 0), separator(), count('removed', changes?.removed ?? 0));
             tab.className = 'dope-work-changes-tab';
             tab.setAttribute('aria-expanded', String(this.workChangesOpen));
             tab.setAttribute('aria-controls', 'dope-work-changes-tray');
@@ -3381,13 +3388,24 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     });
                     path.className = 'dope-work-change-path';
                     path.setAttribute('aria-label', `Open Git diff for ${file.path}`);
+                    const fileArea = document.createElement('div'); fileArea.className = 'dope-work-change-file';
+                    fileArea.append(path);
+                    const reviewFile = controller.directReview?.files.find(review => review.path === file.path);
+                    if (reviewFile && !reviewFile.reverted) {
+                        const revert = this.button('Revert', () => void controller.revertDirect([file.path]),
+                            controller.directReviewBusy || reviewFile.conflict);
+                        revert.className = 'dope-work-change-revert';
+                        revert.setAttribute('aria-label', `Revert ${file.path}`);
+                        fileArea.append(revert);
+                    }
                     const stat = document.createElement('span'); stat.className = 'dope-work-change-stat';
-                    stat.append(count('added', file.added), ' | ', count('removed', file.removed));
+                    stat.append(count('added', file.added), separator(), count('removed', file.removed));
                     stat.setAttribute('aria-label', `${file.added} lines added, ${file.removed} lines removed`);
-                    row.append(path, stat); tray.append(row);
+                    row.append(fileArea, stat); tray.append(row);
                 }
-                if (changesReview) tray.append(changesReview);
-                this.content.append(tray);
+                if (changesReview) tray.prepend(changesReview);
+                if (revertAllChangesButton) tray.append(revertAllChangesButton);
+                conversationComposer.prepend(tray);
             }
         }
         if (conversationComposer) this.content.append(conversationComposer);
