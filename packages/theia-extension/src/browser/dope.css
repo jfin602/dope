@@ -1435,6 +1435,11 @@ body.theia-light:not(.dope-dark) {
 }
 .theia-sidepanel-toolbar:has(:is([id="dope.chat.back"], [id="dope.work.back"])) > .lm-TabBar-toolbar > .item { flex: none; pointer-events: auto; }
 .theia-sidepanel-toolbar:has(:is([id="dope.chat.back"], [id="dope.work.back"])) > .lm-TabBar-toolbar > .item:has(:is([id="dope.chat.back"], [id="dope.work.back"])) { margin-right: auto; }
+.theia-right-side-panel.theia-sidepanel-toolbar:has(:is([id="dope.chat.back"], [id="dope.work.back"])) .theia-sidepanel-title { margin-left: 0; margin-right: 43px; }
+.theia-right-side-panel.theia-sidepanel-toolbar:has(:is([id="dope.chat.copyTranscript"], [id="dope.work.refresh"], [id="dope.work.details"])) .theia-sidepanel-title { margin-left: 60px; }
+.theia-right-side-panel.theia-sidepanel-toolbar:has(:is([id="dope.chat.back"], [id="dope.work.back"])) > .lm-TabBar-toolbar { flex-direction: row; }
+.theia-right-side-panel.theia-sidepanel-toolbar:has(:is([id="dope.chat.back"], [id="dope.work.back"])) > .lm-TabBar-toolbar > .item:has(:is([id="dope.chat.back"], [id="dope.work.back"])) { margin-left: auto; margin-right: 0; }
+.theia-right-side-panel :is([id="dope.chat.back"], [id="dope.work.back"]) { transform: scaleX(-1); }
 .dope-elapsed-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dope-chat-working-row { box-sizing: border-box; display: flex; align-items: baseline; justify-content: space-between;
     align-self: stretch; gap: 12px; width: 100%; margin: 4px 0;
