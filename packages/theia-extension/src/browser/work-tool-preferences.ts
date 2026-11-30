@@ -4,8 +4,7 @@ export const WORK_TOOL_PREFERENCES_KEY = 'dope.work-tool-selection.v1';
 const key = WORK_TOOL_PREFERENCES_KEY;
 const initial: WorkToolChoice = { groups: ['Inspect', 'Edit'], allow: [], deny: [] };
 interface Saved { revision: number; groups: WorkToolCustomGroup[];
-    defaults: Record<string, WorkToolChoice>; drafts: Record<string, WorkToolChoice>;
-    reviewed?: string[]; legacyProjects?: string[]; legacyDrafts?: string[] }
+    defaults: Record<string, WorkToolChoice>; drafts: Record<string, WorkToolChoice> }
 const blank = (): Saved => ({ revision: 3, groups: [], defaults: {}, drafts: {} });
 const validChoice = (value: unknown): value is WorkToolChoice => !!value && typeof value === 'object' &&
     ['groups', 'allow', 'deny'].every(field => Array.isArray((value as Record<string, unknown>)[field]) &&
@@ -43,53 +42,45 @@ export const hasApprovedWorkCommand = (command?: string, kind: 'test' | 'build' 
 export class WorkToolPreferences {
     constructor(private readonly storage: Pick<Storage, 'getItem' | 'setItem'>) {}
     private read(): Saved {
+        const raw = this.storage.getItem(key);
+        if (raw === null) return blank();
         try {
-            const parsed = JSON.parse(this.storage.getItem(key) ?? 'null') as Saved;
-            if ([1, 2, 3].includes(parsed?.revision) && Array.isArray(parsed.groups) &&
-                parsed.defaults && parsed.drafts)
+            const parsed = JSON.parse(raw) as Saved;
+            if (parsed?.revision === 3 && Array.isArray(parsed.groups) &&
+                parsed.defaults && typeof parsed.defaults === 'object' && !Array.isArray(parsed.defaults) &&
+                parsed.drafts && typeof parsed.drafts === 'object' && !Array.isArray(parsed.drafts) &&
+                Object.keys(parsed).sort().join(',') === 'defaults,drafts,groups,revision' &&
+                parsed.groups.every(group => !!group && typeof group.id === 'string' &&
+                    typeof group.name === 'string' && Array.isArray(group.tools) &&
+                    group.tools.every(id => typeof id === 'string')) &&
+                [...Object.values(parsed.defaults), ...Object.values(parsed.drafts)].every(validChoice))
                 return parsed;
-        } catch { /* Invalid local preference is inert. */ }
-        return blank();
+        } catch { /* Keep unsupported saved data untouched. */ }
+        throw new Error('Saved Work tool preferences are unsupported; review and reset them before starting Work');
     }
     private write(saved: Saved): void { this.storage.setItem(key, JSON.stringify(saved)); }
-    private needsLegacyReview(saved: Saved, project: string, task: string): boolean {
-        const draft = `${project}\u0000${task}`;
-        if (saved.revision === 3 && saved.reviewed?.includes(draft)) return false;
-        if (saved.revision === 3) return !!saved.legacyProjects?.includes(project) ||
-            !!saved.legacyDrafts?.includes(draft);
-        const choice = saved.drafts[draft] ?? saved.defaults[project];
-        if (!choice) return false;
-        if (saved.revision === 1) return true;
-        return this.affected(choice, saved);
-    }
-    private affected(choice: WorkToolChoice, saved: Saved): boolean {
-        return choice.groups.includes('Repository') || choice.allow.includes('inspect_repository') ||
-            choice.groups.some(group => saved.groups.find(item => item.id === group)?.tools.includes('inspect_repository'));
+    private display(): Saved | undefined {
+        try { return this.read(); } catch { return undefined; }
     }
     groups(): WorkToolCustomGroup[] {
-        return this.read().groups.filter(group => typeof group.id === 'string' && typeof group.name === 'string' &&
+        return (this.display()?.groups ?? []).filter(group => typeof group.id === 'string' && typeof group.name === 'string' &&
             Array.isArray(group.tools) && group.tools.every(id => typeof id === 'string'));
     }
     choice(project: string, task: string): WorkToolChoice {
-        const saved = this.read();
+        const saved = this.display();
+        if (!saved) return { groups: [], allow: [], deny: [] };
         const value = saved.drafts[`${project}\u0000${task}`] ?? saved.defaults[project];
         return validChoice(value) ? { groups: [...value.groups], allow: [...value.allow], deny: [...value.deny] } :
             { groups: [...initial.groups], allow: [], deny: [] };
     }
     saveChoice(project: string, task: string, choice: WorkToolChoice): void {
         if (!validChoice(choice)) throw new Error('Invalid Work tool choices');
-        const saved = this.read(); const draft = `${project}\u0000${task}`;
-        if (saved.revision < 3) {
-            saved.legacyProjects = Object.entries(saved.defaults).filter(([, value]) =>
-                saved.revision === 1 || this.affected(value, saved)).map(([key]) => key);
-            saved.legacyDrafts = Object.entries(saved.drafts).filter(([, value]) =>
-                saved.revision === 1 || this.affected(value, saved)).map(([key]) => key);
-        }
-        saved.drafts[draft] = choice;
-        saved.reviewed = [...new Set([...(saved.revision === 3 ? saved.reviewed ?? [] : []), draft])];
-        saved.revision = 3; this.write(saved);
+        const saved = this.read();
+        saved.drafts[`${project}\u0000${task}`] = choice;
+        this.write(saved);
     }
     saveDefault(project: string, choice: WorkToolChoice): void {
+        if (!validChoice(choice)) throw new Error('Invalid Work tool choices');
         const saved = this.read(); saved.defaults[project] = choice; this.write(saved);
     }
     upsertGroup(group: WorkToolCustomGroup): void {
@@ -107,11 +98,10 @@ export class WorkToolPreferences {
     }
     resolve(project: string, task: string, commandsAvailable: boolean, externalAvailable = false,
         validationAvailable = false) {
-        const saved = this.read();
+        if (!this.display()) return { tools: [] as ReturnType<typeof resolveWorkTools>['tools'],
+            unavailable: ['Saved Work tool preferences are unsupported; review and reset them before starting Work'] };
         const choice = this.choice(project, task);
         const resolved = resolveWorkTools(choice, this.groups(), commandsAvailable, externalAvailable, validationAvailable);
-        if (this.needsLegacyReview(saved, project, task))
-            resolved.unavailable.push('Saved Work group/default preference requires fresh tool review');
         return resolved;
     }
     snapshot(project: string, task: string, taskId: string, grantRevision: number,

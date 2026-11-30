@@ -172,7 +172,7 @@ export async function brokerDirectFileOperation(request: AgentExecutionRequest, 
         !(workspace instanceof ExecutionWorkspace) || request.executionRoot !== workspace.root ||
         request.projectRoot !== workspace.projectRoot ||
         !direct.journal.matches(request.taskId, request.runId, request.projectRoot, request.grant) ||
-        !request.grant.toolSelection?.tools.some(tool => tool.id === input.kind || tool.id === 'edit_file') ||
+        !request.grant.toolSelection?.tools.some(tool => tool.id === input.kind) ||
         request.grant.toolSelection?.projectUri !== pathToFileURL(request.projectRoot).href ||
         request.grant.toolSelection?.taskId !== request.taskId ||
         request.grant.toolSelection?.grantRevision !== request.grant.revision ||
@@ -252,63 +252,12 @@ export function localWorkspaceBroker(request: AgentExecutionRequest, workspace: 
             brokerDirectFileOperation(request, workspace, direct, operation, signal) : undefined,
         execute: (call, signal) => call.name === 'read' || call.name === 'list' ?
             brokerLocalRead(request, call, signal, workspace) : call.name === 'edit' ?
-                direct ? directEdit(call, signal) : brokerLocalEdit(request, workspace, call, signal) :
+                direct ? Promise.resolve(parseLocalToolResult({ id: call.id, name: 'edit',
+                    status: 'denied', output: '', truncated: false })) :
+                    brokerLocalEdit(request, workspace, call, signal) :
                 brokerLocalProcess(request, workspace, call, commands, signal)
     };
-    async function directEdit(call: LocalToolRequest, signal: AbortSignal): Promise<LocalToolResult> {
-        if (call.name !== 'edit') throw fail('Invalid Direct Work edit');
-        if (signal.aborted || request.executionMode !== 'direct' || !request.runId ||
-            direct!.journal.changes.some(change => change.runId !== request.runId) ||
-            !direct!.journal.matches(request.taskId, request.runId, request.projectRoot, request.grant) ||
-            !request.grant.toolSelection?.tools.some(tool => tool.id === 'edit_file') ||
-            request.grant.toolSelection?.projectUri !== pathToFileURL(request.projectRoot).href ||
-            request.grant.toolSelection?.taskId !== request.taskId ||
-            request.grant.toolSelection?.grantRevision !== request.grant.revision ||
-            request.grant.toolSelection?.connectionId !== request.connectionId ||
-            request.grant.toolSelection?.modelId !== request.modelId ||
-            request.authorizedPaths && !request.authorizedPaths.some(path =>
-                call.arguments.path === path || call.arguments.path.startsWith(`${path}/`)) ||
-            request.reservedPaths?.some(path => call.arguments.path === path ||
-                call.arguments.path.startsWith(`${path}/`) || path.startsWith(`${call.arguments.path}/`)))
-            return parseLocalToolResult({ id: call.id, name: call.name, status: 'denied', output: '', truncated: false });
-        const priorChanges = direct!.journal.changes.length;
-        try {
-            await direct!.journal.edit(call.arguments.operation, call.arguments.path,
-                call.arguments.content, direct!.unsaved, signal);
-            // Once canonical source changed, Stop must not cancel this safe candidate
-            // mirror and turn a recorded effect into a reported denial.
-            const mirrored = await brokerIsolatedFileOperation({ ...request, executionMode: 'isolated' }, workspace,
-                { kind: 'write', path: call.arguments.path, content: call.arguments.content,
-                    expectedSourceHash: direct!.journal.changes.at(-1)!.before });
-            if (mirrored.status !== 'completed') throw new Error('Direct Work model view could not mirror canonical write');
-            try {
-                if (!await direct!.refresh(call.arguments.path)) request.onEvent({ kind: 'warning',
-                    summary: 'Open editor could not refresh after Direct Work edit' });
-            } catch {
-                request.onEvent({ kind: 'warning', summary: 'Open editor could not refresh after Direct Work edit' });
-            }
-            return parseLocalToolResult({ id: call.id, name: call.name, status: 'completed',
-                output: '', truncated: false });
-        } catch (error) {
-            const changes = direct!.journal.changes.slice(priorChanges);
-            if (changes.some(change => change.result === 'completed')) {
-                request.onEvent({ kind: 'warning',
-                    summary: 'Direct Work edit applied; model view failed. Stop and review the recorded change.' });
-                return parseLocalToolResult({ id: call.id, name: call.name, status: 'failed',
-                    output: 'DIRECT_EDIT_APPLIED_MODEL_VIEW_UNAVAILABLE', truncated: false });
-            }
-            if (changes.some(change => change.result === 'prepared' || change.result === 'uncertain')) {
-                request.onEvent({ kind: 'warning',
-                    summary: 'Direct Work edit requires journal reconciliation before further Work.' });
-                return parseLocalToolResult({ id: call.id, name: call.name, status: 'failed',
-                    output: 'DIRECT_EDIT_RECONCILE_REQUIRED', truncated: false });
-            }
-            if (error instanceof Error && /conflict|source changed|owner edit|unsaved editor|dirty/iu.test(error.message))
-                return parseLocalToolResult({ id: call.id, name: call.name, status: 'failed',
-                    output: 'DIRECT_EDIT_SOURCE_CONFLICT', truncated: false });
-            return parseLocalToolResult({ id: call.id, name: call.name, status: 'denied', output: '', truncated: false });
-        }
-    }
+
 }
 
 /** Ephemeral adapter choreography. P9 owns adapter lifecycle and P11 owns runtime routing. */

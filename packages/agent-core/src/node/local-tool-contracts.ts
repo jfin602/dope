@@ -40,12 +40,12 @@ export function recoverableLocalReadError(error: unknown): string | undefined {
  * returned to Pi for correction. The original arguments and parser exception are
  * deliberately not included in the feedback or saved transcript. */
 export function recoverableLocalWorkError(name: string, value: unknown, error: unknown): string | undefined {
-    if (!['read_file', 'list_files', 'edit_file', 'run_command', 'read_command_output'].includes(name) ||
+    if (!['read_file', 'list_files', 'run_command', 'read_command_output'].includes(name) ||
         !(error instanceof Error)) return undefined;
     const args = value && typeof value === 'object' && !Array.isArray(value) ?
         value as Record<string, unknown> : undefined;
     if (!args) return 'INVALID_ARGUMENTS: Send an object with the fields in this tool schema.';
-    if (['read_file', 'list_files', 'edit_file'].includes(name)) {
+    if (['read_file', 'list_files'].includes(name)) {
         if (args.path === undefined || args.path === '')
             return name === 'list_files' ? 'INVALID_PATH: Use path "." for the project root, or a relative directory path.' :
                 'INVALID_PATH: Supply a nonempty relative file path.';
@@ -60,15 +60,6 @@ export function recoverableLocalWorkError(name: string, value: unknown, error: u
             return 'INVALID_ENTRY_LIMIT: maxEntries must be an integer from 1 to 100.';
         return error.message === 'Invalid Local tool fields' ?
             'INVALID_ARGUMENTS: Use only path and maxEntries.' : undefined;
-    }
-    if (name === 'edit_file') {
-        if (args.operation === undefined || typeof args.operation !== 'string')
-            return 'INVALID_OPERATION: operation must be "create" or "modify".';
-        if (args.operation !== 'create' && args.operation !== 'modify') return undefined;
-        if (typeof args.content !== 'string' || Buffer.byteLength(args.content, 'utf8') > LOCAL_TOOL_LIMITS.editBytes)
-            return 'INVALID_CONTENT: content must be a string of at most 65536 UTF-8 bytes.';
-        return error.message === 'Invalid Local tool fields' ?
-            'INVALID_ARGUMENTS: Use only operation, path and content.' : undefined;
     }
     if (name === 'run_command') {
         if (args.kind === undefined || typeof args.kind !== 'string')

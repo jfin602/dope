@@ -535,7 +535,7 @@ export class AgentExecutionRuntime {
             observation.kind.startsWith('command-') ? 'process' : observation.kind === 'authority-denied' ?
                 'authority' : 'message';
         const observedSummary = 'summary' in observation ? observation.summary : '';
-        const piSummary = (/^Pi (?:session (?:started|ended|settled|aborted)|model turn (?:running|ended)|(?:read|write|edit|ls|run_command|read_command_output|read_file|list_files|edit_file|dope_(?:read|list|edit|process)) (?:started|ended|failed)|Work tool stopped at (?:request-check|request-parse|workspace-check|model-check|candidate-check|broker-execute))$/u
+        const piSummary = (/^Pi (?:session (?:started|ended|settled|aborted)|model turn (?:running|ended)|(?:read|write|edit|ls|run_command|read_command_output|read_file|list_files|dope_(?:read|list|edit|process)) (?:started|ended|failed)|Work tool stopped at (?:request-check|request-parse|workspace-check|model-check|candidate-check|broker-execute))$/u
             .test(observedSummary) ||
             /^Context compacted \((?:threshold|overflow|manual) trigger; estimated context \d+ → (?:\d+|unavailable) tokens; \d+ summary bytes; \d+ ms(?:; \d+ provider reported summarization tokens)?\)$/u
                 .test(observedSummary) ||
@@ -1770,7 +1770,7 @@ export class AgentExecutionRuntime {
                             await this.store.appendTranscript(root, run.id, { kind: 'work', at,
                                 toolId, toolName: call.name, phase: 'interrupted',
                                 detail: 'Backend stopped before the tool returned; inspect the journal before another run.' });
-                        if (![...workCalls.values()].some(call => ['write', 'edit', 'edit_file'].includes(call.name)))
+                        if (![...workCalls.values()].some(call => ['write', 'edit'].includes(call.name)))
                             for (const change of preparedCalls) await this.store.appendTranscript(root, run.id,
                                 { kind: 'work', at, toolId: change.id, toolName: 'unknown', phase: 'interrupted',
                                     detail: JSON.stringify({ path: change.path, operation: change.operation }),

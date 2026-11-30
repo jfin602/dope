@@ -538,7 +538,7 @@ export class DirectWorkJournal {
         const before = await bytesAt(target);
         return this.edit(before === null ? 'create' : 'modify', path, content, unsaved, signal,
             before === null ? undefined : hash(before), undefined, { identity: await identityAt(target) },
-            this.grant.toolSelection?.tools.some(tool => tool.id === 'write') ? 'write' : 'edit_file');
+            'write');
     }
     async exactEdit(path: string, edits: readonly { oldText: string; newText: string }[],
         unsaved: (path: string) => Promise<boolean>, signal?: AbortSignal): Promise<DirectChange> {
@@ -568,23 +568,22 @@ export class DirectWorkJournal {
         if (content === raw) throw new Error('Direct Work exact edit made no change');
         return this.edit('modify', path, content, unsaved, signal, hash(before), undefined,
             { identity: originalIdentity },
-            this.grant.toolSelection?.tools.some(tool => tool.id === 'edit') ? 'edit' : 'edit_file');
+            'edit');
     }
     async edit(operation: 'create' | 'modify', path: string, content: string,
         unsaved: (path: string) => Promise<boolean>, signal?: AbortSignal,
         expectedBefore?: string, fault?: 'pause-after-parent' | 'pause-after-temp' | 'after-temp' | 'after-file',
-        expectedState?: { identity: FileIdentity | null }, toolIdentity?: 'write' | 'edit' | 'edit_file'): Promise<DirectChange> {
+        expectedState?: { identity: FileIdentity | null }, toolIdentity?: 'write' | 'edit'): Promise<DirectChange> {
         if (this.writing) throw new Error('Concurrent Direct Work operation conflict');
         this.writing = true;
-        const selectedIdentity = toolIdentity ?? ((this.grant.toolSelection?.catalogRevision ?? 0) >= 4 &&
-            this.grant.toolSelection?.tools.some(tool => tool.id === 'write') ? 'write' : 'edit_file');
+        const selectedIdentity = toolIdentity ?? 'write';
         try { return await this.performEdit(operation, path, content, unsaved, signal, expectedBefore, fault, expectedState, selectedIdentity); }
         finally { this.writing = false; }
     }
     private async performEdit(operation: 'create' | 'modify', path: string, content: string,
         unsaved: (path: string) => Promise<boolean>, signal?: AbortSignal,
         expectedBefore?: string, fault?: 'pause-after-parent' | 'pause-after-temp' | 'after-temp' | 'after-file',
-        expectedState?: { identity: FileIdentity | null }, toolIdentity: 'write' | 'edit' | 'edit_file' = 'edit_file'): Promise<DirectChange> {
+        expectedState?: { identity: FileIdentity | null }, toolIdentity: 'write' | 'edit' = 'write'): Promise<DirectChange> {
         if (operation !== 'create' && operation !== 'modify' || this.ledger.changes.length >= 500)
             throw new Error('Direct Work operation denied');
         if (!validText(content)) throw new Error('Invalid Direct Work content');

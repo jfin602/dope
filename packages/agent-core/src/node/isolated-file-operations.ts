@@ -167,14 +167,10 @@ export async function brokerIsolatedFileOperation(request: AgentExecutionRequest
             request.reservedPaths?.some(reserved => path === reserved || path.startsWith(`${reserved}/`) ||
                 reserved.startsWith(`${path}/`))) return denied();
         const grant = parseExecutionGrant(request.grant);
-        const nativeSelection = grant.toolSelection?.tools.some(tool =>
-            ['read', 'ls', 'write', 'edit'].includes(tool.id));
-        const selected = nativeSelection ?
-            input.kind === 'read' ? 'read' : input.kind === 'write' ? 'write' : 'edit' :
-            input.kind === 'read' ? 'read_file' : 'edit_file';
+        const selected = input.kind === 'read' ? 'read' : input.kind === 'write' ? 'write' : 'edit';
         if (grant.taskId !== request.taskId ||
             !(directMirror && input.kind === 'write' && grant.toolSelection?.tools.some(tool =>
-                tool.id === 'edit' || tool.id === 'write' || tool.id === 'edit_file')) &&
+                tool.id === 'edit' || tool.id === 'write')) &&
             !grant.toolSelection?.tools.some(tool => tool.id === selected) ||
             request.projectRoot !== workspace.projectRoot || request.executionRoot !== workspace.root ||
             !checkEffect(grant, { kind: input.kind === 'read' ? 'workspace-read' : 'workspace-write',

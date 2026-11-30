@@ -1,14 +1,8 @@
 /** Trusted Work registration. Each eligible definition has a broker implementation;
  * the hashes are independently checked against the pinned Pi/adapter schemas by
- * the worker and again on every broker call. Historical IDs remain parseable
- * only through the archived selection reader below. */
+ * the worker and again on every broker call. */
 export const WORK_TOOL_CATALOG_REVISION = 6;
 export const WORK_PI_VERSION = '1.4.0';
-const HISTORICAL_WORK_FILE_TOOLS = [
-    { id: 'read_file', schemaRevision: 1 },
-    { id: 'list_files', schemaRevision: 1 },
-    { id: 'edit_file', schemaRevision: 1 }
-] as const;
 export const WORK_TOOL_CATALOG = [
     { id: 'read', group: 'Inspect', name: 'Read', description: 'Read a text file through the Dope broker using the Pi file schema.', effect: 'workspace-read', schemaRevision: 1 },
     { id: 'ls', group: 'Inspect', name: 'List', description: 'List a directory through the Dope broker using the Pi list schema.', effect: 'workspace-read', schemaRevision: 1 },
@@ -38,7 +32,7 @@ export const WORK_TOOL_UNAVAILABLE = [
     { id: 'powershell', name: 'PowerShell', description: 'Pi shell command', unavailableReason: 'Unrestricted shell cannot meet the fixed Work effect ceiling' }
 ] as const;
 export const workToolRegistration = (id: string) => WORK_TOOL_REGISTRY.find(tool => tool.id === id);
-export type WorkToolId = typeof WORK_TOOL_CATALOG[number]['id'] | typeof HISTORICAL_WORK_FILE_TOOLS[number]['id'];
+export type WorkToolId = typeof WORK_TOOL_CATALOG[number]['id'];
 export type WorkToolGroup = 'Inspect' | 'Discovery' | 'Edit' | 'Commands' | 'Repository' | 'Validation' | 'External';
 export interface WorkToolCatalogContext {
     locality: 'local' | 'hosted' | undefined;
@@ -75,8 +69,7 @@ export interface WorkToolCustomGroup { id: string; name: string; tools: string[]
 export interface WorkToolSelection {
     catalogRevision: number; projectUri: string; taskId: string; grantRevision: number;
     connectionId: string; modelId: string;
-    /** Current revision binds a new Start Work decision to its exact grant and mode. */
-    piVersion?: string; executionMode?: 'direct' | 'isolated'; grantId?: string;
+    piVersion: string; executionMode: 'direct' | 'isolated'; grantId: string;
     tools: { id: WorkToolId; schemaRevision: number; schemaHash?: string }[];
 }
 const ids = new Set<string>(WORK_TOOL_CATALOG.map(tool => tool.id));
@@ -95,9 +88,7 @@ export function resolveWorkTools(choice: WorkToolChoice, customGroups: readonly 
     for (const id of choice.deny) { selected.delete(id); requested.delete(id); }
     const unavailable: string[] = [];
     for (const id of unique([...requested, ...selected])) {
-        if (HISTORICAL_WORK_FILE_TOOLS.some(tool => tool.id === id))
-            unavailable.push(`${id}: previous Work file tool requires new review`);
-        else if (!ids.has(id)) unavailable.push(`${id}: unknown or changed tool`);
+        if (!ids.has(id)) unavailable.push(`${id}: unknown or changed tool`);
         else if (!commandsAvailable && (id === 'run_command' || id === 'read_command_output'))
             unavailable.push(`${id}: no approved task command`);
         else if (!validationAvailable && id === 'run_validation')
@@ -113,12 +104,14 @@ export function resolveWorkTools(choice: WorkToolChoice, customGroups: readonly 
         (externalAvailable || tool.group !== 'External') &&
         (tool.id !== 'read_command_output' || selected.has('run_command'))).map(tool => tool.id), unavailable };
 }
-export function makeWorkToolSelection(input: Omit<WorkToolSelection, 'catalogRevision' | 'tools' | 'piVersion'>,
+export function makeWorkToolSelection(input: Omit<WorkToolSelection,
+    'catalogRevision' | 'tools' | 'piVersion' | 'grantId' | 'executionMode'> &
+    Partial<Pick<WorkToolSelection, 'grantId' | 'executionMode'>>,
     toolIds: readonly WorkToolId[]): WorkToolSelection {
     if (!input.grantId || !['direct', 'isolated'].includes(input.executionMode ?? ''))
         throw new Error('New Work tool selection requires grant and execution mode');
     if (toolIds.some(id => !WORK_TOOL_CATALOG.some(tool => tool.id === id)))
-        throw new Error('Historical Work tool requires new review');
+        throw new Error('Unknown or changed Work tool');
     return parseWorkToolSelection({ ...input, catalogRevision: WORK_TOOL_CATALOG_REVISION,
         piVersion: WORK_PI_VERSION,
         tools: WORK_TOOL_CATALOG.filter(tool => toolIds.includes(tool.id)).map(tool =>
@@ -128,13 +121,10 @@ export function makeWorkToolSelection(input: Omit<WorkToolSelection, 'catalogRev
 export function parseWorkToolSelection(value: unknown): WorkToolSelection {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid Work tool selection');
     const x = value as Record<string, unknown>;
-    const current = x.catalogRevision === WORK_TOOL_CATALOG_REVISION;
-    const bound = current || x.catalogRevision === 4 || x.catalogRevision === 5;
-    if (Object.keys(x).sort().join(',') !== (bound ?
-        'catalogRevision,connectionId,executionMode,grantId,grantRevision,modelId,piVersion,projectUri,taskId,tools' :
-        'catalogRevision,connectionId,grantRevision,modelId,projectUri,taskId,tools') ||
-        ![1, 2, 3, 4, 5, WORK_TOOL_CATALOG_REVISION].includes(x.catalogRevision as number) ||
-        bound && (x.piVersion !== WORK_PI_VERSION ||
+    if (Object.keys(x).sort().join(',') !==
+        'catalogRevision,connectionId,executionMode,grantId,grantRevision,modelId,piVersion,projectUri,taskId,tools' ||
+        x.catalogRevision !== WORK_TOOL_CATALOG_REVISION ||
+        (x.piVersion !== WORK_PI_VERSION ||
             !['direct', 'isolated'].includes(x.executionMode as string) ||
             typeof x.grantId !== 'string' || !x.grantId) ||
         typeof x.projectUri !== 'string' || !x.projectUri.startsWith('file:///') ||
@@ -142,39 +132,29 @@ export function parseWorkToolSelection(value: unknown): WorkToolSelection {
         !Number.isSafeInteger(x.grantRevision) || (x.grantRevision as number) < 0 ||
         typeof x.connectionId !== 'string' || !x.connectionId ||
         typeof x.modelId !== 'string' || !x.modelId || !Array.isArray(x.tools) ||
-        x.tools.length > (bound ? WORK_TOOL_CATALOG.length : WORK_TOOL_CATALOG.length + HISTORICAL_WORK_FILE_TOOLS.length))
+        x.tools.length > WORK_TOOL_CATALOG.length)
         throw new Error('Invalid Work tool selection');
     const tools: WorkToolSelection['tools'] = [];
     for (const item of x.tools) {
         if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Invalid Work tool identity');
         const entry = item as Record<string, unknown>;
-        const definition = WORK_TOOL_CATALOG.find(tool => tool.id === entry.id) ??
-            (!bound ? HISTORICAL_WORK_FILE_TOOLS.find(tool => tool.id === entry.id) : undefined);
+        const definition = WORK_TOOL_CATALOG.find(tool => tool.id === entry.id);
         const registration = workToolRegistration(entry.id as string);
-        const historicalInspection = x.catalogRevision === 5 && entry.id === 'inspect_repository';
-        const expectedHash = historicalInspection ? 'e2860a6a7269aefdad8ba983e46b41480a3cab695d1360ee52bbc79d30b1aaa8' : registration?.schemaHash;
-        const expectedRevision = historicalInspection ? 1 : definition?.schemaRevision;
-        if (!definition || x.catalogRevision === 4 && ['inspect_repository', 'run_validation'].includes(String(entry.id)) ||
-            x.catalogRevision === 5 && entry.id === 'find' ||
-            Object.keys(entry).sort().join(',') !== (bound && registration ?
+        if (!definition || Object.keys(entry).sort().join(',') !== (registration ?
             'id,schemaHash,schemaRevision' : 'id,schemaRevision') ||
-            entry.schemaRevision !== expectedRevision ||
-            bound && (!registration && 'group' in definition && definition.group !== 'External' ||
-                registration && entry.schemaHash !== expectedHash ||
-                HISTORICAL_WORK_FILE_TOOLS.some(tool => tool.id === definition.id)) ||
-            tools.some(tool => tool.id === entry.id) ||
-            (x.catalogRevision !== 3 && !current && ['read', 'ls', 'write', 'edit'].includes(definition.id)))
+            entry.schemaRevision !== definition.schemaRevision ||
+            (!registration && definition.group !== 'External' ||
+                registration && entry.schemaHash !== registration.schemaHash) ||
+            tools.some(tool => tool.id === entry.id))
             throw new Error('Unknown or changed Work tool');
-        tools.push({ id: definition.id, schemaRevision: expectedRevision as number,
-            ...(bound && registration ? { schemaHash: expectedHash } : {}) });
+        tools.push({ id: definition.id, schemaRevision: definition.schemaRevision,
+            ...(registration ? { schemaHash: registration.schemaHash } : {}) });
     }
-    if (x.catalogRevision === 1 && tools.some(tool => tool.id === 'mcp_godot_server_info'))
-        throw new Error('External Work tool requires current catalog');
     if (tools.some(tool => tool.id === 'read_command_output') && !tools.some(tool => tool.id === 'run_command'))
         throw new Error('Work command output requires run_command');
     return { catalogRevision: x.catalogRevision as number, projectUri: x.projectUri,
         taskId: x.taskId, grantRevision: x.grantRevision as number,
         connectionId: x.connectionId, modelId: x.modelId,
-        ...(bound ? { piVersion: WORK_PI_VERSION, executionMode: x.executionMode as 'direct' | 'isolated',
-            grantId: x.grantId as string } : {}), tools };
+        piVersion: WORK_PI_VERSION, executionMode: x.executionMode as 'direct' | 'isolated',
+        grantId: x.grantId as string, tools };
 }

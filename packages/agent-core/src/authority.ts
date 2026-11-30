@@ -67,7 +67,7 @@ export function parseExecutionGrant(value: unknown): ExecutionGrant {
     const acceptedAt = timestamp(x.acceptedAt);
     const toolSelection = x.toolSelection === undefined ? undefined : parseWorkToolSelection(x.toolSelection);
     if (toolSelection && (toolSelection.taskId !== x.taskId || toolSelection.grantRevision !== x.revision ||
-        toolSelection.catalogRevision >= 4 && toolSelection.grantId !== x.id))
+        toolSelection.grantId !== x.id))
         throw new Error('Work tool selection does not match grant');
     let mcpObservation: WorkMCPObservationScope | undefined;
     if (x.mcpObservation !== undefined) {
@@ -96,7 +96,7 @@ export function parseExecutionGrant(value: unknown): ExecutionGrant {
         toolSelection?.connectionId !== mcpObservation.connectionId ||
         toolSelection.modelId !== mcpObservation.modelId))
         throw new Error('External Work selection has no matching reviewed scope');
-    if (mcpObservation && (toolSelection?.catalogRevision ?? 0) >= 2 && !externalSelected)
+    if (mcpObservation && !externalSelected)
         throw new Error('External Work scope was not selected');
     return freeze({ version: AGENT_SCHEMA_VERSION, id: id(x.id), revision: integer(x.revision),
         taskId: id(x.taskId), projectRoot: '.', acceptedAt,
