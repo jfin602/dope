@@ -1,0 +1,24 @@
+TASK: Correction 14 / P8 — Decide and remove redundant repository/validation tools
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed bounded source/authority T2 implementation. No automatic Work or live owner-project execution.
+
+VERSIONING
+- Required unchanged project version: `0.14.13`.
+- No product manifest/version, dependency, lockfile or Pi pin changes.
+
+PREFLIGHT
+Read P7 result, ADR 0060, actual repository-inspection.ts, candidate-validation.ts, adapter/worker/catalog, direct-work journal and relevant tests. Inspect safe shell read-only Git/Work-view capabilities and model-selected in-turn validation vs independent Dope-owned final validation.
+Recheck local HEAD, working tree, current product/Pi versions, source and prior qualification. Respect the owner's dirty/untracked files, existing security, no self-commit/reset/stash/clean; runner owns checkpoints for P1–P9. Earlier historical results remain bounded to their source.
+
+GOAL — FUNCTIONAL PARITY, NOT BLIND DELETION
+Audit `inspect_repository` operation by operation (`search`, `status`, `diff`), and `run_validation` (exact in-turn diagnostic target, snapshot proof). For each, either (A) prove a brokered native standard tool covers the same current capability, then remove the custom tool identity, parser, model description, UI registration, handlers and obsolete tests completely, or (B) retain one distinctly necessary **current** capability with precise description and tests showing why Pi Bash/read/grep cannot safely replace it yet. Do not call a retained unique capability a compatibility shim. Never expose private Git control to make `git status` run, never turn model-run tests into authoritative final validation, and never remove required independent final validation. Record an explicit evidence matrix and final effective tool catalog.
+
+VERIFY
+Run targeted repository-inspection/validation tests with Git-control/private/network canaries, read-only diff and source truth, missing/changed source, cancelled/failed in-turn tests, snapshot staleness, Direct live journal and Isolated held candidate. Confirm model prompt lists only actually available/unique tools; assert no duplicate behavior hidden in an unregistered extension. Report `qualification/P8-functional-parity.md`.
+
+EXIT / STOP
+T2 design+source boundary. PASS requires justified per-tool disposition and complete removal of any **retired** implementation. A unique safely required current tool may remain with specific proof. If a claimed replacement loses essential behavior, report NOT GREEN/BLOCKED; do not force a smaller catalog by weakening authority.
+Leave changes uncommitted. Write the named source-bound qualification report. End your response with exactly one `PHASE_VERDICT: PASS`, `PHASE_VERDICT: PARTIAL`, `PHASE_VERDICT: NOT GREEN` or `PHASE_VERDICT: BLOCKED` line. Return control to the runner; do not run the next prompt yourself.

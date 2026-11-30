@@ -1,0 +1,24 @@
+TASK: Correction 14 / P1 — Remove obsolete Work tool selection compatibility
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol Medium`.
+- Browser required: no.
+- Runner-managed focused T1 implementation. No automatic Work or live owner-project execution.
+
+VERSIONING
+- Required unchanged project version: `0.14.13`.
+- No product manifest/version, dependency, lockfile or Pi pin changes.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0060, the tool selection contract, stack README/assessment/plan. Inspect packages/agent-core/src/work-tool-selection.ts, packages/theia-extension/src/browser/work-tool-preferences.ts, work tool-selection tests and current Work controllers.
+Recheck local HEAD, working tree, current product/Pi versions, source and prior qualification. Respect the owner's dirty/untracked files, existing security, no self-commit/reset/stash/clean; runner owns checkpoints for P1–P9. Earlier historical results remain bounded to their source.
+
+GOAL — CURRENT-ONLY WORK SELECTION
+Remove `HISTORICAL_WORK_FILE_TOOLS`, parsing of catalog revisions 1–5 and old schema/hash exceptions, and historical compatibility types/branches. New Work selection must parse only the current attested contract (including exact grant, model, mode, source and chosen IDs) and safely reject unknown/retired entries. Remove preference revisions 1/2 migration, `legacyProjects`, `legacyDrafts` and related auto-repair. Unsupported previous alpha preferences should produce a clear non-destructive review/reset requirement; they must never silently grant tools, clear owner data or load as new selections. Keep current group-choice behavior temporarily until P3 replaces UI/selection semantics, without a historical alias path. Remove retired Work-only `edit_file` handling if no active consumer remains; do not delete active Chat `read_file/list_files` yet. Do not weaken the frozen per-call selected-tool broker check.
+
+VERIFY
+Target `test/unit/work-tool-selection.test.ts`, `test/unit/work-selection.test.ts` and relevant controller tests. Current IDs/revisions must still resolve; old IDs/revisions must fail closed without broker effects; switching project/task/model/grant/source must not grant tools. Search active Work code for old selection branches and record any active Chat references for P2. Changed-package builds only when importing `lib/`. Record exact results in `qualification/P1-work-selection.md`.
+
+EXIT / STOP
+PASS only after historical Work parsing and migration code is actually gone and current Work selection passes focused negatives. Any unexpected saved alpha state widening, silent migration or broken current grant is NOT GREEN/BLOCKED. No browser or broad aggregate.
+Leave changes uncommitted. Write the named source-bound qualification report. End your response with exactly one `PHASE_VERDICT: PASS`, `PHASE_VERDICT: PARTIAL`, `PHASE_VERDICT: NOT GREEN` or `PHASE_VERDICT: BLOCKED` line. Return control to the runner; do not run the next prompt yourself.

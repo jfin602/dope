@@ -1,0 +1,24 @@
+TASK: Correction 14 / P5 — Build one bounded Bash broker operation
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed bounded source/authority T2 implementation. No automatic Work or live owner-project execution.
+
+VERSIONING
+- Required unchanged project version: `0.14.13`.
+- No product manifest/version, dependency, lockfile or Pi pin changes.
+
+PREFLIGHT
+Read P4 feasibility and its exact sandbox canaries; review actual current local-tool-broker.ts, local-tool-contracts.ts, pi-work-execution.ts and candidate-validation.ts. Inspect current grant effect parser, Work source fingerprint and per-call transcript owner. Do not expose Bash to models in P5.
+Recheck local HEAD, working tree, current product/Pi versions, source and prior qualification. Respect the owner's dirty/untracked files, existing security, no self-commit/reset/stash/clean; runner owns checkpoints for P1–P9. Earlier historical results remain bounded to their source.
+
+GOAL — WHOLE-OPERATION PROCESS EXECUTION
+Implement the smallest Dope-owned current Bash operation that accepts the Pi SDK's confirmed command input shape after trusted registration mapping (not a homemade public schema). Make it execute through the existing sandbox, with read-only investigation and separately authorized disposable test/build views as P4 proved. Broker must recheck selected tool, grant effects, source/workspace identity, process class, and task/model bound selection; preserve no-canonical-write and private/network/Git-denial invariants. Return Pi-compatible bounded stdout/stderr, exit code, timeout, cancellation, truncation and one terminal receipt with correct code, without requiring a second model-facing output-fetch tool. If output cannot be provided in one Pi tool result, record the exact limitation and stop. Keep Dope's separate final validation unchanged.
+
+VERIFY
+Add direct unit tests for the brokered operation: approved shell positive, script child/subcommand denial, scratch-only builds, protected/private/network/Git writes denied, source drift, forged/unselected call, stale grant, timeout, aborted child, multi-byte truncation, no output loss or replay after crash. Run relevant sandbox/broker tests and only changed compiled packages. Report `qualification/P5-bash-broker.md`.
+
+EXIT / STOP
+T2 security seam. PASS only for completed, fenced operation with useful bounded Pi-compatible result and terminal receipt. Any unjournaled canonical write, broader effect, raw spawn fallback or ambiguous command effect is NOT GREEN/BLOCKED.
+Leave changes uncommitted. Write the named source-bound qualification report. End your response with exactly one `PHASE_VERDICT: PASS`, `PHASE_VERDICT: PARTIAL`, `PHASE_VERDICT: NOT GREEN` or `PHASE_VERDICT: BLOCKED` line. Return control to the runner; do not run the next prompt yourself.

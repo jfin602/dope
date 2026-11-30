@@ -1,0 +1,24 @@
+TASK: Correction 14 / P3 — Make Work groups horizontal display filters
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol Medium`.
+- Browser required: no.
+- Runner-managed focused T1 implementation. No automatic Work or live owner-project execution.
+
+VERSIONING
+- Required unchanged project version: `0.14.13`.
+- No product manifest/version, dependency, lockfile or Pi pin changes.
+
+PREFLIGHT
+Read P1/P2 verified reports, ADR 0016, ADR 0037, current selection design. Inspect packages/theia-extension/src/browser/chat-panel-widget.ts around renderWorkTools and its follow-up selector, dope.css, work-tool-preferences.ts, agent-run-controller.ts, phase-stack-controller.ts, work-selection-controller.ts and relevant UI tests.
+Recheck local HEAD, working tree, current product/Pi versions, source and prior qualification. Respect the owner's dirty/untracked files, existing security, no self-commit/reset/stash/clean; runner owns checkpoints for P1–P9. Earlier historical results remain bounded to their source.
+
+GOAL — FILTER-ONLY UI AND EXACT TOOL CHOICES
+Replace vertical group checkboxes with horizontally scrolling accessible tabs/segmented controls: `All` (default), Inspect, Discovery, Edit, Commands, Repository, Validation, External and applicable custom groups. Group switching only filters which tool rows are visible; it must never mutate selected IDs, implicit defaults, draft permissions or sealed grants. Tool rows keep single individually controlled selection; show compact selected count/effective list and concise unavailable details. No duplicated long warning on every row. Convert current group + allow/deny draft choice into one current explicit selection model (no backward-compatibility reader; unsupported alpha saved choice requires review/reset). A custom group is a display filter, not an authorization shortcut. Extract shared rendering/selection logic so New Work, WorkItem, phase stack, retry, resume and follow-up behave consistently. Use Theia/Dope theme tokens and accessible focus/keyboard/ARIA; small/narrow docked panels must remain operable.
+
+VERIFY
+Focused test/unit/agent-run-ui.test.ts, work-selection.test.ts and relevant widget tests. Assert All shows all entries, category shows only its own tools, switching categories never changes selected grants, checked state persists when filtering, unavailable tools remain uncallable, keyboard and narrow pane work, and custom groups do not silently grant new tools. No direct browser here; reserve live visual proof for P10. Report `qualification/P3-tool-filters.md`.
+
+EXIT / STOP
+PASS only with no filter permission side effect on any start/follow-up path and no obsolete group-as-grant branch. Cosmetic-only screenshots do not prove security. Stop on tool selection broadening or unstaged source conflicts.
+Leave changes uncommitted. Write the named source-bound qualification report. End your response with exactly one `PHASE_VERDICT: PASS`, `PHASE_VERDICT: PARTIAL`, `PHASE_VERDICT: NOT GREEN` or `PHASE_VERDICT: BLOCKED` line. Return control to the runner; do not run the next prompt yourself.

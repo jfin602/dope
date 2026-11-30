@@ -1,0 +1,24 @@
+TASK: Correction 14 / P6 — Register native Pi Bash with exact broker attestation
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed bounded source/authority T2 implementation. No automatic Work or live owner-project execution.
+
+VERSIONING
+- Required unchanged project version: `0.14.13`.
+- No product manifest/version, dependency, lockfile or Pi pin changes.
+
+PREFLIGHT
+Read P5 source-bound PASS, pinned installed Pi 1.4.0 exports and schemas, worker.mjs, pi-runtime-host.ts, pi-model-bridge.ts, pi-work-execution.ts, work-tool-selection.ts and affected Pi tests. Check current registry/hash revisions before changing them.
+Recheck local HEAD, working tree, current product/Pi versions, source and prior qualification. Respect the owner's dirty/untracked files, existing security, no self-commit/reset/stash/clean; runner owns checkpoints for P1–P9. Earlier historical results remain bounded to their source.
+
+GOAL — ONE NATIVE MODEL-FACING BASH TOOL
+Expose Bash under Pi's **maintained native name, parameter schema and result formatting** using the SDK seam confirmed at P4/P5, invoking exactly the Dope-controlled P5 whole operation. Attest package version/schema and do not register Pi's raw shell executor or any parallel unbrokered default. Add trusted `bash` eligibility only where the secure broker is actually available, update current catalog revision/checked schema hashes and honest availability display; exact selections must be reviewed anew after revision change. Provider sees only checked tools; broker independently rejects forged, stale, unselected, changed-schema or changed-model calls. Preserve all current Direct/Isolated modes, multi-call order, Work transcripts/History and command selected effects. Leave old `run_command` temporarily active until its tested replacement is removed by P7; it must not be a fallback for Bash denial.
+
+VERIFY
+Run focused real worker protocol/schema tests and Pi Work adapter/selection tests using synthetic tool calls through the actual worker/host/broker. Check schema bytes against the pinned SDK and prove one terminal receipt/model-visible result per call. Verify denied shell effects in both modes and frozen selection across retry/resume; compare a handful of read-only commands and one approved disposable test. Record `qualification/P6-native-bash.md`.
+
+EXIT / STOP
+T2 boundary. PASS requires current Pi-native Bash, no raw Pi executor and exact broker enforcement. If maintained SDK API cannot express P5 safe behavior without a different schema or bypass, return BLOCKED; never fake Pi parity.
+Leave changes uncommitted. Write the named source-bound qualification report. End your response with exactly one `PHASE_VERDICT: PASS`, `PHASE_VERDICT: PARTIAL`, `PHASE_VERDICT: NOT GREEN` or `PHASE_VERDICT: BLOCKED` line. Return control to the runner; do not run the next prompt yourself.

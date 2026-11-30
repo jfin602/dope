@@ -1,0 +1,24 @@
+TASK: Correction 14 / P2 — Normalize active Chat and Planning file tool identities
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed bounded source/authority T2 implementation. No automatic Work or live owner-project execution.
+
+VERSIONING
+- Required unchanged project version: `0.14.13`.
+- No product manifest/version, dependency, lockfile or Pi pin changes.
+
+PREFLIGHT
+Read actual P1 report, agentic Chat/Docs/prompt source routing and current worker/bridge/backend code. Inspect packages/pi-runtime/worker.mjs, packages/theia-extension/src/node/pi-model-bridge.ts, chat-backend.ts, chat-skills.ts, packages/chat/src/index.ts/activity.ts, packages/agent-core/src/node/local-tool-contracts.ts and their directly affected tests.
+Recheck local HEAD, working tree, current product/Pi versions, source and prior qualification. Respect the owner's dirty/untracked files, existing security, no self-commit/reset/stash/clean; runner owns checkpoints for P1–P9. Earlier historical results remain bounded to their source.
+
+GOAL — ONE ACTIVE CHAT TOOL CONTRACT
+Replace **active** Chat/Planning model-facing `read_file`/`list_files` with maintained Pi-compatible `read`/`ls` definitions, preserving guarded source-grounding, path/privacy rules, relevant page/coverage evidence and existing protected planning/Docs/Pi tool flows. Where Chat's old byte-offset/sourceHash contract differs from Pi's current line-oriented schema, perform truthful safe mapping/provenance internally or stop with an exact incompatibility report—no historical-name shim or raw filesystem bypass. Update worker descriptions/registration, host expected names, protected tool allowlists, transcript/event classifiers, Chat source references and tests so neither obsolete file tool name can execute. Remove now-dead Work-only `edit_file` recovery branches. Keep currently active `search_paths/search_text`, Chat read-only `run_command`, staged proposal and Roadmap tools unless genuinely superseded; alpha policy is not permission to delete supported features without replacement. Keep the SDK/worker schema attestation checks.
+
+VERIFY
+Run smallest Chat/Planning/Docs and real Pi worker tool-contract tests covering read and list, missing path, bounded output, source identity, protected/private denial, assessment coverage, proposal staging and saved tool receipts. Inspect tracked active TypeScript/JS/Chat skills for model-facing `read_file`, `list_files`, `edit_file` names and repair callers, excluding historical docs/qualification evidence. Build affected contracts/Chat/extension/worker outputs before tests that consume them. Report `qualification/P2-chat-tools.md`.
+
+EXIT / STOP
+This is a justified T2 crossing the native Pi and protected Chat grounding seam. PASS only if all supported active flows use one current model-facing contract and no obsolete file-name tool remains in active source. A broken coverage/source guard or required fallback alias is BLOCKED; do not continue into UI work.
+Leave changes uncommitted. Write the named source-bound qualification report. End your response with exactly one `PHASE_VERDICT: PASS`, `PHASE_VERDICT: PARTIAL`, `PHASE_VERDICT: NOT GREEN` or `PHASE_VERDICT: BLOCKED` line. Return control to the runner; do not run the next prompt yourself.

@@ -1,0 +1,26 @@
+TASK: Correction 14 / P10 — Independent real-model and connected-browser closeout
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: yes.
+- Independent manually initiated connected-browser and real-model T3 qualification; never run by phase runner.
+
+VERSIONING
+- Required unchanged project version: `0.14.13`.
+- No product manifest/version, dependency, lockfile or Pi pin changes.
+
+PREFLIGHT
+Before manual invocation read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0059/0060 and stack README/assessment/plan plus P1–P9 actual PASS reports. Verify local HEAD/dirty files, product Pi version, built frontend/backend/worker hashes and served bundle identity. No historical qualification is automatically inherited. If P9 is not PASS, report BLOCKED without a live product claim.
+Recheck local HEAD, working tree, current product/Pi versions, source and prior qualification. Respect the owner's dirty/untracked files, existing security, no self-commit/reset/stash/clean; runner owns checkpoints for P1–P9. Earlier historical results remain bounded to their source.
+
+GOAL — REAL DOPE WORK AND STANDALONE PI COMPARISON
+Use connected Dope browser and a ready local Pi model on **fresh disposable Git fixtures**, never the owner's persistent game/repository. Observe Prepare Work narrow and docked: horizontal All/category/custom filters change only visible tool rows; selected IDs survive filters, keyboard navigation, no accidental grant. Verify no old tool identities or irrelevant compatibility entries. Start one Direct task that performs native `read/ls/find`, standard brokered Bash (e.g. bounded `pwd`, `rg`, approved test/build) and `write/edit` through authorized operations, with actual editor live update, source/unsaved conflict and own safe journal/revert. Finish under correct source-bound final validation and saved Work/History receipts. Use a second clean fixture for Isolated held candidate Accept/Reject with no canonical effect before approval. Attempt one unselected command, protected private read, network/Git write and canonical shell write under the sandbox; record no effect/canary hashes.
+
+Run an equivalent **standalone Pi vs Dope** small local-model coding task with the same model, context, reasoning/generation settings, prompt and project basis; capture available request/schema bytes, token usage, model-visible outputs, number of tool calls/denial recovery, elapsed time and actual test success. If settings/request equivalence cannot be verified, mark comparative result GAP instead of declaring performance improvements. Inspect Chat protected Docs/assessment read behavior through the current names, native tool transcripts and saved History. Use P9 source tests for dangerous race/abort edges not safely induced live; don't conflate deterministic coverage and direct browser observation.
+
+VERIFY
+Write `qualification/P10-final-closeout.md` with exact HEAD/dirty status, product/Pi versions, all key built hashes, model/settings, selected grant/schema IDs, source/test/canary before-after hashes, actual screenshots and tool-result receipts, Direct/Isolated outcomes, existing remaining unique custom tools and why they remain, standalone comparison metrics, relevant tests and unknowns. Grade the alpha-cleanup, Chat naming, UI filters, Bash security, custom-tool retirement, independent validation and saved History separately PASS/FAIL/GAP/BLOCKED. Do not claim native Electron parity from a browser or build; note it as unobserved unless independently qualified.
+
+EXIT / STOP
+Mark **GREEN FOR THIS CORRECTION SCOPE** only if all required boundaries pass on one final source and the controlled native tool behavior is demonstrated. Otherwise record **NOT GREEN** with exact blockers, distinguishing source gaps from model failures. Owner-native Electron evidence requires independent observation and may remain a separately identified gap. No version/Gate/Phase promotion or automatic next task.
+Stop after independent closeout. No runner, automatic implementation, Roadmap/Gate award, self-commit or push.

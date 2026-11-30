@@ -1,0 +1,24 @@
+TASK: Correction 14 / P7 — Delete superseded command and output tools
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol Medium`.
+- Browser required: no.
+- Runner-managed focused T1 implementation. No automatic Work or live owner-project execution.
+
+VERSIONING
+- Required unchanged project version: `0.14.13`.
+- No product manifest/version, dependency, lockfile or Pi pin changes.
+
+PREFLIGHT
+Read P6 PASS, current work-tool catalog, worker, pi runtime host, adapter and broker, affected command tests and source docs. Ensure P6 has proven executable tests/builds, bounded results, output and cancellation under the same grant.
+Recheck local HEAD, working tree, current product/Pi versions, source and prior qualification. Respect the owner's dirty/untracked files, existing security, no self-commit/reset/stash/clean; runner owns checkpoints for P1–P9. Earlier historical results remain bounded to their source.
+
+GOAL — COMPLETE COMMAND TOOL RETIREMENT
+Delete model-facing `run_command` and `read_command_output` registration, schemas, worker adapters, dependency checks, prompt instructions, tool chooser rows, output-handle compatibility and unused protocol/parser/test branches. Migrate necessary *current* command tests to `bash` and preserve original grant restrictions through the new operation. Keep the current active Chat investigation command separate until it has an explicit approved replacement; do not casually delete an unrelated Chat behavior. If both contexts use the same obsolete model-facing identifier, normalize the active Chat call to a supported interface in this gate, with tests. No hidden fallback, alias or disabled dormant tool survives the finished correction. Remove old command warning text in active UI; catalog should list only current tools.
+
+VERIFY
+Search tracked active `packages/`, runtime/tests, prompt templates and current docs for obsolete command tool identities. Historical dated qualification artifacts can still mention them as records. Run focused process/selection/host tests, plus approved Node test/build proof via Bash and result persistence. Report `qualification/P7-command-retirement.md`.
+
+EXIT / STOP
+PASS only if the retired model-facing interfaces and their obsolete implementation are absent from active code and the replacement actually covers their needed function. No legacy output reader or event parser. Missing parity is BLOCKED rather than retaining a second command tool.
+Leave changes uncommitted. Write the named source-bound qualification report. End your response with exactly one `PHASE_VERDICT: PASS`, `PHASE_VERDICT: PARTIAL`, `PHASE_VERDICT: NOT GREEN` or `PHASE_VERDICT: BLOCKED` line. Return control to the runner; do not run the next prompt yourself.

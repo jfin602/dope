@@ -1,0 +1,24 @@
+TASK: Correction 14 / P9 — Qualify final-source integrated cleanup and security
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed bounded source/authority T2 implementation. No automatic Work or live owner-project execution.
+
+VERSIONING
+- Required unchanged project version: `0.14.13`.
+- No product manifest/version, dependency, lockfile or Pi pin changes.
+
+PREFLIGHT
+Read P1–P8 source-bound PASS reports; collect actual HEAD, dirty tree, changed source and current Pi SDK. Confirm all required source integration is complete before running wider checks. Inspect current workflow, the README acceptance matrix, selection/Chat/Bash/runtime tests and active docs.
+Recheck local HEAD, working tree, current product/Pi versions, source and prior qualification. Respect the owner's dirty/untracked files, existing security, no self-commit/reset/stash/clean; runner owns checkpoints for P1–P9. Earlier historical results remain bounded to their source.
+
+GOAL — CROSS-SURFACE SECURITY AND DEAD-CODE GATE
+Audit tracked active packages, tools, templates, browser UI and current instruction docs for retired Work revision readers, old file tool identities, command wrappers, compatibility fallbacks, stale schemas, unused tests and dual authorization. Do **not** consider a no-longer-registered but still executable adapter removed. Verify the new choices/filters cannot change grant permission and current old alpha state rejects non-destructively. Verify trusted Pi version/schema, user-selected tools, broker effect denial, canonical Direct journal/revert, Isolated candidate promotion, work-session persistence/History and independent validation are retained. Do not erase historical NOT GREEN evidence; source-bound docs need a concise current-state reconciliation only.
+
+VERIFY
+Run one coherent cross-package focused suite with tests for work-tool-selection, agent-run UI/work-selection, Pi host/worker/Chat file tools, broker/sandbox, repository inspection/validation, Direct/Isolated runtime, Work History. Build changed compiled packages once in order; run one affected integrated check (full `npm run check` only if necessary to assess the cross-package risk) without repeating nested scripts. Source grep should distinguish active code from dated reports. Record exact commands, hashes, observed PASS/FAIL/GAP and unresolved risks in `qualification/P9-integrated.md`.
+
+EXIT / STOP
+T2 integration. PASS only on one coherent tested product source with no obsolete executable compatibility branch, correct selection and safety. A checkpoint commit, tests against stale `lib/`, unsupported shell or unresolved auth bypass is NOT GREEN; stop before manual P10.
+Leave changes uncommitted. Write the named source-bound qualification report. End your response with exactly one `PHASE_VERDICT: PASS`, `PHASE_VERDICT: PARTIAL`, `PHASE_VERDICT: NOT GREEN` or `PHASE_VERDICT: BLOCKED` line. Return control to the runner; do not run the next prompt yourself.
