@@ -303,7 +303,7 @@ test('saved direct candidate resumes in a new run with fresh grant and immutable
     const documentRead = { path: 'docs/workflow.md', question: 'recovery rule',
         sourceHash: 'a'.repeat(64), contentHash: createHash('sha256').update(documentBytes).digest('hex'),
         offset: 0, endOffset: Math.min(128, documentBytes.length), fileBytes: documentBytes.length };
-    f.adapter.onEvent?.({ kind: 'work-observation', toolId: 'pi-1', toolName: 'read_file',
+    f.adapter.onEvent?.({ kind: 'work-observation', toolId: 'pi-1', toolName: 'read',
         phase: 'completed', brokerInvoked: true, detail: JSON.stringify({ document: {
             ...documentRead, read: true, clipped: false } }) });
     const original = await readFile(join(f.root, 'README.md'));

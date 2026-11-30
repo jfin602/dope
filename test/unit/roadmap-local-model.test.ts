@@ -20,10 +20,10 @@ test('strict Planning buffers JSON while forwarding genuine activity before vali
     const output = JSON.stringify({ type: 'no-action', message: 'The Gate remains unchanged.' });
     const result = await localPlanningJson(async function* () {
         yield { type: 'activity', kind: 'thinking', text: 'Checking source' };
-        yield { type: 'activity', kind: 'tool', text: 'read_file: completed · ROADMAP.md' };
+        yield { type: 'activity', kind: 'tool', text: 'read: completed · ROADMAP.md' };
         yield { type: 'delta', text: output.slice(0, 20) };
         yield { type: 'delta', text: output.slice(20) };
-        assert.deepEqual(seen, ['thinking:Checking source', 'tool:read_file: completed · ROADMAP.md']);
+        assert.deepEqual(seen, ['thinking:Checking source', 'tool:read: completed · ROADMAP.md']);
         yield complete(output);
     }, new AbortController().signal, 4096, 'gate', true, {
         onActivity: (kind, text) => seen.push(`${kind}:${text}`)
@@ -123,7 +123,7 @@ test('an explicitly read-only schema-two question can show bounded plain prose a
 });
 
 test('plain Gate questions stay read-only and text mutation envelopes cannot stage a proposal', async () => {
-    const readRequest = 'Read ROADMAP.md using read_file once. What is the exact Gate G1 heading? Answer only; do not edit files.';
+    const readRequest = 'Read ROADMAP.md using read once. What is the exact Gate G1 heading? Answer only; do not edit files.';
     const prose = 'The exact Gate G1 heading is: Release readiness.';
     assert.equal(allowsPlainGateAnswer(readRequest), true);
     assert.equal(allowsPlainGateAnswer('What is the exact Gate G1 heading?'), true);

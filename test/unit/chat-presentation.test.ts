@@ -291,18 +291,18 @@ test('committed final stream is absent from reasoning while cancellation keeps p
 test('reasoning keeps Markdown and line breaks around one tool call at its recorded position', () => {
     const events = [
         { sequence: 1, kind: 'thinking' as const, text: 'First line\n**bold text**\n\n' },
-        { sequence: 2, kind: 'tool' as const, text: 'read_file: running · src/counter.js' },
-        { sequence: 3, kind: 'tool' as const, text: 'read_file: completed · src/counter.js' },
+        { sequence: 2, kind: 'tool' as const, text: 'read: running · src/counter.js' },
+        { sequence: 3, kind: 'tool' as const, text: 'read: completed · src/counter.js' },
         { sequence: 4, kind: 'thinking' as const, text: 'After the call\n- first item\n- second item' },
     ];
     const result = chatStreamingActivityPresentation(events)!;
     assert.deepEqual(result.parts, [
         { kind: 'thinking', text: 'First line\n**bold text**\n\n' },
-        { kind: 'tool', name: 'read_file', status: 'completed', path: 'src/counter.js' },
+        { kind: 'tool', name: 'read', status: 'completed', path: 'src/counter.js' },
         { kind: 'thinking', text: 'After the call\n- first item\n- second item' },
     ]);
     assert.equal(chatToolCallLabel(result.parts[1] as Extract<typeof result.parts[number], { kind: 'tool' }>),
-        'read_file · src/counter.js · completed');
+        'read · src/counter.js · completed');
     assert.match(renderUntrustedMessageHtml(result.parts[0].text), /<strong>bold text<\/strong>/);
     assert.match(renderUntrustedMessageHtml(result.parts[2].text), /<li>first item<\/li>/);
 });

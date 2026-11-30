@@ -104,8 +104,8 @@ test('sanitized Pi failure stage and last acknowledged tool survive Chat restart
     const toolFailure = { stage: 'tool_reply_delivery_failed', requestId: 3, toolId: 8,
       toolName: 'search_text', brokerResultAcknowledged: false,
       failureOrigin: 'tool_budget' as const, toolStarts: 17, toolAcknowledgements: 16,
-      failedToolStart: { ordinal: 17, toolName: 'read_file' },
-      lastConfirmed: { requestId: 3, toolId: 7, toolName: 'read_file', outcome: 'completed' } };
+      failedToolStart: { ordinal: 17, toolName: 'read' },
+      lastConfirmed: { requestId: 3, toolId: 7, toolName: 'read', outcome: 'completed' } };
     state = await repo.mutate(root, state.revision, { type: 'finish-assistant', chatId,
       messageId, outcome: 'failed', content: '', failure: 'Pi tool transport stopped.',
       failureCode: 'tool_reply_delivery_failed', toolFailure }, lease.token);

@@ -47,7 +47,6 @@ import { assertPromptDraftNameAvailable, directStackCommand, directStackDiscussi
 import { PromptDraftStore } from './prompt-draft-store';
 import { IncrementalAssessment } from './incremental-assessment';
 import { IncrementalPlan } from './incremental-plan';
-import { AssessmentReadReceipts } from './assessment-read-receipts';
 import { capturePromptSourceEvidence, validatePromptStackProposal } from './prompt-stack-proposal';
 import { PlanningStackPublication } from './planning-stack-publication';
 import { IncrementalProposalController, type ProposalHandoff } from './incremental-proposal-controller';
@@ -2188,7 +2187,7 @@ export class ChatBackend implements ChatService {
         const discoveryPrompt = discovery ? `\nVerified local discovery: ${discovery.enumerated} documents enumerated, ` +
             `${discovery.searched} searched. Candidate paths and section byte offsets (search is not a model read): ` +
             JSON.stringify(discovery.candidates) + `\nOmissions: ${JSON.stringify(discovery.omitted)}. ` +
-            'Keep the original task and acceptance criteria. Use read_file on relevant CURRENT documents: offset 0 first, then each relevant section offset shown above (including late sections); maxBytes 4096. A later offset is pinned to the first page sourceHash in this turn. Search metadata is not source evidence. ' +
+            'Keep the original task and acceptance criteria. Use read on relevant CURRENT documents: start at line 1, then continue with nextLine until relevant source is covered. Search byte offsets are discovery hints, not read arguments or source evidence. ' +
             'For an existing file call proposal_stage_document with path, operation:replace, before:one short exact uniquely broker-read excerpt, after:replacement text, complete:true. Dope binds the verified full-file hash; do not supply hashes or counters. For a new file use operation:create and chunk:new text; repeat with the same path as needed, setting complete:true on its last chunk. proposal_status summarizes progress. After every requested target is complete, call proposal_finish with a short factual finalMessage. Do not claim application. Finish checks requested coverage and actual reads.' : '';
         const revisionPrompt = revisionProposal ? `\nRevise the selected pending documentation proposal through proposal_stage_document. The saved candidate is the starting point; omitted proposed targets are preserved. For a saved target, use operation:replace with a short exact unique excerpt in the saved after text; Dope binds its afterHash. To discard a saved target, use operation:remove with complete:true. Keep unrelated proposed bytes. Do not output a final changes JSON packet. Saved proposal: ` + JSON.stringify({ id: revisionProposal.id, revision: revisionTarget!.revision,
             targets: revisionProposal.targets.map(({ path, after, afterHash }) => ({ path, after, afterHash })) }) : '';
@@ -2477,11 +2476,6 @@ export class ChatBackend implements ChatService {
         };
         const protectedAssessment = promptStage?.stage === 'prompt-ass';
         const protectedPlan = promptStage?.stage === 'prompt-plan';
-        const readExecutionId = randomUUID();
-        // Read receipts prove cited bytes and bind any later page to the active execution.
-        const assessmentReadReceipts = protectedAssessment ? new AssessmentReadReceipts({
-            root, projectHandle: request.projectHandle, chatId: key, turnId: readExecutionId,
-            leaseToken: request.leaseToken, ownerId: this.leases.get(key)!.ownerId }) : undefined;
         let proposalController: IncrementalProposalController | undefined;
         let planController: IncrementalPlan | undefined;
         let finishedPlan: { record: PlanRecord; saved: import('./prompt-draft-store').StoredPromptDraft } | undefined;
@@ -2579,7 +2573,7 @@ export class ChatBackend implements ChatService {
                         planToolFailure = `${code}: ${message.slice(0, 240)}`;
                         return JSON.stringify({ code, reason: message.slice(0, 300),
                             recovery: code === 'PLAN_UNSUPPORTED_SOURCE' ?
-                                'Read the cited source with read_file and quote an exact unique substring' :
+                                'Read the cited source with read and quote an exact unique substring' :
                                 code === 'PLAN_INCOMPLETE' ? 'Call plan_status for the next missing record' :
                                 'Correct the bounded submission or start a new authorized Planning turn' });
                     } finally {
@@ -2696,7 +2690,7 @@ export class ChatBackend implements ChatService {
                         return JSON.stringify({ code, field: name === 'assessment_stage' ?
                             property ?? 'wireframe' : name, reason, expectedShape: name === 'assessment_stage' ?
                             '{objective,rationale,work:[{title,objective,boundary,dependsOn?:number[]}],closeout:{title,objective,manualReason},constraints?,deferrals?,sourceClaims?}' : '{}',
-                            recovery: code === 'ASSESSMENT_SOURCE_COVERAGE' ? 'Use assessment_status, then read_file' :
+                            recovery: code === 'ASSESSMENT_SOURCE_COVERAGE' ? 'Use assessment_status, then read' :
                                 code === 'ASSESSMENT_CATEGORY_INCOMPLETE' ? ready?.nextAction ??
                                     'Use assessment_status and complete the listed missing categories' :
                                 code === 'ASSESSMENT_TIERS' ? ready?.nextAction ??
@@ -2922,7 +2916,7 @@ export class ChatBackend implements ChatService {
                 }
                 const toolName = name as NonNullable<ChatAssistantMessage['execution']['toolEvents']>[number]['name'];
                 const field = name === 'run_command' ? 'command' :
-                    name === 'read_file' || name === 'list_files' ? 'path' : 'query';
+                    name === 'read' || name === 'ls' ? 'path' : 'query';
                 const detailValue = args && typeof args === 'object' && !Array.isArray(args) ?
                     (args as Record<string, unknown>)[field] : undefined;
                 const detail = typeof detailValue === 'string' && Buffer.byteLength(detailValue, 'utf8') <= 2048 &&
@@ -2930,12 +2924,12 @@ export class ChatBackend implements ChatService {
                     `${name}(${JSON.stringify({ [field]: detailValue })})` : undefined;
                 const target = detail && typeof detailValue === 'string' ?
                     detailValue.replace(/\s+/gu, ' ').trim().slice(0, 160) : undefined;
-                const activityPath = name === 'read_file' || name === 'list_files' ?
+                const activityPath = name === 'read' || name === 'ls' ?
                     safeChatToolPath(detailValue) : undefined;
                 const notify = (status: 'running' | 'completed' | 'failed' | 'denied', truncated?: boolean) => {
-                    if (['read_file', 'list_files', 'search_paths', 'search_text', 'run_command'].includes(name))
+                    if (['read', 'ls', 'search_paths', 'search_text', 'run_command'].includes(name))
                         recordActivity('tool', `${name}: ${status}${activityPath ? ` · ${activityPath}` : ''}`);
-                    if (!this.handle || !assistant || !['read_file', 'list_files', 'search_paths',
+                    if (!this.handle || !assistant || !['read', 'ls', 'search_paths',
                         'search_text', 'run_command'].includes(name)) return;
                     try { this.client.notifyChatEvent({ projectHandle: this.handle, kind: 'tool-progress',
                         chatId: key, messageId: assistant.id, name: toolName, status, truncated, detail, target }); }
@@ -3018,111 +3012,58 @@ export class ChatBackend implements ChatService {
                         approval: 'granted', ...(!result.executed ? { code: 'AUTHORITY_DENIED', stage: 'broker' } : {}) });
                     return bounded;
                 }
-                const allowed = ['read_file', 'list_files', 'search_paths', 'search_text'] as const;
+                const allowed = ['read', 'ls', 'search_paths', 'search_text'] as const;
                 if (!allowed.includes(name as typeof allowed[number]) || !args || typeof args !== 'object' ||
                     Array.isArray(args)) throw new Error('Project discovery tool denied');
-                const field = name === 'read_file' || name === 'list_files' ? 'path' : 'query';
+                const field = name === 'read' || name === 'ls' ? 'path' : 'query';
                 const record = args as Record<string, unknown>;
                 const keys = Object.keys(record);
-                // Every model-facing file read is an exact, hash-bound page. A path-only
-                // read must not fall back to a clipped prefix with no continuation.
-                const rangeRead = name === 'read_file';
-                if (typeof record[field] !== 'string' || keys.some(key => !(rangeRead ?
-                    ['path', 'offset', 'maxBytes', 'expectedSourceHash',
-                        ...(protectedAssessment ? ['continue'] : [])] :
-                    [field, 'offset', 'maxBytes', 'expectedResultHash']).includes(key))) {
-                    if (name === 'read_file') {
-                        toolEvents.push({ name, status: 'failed', truncated: false, code: 'INVALID_ARGUMENTS',
-                            stage: 'argument-validation', brokerExecuted: false });
-                        return 'INVALID_ARGUMENTS: Use a relative path and supported page arguments.';
-                    }
-                    throw new Error('Project discovery arguments denied');
-                }
                 const toolName = name as typeof allowed[number];
-                const rangeMeta = { ...(record.offset === undefined ? { offset: 0 } :
-                    Number.isSafeInteger(record.offset) && (record.offset as number) >= 0 ?
-                        { offset: record.offset as number } : {}),
-                    ...(record.maxBytes === undefined ? { pageSize: 4096 } :
-                        Number.isSafeInteger(record.maxBytes) && (record.maxBytes as number) >= 0 ?
-                            { pageSize: record.maxBytes as number } : {}),
-                    sourceHashSupplied: record.expectedSourceHash !== undefined };
+                const rangeRead = name === 'read';
+                if ((rangeRead && (typeof record.path !== 'string' ||
+                    keys.some(key => !['path', 'offset', 'limit'].includes(key)))) ||
+                    (name === 'ls' && (record.path !== undefined && typeof record.path !== 'string' ||
+                    keys.some(key => !['path', 'limit'].includes(key)))) ||
+                    (!rangeRead && name !== 'ls' && (typeof record[field] !== 'string' ||
+                    keys.some(key => ![field, 'offset', 'maxBytes', 'expectedResultHash'].includes(key))))) {
+                    toolEvents.push({ name: toolName, status: 'failed', truncated: false, code: 'INVALID_ARGUMENTS',
+                        stage: 'argument-validation', brokerExecuted: false });
+                    return 'INVALID_ARGUMENTS: Use this tool schema and an eligible project-relative path.';
+                }
+                const rangeMeta = { offset: record.offset as number | undefined,
+                    pageSize: 4096, sourceHashSupplied: false };
                 try {
                     if (rangeRead) {
-                        // Reject malformed or mixed continuation modes before looking up any
-                        // protected coverage or receipt identity.
-                        const argumentInvalid = !Number.isSafeInteger(record.offset ?? 0) ||
-                            (record.offset as number ?? 0) < 0 ?
-                            ['INVALID_OFFSET', 'Use a nonnegative UTF-8 byte offset.'] :
-                            !Number.isSafeInteger(record.maxBytes ?? 4096) ||
-                            (record.maxBytes as number ?? 4096) < 1 ||
-                            (record.maxBytes as number ?? 4096) > 4096 ?
-                            ['INVALID_PAGE_SIZE', 'Use a page size from 1 to 4096 bytes.'] :
-                            record.continue !== undefined && (record.continue !== true ||
-                            record.offset !== undefined || record.expectedSourceHash !== undefined) ?
-                            ['INVALID_ARGUMENTS', 'Use continue:true with path and optional maxBytes only.'] :
-                            record.expectedSourceHash !== undefined &&
-                            (typeof record.expectedSourceHash !== 'string' ||
-                            !/^[a-f0-9]{64}$/u.test(record.expectedSourceHash)) ?
-                            ['INVALID_SOURCE_IDENTITY', 'Use the sourceHash returned by the first page.'] :
-                            undefined;
-                        if (argumentInvalid) {
+                        const lineOffset = record.offset ?? 1, limit = record.limit ?? 2000;
+                        if (!Number.isSafeInteger(lineOffset) || (lineOffset as number) < 1 ||
+                            !Number.isSafeInteger(limit) || (limit as number) < 1 || (limit as number) > 2000) {
                             toolEvents.push({ name: toolName, status: 'failed', truncated: false,
-                                code: argumentInvalid[0] as 'INVALID_OFFSET', stage: 'argument-validation',
-                                brokerExecuted: false, ...rangeMeta });
-                            return `${argumentInvalid[0]}: ${argumentInvalid[1]}`;
+                                code: 'INVALID_OFFSET', stage: 'argument-validation', brokerExecuted: false });
+                            return 'INVALID_OFFSET: offset is a 1-indexed line; limit is 1–2000 lines.';
                         }
                         const expectedPage = protectedAssessment ?
                             (await assessmentController!.status()).required.find(item =>
                                 item.path === record.path) : undefined;
-                        const activeRead = this.turns.get(key)?.abort === abort &&
-                            this.leases.get(key)?.token === request.leaseToken && !abort.signal.aborted &&
-                            !signal?.aborted && this.active(request.projectHandle) === root;
-                        const trustedNext = protectedAssessment &&
-                            (record.continue === true || (record.offset as number ?? 0) > 0 &&
-                                record.expectedSourceHash === undefined) ?
-                            assessmentReadReceipts!.next(record.path as string,
-                                expectedPage, { root, projectHandle: request.projectHandle,
-                                    chatId: key, turnId: readExecutionId, leaseToken: request.leaseToken,
-                                    ownerId: this.leases.get(key)?.ownerId ?? '' }, Date.now(), activeRead) : undefined;
-                        const offset = record.continue === true ? trustedNext?.offset :
-                            (record.offset as number | undefined) ?? 0;
-                        const brokerHash = trustedNext?.sourceHash;
-                        const invalid = protectedAssessment && record.continue === true && expectedPage?.coveredBytes &&
-                            expectedPage.nextOffset === null ?
-                            ['INVALID_OFFSET', 'This Assessment file is already fully read.'] :
-                            protectedAssessment && record.continue === true && !trustedNext ?
-                            ['SOURCE_IDENTITY_REQUIRED', 'Read the first page in this active Assessment execution.'] :
-                            protectedAssessment && (record.offset as number ?? 0) > 0 &&
-                            expectedPage?.coveredBytes && record.offset !== expectedPage.nextOffset ?
-                            ['INVALID_OFFSET', `Expected nextOffset ${expectedPage.nextOffset}; received ${record.offset}.`] :
-                            (record.offset as number ?? 0) > 0 && !record.expectedSourceHash && !brokerHash &&
-                            !(docsReview && documentationHashes.has(record.path as string)) ?
-                            ['SOURCE_IDENTITY_REQUIRED', 'Start at offset 0 in this execution, then continue from the verified page.'] :
-                            expectedPage && (record.offset as number ?? 0) > 0 && !expectedPage.coveredBytes ?
-                            ['INVALID_OFFSET', 'Read offset 0 successfully before continuing this Assessment file.'] :
-                            expectedPage && (record.continue === true || (record.offset as number ?? 0) > 0) &&
-                            (record.expectedSourceHash ?? brokerHash) !== expectedPage.expectedSourceHash ?
-                            ['STALE_SOURCE', 'Use the exact sourceHash from the last verified read; current file identity is rechecked.'] :
-                            undefined;
-                        if (invalid) {
-                            toolEvents.push({ name: toolName, status: 'failed', truncated: false,
-                                code: invalid[0] as 'INVALID_OFFSET', stage: 'argument-validation',
-                                brokerExecuted: false, ...rangeMeta });
-                            return `${invalid[0]}: ${invalid[1]}`;
-                        }
-                        const page = await this.grounder!.readFileRange(root, record.path as string,
-                            offset!,
-                            record.maxBytes === undefined ? 4096 : record.maxBytes as number,
-                            (record.expectedSourceHash as string | undefined) ?? brokerHash ??
-                                (docsReview ? documentationHashes.get(record.path as string) : undefined));
+                        const expectedHash = expectedPage?.coveredBytes ? expectedPage.expectedSourceHash :
+                            docsReview ? documentationHashes.get(record.path as string) : undefined;
+                        const page = await this.grounder!.readFileLines(root, record.path as string,
+                            lineOffset as number, limit as number, expectedHash);
                         if (signal?.aborted || abort.signal.aborted ||
                             this.turns.get(key)?.abort !== abort ||
                             this.leases.get(key)?.token !== request.leaseToken ||
                             this.active(request.projectHandle) !== root)
                             throw new Error('Project discovery cancelled');
-                        const payload = JSON.stringify(page);
-                        const payloadBytes = Buffer.byteLength(payload, 'utf8');
-                        if (payloadBytes > 8000) throw new Error('Project discovery output limit reached');
+                        if (expectedPage?.coveredBytes && page.offset !== expectedPage.nextOffset) {
+                            toolEvents.push({ name: toolName, status: 'failed', truncated: false,
+                                code: 'INVALID_OFFSET', stage: 'argument-validation', brokerExecuted: true });
+                            return 'INVALID_OFFSET: Continue from the nextLine in the last verified read.';
+                        }
+                        const payload = JSON.stringify({ path: page.path, lineOffset: page.lineOffset,
+                            nextLine: page.nextLine, startByte: page.offset, endByte: page.endOffset,
+                            fileBytes: page.fileBytes, text: page.text, truncated: page.truncated,
+                            sourceHash: page.sourceHash });
+                        if (Buffer.byteLength(payload, 'utf8') > 8000)
+                            throw new Error('Project discovery output limit reached');
                         if (docsReview) {
                             documentationHashes.set(page.path, page.sourceHash);
                             documentationPages.push(page);
@@ -3135,13 +3076,11 @@ export class ChatBackend implements ChatService {
                             contentHash: createHash('sha256').update(page.text).digest('hex'),
                             sourceHash: page.sourceHash });
                         if (promptStage?.stage === 'prompt-ass' || promptStage?.stage === 'prompt-plan')
-                            assessmentReads.push({ path: page.path,
-                            start: page.offset, end: page.endOffset, sourceHash: page.sourceHash,
-                            text: page.text });
+                            assessmentReads.push({ path: page.path, start: page.offset, end: page.endOffset,
+                                sourceHash: page.sourceHash, text: page.text });
                         const assessmentReadProgress = protectedAssessment ?
                             await assessmentController!.readPage(page) : undefined;
                         if (assessmentReadProgress === 'complete') assessmentFailureStreak = 0;
-                        if (protectedAssessment) assessmentReadReceipts!.record(page);
                         toolEvents.push({ name: toolName, status: 'completed', truncated: page.truncated,
                             stage: 'broker', brokerExecuted: true, ...rangeMeta,
                             ...(protectedAssessment ? { assessmentOutcome: assessmentReadProgress === 'complete' ?
@@ -3150,16 +3089,35 @@ export class ChatBackend implements ChatService {
                             offset: page.offset, endOffset: page.endOffset });
                         return payload;
                     }
-                    const result = name === 'read_file' ? await this.grounder!.readFile(root, record.path as string) :
-                        name === 'list_files' ? await this.grounder!.listDirectory(root, record.path as string) :
-                        name === 'search_paths' ? await this.grounder!.searchPaths(root, record.query as string) :
+                    if (name === 'ls') {
+                        const path = record.path as string | undefined ?? '.';
+                        const limit = record.limit ?? 30;
+                        if (!Number.isSafeInteger(limit) || (limit as number) < 1 || (limit as number) > 100) {
+                            toolEvents.push({ name: toolName, status: 'failed', truncated: false,
+                                code: 'INVALID_ARGUMENTS', stage: 'argument-validation', brokerExecuted: false });
+                            return 'INVALID_ARGUMENTS: limit must be 1–100 entries.';
+                        }
+                        const result = await this.grounder!.listDirectory(root, path,
+                            Math.min(limit as number, 30));
+                        if (signal?.aborted || this.active(request.projectHandle) !== root)
+                            throw new Error('Project discovery cancelled');
+                        const block = result.blocks[0];
+                        const truncated = result.diagnostics.some(item => item.kind === 'truncated');
+                        const payload = JSON.stringify({ source: block.ref.id, kind: 'directory',
+                            contentHash: block.ref.contentHash, truncated, text: block.text,
+                            ...(truncated ? { nextAction: 'Narrow the directory or use search_paths; listing is incomplete.' } : {}) });
+                        if (Buffer.byteLength(payload, 'utf8') > 12_000)
+                            throw new Error('Project discovery output limit reached');
+                        sourceRefs.push({ ...block.ref, origin: 'tool' });
+                        toolEvents.push({ name: toolName, status: 'completed', truncated,
+                            stage: 'broker', brokerExecuted: true });
+                        return payload;
+                    }
+                    const result = name === 'search_paths' ? await this.grounder!.searchPaths(root, record.query as string) :
                         await this.grounder!.searchText(root, record.query as string);
                     if (signal?.aborted || this.active(request.projectHandle) !== root) throw new Error('Project discovery cancelled');
                     const block = result.blocks[0];
                     if (!block) throw new Error('Project discovery output limit reached');
-                    if (protectedAssessment && name === 'read_file' &&
-                        result.diagnostics.some(item => item.kind === 'unavailable'))
-                        await assessmentController!.blockedRead(record.path as string, 'MISSING_OR_UNAVAILABLE');
                     const invalidResultPage = (message: string) => {
                         toolEvents.push({ name: toolName, status: 'failed', truncated: false,
                             stage: 'broker', brokerExecuted: true });
@@ -3198,32 +3156,26 @@ export class ChatBackend implements ChatService {
                             'Continue with nextOffset and expectedResultHash; read files separately for source coverage.' :
                             'Narrow the directory or search query; read files separately for source coverage.' } : {}) });
                     if (Buffer.byteLength(payload, 'utf8') > 12_000)
-                        return invalidResultPage('OUTPUT_FRAME_LIMIT: Listing or search receipt is too large. Narrow the directory or query; read source through read_file pages.');
+                        return invalidResultPage('OUTPUT_FRAME_LIMIT: Listing or search receipt is too large. Narrow the directory or query; read source through read pages.');
                     sourceRefs.push({ ...block.ref, origin: 'tool', includedBytes: Buffer.byteLength(excerpt),
-                        ...(name === 'read_file' && !result.diagnostics.some(item => item.kind === 'unavailable') ?
-                            { start: 0, end: Buffer.byteLength(excerpt, 'utf8') } : {}),
                         estimatedTokens: Math.ceil(Buffer.byteLength(excerpt) / 3) + 4,
                         contentHash: createHash('sha256').update(excerpt).digest('hex') });
-                    if (promptStage?.stage === 'prompt-ass' && name === 'read_file' &&
-                        block.ref.sourceHash && excerpt)
-                        assessmentReads.push({ path: block.ref.id, start: 0,
-                            end: Buffer.byteLength(excerpt, 'utf8'), sourceHash: block.ref.sourceHash,
-                            text: excerpt });
                     toolEvents.push({ name: toolName, status: 'completed', truncated,
                         stage: 'broker', brokerExecuted: true });
                     return payload;
                 } catch (error) {
                     const message = error instanceof Error ? error.message : '';
                     const code = message === 'Project discovery output limit reached' ||
-                        message === 'File page cannot fit output budget' ? 'OUTPUT_BUDGET' :
+                        message === 'File page cannot fit output budget' ||
+                        message === 'Line exceeds bounded Chat output' ? 'OUTPUT_BUDGET' :
                         message === 'Stale file continuation' || message === 'Project file changed during read' ?
                         'STALE_SOURCE' : message === 'Invalid file range' ||
-                        message === 'Offset splits UTF-8 character' ? 'INVALID_OFFSET' :
+                        message === 'Offset splits UTF-8 character' || message === 'Invalid line range' ? 'INVALID_OFFSET' :
                         message === 'Unsafe project-relative path' ? 'UNSAFE_PATH' :
-                        (error as NodeJS.ErrnoException).code === 'ENOENT' && name === 'read_file' &&
+                        (error as NodeJS.ErrnoException).code === 'ENOENT' && name === 'read' &&
                         typeof record.path === 'string' && requestedPaths(content).includes(record.path) ?
                         'MISSING_FILE' : undefined;
-                    if (protectedAssessment && name === 'read_file' && typeof record.path === 'string')
+                    if (protectedAssessment && name === 'read' && typeof record.path === 'string')
                         await assessmentController!.blockedRead(record.path,
                             code ?? 'AUTHORITY_DENIED').catch(() => undefined);
                     if (protectedAssessment && rangeRead &&
@@ -3239,19 +3191,19 @@ export class ChatBackend implements ChatService {
                                     code === 'MISSING_FILE' ? 'broker' :
                                         code === 'UNSAFE_PATH' ? 'authority' : 'argument-validation',
                             brokerExecuted: code !== 'OUTPUT_BUDGET', ...rangeMeta });
-                        return code === 'STALE_SOURCE' ? 'STALE_SOURCE: Reread from offset 0 to obtain a fresh sourceHash.' :
-                            code === 'OUTPUT_BUDGET' ? 'OUTPUT_BUDGET: Retry read_file with a smaller maxBytes page; source coverage is incomplete.' :
+                        return code === 'STALE_SOURCE' ? 'STALE_SOURCE: Reread from line 1 to obtain a fresh sourceHash.' :
+                            code === 'OUTPUT_BUDGET' ? 'OUTPUT_BUDGET: A complete line cannot fit the bounded result; source coverage is incomplete.' :
                             code === 'MISSING_FILE' ? 'MISSING_FILE: Requested file is absent. Check the relative path with the owner.' :
                             code === 'UNSAFE_PATH' ? 'UNSAFE_PATH: Use an eligible project-relative file path.' :
-                            'INVALID_OFFSET: Use an offset within the file at a UTF-8 boundary.';
+                            'INVALID_OFFSET: Use a 1-indexed line within the file.';
                     }
-                    if (name === 'list_files' && promptStage?.stage === 'prompt-ass' &&
+                    if (name === 'ls' && promptStage?.stage === 'prompt-ass' &&
                         typeof record.path === 'string' && requestedPaths(content).includes(record.path)) {
                         try {
                             await this.grounder!.readFileRange(root, record.path, 0, 1);
                             toolEvents.push({ name: toolName, status: 'failed', truncated: false,
                                 code: 'NOT_A_DIRECTORY', stage: 'broker', brokerExecuted: true });
-                            return 'NOT_A_DIRECTORY: list_files expects a directory. Use read_file with this relative file path.';
+                            return 'NOT_A_DIRECTORY: ls expects a directory. Use read with this relative file path.';
                         } catch { /* Never reveal protected, foreign or missing paths. */ }
                     }
                     toolEvents.push({ name: toolName, status: 'denied', truncated: false,

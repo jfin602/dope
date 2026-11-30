@@ -846,8 +846,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         const page = response.status === 'completed' && call.arguments.offset !== undefined ?
                             JSON.parse(response.output) as { offset: number; endOffset: number; truncated: boolean } : undefined;
                         request.onEvent({ kind: 'provider-event', summary: page ?
-                            `Pi Work read_file broker completed: offset ${page.offset}; end ${page.endOffset}; truncated ${page.truncated}` :
-                            `Pi Work read_file broker ${response.status}${response.output.startsWith('INVALID_OFFSET:') ?
+                            `Pi Work read broker completed: offset ${page.offset}; end ${page.endOffset}; truncated ${page.truncated}` :
+                            `Pi Work read broker ${response.status}${response.output.startsWith('INVALID_OFFSET:') ?
                                 ': INVALID_OFFSET' : response.output.startsWith('SOURCE_HASH_MISMATCH:') ?
                                 ': SOURCE_HASH_MISMATCH' : response.status === 'denied' ? ': AUTHORITY_DENIED' : ''}; ${call.arguments.offset === undefined ? 'legacy' :
                                 `offset ${call.arguments.offset}`}; hash supplied ${Boolean(call.arguments.expectedSourceHash)}` });
@@ -941,26 +941,10 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         recoverableLocalWorkError(raw.name, raw.arguments, error) : undefined;
                     if (feedback) {
                         const code = feedback.split(':', 1)[0];
-                        const rawArgs = raw.arguments && typeof raw.arguments === 'object' && !Array.isArray(raw.arguments) ?
-                            raw.arguments as Record<string, unknown> : {};
-                        if (raw.name === 'read_file') {
-                            const offset = Number.isSafeInteger(rawArgs.offset) && (rawArgs.offset as number) >= 0 ?
-                                `offset ${rawArgs.offset}` : 'offset invalid-or-omitted';
-                            const pageSize = Number.isSafeInteger(rawArgs.maxBytes) && (rawArgs.maxBytes as number) >= 1 ?
-                                (rawArgs.maxBytes as number) <= 4096 ? 'page <=4096' : 'page >4096' :
-                                'page invalid-or-default';
-                            request.onEvent({ kind: 'provider-event',
-                                summary: `Pi Work read_file argument validation: ${code}; ${offset}; ${pageSize}; hash supplied ${rawArgs.expectedSourceHash !== undefined}; broker not executed` });
-                            observe('recoverable', { stage, code,
-                                detail: JSON.stringify({ offset, pageSize, sourceIdentitySupplied: rawArgs.expectedSourceHash !== undefined,
-                                    feedback }),
-                                effectExecuted: false });
-                        } else {
-                            request.onEvent({ kind: 'provider-event',
-                                summary: `Pi Work ${raw.name} argument validation: ${code}; broker not executed` });
-                            observe('recoverable', { stage, code, detail: JSON.stringify({ feedback }),
-                                effectExecuted: false });
-                        }
+                        request.onEvent({ kind: 'provider-event',
+                            summary: `Pi Work ${raw.name} argument validation: ${code}; broker not executed` });
+                        observe('recoverable', { stage, code, detail: JSON.stringify({ feedback }),
+                            effectExecuted: false });
                         return { status: 'failed' as const, output: feedback };
                     }
                     denied = true;

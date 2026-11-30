@@ -71,7 +71,7 @@ test('Pi Chat sends workspace identity without automatic source and retains expl
     assert.equal(result.refs.some(ref => ref.origin === 'automatic'), false);
     assert.doesNotMatch(JSON.stringify(sent[0]), /Chat persistence|chat\.test\.ts/);
     assert.equal(sent[0].messages[0].role, 'system');
-    assert.match(sent[0].messages[0].content, /Pi read_file/);
+    assert.match(sent[0].messages[0].content, /Pi read/);
     assert.match(sent[0].messages[0].content, new RegExp(root));
     const saved = (await service.read(turn.projectHandle)).chats[0].messages[0];
     assert.equal(saved.role, 'user');
@@ -90,7 +90,7 @@ test('Pi Chat sends workspace identity without automatic source and retains expl
     assert.equal(finalUser?.role, 'user');
     if (finalUser?.role === 'user') assert.ok(finalUser.contextRefs.some(ref => ref.origin !== 'automatic' && ref.id === 'manual.txt'));
     assert.ok(result.usedTokens <= result.budgetTokens);
-  } finally { service.dispose(); await rm(root, { recursive: true, force: true }); }
+  } finally { service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 }); }
 });
 
 test('local Pi discovery is project-bound, read-only and records safe source activity', async () => {
@@ -108,21 +108,24 @@ test('local Pi discovery is project-bound, read-only and records safe source act
       root: string; execute(name: string, args: unknown, signal?: AbortSignal): Promise<string> } }) {
       assert.equal(request.projectTools?.root, root);
       const tools = request.projectTools!;
-      calls.push(JSON.parse(await tools.execute('list_files', { path: '' })).text);
+      await assert.rejects(tools.execute('read_file', { path: 'test/chat.test.ts' }), /denied/);
+      await assert.rejects(tools.execute('list_files', { path: '.' }), /denied/);
+      calls.push(JSON.parse(await tools.execute('ls', { path: '' })).text);
       calls.push(JSON.parse(await tools.execute('search_paths', { query: 'chat.test.ts' })).text);
       calls.push(JSON.parse(await tools.execute('search_text', { query: 'Chat persistence' })).text);
-      calls.push(JSON.parse(await tools.execute('read_file', { path: 'test/chat.test.ts' })).text);
-      const large = JSON.parse(await tools.execute('read_file', { path: 'test/large.txt' }));
-      assert.equal(large.truncated, true);
-      assert.ok(large.text.length <= 8192);
+      calls.push(JSON.parse(await tools.execute('read', { path: 'test/chat.test.ts' })).text);
+      assert.match(await tools.execute('read', { path: 'test/large.txt' }), /OUTPUT_BUDGET/);
       for (const [name, args] of [
-        ['read_file', { path: '.dope/private.json' }], ['read_file', { path: '../other' }],
-        ['read_file', { path: 'test/linked.txt' }], ['read_file', { path: 'test/binary.dat' }],
-        ['edit_file', { path: 'package.json', content: 'unsafe' }]
-      ] as const) await assert.rejects(tools.execute(name, args), /denied/);
+        ['read', { path: '.dope/private.json' }], ['read', { path: '../other' }],
+        ['read', { path: 'test/linked.txt' }], ['read', { path: 'test/binary.dat' }],
+        ['edit', { path: 'package.json', content: 'unsafe' }]
+      ] as const) {
+        const denied = await tools.execute(name, args).catch(error => String(error));
+        assert.match(denied, /UNSAFE_PATH|denied/);
+      }
       assert.match(await tools.execute('run_command', { command: '' }), /Command denied/);
       const cancelled = new AbortController(); cancelled.abort();
-      await assert.rejects(tools.execute('read_file', { path: 'package.json' }, cancelled.signal), /cancelled/);
+      await assert.rejects(tools.execute('read', { path: 'package.json' }, cancelled.signal), /cancelled/);
       yield { type: 'complete' as const, text: 'The project contains ChatRepository source.', actualModelId: 'chat',
         finishReason: 'stop', usage: { tokenMeasurement: 'unavailable' as const } };
     } };
@@ -138,25 +141,25 @@ test('local Pi discovery is project-bound, read-only and records safe source act
     assert.equal(saved?.role, 'assistant');
     if (saved?.role !== 'assistant') return;
     assert.deepEqual(saved.execution.toolEvents?.map(event => [event.name, event.status]), [
-      ['list_files', 'completed'], ['search_paths', 'completed'], ['search_text', 'completed'],
-      ['read_file', 'completed'], ['read_file', 'completed'], ['read_file', 'denied'], ['read_file', 'denied'],
-      ['read_file', 'denied'], ['read_file', 'denied'], ['run_command', 'denied']
+      ['ls', 'completed'], ['search_paths', 'completed'], ['search_text', 'completed'],
+      ['read', 'completed'], ['read', 'failed'], ['read', 'failed'], ['read', 'failed'],
+      ['read', 'denied'], ['read', 'denied'], ['run_command', 'denied']
     ]);
-    assert.deepEqual(saved.execution.sourceRefs?.map(ref => ref.kind), ['directory', 'path-search', 'text-search', 'file', 'file']);
+    assert.deepEqual(saved.execution.sourceRefs?.map(ref => ref.kind), ['directory', 'path-search', 'text-search', 'file']);
     assert.ok(saved.execution.sourceRefs?.every(ref => ref.origin === 'tool'));
-    assert.equal(saved.execution.toolEvents?.[4].truncated, true);
+    assert.equal(saved.execution.toolEvents?.[4].code, 'OUTPUT_BUDGET');
     assert.ok(saved.execution.sourceRefs?.every(ref => ref.projectId && ref.contentHash?.length === 64));
     const activity = saved.activity?.events.filter(event => event.kind === 'tool').map(event => event.text) ?? [];
-    assert.ok(activity.includes('read_file: running · test/chat.test.ts'));
-    assert.ok(activity.includes('read_file: completed · test/chat.test.ts'));
-    assert.ok(activity.includes('read_file: denied'));
+    assert.ok(activity.includes('read: running · test/chat.test.ts'));
+    assert.ok(activity.includes('read: completed · test/chat.test.ts'));
+    assert.ok(activity.some(text => text.startsWith('read: denied')));
     assert.ok(activity.every(text => !text.includes('../other')));
     assert.equal(JSON.stringify(saved).includes('unsafe'), false);
     assert.equal((await readFile(join(root, 'package.json'), 'utf8')), '{"name":"grounded"}');
-  } finally { service.dispose(); await rm(root, { recursive: true, force: true }); }
+  } finally { service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 }); }
 });
 
-test('Chat ranged read errors are recoverable and saved without false file evidence', async () => {
+test('Chat line read errors are recoverable and saved without false file evidence', async () => {
   const root = await fixture();
   const content = `${'line of evidence\n'.repeat(650)}TAIL-NEBULA-9247\n`;
   await writeFile(join(root, 'long.md'), content);
@@ -169,16 +172,15 @@ test('Chat ranged read errors are recoverable and saved without false file evide
       contextWindowTokens: 8192 } }] }] }),
     async *generate(_selection: typeof target, request: { projectTools?: {
       execute(name: string, args: unknown): Promise<string> } }) {
-      const read = (args: unknown) => request.projectTools!.execute('read_file', args);
+      const read = (args: unknown) => request.projectTools!.execute('read', args);
       replies.push(await read({ path: 'long.md', offset: 9000 }));
       replies.push(await read({ path: 'long.md', offset: -1 }));
-      const first = JSON.parse(await read({ path: 'long.md', offset: 0 }));
-      assert.equal(first.offset, 0);
-      const later = JSON.parse(await read({ path: 'long.md', offset: 9000,
-        expectedSourceHash: first.sourceHash }));
+      const first = JSON.parse(await read({ path: 'long.md' }));
+      assert.equal(first.lineOffset, 1);
+      const later = JSON.parse(await read({ path: 'long.md', offset: first.nextLine }));
       assert.match(later.text, /line of evidence/);
-      assert.ok(later.endOffset > 8192);
-      await assert.rejects(read({ path: '.dope/state', offset: 0 }), /denied/);
+      assert.equal(later.startByte, first.endByte);
+      assert.match(await read({ path: '.dope/state' }), /UNSAFE_PATH/);
       yield { type: 'complete' as const, text: 'Read completed', actualModelId: 'chat',
         finishReason: 'stop', usage: { tokenMeasurement: 'unavailable' as const } };
     } };
@@ -186,18 +188,18 @@ test('Chat ranged read errors are recoverable and saved without false file evide
   try {
     const turn = await open(service, root);
     await service.runTurn({ ...turn, selectedModel: target, content: 'Inspect long.md', context: [] });
-    assert.match(replies[0], /SOURCE_IDENTITY_REQUIRED/);
+    assert.match(replies[0], /INVALID_OFFSET/);
     assert.match(replies[1], /INVALID_OFFSET/);
     const saved = (await service.get(turn.projectHandle, turn.chatId))!.messages.at(-1);
     assert.equal(saved?.role, 'assistant');
     if (saved?.role !== 'assistant') return;
     assert.deepEqual(saved.execution.toolEvents?.map(event => event.status),
-      ['failed', 'failed', 'completed', 'completed', 'denied']);
-    assert.deepEqual(saved.execution.toolEvents?.slice(0, 2).map(event => event.brokerExecuted), [false, false]);
-    assert.equal(saved.execution.toolEvents?.[0].code, 'SOURCE_IDENTITY_REQUIRED');
+      ['failed', 'failed', 'completed', 'completed', 'failed']);
+    assert.deepEqual(saved.execution.toolEvents?.slice(0, 2).map(event => event.brokerExecuted), [true, false]);
+    assert.equal(saved.execution.toolEvents?.[0].code, 'INVALID_OFFSET');
     assert.equal(saved.execution.sourceRefs?.length, 2);
     assert.ok(saved.execution.sourceRefs?.every(ref => ref.kind === 'file'));
-  } finally { service.dispose(); await rm(root, { recursive: true, force: true }); }
+  } finally { service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 }); }
 });
 
 test('explicit no-tool Chat omits the project broker while read-only requests retain it', async () => {
@@ -225,7 +227,7 @@ test('explicit no-tool Chat omits the project broker while read-only requests re
     const messages = (await service.get(turn.projectHandle, turn.chatId))!.messages;
     assert.equal(messages[1].role, 'assistant');
     if (messages[1].role === 'assistant') assert.equal(messages[1].execution.toolEvents?.length ?? 0, 0);
-  } finally { service.dispose(); await rm(root, { recursive: true, force: true }); }
+  } finally { service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 }); }
 });
 
 test('Pi reads the named source through its tool, keeps related bytes out, and preserves explicit selections', async () => {
@@ -247,10 +249,10 @@ test('Pi reads the named source through its tool, keeps related bytes out, and p
       assert.match(prompt, /src\/counter\.js/);
       assert.doesNotMatch(prompt, /PI_READ_ONLY_FACT|RELATED_PRIVATE_SENTINEL/);
       assert.ok(request.projectTools);
-      const result = JSON.parse(await request.projectTools!.execute('read_file', { path: 'src/counter.js' }));
+      const result = JSON.parse(await request.projectTools!.execute('read', { path: 'src/counter.js' }));
       assert.equal(result.text, source);
-      assert.equal(result.source, 'src/counter.js');
-      await assert.rejects(request.projectTools!.execute('edit_file',
+      assert.equal(result.path, 'src/counter.js');
+      await assert.rejects(request.projectTools!.execute('edit',
         { path: 'src/counter.js', content: 'changed' }), /denied/);
       yield { type: 'complete' as const, text: 'The counter returns 7.', actualModelId: 'chat',
         finishReason: 'stop', usage: { tokenMeasurement: 'unavailable' as const } };
@@ -273,7 +275,7 @@ test('Pi reads the named source through its tool, keeps related bytes out, and p
     if (answer?.role === 'assistant') {
       assert.equal(answer.content, 'The counter returns 7.');
       assert.deepEqual(answer.execution.toolEvents?.map(item => [item.name, item.status]),
-        [['read_file', 'completed']]);
+        [['read', 'completed']]);
       assert.equal(answer.execution.sourceRefs?.[0]?.id, 'src/counter.js');
       assert.equal(answer.execution.sourceRefs?.[0]?.origin, 'tool');
     }
@@ -287,7 +289,7 @@ test('Pi reads the named source through its tool, keeps related bytes out, and p
     assert.match(selected.messages.at(-1)!.content, /SELECTED_CODE_FACT/);
     assert.equal(selected.refs[0].origin, undefined);
     assert.equal(requests.length, 1);
-  } finally { service.dispose(); await rm(root, { recursive: true, force: true }); }
+  } finally { service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 }); }
 });
 
 test('hosted Chat retains automatic source grounding when authorized', async () => {
@@ -312,7 +314,7 @@ test('hosted Chat retains automatic source grounding when authorized', async () 
       content: 'Read manual.txt', context: [], hostedProjectDataAuthorized: true });
     assert.match(sent[0], /MANUAL FACT/);
     assert.ok(result.refs.some(ref => ref.origin === 'automatic' && ref.id === 'manual.txt'));
-  } finally { service.dispose(); await rm(root, { recursive: true, force: true }); }
+  } finally { service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 }); }
 });
 
 test('Pi retry does not recapture changed source as automatic evidence', async () => {
@@ -335,7 +337,7 @@ test('Pi retry does not recapture changed source as automatic evidence', async (
     await service.runTurn({ ...turn, selectedModel: target, retryMessageId: changedAttempt.id });
     assert.equal(sent.length, 4);
     assert.doesNotMatch(JSON.stringify(sent[3]), /Changed listing|new\.test\.ts/);
-  } finally { service.dispose(); await rm(root, { recursive: true, force: true }); }
+  } finally { service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 }); }
 });
 
 test('explicit skill reaches the selected model once and retry keeps the saved body', async () => {
@@ -373,7 +375,7 @@ test('explicit skill reaches the selected model once and retry keeps the saved b
     service.dispose();
     if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
     else process.env.XDG_CONFIG_HOME = previous;
-    await rm(root, { recursive: true, force: true }); await rm(config, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 }); await rm(config, { recursive: true, force: true });
   }
 });
 
@@ -392,7 +394,7 @@ test('small viable Pi input windows contain no automatic evidence', async () => 
     assert.ok(preview.usedTokens <= preview.budgetTokens);
     assert.equal(preview.refs.some(ref => ref.origin === 'automatic'), false);
     assert.equal(sent.length, 1);
-  } finally { service.dispose(); await rm(root, { recursive: true, force: true }); }
+  } finally { service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 }); }
 });
 
 test('input window below the grounded instruction minimum fails before model generation', async () => {
@@ -409,7 +411,7 @@ test('input window below the grounded instruction minimum fails before model gen
     await assert.rejects(service.runTurn({ ...turn, selectedModel: target, content: 'what is in test/?' }),
       /Message exceeds selected model input budget/);
     assert.equal(sent.length, 0);
-  } finally { service.dispose(); await rm(root, { recursive: true, force: true }); }
+  } finally { service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 }); }
 });
 
 test('grounding only writes Chat state and no project authority or map input', async () => {
@@ -426,7 +428,7 @@ test('grounding only writes Chat state and no project authority or map input', a
     const after = await Promise.all(['architecture.json', 'project-mind.json', 'planning-maps.json']
       .map(name => readFile(join(root, '.dope', name), 'utf8')));
     assert.deepEqual(after, before);
-  } finally { service.dispose(); await rm(root, { recursive: true, force: true }); }
+  } finally { service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 }); }
 });
 
 test('Interactive Pi Chat blocks provider fallback before source grounding and requires hosted authorization', async () => {
@@ -493,7 +495,7 @@ test('Interactive Pi Chat blocks provider fallback before source grounding and r
     preferHosted = true;
     await assert.rejects(service.runTurn({ ...turn, content: 'what is in test/?' }), /hosted egress confirmation required/);
     assert.equal(sent.length, 1);
-  } finally { service.dispose(); await rm(root, { recursive: true, force: true }); }
+  } finally { service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 }); }
 });
 
 test('a new project handle sends only the new workspace identity', async () => {

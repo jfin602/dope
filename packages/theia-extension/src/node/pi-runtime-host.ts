@@ -107,7 +107,7 @@ const boundedCount = (value: unknown): value is number =>
     Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= 1_000_000;
 const piWorkSchemaHashes: Record<string, string> = Object.fromEntries(
     WORK_TOOL_REGISTRY.map(tool => [tool.id, tool.schemaHash]));
-const offeredToolNames = new Set(['read', 'write', 'edit', 'ls', 'read_file', 'list_files', 'search_paths', 'search_text',
+const offeredToolNames = new Set(['read', 'write', 'edit', 'ls', 'search_paths', 'search_text',
     'run_command', 'read_command_output', 'inspect_repository', 'run_validation', 'find',
     'roadmap_read', 'roadmap_stage',
     'roadmap_cancel', 'roadmap_phase', 'roadmap_finish', 'proposal_status',
@@ -452,7 +452,7 @@ export class PiRuntimeHost {
                     if (this.workSessionTools && !this.workSessionTools.has(record.tool.name) &&
                         !this.mcpToolNames.has(record.tool.name))
                         throw new PiWorkerFailure('model_tool_call_invalid');
-                    if (Object.hasOwn(piWorkSchemaHashes, record.tool.name) &&
+                    if (this.workSessionTools && Object.hasOwn(piWorkSchemaHashes, record.tool.name) &&
                         (record.tool.contract?.revision !== WORK_TOOL_CATALOG_REVISION ||
                             record.tool.contract.piVersion !== WORK_PI_VERSION ||
                             record.tool.contract.schemaHash !== piWorkSchemaHashes[record.tool.name]))

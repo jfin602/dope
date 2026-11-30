@@ -46,7 +46,7 @@ test('one trusted direct command reaches the real Pi worker, reviewed files and 
         await run('git', ['-C', root, 'add', 'package.json', 'src/labels.js']);
         await run('git', ['-C', root, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'Fixture']);
         const operations: { name: string; args: object }[] = [
-            { name: 'proposal_status', args: {} }, { name: 'read_file', args: { path: 'src/labels.js' } }];
+            { name: 'proposal_status', args: {} }, { name: 'read', args: { path: 'src/labels.js' } }];
         for (let index = 1; index <= count; index++) {
             const text = body(index, count === 10 && index === 1);
             if (count === 10 && index === 1) {
@@ -161,7 +161,7 @@ test('one trusted direct command reaches the real Pi worker, reviewed files and 
             assert.equal(discovered?.executable, false);
             t.diagnostic(JSON.stringify({ count, title: proposal.files.slice(1).map(file => file.path.split('/').at(-1)),
                 bytes: proposal.files.map(file => Buffer.byteLength(file.after)), digest: proposal.digest,
-                sourceReads: calls.filter(call => call.name === 'read_file').length,
+                sourceReads: calls.filter(call => call.name === 'read').length,
                 published: published.status, exactBytes: proposal.files.every(file => file.afterHash === sha(file.after)),
                 workDiscovered: !!discovered, workExecutable: discovered?.executable }));
         } finally {

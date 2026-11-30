@@ -24,6 +24,7 @@ export interface GroundingBlock { text: string; ref: ChatContextRef }
 export interface GroundingResult { blocks: GroundingBlock[]; diagnostics: GroundingDiagnostic[] }
 export interface FileRangeResult { path: string; offset: number; endOffset: number; nextOffset: number | null;
     fileBytes: number; text: string; truncated: boolean; sourceHash: string; fullHash: string }
+export interface FileLinesResult extends FileRangeResult { lineOffset: number; nextLine: number | null }
 export type InvestigationQuery = { kind: 'paths' | 'text'; query: string } |
     { kind: 'read' | 'directory'; path: string } | { kind: 'architecture' | 'physical-map'; query: string };
 export interface InvestigationRequest { queries: InvestigationQuery[]; projectId?: string; signal?: AbortSignal }
@@ -140,7 +141,7 @@ export class ChatProjectGrounder {
             return { blocks: [this.block(canonical, 'file', path, path, `Project file ${path}: absent`)], diagnostics: [] };
         }
     }
-    /** A separate opt-in page preserves the legacy path-only read contract. */
+    /** Exact byte evidence for protected source verification. */
     async readFileRange(root: string, path: string, offset = 0, maxBytes = 4096,
         expectedSourceHash?: string): Promise<FileRangeResult> {
         safePath(path);
@@ -212,7 +213,70 @@ export class ChatProjectGrounder {
                 fileBytes: opened.size, text, truncated: endOffset < opened.size, sourceHash, fullHash };
         } finally { await handle.close(); }
     }
-    async listDirectory(root: string, path = ''): Promise<GroundingResult> {
+    /** Pi addresses lines; source evidence still records the exact bytes returned. */
+    async readFileLines(root: string, path: string, lineOffset = 1, limit = 2000,
+        expectedSourceHash?: string): Promise<FileLinesResult> {
+        if (!Number.isSafeInteger(lineOffset) || lineOffset < 1 ||
+            !Number.isSafeInteger(limit) || limit < 1 || limit > 2000)
+            throw new Error('Invalid line range');
+        const canonical = await this.root(root);
+        const actual = await this.target(canonical, path);
+        const handle = await open(actual, constants.O_RDONLY | constants.O_NOFOLLOW);
+        let ranges: { start: number; end: number }[] = [];
+        let totalLines = 0;
+        let sourceHash: string;
+        try {
+            const before = await handle.stat();
+            if (!before.isFile()) throw new Error('Project path is not a file');
+            const hash = createHash('sha256');
+            const scratch = Buffer.alloc(64 * 1024);
+            let line = 1, start = 0, lastNewline = false;
+            for (let position = 0; position < before.size;) {
+                const { bytesRead } = await handle.read(scratch, 0,
+                    Math.min(scratch.length, before.size - position), position);
+                if (!bytesRead) throw new Error('Project file changed during read');
+                const part = scratch.subarray(0, bytesRead);
+                if (part.includes(0)) throw new Error('Binary project file unavailable');
+                hash.update(part);
+                for (let i = 0; i < bytesRead; i++) if (part[i] === 10) {
+                    const end = position + i + 1;
+                    if (line >= lineOffset && line < lineOffset + limit)
+                        ranges.push({ start, end });
+                    line++; start = end;
+                }
+                lastNewline = part[bytesRead - 1] === 10;
+                position += bytesRead;
+            }
+            if (start < before.size && line >= lineOffset && line < lineOffset + limit)
+                ranges.push({ start, end: before.size });
+            totalLines = before.size === 0 ? 0 : lastNewline ? line - 1 : line;
+            const after = await handle.stat();
+            const atPath = await stat(actual);
+            if (await realpath(actual) !== actual || after.dev !== before.dev || after.ino !== before.ino ||
+                after.size !== before.size || after.mtimeMs !== before.mtimeMs ||
+                after.ctimeMs !== before.ctimeMs || atPath.dev !== before.dev || atPath.ino !== before.ino)
+                throw new Error('Project file changed during read');
+            sourceHash = createHash('sha256').update(canonical).update('\0').update(path)
+                .update('\0').update(Buffer.from(hash.digest('hex'), 'hex')).digest('hex');
+        } finally { await handle.close(); }
+        if (expectedSourceHash && sourceHash !== expectedSourceHash) throw new Error('Stale file continuation');
+        if (totalLines && lineOffset > totalLines) throw new Error('Invalid line range');
+        // A complete line is the smallest truthful Pi unit. Never credit a clipped line.
+        if (ranges[0] && ranges[0].end - ranges[0].start > 4096)
+            throw new Error('Line exceeds bounded Chat output');
+        const firstOver = ranges.findIndex(range => range.end - ranges[0].start > 4096);
+        if (firstOver >= 0) ranges = ranges.slice(0, Math.max(1, firstOver));
+        const start = ranges[0]?.start ?? 0;
+        const end = ranges.at(-1)?.end ?? 0;
+        const page = await this.readFileRange(root, path, start, Math.max(1, end - start), sourceHash);
+        if (page.endOffset !== end) throw new Error('Line exceeds bounded Chat output');
+        const lastLine = lineOffset + ranges.length - 1;
+        return { ...page, lineOffset, nextLine: lastLine < totalLines ? lastLine + 1 : null,
+            truncated: lastLine < totalLines };
+    }
+    async listDirectory(root: string, path = '', limit: number = GROUNDING_LIMITS.entries): Promise<GroundingResult> {
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > GROUNDING_LIMITS.entries)
+            throw new Error('Invalid directory limit');
         const canonical = await this.root(root);
         // Pi commonly names the project root "."; normalize only this listing alias.
         if (path === '.') path = '';
@@ -226,7 +290,7 @@ export class ChatProjectGrounder {
         if (!(await stat(actual)).isDirectory()) throw new Error('Project path is not a directory');
         const entries = (await readdir(actual, { withFileTypes: true })).sort((a, b) => cmp(a.name, b.name));
         const visible = entries.filter(entry => !privateName(entry.name) && !skip.has(entry.name) &&
-            !/[\p{Cc}\p{Cf}]/u.test(entry.name)).slice(0, GROUNDING_LIMITS.entries);
+            !/[\p{Cc}\p{Cf}]/u.test(entry.name)).slice(0, limit);
         const lines = await Promise.all(visible.map(async entry => {
             if (entry.isSymbolicLink()) {
                 try { await this.target(canonical, path ? `${path}/${entry.name}` : entry.name); }

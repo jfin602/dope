@@ -40,19 +40,19 @@ test('activity is identity-bound, ordered, redacted and retains output beyond th
     assert.doesNotMatch(JSON.stringify(splitSecret.snapshot()), /unwanted-secret-value/);
     const interleaved = new ChatActivityRecorder(...ids);
     interleaved.add('thinking', 'Checking a file');
-    interleaved.add('tool', 'read_file: running');
-    interleaved.add('tool', 'read_file: completed');
+    interleaved.add('tool', 'read: running');
+    interleaved.add('tool', 'read: completed');
     interleaved.add('answer', 'Ready');
     assert.deepEqual(interleaved.snapshot().events.map(event => event.kind),
         ['thinking', 'tool', 'tool', 'answer']);
     assert.throws(() => parseExecutionActivity({ ...interleaved.snapshot(), events: [
-        { sequence: 1, kind: 'tool', text: 'read_file: secret-body' }] }, ...ids), /event/);
+        { sequence: 1, kind: 'tool', text: 'read: secret-body' }] }, ...ids), /event/);
     assert.equal(safeChatToolPath('src/counter file.ts'), 'src/counter file.ts');
     assert.equal(safeChatToolPath('../outside.ts'), undefined);
     assert.equal(safeChatToolPath('src/api_key=hidden.ts'), undefined);
     const withPath = new ChatActivityRecorder(...ids);
-    withPath.add('tool', 'read_file: running · src/counter file.ts');
-    withPath.add('tool', 'read_file: completed · src/counter file.ts');
+    withPath.add('tool', 'read: running · src/counter file.ts');
+    withPath.add('tool', 'read: completed · src/counter file.ts');
     assert.deepEqual(parseExecutionActivity(withPath.snapshot(), ...ids), withPath.snapshot());
     const mcp = new ChatActivityRecorder(...ids);
     mcp.add('tool', 'mcp_godot_server_info: running');
@@ -61,7 +61,7 @@ test('activity is identity-bound, ordered, redacted and retains output beyond th
     assert.throws(() => parseExecutionActivity({ ...mcp.snapshot(), events: [
         { sequence: 1, kind: 'tool', text: 'mcp_godot_server_info: completed · secret.txt' }] }, ...ids), /event/);
     assert.throws(() => parseExecutionActivity({ ...withPath.snapshot(), events: [
-        { sequence: 1, kind: 'tool', text: 'read_file: running · ../outside.ts' }] }, ...ids), /event/);
+        { sequence: 1, kind: 'tool', text: 'read: running · ../outside.ts' }] }, ...ids), /event/);
 });
 
 test('activity capture does not stop at the former replacement event and byte ceilings', () => {
@@ -149,7 +149,7 @@ test('batched activity log restores a long interrupted stream in order', async (
                     selectedModel: { connectionId: 'local', modelId: 'q4' } } } } });
         const recorder = new ChatActivityRecorder(chatId, messageId, executionId);
         for (let index = 0; index < 400; index++) recorder.add('thinking', `begin-${index} ${'r'.repeat(512)} end-${index}\n`);
-        recorder.add('tool', 'read_file: completed · src/counter.js');
+        recorder.add('tool', 'read: completed · src/counter.js');
         recorder.add('thinking', 'final-reasoning-marker');
         const events = recorder.snapshot().events;
         await repository.appendActivity(root, chatId, messageId, executionId, events.slice(0, 200), lease.token);
@@ -194,7 +194,7 @@ test('completed answer alone enters saved conversation; twelve cancelled drafts 
                 yield { type: 'activity' as const, kind: 'thinking' as const,
                     text: `reason-${index} ${'r'.repeat(512)}\n` };
                 if (index === 200) yield { type: 'activity' as const, kind: 'tool' as const,
-                    text: 'read_file: completed · src/counter.js' };
+                    text: 'read: completed · src/counter.js' };
             }
             yield { type: 'complete' as const, text: 'Long reasoning complete.', actualModelId: 'q4',
                 usage: { tokenMeasurement: 'unavailable' as const } };
@@ -257,7 +257,7 @@ test('completed answer alone enters saved conversation; twelve cancelled drafts 
             assert.equal(activity.events.length, 401);
             assert.equal(activity.truncated, false);
             assert.match(activity.events[0].text, /^reason-0 /);
-            assert.equal(activity.events[201].text, 'read_file: completed · src/counter.js');
+            assert.equal(activity.events[201].text, 'read: completed · src/counter.js');
             assert.match(activity.events.at(-1)!.text, /^reason-399 /);
         }
         assert.ok(events.some(event => event.kind === 'assistant-activity' && event.activityKind === 'thinking'));

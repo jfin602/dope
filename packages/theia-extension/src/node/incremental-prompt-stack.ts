@@ -340,7 +340,7 @@ export class DirectPromptStack implements ProposalDomainHandler<ChatPromptStackP
             for (const line of group.body.split('\n')) {
                 const claim = /^Source evidence:\s*([^\s]+)\s*$/iu.exec(line);
                 if (claim && !readPaths.has(claim[1]))
-                    throw new Error(`PROPOSAL_${group.handle}_SOURCE_BASIS: ${claim[1]} needs a brokered read_file receipt`);
+                    throw new Error(`PROPOSAL_${group.handle}_SOURCE_BASIS: ${claim[1]} needs a brokered read receipt`);
             }
         }
         const draft: DraftStack = { folderName: this.folder, sourcePath: `docs/tasks/${this.folder}`,

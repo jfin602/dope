@@ -81,11 +81,11 @@ test('real Pi worker carries checked wireframe through Plan, Prompt Write and gu
     const turns = [
         { operations: [{ name: 'assessment_stage', args: wireframe },
             { name: 'assessment_finish', args: {} }], final: 'Compact wireframe sealed.' },
-        { operations: [{ name: 'read_file', args: { path: 'src/clamp.js' } },
-            { name: 'read_file', args: { path: 'test/clamp.test.js' } }],
+        { operations: [{ name: 'read', args: { path: 'src/clamp.js' } },
+            { name: 'read', args: { path: 'test/clamp.test.js' } }],
             final: '{"work":[{"id":"step-1",}' },
-        { operations: [{ name: 'read_file', args: { path: 'src/clamp.js' } },
-            { name: 'read_file', args: { path: 'test/clamp.test.js' } },
+        { operations: [{ name: 'read', args: { path: 'src/clamp.js' } },
+            { name: 'read', args: { path: 'test/clamp.test.js' } },
             { name: 'plan_status', args: {} },
             { name: 'plan_stage_step', args: plan.work[0] }],
             final: '', fail: true },
@@ -270,7 +270,7 @@ test('real Pi worker carries checked wireframe through Plan, Prompt Write and gu
         assert.equal(proposal.planMessageId, planMessage.id);
         await assert.rejects(stat(join(root, 'docs/tasks', identity.slug)), /ENOENT/);
         assert.deepEqual(calls.map(call => call.name), ['assessment_stage', 'assessment_finish',
-            'read_file', 'read_file', 'read_file', 'read_file',
+            'read', 'read', 'read', 'read',
             'plan_status', 'plan_stage_step', 'plan_status', 'plan_stage_step', 'plan_stage_closeout',
             ...Array(10).fill('plan_stage_efficiency'), 'plan_finish',
             'proposal_stage_prompt', 'proposal_stage_prompt', 'proposal_finish']);

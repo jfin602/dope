@@ -862,7 +862,7 @@ test('diagnostic copy is scoped, chronological, persistent and separate from cle
     const doneId = randomUUID(); const doneRun = randomUUID();
     const cancelledActivity = new ChatActivityRecorder(chatId, cancelledId, cancelledRun);
     for (let index = 0; index < 12; index++) cancelledActivity.add('provisional', `Repeated paragraph ${index}.\n`);
-    cancelledActivity.add('tool', 'read_file: completed');
+    cancelledActivity.add('tool', 'read: completed');
     const completedActivity = new ChatActivityRecorder(chatId, doneId, doneRun);
     completedActivity.add('thinking', 'Captured reasoning, exactly.');
     completedActivity.add('tool', 'run_command: denied');
@@ -883,7 +883,7 @@ test('diagnostic copy is scoped, chronological, persistent and separate from cle
     assert.ok(diagnostic.indexOf('Repeated paragraph 11.') < diagnostic.indexOf('Second question.'));
     assert.match(diagnostic, /No final response/);
     assert.match(diagnostic, /Captured reasoning, exactly\./);
-    assert.match(diagnostic, /read_file · completed/);
+    assert.match(diagnostic, /read · completed/);
     assert.match(diagnostic, /Final response:\nCommitted answer\./);
     assert.doesNotMatch(chatDiagnosticCopyText(chat, { messageId: doneId })!, /Repeated paragraph/);
     assert.equal(chatDiagnosticCopyText({ ...chat, id: randomUUID() }, { messageId: cancelledId }), undefined);
@@ -919,22 +919,22 @@ test('copy with reasoning places one tool call between the exact reasoning passa
     const chatId = randomUUID(); const messageId = randomUUID(); const executionId = randomUUID();
     const recorder = new ChatActivityRecorder(chatId, messageId, executionId);
     recorder.add('thinking', 'Before **the call**\n\n');
-    recorder.add('tool', 'read_file: running · src/counter.js');
-    recorder.add('tool', 'read_file: completed · src/counter.js');
+    recorder.add('tool', 'read: running · src/counter.js');
+    recorder.add('tool', 'read: completed · src/counter.js');
     recorder.add('thinking', 'After the call\nNext line');
     const message = { role: 'assistant', id: messageId, content: 'Final answer.',
         execution: { id: executionId, status: 'complete' }, activity: recorder.snapshot() } as
         import('../../packages/chat/lib/index.js').ChatAssistantMessage;
     const chat = { id: chatId, messages: [message] } as import('../../packages/chat/lib/index.js').Chat;
     const copied = chatDiagnosticCopyText(chat, { messageId })!;
-    assert.match(copied, /\[Reasoning\]\nBefore \*\*the call\*\*\n\nread_file · src\/counter\.js · completed\nAfter the call\nNext line/);
+    assert.match(copied, /\[Reasoning\]\nBefore \*\*the call\*\*\n\nread · src\/counter\.js · completed\nAfter the call\nNext line/);
     assert.equal(copied.match(/\[Reasoning\]/g)?.length, 1);
-    assert.equal(copied.match(/read_file · src\/counter\.js/g)?.length, 1);
+    assert.equal(copied.match(/read · src\/counter\.js/g)?.length, 1);
     assert.equal(chatResponseCopyText(message), 'Final answer.');
     const toolOnly = { ...message, activity: { ...message.activity!, events: recorder.snapshot().events.filter(event =>
         event.kind === 'tool') } };
     assert.match(chatDiagnosticCopyText({ id: chatId, messages: [toolOnly] } as
-        import('../../packages/chat/lib/index.js').Chat, { messageId })!, /read_file · src\/counter\.js · completed/);
+        import('../../packages/chat/lib/index.js').Chat, { messageId })!, /read · src\/counter\.js · completed/);
 });
 
 test('diagnostic copy does not repeat committed final answer as provisional activity', () => {
@@ -957,19 +957,19 @@ test('older saved file calls use their matching safe tool reference for display 
     const chatId = randomUUID(); const messageId = randomUUID(); const executionId = randomUUID();
     const recorder = new ChatActivityRecorder(chatId, messageId, executionId);
     recorder.add('thinking', 'I will inspect the file.\n\n');
-    recorder.add('tool', 'read_file: running');
-    recorder.add('tool', 'read_file: completed');
+    recorder.add('tool', 'read: running');
+    recorder.add('tool', 'read: completed');
     recorder.add('thinking', 'The file confirms it.');
     const message = { role: 'assistant', id: messageId, content: 'Done.',
         execution: { id: executionId, status: 'complete', toolEvents: [
-            { name: 'read_file', status: 'completed', truncated: false }], sourceRefs: [
+            { name: 'read', status: 'completed', truncated: false }], sourceRefs: [
             { kind: 'file', id: 'src/counter.js', origin: 'tool' }] },
         activity: recorder.snapshot() } as import('../../packages/chat/lib/index.js').ChatAssistantMessage;
     assert.deepEqual(chatActivityPresentation(message)?.parts[1],
-        { kind: 'tool', name: 'read_file', status: 'completed', path: 'src/counter.js' });
+        { kind: 'tool', name: 'read', status: 'completed', path: 'src/counter.js' });
     assert.match(chatDiagnosticCopyText({ id: chatId, messages: [message] } as
         import('../../packages/chat/lib/index.js').Chat, { messageId })!,
-    /read_file · src\/counter\.js · completed/);
+    /read · src\/counter\.js · completed/);
     const unpaired = { ...message, execution: { ...message.execution, sourceRefs: [] } };
     assert.doesNotMatch(chatDiagnosticCopyText({ id: chatId, messages: [unpaired] } as
         import('../../packages/chat/lib/index.js').Chat, { messageId })!, /src\/counter\.js/);

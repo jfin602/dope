@@ -202,7 +202,7 @@ test(`restart reconciles a ${preclassified ? 'previously classified' : 'prepared
         await store.updateRun(root, pending, { ...pending, status: 'running', startedAt });
         await store.appendTranscript(root, runId, { kind: 'marker', at: startedAt, code: 'run-started' });
         if (recordedRequest) await store.appendTranscript(root, runId, { kind: 'work', at: startedAt,
-            toolId: 'edit-1', toolName: recordedRequest === 'native' ? 'write' : 'edit_file', phase: 'requested' });
+            toolId: 'edit-1', toolName: recordedRequest === 'native' ? 'write' : 'edit', phase: 'requested' });
         const digest = (value: string) => createHash('sha256').update(value).digest('hex');
         await mkdir(join(root, '.dope/agent/direct-journals'));
         await writeFile(join(root, journalPath), JSON.stringify({ version: 1, id: journalId, root, head, taskId, runId,

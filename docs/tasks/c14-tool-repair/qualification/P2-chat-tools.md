@@ -1,0 +1,22 @@
+# Correction 14 / P2 — Chat and Planning file tool qualification
+
+**Date:** 2026-11-30. **Verdict:** PASS for P2's source-bound implementation gate. **Pre-checkpoint HEAD:** `2961ae5716c1a9b860da7cac9f2e9749c65e7d6c`. Root package version remains `0.14.13`; `npm run check:pi-runtime` verifies pinned Pi `1.4.0`. The initial no-code BLOCKED analysis is preserved in [P2-chat-tools-initial-blocker.md](P2-chat-tools-initial-blocker.md). It correctly identified the absence of a byte cursor in Pi's native schema; this report records the subsequent implementation and tests, without rewriting that first result.
+
+## Resolution and boundaries
+
+- Active Chat, Docs and Planning now register the pinned SDK's attested `read` and `ls` parameter schemas. The worker, host expected names, Chat broker allowlist, prompts, saved tool-event types and presentation use those names. The host applies Work-only schema receipts only to Work sessions, allowing the same native names in Chat without weakening Work attestation. `search_paths`, `search_text`, Chat `run_command`, protected proposal/Roadmap tools and Work grants remain distinct.
+- `read` accepts Pi's one-based line `offset` and line-count `limit`. The guarded grounder scans a no-follow file descriptor, verifies source identity, returns only complete lines within a bounded page and maps each result to exact UTF-8 byte ranges for source references, Docs review and Assessment. Model output supplies `nextLine`; it does not expose the internal byte cursor as a Pi argument. Protected continuations recheck source hash and contiguous covered bytes. The obsolete Assessment byte-cursor receipt owner and the old full-hash acceptance branch were removed.
+- A single line that exceeds the bounded page fails with `OUTPUT_BUDGET` and no coverage receipt. This is an explicit capability limit of the native line schema; the previous byte-page reader could traverse such a line. `ls` returns at most 30 eligible entries, marks omissions, and directs further discovery to narrower directories or `search_paths`. It never presents a clipped listing as complete. These limits preserve evidence truth and output bounds; P10 should include a representative live long-file case.
+- Removed now-dead Work-only old-name feedback and diagnostic branches. A tracked active package TypeScript/JavaScript search has zero `read_file`, `list_files` or `edit_file` occurrences. Negative tests retain old names solely to prove they are rejected. Historical documents and first-attempt evidence remain unchanged.
+
+## Verification on the implementation source
+
+- Built `@dope/chat`, `@dope/agent-core` and `@dope/theia-extension`; final extension build passed after source cleanup. `npm run check:pi-runtime` passed (`Pi 1.4.0`).
+- Real worker and protected flow group: `node --test test/unit/protected-assessment-worker.test.ts test/unit/documentation-skill-backend.test.ts test/unit/prompt-chain-headless.test.ts test/unit/direct-stack-worker.test.ts test/unit/pi-model-bridge.test.ts` — **25/25 PASS**. This covers actual Pi tool registration, protected Assessment, Plan, prompt publication, Docs proposal/revision and bridge authorization.
+- Chat broker line-page and protected stage tests — **2/2 PASS** (`native prompt stages`, `Chat broker line pages` in `chat-backend.test.ts`). Source reads cover late lines, exact byte joins, rejected old arguments, incomplete listing and search continuation.
+- Focused Chat discovery/read tests — **3/3 PASS** (`local Pi discovery`, `Chat line read errors`, `Pi reads the named source` in `chat-grounded-turn.test.ts`). They cover private/path/symlink/binary denial, oversized-line failure without a source ref, retired-name rejection, saved tool events and exact file reads.
+- Transcript/presentation/runtime group — **62/62 PASS**; Work document routing — **7/7 PASS**. `npm run codex:phase:validate -- c14-tool-repair` and `git diff --check` passed.
+
+The old `chat-grounded-turn.test.ts` full-file suite still has unrelated small-context budget expectations documented as failing on the unchanged P2 entry source; the P2-specific cases above pass. A broader test run started before the old byte-based fixtures were updated and reported 114/117, with its three stale fixture failures rerun successfully as the focused Chat broker and Work routing checks above. No browser, owner-project Work, P3–P10, product version change or Roadmap/Gate qualification occurred in P2.
+
+PHASE_VERDICT: PASS

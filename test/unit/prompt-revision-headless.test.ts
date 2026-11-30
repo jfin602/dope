@@ -60,8 +60,8 @@ const operations = (count: number) => [...plan(count).work.map(step => ({ name: 
         efficiencyAudit: audit, complete: true } },
     { name: 'proposal_finish', args: { finalMessage: 'Revised stack ready for review.' } }];
 const planOperations = (count: number) => [
-    { name: 'read_file', args: { path: 'src/clamp.js' } },
-    { name: 'read_file', args: { path: 'test/clamp.test.js' } },
+    { name: 'read', args: { path: 'src/clamp.js' } },
+    { name: 'read', args: { path: 'test/clamp.test.js' } },
     ...plan(count).work.map(step => ({ name: 'plan_stage_step', args: step })),
     { name: 'plan_stage_closeout', args: plan(count).closeout },
     ...audit.map((finding, index) => ({ name: 'plan_stage_efficiency',

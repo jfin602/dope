@@ -710,7 +710,7 @@ export interface ChatActivityDisplay {
 function activityTimeline(events: readonly import('@dope/chat').ChatActivityEvent[],
     message?: ChatAssistantMessage, omitProvisional = false): ChatActivityPart[] {
     const parts: ChatActivityPart[] = [];
-    const toolPattern = /^(read_file|list_files|search_paths|search_text|run_command|dope_read|dope_list|dope_search_paths|dope_search_text|dope_command|roadmap_read|roadmap_stage|roadmap_cancel|roadmap_phase|roadmap_finish|proposal_status|proposal_stage_document|proposal_stage_prompt|proposal_stage_file|proposal_replace_file|proposal_finish|assessment_status|assessment_stage|assessment_finish|mcp_[a-z][a-z0-9_]{0,79}): (running|completed|failed|denied)(?: · (.+))?$/u;
+    const toolPattern = /^(read|ls|search_paths|search_text|run_command|dope_read|dope_list|dope_search_paths|dope_search_text|dope_command|roadmap_read|roadmap_stage|roadmap_cancel|roadmap_phase|roadmap_finish|proposal_status|proposal_stage_document|proposal_stage_prompt|proposal_stage_file|proposal_replace_file|proposal_finish|assessment_status|assessment_stage|assessment_finish|mcp_[a-z][a-z0-9_]{0,79}): (running|completed|failed|denied)(?: · (.+))?$/u;
     for (const event of events) {
         if (event.kind === 'thinking' || event.kind === 'provisional' && !omitProvisional) {
             const last = parts.at(-1);
@@ -720,7 +720,7 @@ function activityTimeline(events: readonly import('@dope/chat').ChatActivityEven
         } else if (event.kind === 'tool') {
             const match = toolPattern.exec(event.text);
             if (!match || match[3] &&
-                (!['read_file', 'list_files', 'dope_read', 'dope_list'].includes(match[1]) ||
+                (!['read', 'ls', 'dope_read', 'dope_list'].includes(match[1]) ||
                     safeChatToolPath(match[3]) !== match[3])) {
                 parts.push({ kind: 'tool', name: 'details redacted', status: '' });
                 continue;
@@ -747,7 +747,7 @@ function activityTimeline(events: readonly import('@dope/chat').ChatActivityEven
     // Older saved calls have no path in their activity marker. Attribute refs
     // only when every completed call of that type has a matching stored ref.
     for (const [names, kind] of [
-        [['read_file', 'dope_read'], 'file'], [['list_files', 'dope_list'], 'directory'],
+        [['read', 'dope_read'], 'file'], [['ls', 'dope_list'], 'directory'],
     ] as const) {
         const calls = parts.filter((part): part is Extract<ChatActivityPart, { kind: 'tool' }> =>
             part.kind === 'tool' && names.some(name => name === part.name) &&

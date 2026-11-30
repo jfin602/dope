@@ -2,6 +2,8 @@
 
 **Remote-source review 2026-11-30:** GitHub `main` at `d2ee9a34`, root package version `0.14.13`; the local working tree was not inspected. New alpha clean-removal and Pi tool-filter/native-shell decisions are documentation only and do not establish product implementation or qualification. Recheck local HEAD, dirty files, built source and exact-source reports before implementation or Green claims.
 
+**Local correction 2026-11-30:** `c14-tool-repair` P1 has a source checkpoint. P2 replaces active Chat/Planning `read_file`/`list_files` with Pi-schema `read`/`ls`; its [source-bound report](tasks/c14-tool-repair/qualification/P2-chat-tools.md) records the checks and the explicit oversized-line limit. P3 filters and P4–P9 shell/retirement work remain unstarted. This correction does not qualify the final stack, P10, Roadmap Gate or product version.
+
 ## Read this before dated plans
 
 The dated status blocks in `AGENTS.md`, `BOOT.md`, `README.md`, `docs/workflow.md`, `docs/project-overview.md`, `docs/ARCHITECTURE.md`, and `docs/roadmap/mvp-roadmap.md` record decisions and evidence at their stated dates. Several still say **CURRENT**, **NOT IMPLEMENTED**, or name an old version. Treat those statements as historical snapshots when they conflict with this note or current source. ADRs describe approved contracts; a prompt stack's original **authored only** status describes its creation, not the present implementation. Never turn an owner progression decision into technical PASS or a product Roadmap Gate award.
@@ -18,7 +20,7 @@ The dated status blocks in `AGENTS.md`, `BOOT.md`, `README.md`, `docs/workflow.m
 
 ## Where to work next
 
-- For Work tools, use [ADR 0060](decisions/0060-pi-native-work-tools-dope-controlled-operations.md), [tool selection](planning/p13/work-tool-selection-proposal.md), [alpha clean-removal principle](PRINCIPLES.md), ADR 0059 and current broker/worker source. The present compatibility parsers and vertical group checkboxes are **not yet removed**. Secure native Bash remains unavailable. Preserve exact Start Work selected tools, OS/broker checks, journals, Isolated candidate review and final validation; qualify replacement before retiring active operations.
+- For Work tools, use [ADR 0060](decisions/0060-pi-native-work-tools-dope-controlled-operations.md), [tool selection](planning/p13/work-tool-selection-proposal.md), [alpha clean-removal principle](PRINCIPLES.md), ADR 0059 and current broker/worker source. P1 removed old Work selection parsing; vertical group checkboxes remain for P3. Secure native Bash remains unavailable. Preserve exact Start Work selected tools, OS/broker checks, journals, Isolated candidate review and final validation; qualify replacement before retiring active operations.
 - For prompt authoring, inspect both active routes and their current source. Do not retire the older commands on the strength of design approval or deterministic tests alone.
 - For MCP, keep global configuration separate from project enablement and per-call authority. Do not infer live Godot compatibility from UI wiring or contained-fixture tests.
 - For a current Work correction, read the exact-source qualification report and current working tree. Reports under `docs/tasks/**/qualification/` are historical evidence for their recorded source; they are not automatically valid for later edits.

@@ -60,8 +60,8 @@ test('Pi uses the bound physical ceiling for Unmanaged and the explicit Managed 
 test('Pi adapter preserves policy failure provenance without treating it as transport', async () => {
     const detail = { stage: 'resource_limit' as const, brokerResultAcknowledged: false,
         failureOrigin: 'tool_budget' as const, toolStarts: 17, toolAcknowledgements: 16,
-        failedToolStart: { ordinal: 17, toolName: 'read_file' },
-        lastConfirmed: { requestId: 2, toolId: 16, toolName: 'read_file', outcome: 'completed' } };
+        failedToolStart: { ordinal: 17, toolName: 'read' },
+        lastConfirmed: { requestId: 2, toolId: 16, toolName: 'read', outcome: 'completed' } };
     const host = { start: async () => ({}), async *streamTurn() {
         throw new PiWorkerFailure('resource_limit', undefined, detail);
     } };
@@ -81,7 +81,7 @@ test('Pi Chat passes brokered project tools through the exact local session', as
     } };
     const host = { start: async () => ({}), async *streamTurn(_messages: unknown, _limit: number,
         _signal?: AbortSignal, onTool?: (call: { id: number; name: string; arguments: unknown }) => Promise<unknown>) {
-        observed.push(await onTool!({ id: 1, name: 'read_file', arguments: { path: 'src/index.html' } }));
+        observed.push(await onTool!({ id: 1, name: 'read', arguments: { path: 'src/index.html' } }));
         yield { type: 'complete', result: { text: 'The page has a heading.', modelId: 'fixture-model',
             segmentIndex: 1, finishReason: 'stop', usage: { tokenMeasurement: 'unavailable' } } };
     } };
@@ -93,7 +93,7 @@ test('Pi Chat passes brokered project tools through the exact local session', as
         } } }, localBridge as never, { create: () => host, release: () => {} } as never)) events.push(event);
     assert.deepEqual(observed, [
         { cwd: '/project', options: { chatTools: true, operationPolicy: undefined, reasoningMode: 'off' } },
-        { name: 'read_file', args: { path: 'src/index.html' } },
+        { name: 'read', args: { path: 'src/index.html' } },
         { status: 'completed', output: '<h1>Heading</h1>' }
     ]);
     assert.equal(events.at(-1)?.type, 'complete');

@@ -149,17 +149,8 @@ export async function verifyPromptSourceRefs(root: string,
         throw new Error('Saved prompt draft lacks complete broker-read source identity; reassess the project');
     for (const file of files) {
         try {
-            if (file.sourceHash === file.contentHash) {
-                const reread = await grounder.readFile(root, file.id);
-                if (reread.blocks[0]?.ref.sourceHash !== file.sourceHash)
-                    throw new Error('Full-file source changed');
-            } else {
-                const current = await grounder.readFileRange(root, file.id, 0, 1);
-                // Legacy path-only reads expose a full-content hash; ranged reads expose a
-                // project/path-bound source hash. Both are brokered identities.
-                if (current.sourceHash !== file.sourceHash && current.fullHash !== file.sourceHash)
-                    throw new Error('File source changed');
-            }
+            const current = await grounder.readFileRange(root, file.id, 0, 1);
+            if (current.sourceHash !== file.sourceHash) throw new Error('File source changed');
         }
         catch { throw new Error(`Saved prompt draft source changed or is unavailable: ${file.id}`); }
     }
@@ -172,9 +163,9 @@ export function promptStageInstruction(command: { stage: PromptStage; folder?: s
         compactAssessmentContext(assessmentRecord) : prior.assessment.content.slice(0, 8_000)}`,
         prior.plan && `Selected plan ${prior.plan.id}:\n${planRecord ? JSON.stringify(planRecord) :
             prior.plan.content.slice(0, 12_000)}`].filter(Boolean).join('\n\n');
-    const common = 'Use the saved Chat discussion and only brokered project reads. Do not write canonical files, publish prompts, grant or run Work, or award Roadmap status. For each claim distinguish listed/searched paths from files actually read. Read source and tests with read_file when making factual claims; report omissions. Keep the final response under 12,000 characters.';
-    if (command.stage === 'prompt-ass') return `${common}\nThe owner selected immutable task name ${JSON.stringify(command.folder)}. Decide only the work-prompt count and task division. Honor an explicit owner count; otherwise justify a bounded count. One work prompt is valid. Read only relevant source with read_file; factual source claims need short exact quotes from successful reads. Submit one assessment_stage call with {objective:"Clarify the requested behavior",rationale:"One bounded task covers the change",work:[{title:"Clarify behavior",objective:"Define the behavior",boundary:"Behavioral contract"}],closeout:{title:"Manual closeout",objective:"Check the result",manualReason:"Independent human review"}}. For two tasks, use work:[{title:"Define behavior",objective:"Specify behavior",boundary:"Contract"},{title:"Implement behavior",objective:"Apply the contract",boundary:"Source",dependsOn:[1]}]; omit dependsOn for independent tasks. Add constraints, deferrals and grounded {claim,path,quote} sourceClaims only when needed. Dope derives count and step IDs. If rejected, correct the named field and retry while the turn remains authorized. Then call assessment_finish after an accepted stage receipt. Do not produce detailed implementation, T1/T2/T3 or efficiency gates here. Final prose is a brief summary; the tool receipt seals the draft.`;
-    if (command.stage === 'prompt-plan') return `${common}\n${inherited}\nExpand the selected checked Assessment without changing its count, IDs, titles, boundaries or dependencies. Read actual source and tests. Use plan_status, then stage each approved work step in order with plan_stage_step. To revise an accepted step, use plan_correct_step with the current accepted step hash from plan_status and a fully corrected step; never silently replace it. Each bounded step has {id,title,assessmentObjective,boundary,objective,tier,dependsOn,workingSet,requirements,preservedBehavior,risks,deferrals,validationTargets,buildNeeds,acceptanceCriteria,sourceClaims,estimatedMinutes}. Copy reviewed fields exactly. Cite source with {claim,path,quote} from brokered read_file; read each working file and test in this turn. T1 ordinary work targets <=8 minutes; use T2 for integration. Stage one separate {title,objective,manualReason,browserRequired:true,acceptanceCriteria,tier:"T3"} with plan_stage_closeout. Stage ten concise findings one at a time with plan_stage_efficiency({index,finding}) in docs/workflow.md order: responsibility, 8/10/15-minute runtime, tests, builds, evidence, deduplication, model economy, runnable grammar, UI design/ADR 0016, usability/ADR 0037. State genuinely inapplicable non-UI gates. Call plan_finish only after status says eligible. Dope owns the checked Plan and source identities. Final prose is a brief summary, never a Plan JSON packet or completion receipt.`;
+    const common = 'Use the saved Chat discussion and only brokered project reads. Do not write canonical files, publish prompts, grant or run Work, or award Roadmap status. For each claim distinguish listed/searched paths from files actually read. Read source and tests with read when making factual claims; report omissions. Keep the final response under 12,000 characters.';
+    if (command.stage === 'prompt-ass') return `${common}\nThe owner selected immutable task name ${JSON.stringify(command.folder)}. Decide only the work-prompt count and task division. Honor an explicit owner count; otherwise justify a bounded count. One work prompt is valid. Read only relevant source with read; factual source claims need short exact quotes from successful reads. Submit one assessment_stage call with {objective:"Clarify the requested behavior",rationale:"One bounded task covers the change",work:[{title:"Clarify behavior",objective:"Define the behavior",boundary:"Behavioral contract"}],closeout:{title:"Manual closeout",objective:"Check the result",manualReason:"Independent human review"}}. For two tasks, use work:[{title:"Define behavior",objective:"Specify behavior",boundary:"Contract"},{title:"Implement behavior",objective:"Apply the contract",boundary:"Source",dependsOn:[1]}]; omit dependsOn for independent tasks. Add constraints, deferrals and grounded {claim,path,quote} sourceClaims only when needed. Dope derives count and step IDs. If rejected, correct the named field and retry while the turn remains authorized. Then call assessment_finish after an accepted stage receipt. Do not produce detailed implementation, T1/T2/T3 or efficiency gates here. Final prose is a brief summary; the tool receipt seals the draft.`;
+    if (command.stage === 'prompt-plan') return `${common}\n${inherited}\nExpand the selected checked Assessment without changing its count, IDs, titles, boundaries or dependencies. Read actual source and tests. Use plan_status, then stage each approved work step in order with plan_stage_step. To revise an accepted step, use plan_correct_step with the current accepted step hash from plan_status and a fully corrected step; never silently replace it. Each bounded step has {id,title,assessmentObjective,boundary,objective,tier,dependsOn,workingSet,requirements,preservedBehavior,risks,deferrals,validationTargets,buildNeeds,acceptanceCriteria,sourceClaims,estimatedMinutes}. Copy reviewed fields exactly. Cite source with {claim,path,quote} from brokered read; read each working file and test in this turn. T1 ordinary work targets <=8 minutes; use T2 for integration. Stage one separate {title,objective,manualReason,browserRequired:true,acceptanceCriteria,tier:"T3"} with plan_stage_closeout. Stage ten concise findings one at a time with plan_stage_efficiency({index,finding}) in docs/workflow.md order: responsibility, 8/10/15-minute runtime, tests, builds, evidence, deduplication, model economy, runnable grammar, UI design/ADR 0016, usability/ADR 0037. State genuinely inapplicable non-UI gates. Call plan_finish only after status says eligible. Dope owns the checked Plan and source identities. Final prose is a brief summary, never a Plan JSON packet or completion receipt.`;
     const planTests = prior.plan?.execution?.sourceRefs?.filter(ref => ref.kind === 'file' &&
         (/(?:^|\/)test(?:s)?\//u.test(ref.id) || /\.test\.[^.]+$/u.test(ref.id))).map(ref => ref.id) ?? [];
     const requestedCount = planRecord?.work.length ??
@@ -417,7 +408,7 @@ export function validatedPlan(modelText: string, assessment: AssessmentRecord,
             `PLAN_WORK_COUNT: Supply ${requestedCount ?? '1–48'} work tasks plus a separate closeout`);
     const readPaths = new Set(refs.filter(ref => ref.kind === 'file' && ref.origin === 'tool' && ref.sourceHash)
         .map(ref => ref.id));
-    if (!readPaths.size) throw new Error('PLAN_READ_REQUIRED: Read actual source with read_file before planning');
+    if (!readPaths.size) throw new Error('PLAN_READ_REQUIRED: Read actual source with read before planning');
     const assessedPaths = new Set((isAssessmentWireframe(assessment) ? assessment.sourceClaims :
         [...assessment.observations, ...assessment.preservation, ...assessment.dependencies, ...assessment.risks])
         .map(item => item.path));
@@ -657,7 +648,7 @@ export function validatedAssessment(modelText: string,
         throw new Error('ASSESSMENT_EMPTY_REASON: Use category-specific reasons only');
     const read = refs.filter(ref => ref.kind === 'file' && ref.origin === 'tool' && ref.sourceHash &&
         Number.isSafeInteger(ref.start) && Number.isSafeInteger(ref.end) && ref.end! > ref.start!);
-    if (!read.length) throw new Error('ASSESSMENT_READ_REQUIRED: Read source with read_file before assessment');
+    if (!read.length) throw new Error('ASSESSMENT_READ_REQUIRED: Read source with read before assessment');
     const findings = {} as Pick<LegacyAssessmentRecord, 'observations' | 'preservation' | 'dependencies' | 'risks'>;
     for (const kind of ['observations', 'preservation', 'dependencies', 'risks'] as const) {
         const items = value[kind];

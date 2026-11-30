@@ -94,7 +94,7 @@ export function proposalToolError(error: unknown): { version: 1; error: string; 
     const field = matched?.[2] ?? (code === 'PROPOSAL_DOCUMENT_ANCHOR' ? 'before' : undefined);
     const expected = code === 'PROPOSAL_STAGE_REQUIRED_FIELD' ? 'Supply the named required field.' :
         code === 'PROPOSAL_STAGE_UNSUPPORTED_FIELD' ? 'Use only fields in the exposed typed tool schema.' :
-        code === 'PROPOSAL_DOCUMENT_BEFORE_UNREAD' ? 'Use an exact excerpt from a brokered read_file page.' :
+        code === 'PROPOSAL_DOCUMENT_BEFORE_UNREAD' ? 'Use an exact excerpt from a brokered read page.' :
         code === 'PROPOSAL_DOCUMENT_REMOVE_UNSAVED' ? 'Remove only a target in the selected unpublished proposal.' :
         code === 'PROPOSAL_REPLAY_CONFLICT' ? 'A tool call ID must retain its original arguments.' :
         code === 'PROPOSAL_PROMPT_WORK_COUNT' ? 'Stage the exact requested number of work prompts before the one manual closeout.' :

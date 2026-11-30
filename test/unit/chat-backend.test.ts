@@ -35,7 +35,7 @@ test('one direct stack command seals a protected proposal without Assessment or 
         assert.ok(request.projectTools);
         const status = JSON.parse(await request.projectTools.execute('proposal_status', {}));
         assert.equal(status.purpose, 'direct-prompt');
-        await request.projectTools.execute('read_file', { path: 'package.json' });
+        await request.projectTools.execute('read', { path: 'package.json' });
         const staged = JSON.parse(await request.projectTools.execute('proposal_stage_file', {
             title: 'Implement separator behavior', kind: 'work', complete: true,
             body: `SOURCE BASIS\nSource evidence: package.json\nThe fixture package identifies the current project. Future src/labels.js and test/labels.test.js are proposed outputs.\n\nSCOPE\nTier: T1\nEstimated minutes: 7\nDepends on: none\nImplement repeated separator collapse in src/labels.js while retaining non-string rejection.\n\nACCEPTANCE\n- Repeated separators produce one hyphen and existing word conversion remains stable.\n\nVALIDATION\n- Run node --test test/labels.test.js after implementation.\n- Build only the changed package.` }));
@@ -285,8 +285,8 @@ test('native prompt stages save an exact review candidate and publish only after
         outputCeilings.push(request.maxOutputTokens);
         const turn = calls++;
         if (turn < 2) {
-            await request.projectTools!.execute('read_file',
-                { path: 'src/feature.js', offset: 0, maxBytes: 4096 });
+            await request.projectTools!.execute('read',
+                { path: 'src/feature.js' });
             if (turn === 0) {
                 const receipt = JSON.parse(await request.projectTools!.execute('assessment_stage', {
                     objective: 'Implement the feature',
@@ -306,8 +306,8 @@ test('native prompt stages save an exact review candidate and publish only after
                 assert.equal(finished.complete, true, JSON.stringify(finished));
                 answers[0] = 'Assessment staged and sealed.';
             } else {
-                await request.projectTools!.execute('read_file',
-                    { path: 'test/feature.test.ts', offset: 0, maxBytes: 4096 });
+                await request.projectTools!.execute('read',
+                    { path: 'test/feature.test.ts' });
                 const planned = { work: Array.from({ length: 10 }, (_, index) => index + 1).map(number => ({
                     id: `step-${number}`, title: `Implement feature ${number}`,
                     assessmentObjective: `Implement feature responsibility ${number}`,
@@ -592,10 +592,9 @@ test('cancelling after a live final delta does not save a completed answer', asy
     } finally { backend.dispose(); await rm(root, { recursive: true, force: true,
         maxRetries: 10, retryDelay: 25 }); }
 });
-test('Chat broker path-only reads expose exact late pages and reject stale continuations', async () => {
+test('Chat broker line pages preserve exact late source and report bounded listing', async () => {
     const root = await folder(), repository = new ChatRepository();
-    const guide = '# Guide\n' + 'a'.repeat(6571) + '\nLATE';
-    assert.equal(Buffer.byteLength(guide), 6584);
+    const guide = '# Guide\n' + ('a'.repeat(120) + '\n').repeat(60) + 'LATE';
     await writeFile(join(root, 'guide.md'), guide);
     for (let index = 0; index < 50; index++)
         await writeFile(join(root, `section-${String(index).padStart(2, '0')}-${'x'.repeat(35)}.md`), 'Listed only');
@@ -604,35 +603,29 @@ test('Chat broker path-only reads expose exact late pages and reject stale conti
             capabilities: { conversationalText: true, streaming: true, contextWindowTokens: 8192,
                 maxInputTokens: 8192 } }] }] }),
     async *generate(_selection: unknown, request: { projectTools?: { execute(name: string, args: unknown): Promise<string> } }) {
-        const first = JSON.parse(await request.projectTools!.execute('read_file', { path: 'guide.md' }));
-        assert.equal(first.offset, 0);
-        assert.equal(first.nextOffset, 4096);
-        assert.equal(first.fileBytes, 6584);
-        const duplicate = JSON.parse(await request.projectTools!.execute('read_file', { path: 'guide.md' }));
+        const first = JSON.parse(await request.projectTools!.execute('read', { path: 'guide.md' }));
+        assert.equal(first.lineOffset, 1);
+        assert.ok(first.nextLine > 1);
+        assert.equal(first.startByte, 0);
+        const duplicate = JSON.parse(await request.projectTools!.execute('read', { path: 'guide.md' }));
         assert.equal(duplicate.sourceHash, first.sourceHash);
-        const disjoint = JSON.parse(await request.projectTools!.execute('read_file',
-            { path: 'guide.md', offset: 5000, maxBytes: 1024, expectedSourceHash: first.sourceHash }));
-        assert.equal(disjoint.offset, 5000);
-        assert.equal(disjoint.nextOffset, 6024);
-        const late = JSON.parse(await request.projectTools!.execute('read_file',
-            { path: 'guide.md', offset: first.nextOffset, expectedSourceHash: first.sourceHash }));
-        assert.equal(first.text + late.text, guide);
-        assert.equal(late.nextOffset, null);
-        assert.match(late.text, /LATE$/u);
-        assert.match(await request.projectTools!.execute('read_file',
-            { path: 'guide.md', offset: 4096, expectedSourceHash: '0'.repeat(64) }), /^STALE_SOURCE:/u);
-        const listing = JSON.parse(await request.projectTools!.execute('list_files', { path: '' }));
+        let text = first.text, nextLine = first.nextLine, last = first;
+        while (nextLine !== null) {
+            last = JSON.parse(await request.projectTools!.execute('read',
+                { path: 'guide.md', offset: nextLine }));
+            assert.equal(last.startByte, Buffer.byteLength(text));
+            text += last.text; nextLine = last.nextLine;
+        }
+        assert.equal(text, guide);
+        assert.equal(last.endByte, Buffer.byteLength(guide));
+        assert.match(await request.projectTools!.execute('read',
+            { path: 'guide.md', offset: 2, expectedSourceHash: first.sourceHash }), /^INVALID_ARGUMENTS:/u);
+        const listing = JSON.parse(await request.projectTools!.execute('ls', { path: '' }));
         assert.equal(listing.kind, 'directory');
-        assert.ok(listing.nextOffset > 0);
-        const listingLate = JSON.parse(await request.projectTools!.execute('list_files',
-            { path: '', offset: listing.nextOffset, expectedResultHash: listing.resultHash }));
-        const names = listing.text + listingLate.text;
-        assert.match(names, /section-00-/u);
-        assert.match(names, /section-49-/u);
-        assert.equal((names.match(/section-\d\d-/gu) ?? []).length, 50);
-        assert.equal(listingLate.nextOffset, null);
-        assert.match(await request.projectTools!.execute('list_files',
-            { path: '', offset: listing.nextOffset, expectedResultHash: '0'.repeat(64) }), /^STALE_RESULT:/u);
+        assert.equal(listing.truncated, true);
+        assert.match(listing.text, /entries omitted/u);
+        assert.match(await request.projectTools!.execute('ls',
+            { path: '', offset: 10 }), /^INVALID_ARGUMENTS:/u);
         const search = JSON.parse(await request.projectTools!.execute('search_paths',
             { query: 'section-', maxBytes: 128 }));
         assert.ok(search.nextOffset > 0);
@@ -671,7 +664,7 @@ test('a failed streamed answer remains inspectable after reload without becoming
             capabilities: { conversationalText: true, streaming: true, contextWindowTokens: 8192,
                 maxInputTokens: 8192 } }] }] }),
     async *generate(_selection: unknown, request: { projectTools?: { execute(name: string, args: unknown): Promise<string> } }) {
-        await request.projectTools!.execute('read_file', { path: 'README.md' });
+        await request.projectTools!.execute('read', { path: 'README.md' });
         yield { type: 'delta' as const, text: 'Verified project purpose. ' };
         yield { type: 'delta' as const, text: 'This answer is unfinished.' };
         throw new ModelRuntimeFailure('Local model disconnected', 'connection-unavailable');
@@ -693,7 +686,7 @@ test('a failed streamed answer remains inspectable after reload without becoming
         assert.equal(saved.execution.status, 'interrupted');
         assert.equal(saved.content, '');
         assert.equal(saved.answerPartial?.text, 'Verified project purpose. This answer is unfinished.');
-        assert.equal(saved.execution.toolEvents?.[0]?.name, 'read_file');
+        assert.equal(saved.execution.toolEvents?.[0]?.name, 'read');
         assert.equal(saved.execution.sourceRefs?.[0]?.id, 'README.md');
         assert.equal(chatResponseCopyText(saved), '');
     } finally { backend.dispose(); await rm(root, { recursive: true, force: true,
@@ -710,7 +703,7 @@ test('output-limit choices retain one execution, reject stale owners, and keep s
     async *generate(_selection: unknown, request: { projectTools?: { execute(name: string, args: unknown): Promise<string> } }) {
         generated++;
         reads++;
-        assert.match(await request.projectTools!.execute('read_file', { path: 'README.md' }), /Verified source/);
+        assert.match(await request.projectTools!.execute('read', { path: 'README.md' }), /Verified source/);
         const text = `Part ${generated}`;
         const continuation = { async *resume() {
             resumed++;
@@ -767,7 +760,7 @@ test('output-limit choices retain one execution, reject stale owners, and keep s
         assert.equal(first.answerPartial?.segments[0].finishReason, 'length');
         assert.equal(first.answerPartial?.segments[0].tokenUsage?.outputTokens, 3);
         assert.equal(first.execution.tokenUsage?.outputTokens, 9);
-        assert.equal(first.execution.toolEvents?.[0]?.name, 'read_file');
+        assert.equal(first.execution.toolEvents?.[0]?.name, 'read');
         assert.equal(first.execution.toolEvents?.[0]?.status, 'completed');
         assert.equal(first.execution.sourceRefs?.[0]?.id, 'README.md');
         assert.match(first.execution.sourceRefs?.[0]?.sourceHash ?? '', /^[a-f0-9]{64}$/u);
@@ -1062,7 +1055,7 @@ test('greenfield G1 stays ordinary Pi Chat without automatic source or plan crea
         assert.deepEqual(result.refs, []);
         assert.deepEqual(result.refs, preview.refs);
         assert.equal(sent[0]?.role, 'system');
-        assert.match(sent[0].content, /Pi read_file/);
+        assert.match(sent[0].content, /Pi read/);
         assert.equal(sent.some(message => /Do not use Markdown tables in ordinary Chat by default/.test(message.content)), true);
         assert.ok(sent.some(message => /Checked read-only Roadmap opportunity.*revision zero/s.test(message.content)));
         assert.ok(sent.some(message => /fresh \/gen-roadmap command/.test(message.content)));

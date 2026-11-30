@@ -154,7 +154,7 @@ export class IncrementalAssessment {
             requestedWorkPromptCount(this.requestedText)), refs, evidence,
             requestedWorkPromptCount(this.requestedText));
         if (!partial.pages.length && wireframe.sourceClaims.length)
-            throw new Error('ASSESSMENT_READ_REQUIRED: Read claimed source with read_file');
+            throw new Error('ASSESSMENT_READ_REQUIRED: Read claimed source with read');
         const idempotent = JSON.stringify(partial.wireframe) === JSON.stringify(wireframe);
         if (partial.wireframe && !idempotent)
             throw new Error('ASSESSMENT_CONFLICTING_REPLAY: Wireframe changed; start a reviewed revision');

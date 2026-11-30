@@ -236,7 +236,7 @@ export async function brokerLocalRead(request: AgentExecutionRequest, untrusted:
             call.name === 'list' ? 'MISSING_DIRECTORY' : 'MISSING_FILE');
         if (wire.status === 'denied') return result(call, 'denied');
         if (wire.status === 'not-directory' && call.name === 'list')
-            return result(call, 'failed', 'NOT_A_DIRECTORY: list_files expects a directory. Use read_file for a file.');
+            return result(call, 'failed', 'NOT_A_DIRECTORY: Use a directory for list or a file for read.');
         if (wire.status === 'invalid-range' && call.name === 'read' && ranged) {
             if (!Number.isSafeInteger(wire.fileBytes) || (wire.fileBytes as number) < 0 ||
                 typeof wire.digest !== 'string' || !/^[a-f0-9]{64}$/u.test(wire.digest)) return result(call, 'denied');

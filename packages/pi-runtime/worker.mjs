@@ -330,19 +330,14 @@ function checkedPiWorkArgs(name, params) {
   return params;
 }
 const CHAT_TOOLS = {
-  read_file: { path: Type.String(), offset: Type.Optional(Type.Integer()),
-    maxBytes: Type.Optional(Type.Integer()), expectedSourceHash: Type.Optional(Type.String()) },
-  list_files: { path: Type.String(), offset: Type.Optional(Type.Integer()),
-    maxBytes: Type.Optional(Type.Integer()), expectedResultHash: Type.Optional(Type.String()) },
+  read: PI_WORK_DEFINITIONS.read.parameters,
+  ls: PI_WORK_DEFINITIONS.ls.parameters,
   search_paths: { query: Type.String(), offset: Type.Optional(Type.Integer()),
     maxBytes: Type.Optional(Type.Integer()), expectedResultHash: Type.Optional(Type.String()) },
   search_text: { query: Type.String(), offset: Type.Optional(Type.Integer()),
     maxBytes: Type.Optional(Type.Integer()), expectedResultHash: Type.Optional(Type.String()) },
   run_command: { command: Type.String() }
 };
-// Only protected Assessment exposes broker-owned page continuation. Other Chat
-// readers retain their explicit offset and source-hash contract.
-const ASSESSMENT_READ_FILE = { ...CHAT_TOOLS.read_file, continue: Type.Optional(Type.Boolean()) };
 // OpenAI-compatible local servers require a top-level object for function parameters.
 // The broker checks the exact operation-specific shape before any stage is persisted.
 export const proposalDocumentSchema = Type.Object({
@@ -385,7 +380,6 @@ export const DIRECT_PROPOSAL_TOOLS = {
 };
 export const ASSESSMENT_TOOLS = {
   ...Object.fromEntries(Object.entries(CHAT_TOOLS).filter(([name]) => name !== 'run_command')),
-  read_file: ASSESSMENT_READ_FILE,
   assessment_status: {},
   assessment_stage: { objective: Type.String({ minLength: 1, maxLength: 1000 }),
     rationale: Type.String({ minLength: 1, maxLength: 500 }),
@@ -499,10 +493,8 @@ function chatTools() {
   return [...builtins, ...mcpChatTools.map(tool => [tool.name, tool.parameters])].map(([name, properties]) => ({
     name, label: name, description: name === 'run_command' ?
       'Run an eligible read-only project investigation command in an isolated Linux sandbox. The project owner may need to approve it. Never claim execution without a tool result.' :
-      name === 'list_files' ? 'List one project directory. Start with path "" or "." for the project root. Continue a partial result with nextOffset and expectedResultHash; narrow an omitted directory. Listings do not prove file contents.' :
-      name === 'read_file' ? (assessmentToolsMode ?
-        'Read a relevant Assessment source by project-relative path when needed. Start with path only. To inspect a later page, call read_file with the same path and continue:true. Dope supplies the verified next offset and source identity. Claims may cite only successfully read bytes; listings and searches do not prove content.' :
-        'Read a project-relative path. The first page returns path, sourceHash, offset, endOffset and nextOffset. If nextOffset is a number, call read_file again with the SAME path, offset:nextOffset and expectedSourceHash:the EXACT returned sourceHash. Never omit or invent that hash on a later page; stop when nextOffset is null. Listings and searches do not count as source coverage.') :
+      name === 'ls' ? 'List a bounded project directory. Use path "." for the root. Omitted entries are stated; listings do not prove file contents.' :
+      name === 'read' ? 'Read complete project source lines. offset is a 1-indexed line and limit counts lines. If nextLine is returned, call read with that line as offset. Dope records exact verified byte coverage; an oversized line fails without coverage.' :
       name === 'search_paths' ? 'Search eligible project paths by name. Continue a partial result with nextOffset and expectedResultHash; narrow an omitted search. Search results do not prove file contents.' :
       name === 'roadmap_read' ? 'Read current typed Roadmap entities and establish this turn\'s trusted staging basis. Omit ids to discover entities; Phase entries include gateIds so you can read their Gates by ID. Results contain up to 20 entries; when nextOffset is not null, pass it as offset in another roadmap_read until all relevant entities are found. Read before staging; Dope retains source and revision preconditions.' :
       name === 'roadmap_phase' ? 'Submit the next Phase with nested Gates and observable Criteria. Wait for the checked noncanonical stage receipt before continuing. This tool cannot apply a Roadmap.' :
@@ -532,7 +524,8 @@ function chatTools() {
       Type.Object({}, { additionalProperties: false }) :
       name === 'proposal_stage_document' || name === 'proposal_stage_prompt' ||
       name === 'proposal_stage_file' || name === 'proposal_replace_file' ?
-      properties : Type.Object(properties, { additionalProperties: false }),
+      properties : name === 'read' || name === 'ls' ? attestPiWorkDefinition(name).parameters :
+        Type.Object(properties, { additionalProperties: false }),
     async execute(_toolCallId, params, signal) {
       if (!chatToolsMode || signal?.aborted) throw new Error('Dope Chat tool unavailable');
       if (proposalToolsMode || directProposalToolsMode || assessmentToolsMode || planToolsMode) ++proposalToolCalls;

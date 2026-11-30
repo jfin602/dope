@@ -170,17 +170,17 @@ export class PiModelBridge {
         const expected = options.tools ? options.workToolNames ? [...options.workToolNames] : [] :
             options.chatTools ? options.roadmapGeneration ?
                 ['roadmap_finish', 'roadmap_phase'] :
-                options.proposalTools ? ['list_files', 'read_file', 'search_paths', 'search_text',
+                options.proposalTools ? ['ls', 'read', 'search_paths', 'search_text',
                     'proposal_status', 'proposal_stage_document', 'proposal_stage_prompt', 'proposal_finish'] :
-                options.directProposalTools ? ['list_files', 'read_file', 'search_paths', 'search_text',
+                options.directProposalTools ? ['ls', 'read', 'search_paths', 'search_text',
                     'proposal_status', 'proposal_stage_file', 'proposal_replace_file', 'proposal_finish'] :
-                options.assessmentTools ? ['list_files', 'read_file', 'search_paths', 'search_text',
+                options.assessmentTools ? ['ls', 'read', 'search_paths', 'search_text',
                     'assessment_stage', 'assessment_status', 'assessment_finish'] :
-                options.planTools ? ['list_files', 'read_file', 'search_paths', 'search_text',
+                options.planTools ? ['ls', 'read', 'search_paths', 'search_text',
                     'plan_status', 'plan_stage_step', 'plan_correct_step', 'plan_stage_closeout',
                     'plan_stage_efficiency', 'plan_finish'] :
                 options.roadmapTools ? ['roadmap_cancel', 'roadmap_read', 'roadmap_stage'] :
-                ['list_files', 'read_file', 'run_command', 'search_paths', 'search_text'] : [];
+                ['ls', 'read', 'run_command', 'search_paths', 'search_text'] : [];
         const offeredMCP = options.mcpTools?.map(tool => tool.name) ?? [];
         if (offeredMCP.length > 8 || offeredMCP.some(name => !/^mcp_[a-z][a-z0-9_]{0,79}$/u.test(name) ||
             expected.includes(name)) || new Set(offeredMCP).size !== offeredMCP.length ||

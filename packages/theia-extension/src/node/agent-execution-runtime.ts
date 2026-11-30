@@ -60,7 +60,7 @@ function matchesValidationCommand(observed: string, target: string): boolean {
 
 /** Persist only checked broker read identities. Model interpretations remain unknown. */
 function observedDocumentRead(observation: AgentExecutionEvent): WorkDocumentRead | undefined {
-    if (observation.kind !== 'work-observation' || observation.toolName !== 'read_file' ||
+    if (observation.kind !== 'work-observation' || observation.toolName !== 'read' ||
         observation.phase !== 'completed' || !observation.brokerInvoked || !observation.detail) return undefined;
     try {
         const detail = JSON.parse(observation.detail) as { document?: Record<string, unknown> };
@@ -535,7 +535,7 @@ export class AgentExecutionRuntime {
             observation.kind.startsWith('command-') ? 'process' : observation.kind === 'authority-denied' ?
                 'authority' : 'message';
         const observedSummary = 'summary' in observation ? observation.summary : '';
-        const piSummary = (/^Pi (?:session (?:started|ended|settled|aborted)|model turn (?:running|ended)|(?:read|write|edit|ls|run_command|read_command_output|read_file|list_files|dope_(?:read|list|edit|process)) (?:started|ended|failed)|Work tool stopped at (?:request-check|request-parse|workspace-check|model-check|candidate-check|broker-execute))$/u
+        const piSummary = (/^Pi (?:session (?:started|ended|settled|aborted)|model turn (?:running|ended)|(?:read|write|edit|ls|run_command|read_command_output|dope_(?:read|list|edit|process)) (?:started|ended|failed)|Work tool stopped at (?:request-check|request-parse|workspace-check|model-check|candidate-check|broker-execute))$/u
             .test(observedSummary) ||
             /^Context compacted \((?:threshold|overflow|manual) trigger; estimated context \d+ → (?:\d+|unavailable) tokens; \d+ summary bytes; \d+ ms(?:; \d+ provider reported summarization tokens)?\)$/u
                 .test(observedSummary) ||

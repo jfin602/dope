@@ -146,7 +146,7 @@ test('Pi Chat retains project discovery, source truth, and read-only authority i
   assert.deepEqual(result.messages.map(item => item.role), ['system', 'user']);
   assert.match(result.messages[0].content, /Workspace root: \/fixture\/project/);
   assert.match(result.messages[0].content, /not automatically read or attached/);
-  assert.match(result.messages[0].content, /read_file, list_files or search tools/);
+  assert.match(result.messages[0].content, /read, ls or search tools/);
   assert.match(result.messages[0].content, /successful results/);
   assert.match(result.messages[0].content, /path in the request is not file content/);
   assert.match(result.messages[0].content, /read-only unless separately authorized/);

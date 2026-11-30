@@ -59,12 +59,12 @@ test('ordered append, command reconstruction, pagination and reopen without acti
 test('Work reasoning, correlated tool outcomes and partial failure survive reload without fabrication', async () => fixture(async (root, store, file) => {
     await store.appendTranscript(root, 'run-1', { kind: 'marker', at, code: 'run-started' });
     await store.appendTranscript(root, 'run-1', { kind: 'reasoning', at, text: 'First thought.' });
-    await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId: 'pi-1', toolName: 'read_file',
+    await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId: 'pi-1', toolName: 'read',
         phase: 'requested', detail: '{"fields":["path","offset"]}', brokerInvoked: false });
-    await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId: 'pi-1', toolName: 'read_file',
+    await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId: 'pi-1', toolName: 'read',
         phase: 'recoverable', stage: 'request-parse', code: 'SOURCE_IDENTITY_REQUIRED',
         brokerInvoked: false, effectExecuted: false });
-    await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId: 'pi-2', toolName: 'read_file',
+    await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId: 'pi-2', toolName: 'read',
         phase: 'completed', detail: '{"offset":0,"endOffset":8,"truncated":true}', brokerInvoked: true });
     await store.appendTranscript(root, 'run-1', { kind: 'marker', at, code: 'observation-omitted' });
     await store.appendTranscript(root, 'run-1', { kind: 'message', at, text: 'Partial final answer.', truncated: true });
@@ -81,7 +81,7 @@ test('Work reasoning, correlated tool outcomes and partial failure survive reloa
 }));
 
 test('Work without emitted reasoning retains tools and final only', async () => fixture(async (root, store) => {
-    await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId: 'pi-1', toolName: 'list_files',
+    await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId: 'pi-1', toolName: 'ls',
         phase: 'completed', detail: '{"resultCount":2}', brokerInvoked: true });
     await store.appendTranscript(root, 'run-1', { kind: 'message', at, text: 'Listed two files.' });
     const entries = (await new AgentStore().readTranscript(root, 'run-1', 0, 10)).entries;
@@ -131,9 +131,9 @@ test('local Pi Work text can be retained verbatim without changing legacy transc
 test('cancelled Work retains its partial request without inventing a result or final answer', async () => fixture(async (root, store) => {
     await store.appendTranscript(root, 'run-1', { kind: 'marker', at, code: 'run-started' });
     await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId: 'pi-1',
-        toolName: 'read_file', phase: 'requested', brokerInvoked: false });
+        toolName: 'read', phase: 'requested', brokerInvoked: false });
     await store.appendTranscript(root, 'run-1', { kind: 'work', at, toolId: 'pi-1',
-        toolName: 'read_file', phase: 'cancelled', stage: 'request-check', brokerInvoked: false,
+        toolName: 'read', phase: 'cancelled', stage: 'request-check', brokerInvoked: false,
         effectExecuted: false });
     await store.appendTranscript(root, 'run-1', { kind: 'marker', at, code: 'run-ended' });
     const entries = (await new AgentStore().readTranscript(root, 'run-1', 0, 20)).entries;

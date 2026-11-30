@@ -142,27 +142,27 @@ test('a late transcript page cannot repopulate a cleared Work selection', async 
 });
 
 test('Work tool calls show validated arguments and withhold unavailable values', () => {
-    const base: any = { kind: 'work', toolId: 'pi-1', toolName: 'read_file' };
+    const base: any = { kind: 'work', toolId: 'pi-1', toolName: 'read' };
     const events = [
         { ...base, phase: 'requested', detail: '{"fields":["path","offset"],"argumentType":"object"}' },
         { ...base, phase: 'validating', detail: '{"path":"src/main.ts","offset":100,"maxBytes":512,"sourceIdentitySupplied":true}' },
         { ...base, phase: 'completed', detail: '{"endOffset":612,"nextOffset":612,"outputBytes":512,"grantRevision":4}',
             stage: 'broker-execute', brokerInvoked: true, effectExecuted: false }
     ];
-    assert.equal(workToolLabel(events[2], events), 'read_file · src/main.ts · Completed');
-    assert.equal(workToolCall(events), 'read_file({ path: "src/main.ts", offset: 100 })');
+    assert.equal(workToolLabel(events[2], events), 'read · src/main.ts · Completed');
+    assert.equal(workToolCall(events), 'read({ path: "src/main.ts", offset: 100 })');
     assert.equal(workToolCall([events[0], { ...base, phase: 'denied', code: 'INVALID_OR_UNAUTHORIZED_ARGUMENTS' }]),
-        'read_file({ path: [withheld], offset: [withheld] })');
+        'read({ path: [withheld], offset: [withheld] })');
     assert.equal(workToolCall([events[0], { ...base, phase: 'validating',
         detail: '{"fields":["path","limit"],"pathStatus":"absolute","limit":12}' },
     { ...base, phase: 'denied', code: 'INVALID_OR_UNAUTHORIZED_ARGUMENTS' }]),
-    'read_file({ path: [absolute], offset: [withheld], limit: 12 })');
+    'read({ path: [absolute], offset: [withheld], limit: 12 })');
     assert.doesNotMatch(workToolCall(events), /grantRevision|contentSha256/u);
     assert.equal(workToolStatus('recoverable'), 'Needs action');
     assert.equal(workToolStatus('denied'), 'Authority denied');
     assert.equal(workToolStatus('cancelled'), 'Cancelled');
     assert.equal(workToolStatus('interrupted'), 'Interrupted');
-    assert.equal(workToolCall([{ ...base, phase: 'recoverable', code: 'INVALID_ARGUMENTS' }]), 'read_file()');
+    assert.equal(workToolCall([{ ...base, phase: 'recoverable', code: 'INVALID_ARGUMENTS' }]), 'read()');
     assert.equal(workToolFeedback({ ...base, phase: 'recoverable', code: 'INVALID_ENTRY_LIMIT',
         detail: '{"feedback":"INVALID_ENTRY_LIMIT: maxEntries must be an integer from 1 to 100."}' }),
     'INVALID_ENTRY_LIMIT: maxEntries must be an integer from 1 to 100.');
@@ -174,7 +174,7 @@ test('Work tool calls show validated arguments and withhold unavailable values',
     assert.equal(workToolCall([{ ...base, phase: 'requested',
         detail: '{"rawArguments":{"path":"/workspace","content":"source bytes"}}' },
     { ...base, phase: 'denied' }]),
-    'read_file({"path":"/workspace","content":"source bytes"})');
+    'read({"path":"/workspace","content":"source bytes"})');
     assert.equal(workToolOutput([{ ...base, phase: 'requested' }, { ...base, phase: 'completed',
         detail: '{"rawOutput":"full tool result"}' }]), 'full tool result');
     assert.equal(workToolOutput([{ ...base, phase: 'completed',

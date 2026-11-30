@@ -232,7 +232,7 @@ test('saved Work renderer separates user and agent messages, condenses tools, an
                     outcome: { code: 'provider-error', summary: 'Provider request failed' } }]);
             const failed = (window as any).DopeWork.renderWorkConversation(undefined, [
                 { runId: 'denied', sequence: 1, at: at(1), kind: 'work', toolId: 'tool-1',
-                    toolName: 'read_file', phase: 'denied' },
+                    toolName: 'read', phase: 'denied' },
                 { runId: 'provider', sequence: 1, at: at(3), kind: 'marker', code: 'run-ended' }
             ], { messages: [], segments: [
                 { runId: 'denied', startedAt: at(0), prompt: 'Denied request' },

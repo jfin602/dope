@@ -21,46 +21,15 @@ export const LOCAL_TOOL_LIMITS = Object.freeze({
     listEntries: 100, editBytes: 65_536, resultBytes: 32_768
 });
 
-/** Only these parser failures are harmless input errors. Path and identity failures
- * remain authority denials even when they occur before the broker is called. */
-export function recoverableLocalReadError(error: unknown): string | undefined {
-    if (!(error instanceof Error)) return undefined;
-    switch (error.message) {
-        case 'Invalid Local tool fields': return 'INVALID_ARGUMENTS: Use path, optional maxBytes, offset and expectedSourceHash.';
-        case 'Invalid Local read offset': return 'INVALID_OFFSET: Use a nonnegative UTF-8 byte offset.';
-        case 'Invalid Local source identity': return 'INVALID_SOURCE_IDENTITY: Use the 64-character sourceHash returned by the first page.';
-        case 'Local read continuation requires source identity':
-            return 'SOURCE_IDENTITY_REQUIRED: Start with offset 0 to obtain sourceHash, then retry the later range.';
-        case 'Invalid Local tool limit': return 'INVALID_PAGE_SIZE: Use 1–4096 bytes for a page.';
-        default: return undefined;
-    }
-}
-
 /** Only errors that cannot grant access to a path, command, or output handle are
  * returned to Pi for correction. The original arguments and parser exception are
  * deliberately not included in the feedback or saved transcript. */
 export function recoverableLocalWorkError(name: string, value: unknown, error: unknown): string | undefined {
-    if (!['read_file', 'list_files', 'run_command', 'read_command_output'].includes(name) ||
+    if (!['run_command', 'read_command_output'].includes(name) ||
         !(error instanceof Error)) return undefined;
     const args = value && typeof value === 'object' && !Array.isArray(value) ?
         value as Record<string, unknown> : undefined;
     if (!args) return 'INVALID_ARGUMENTS: Send an object with the fields in this tool schema.';
-    if (['read_file', 'list_files'].includes(name)) {
-        if (args.path === undefined || args.path === '')
-            return name === 'list_files' ? 'INVALID_PATH: Use path "." for the project root, or a relative directory path.' :
-                'INVALID_PATH: Supply a nonempty relative file path.';
-        if (typeof args.path !== 'string') return 'INVALID_PATH: Supply a relative path as a string.';
-        try { relativePath(args.path, name === 'list_files'); }
-        catch { return undefined; } // Escape, private paths, and other unsafe path strings stop the run.
-    }
-    if (name === 'read_file') return recoverableLocalReadError(error);
-    if (name === 'list_files') {
-        if (!Number.isSafeInteger(args.maxEntries) || (args.maxEntries as number) < 1 ||
-            (args.maxEntries as number) > LOCAL_TOOL_LIMITS.listEntries)
-            return 'INVALID_ENTRY_LIMIT: maxEntries must be an integer from 1 to 100.';
-        return error.message === 'Invalid Local tool fields' ?
-            'INVALID_ARGUMENTS: Use only path and maxEntries.' : undefined;
-    }
     if (name === 'run_command') {
         if (args.kind === undefined || typeof args.kind !== 'string')
             return 'INVALID_KIND: kind must be "test" or "build".';

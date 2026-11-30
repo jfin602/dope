@@ -67,7 +67,7 @@ test('protected Docs tools stage two late source edits and a chunked long file; 
         const readLate = async (path: string, marker: string) => {
             let offset = 0, fullHash = '', found = false;
             do {
-                const page = JSON.parse(await request.projectTools!.execute('read_file',
+                const page = JSON.parse(await request.projectTools!.execute('read',
                     { path, offset, maxBytes: 4096 }));
                 toolCalls++; fullHash = page.fullHash;
                 found ||= page.text.includes(marker);
@@ -160,7 +160,7 @@ test('protected Prompt tools stage ten detailed dependent prompts and publish on
     let stages = 0;
     const models = model(async (request, turn) => {
         if (turn < 2) {
-            await request.projectTools!.execute('read_file', { path: 'src/feature.js', offset: 0, maxBytes: 4096 });
+            await request.projectTools!.execute('read', { path: 'src/feature.js', offset: 0, maxBytes: 4096 });
             return;
         }
         let sequence = 1;

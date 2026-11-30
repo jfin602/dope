@@ -12,7 +12,6 @@ import test from 'node:test';
 import { ChatRepository } from '../../packages/chat/lib/node/index.js';
 import { ChatBackend } from '../../packages/theia-extension/lib/node/chat-backend.js';
 import { ChatProjectGrounder } from '../../packages/theia-extension/lib/node/chat-project-grounder.js';
-import { AssessmentReadReceipts } from '../../packages/theia-extension/lib/node/assessment-read-receipts.js';
 import { PiRuntimeHost } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
 import { PromptDraftStore } from '../../packages/theia-extension/lib/node/prompt-draft-store.js';
 import { currentPromptDraft } from '../../packages/theia-extension/lib/browser/chat-panel-presentation.js';
@@ -52,39 +51,6 @@ const model = { id: 'openai/gpt-oss-20b', name: 'GPT-OSS 20B', api: 'openai-comp
     input: ['text'], contextWindow: 32768,
     maxTokens: 8192, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
 
-test('Assessment read receipts bind source, sequence, execution, owner and expiry', () => {
-    const owner = { root: '/fixture/a', projectHandle: 'project-a', chatId: 'chat-a',
-        turnId: 'turn-a', leaseToken: 'lease-a', ownerId: 'owner-a' };
-    const hash = 'a'.repeat(64);
-    const required = { path: 'docs/late-guide.md', coveredBytes: 4096,
-        nextOffset: 4096, expectedSourceHash: hash };
-    const ledger = new AssessmentReadReceipts(owner);
-    const resolve = (path = required.path, offset = 4096,
-        status: typeof required | undefined = required, current = owner, now = 1000) =>
-        ledger.resolve(path, offset, status, current, now);
-    assert.equal(resolve(), undefined, 'no initial verified read');
-    ledger.record({ path: required.path, sourceHash: hash, nextOffset: 4096 }, 1000);
-    assert.equal(resolve(), hash);
-    assert.deepEqual(ledger.next(required.path, required, owner, 1000),
-        { offset: 4096, sourceHash: hash });
-    assert.equal(resolve(required.path, 5000), undefined);
-    assert.equal(resolve('docs/other.md'), undefined);
-    assert.equal(ledger.resolve(required.path, 4096, undefined, owner, 1000), undefined);
-    assert.equal(resolve(required.path, 4096, { ...required, expectedSourceHash: 'b'.repeat(64) }), undefined);
-    assert.equal(resolve(required.path, 4096, { ...required, nextOffset: 5000 }), undefined);
-    for (const field of Object.keys(owner) as (keyof typeof owner)[])
-        assert.equal(resolve(required.path, 4096, required,
-            { ...owner, [field]: `${owner[field]}-foreign` }), undefined, field);
-    assert.equal(resolve(required.path, 4096, required, owner, 1000 + 30 * 60_000), undefined);
-    assert.equal(ledger.resolve(required.path, 4096, required, owner, 1000, false), undefined,
-        'cancelled or switched executions cannot use a receipt');
-    ledger.record({ path: required.path, sourceHash: hash, nextOffset: null }, 1000);
-    assert.equal(resolve(), undefined, 'a completed page cannot be replayed');
-    assert.equal(ledger.next(required.path, required, owner, 1000), undefined);
-    assert.equal(new AssessmentReadReceipts(owner).resolve(required.path, 4096, required, owner, 1000),
-        undefined, 'a new execution starts without a receipt');
-});
-
 test('real worker seals one bounded Assessment wireframe without exhaustive reads', async () => {
     const temporary = await mkdtemp(join(tmpdir(), 'dope-assessment-r8-replay-'));
     const root = join(temporary, 'project');
@@ -109,7 +75,7 @@ test('real worker seals one bounded Assessment wireframe without exhaustive read
             quote: 'return Math.min(Math.max(value, min), max);' }] };
     const operations = [
         { name: 'assessment_status', args: {} },
-        { name: 'read_file', args: { path: 'src/clamp.js' } },
+        { name: 'read', args: { path: 'src/clamp.js' } },
         { name: 'assessment_stage', args: { ...wireframe,
             work: [{ ...wireframe.work[0], title: ' ' }] } },
         { name: 'assessment_stage', args: { ...wireframe,
@@ -136,7 +102,7 @@ test('real worker seals one bounded Assessment wireframe without exhaustive read
         } else if (allowPlanProbe && !planProbe) {
             planProbe = true;
             send({ role: 'assistant', tool_calls: [{ index: 0, id: 'r8-plan-probe', type: 'function',
-                function: { name: 'read_file', arguments: JSON.stringify({ path: 'src/clamp.js' }) } }] }, null);
+                function: { name: 'read', arguments: JSON.stringify({ path: 'src/clamp.js' }) } }] }, null);
             send({}, 'tool_calls');
         } else {
             send({ role: 'assistant', content: 'Assessment sealed.' }, null);
@@ -228,23 +194,23 @@ test('real worker seals one bounded Assessment wireframe without exhaustive read
     }
 });
 
-test('broker-resolved Assessment identity is rechecked against changed file bytes', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'dope-assessment-source-drift-'));
+test('Pi line pages retain exact byte coverage and fail closed on changed or oversized source', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dope-assessment-line-read-'));
     try {
         const path = 'late-guide.md';
-        await writeFile(join(root, path), 'a'.repeat(5000));
+        await writeFile(join(root, path), 'é\nsecond\nthird\n');
         const grounder = new ChatProjectGrounder({} as never);
-        const first = await grounder.readFileRange(root, path, 0, 4096);
-        const owner = { root, projectHandle: 'project', chatId: 'chat', turnId: 'turn',
-            leaseToken: 'lease', ownerId: 'owner' };
-        const ledger = new AssessmentReadReceipts(owner);
-        ledger.record(first);
-        const sourceHash = ledger.resolve(path, first.nextOffset!, {
-            path, coveredBytes: first.endOffset, nextOffset: first.nextOffset,
-            expectedSourceHash: first.sourceHash }, owner);
-        assert.equal(sourceHash, first.sourceHash);
-        await writeFile(join(root, path), `${'a'.repeat(4999)}b`);
-        await assert.rejects(grounder.readFileRange(root, path, first.nextOffset!, 4096,
-            sourceHash), /Stale file continuation/u);
+        const first = await grounder.readFileLines(root, path, 1, 2);
+        assert.equal(first.text, 'é\nsecond\n');
+        assert.deepEqual([first.offset, first.endOffset, first.nextLine], [0, 10, 3]);
+        const last = await grounder.readFileLines(root, path, first.nextLine!, 2, first.sourceHash);
+        assert.equal(last.text, 'third\n');
+        assert.deepEqual([last.offset, last.endOffset, last.nextLine], [10, 16, null]);
+        await writeFile(join(root, path), 'é\nsecond\nchanged\n');
+        await assert.rejects(grounder.readFileLines(root, path, 3, 2, first.sourceHash),
+            /Stale file continuation/u);
+        await writeFile(join(root, path), 'x'.repeat(5000));
+        await assert.rejects(grounder.readFileLines(root, path), /Line exceeds bounded Chat output/u);
+        await assert.rejects(grounder.readFileLines(root, '.dope/private'), /Unsafe project-relative path/u);
     } finally { await rm(root, { recursive: true, force: true }); }
 });

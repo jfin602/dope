@@ -275,7 +275,7 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
             status: 'running', revision: stoppedSession.revision + 1,
             segments: [...stoppedSession.segments, deniedSegment] });
         await restartedStore.updateRun(root, deniedRunning, { ...deniedRunning, status: 'failed',
-            endedAt: new Date().toISOString(), outcome: { code: 'authority-denied', summary: 'read_file denied' },
+            endedAt: new Date().toISOString(), outcome: { code: 'authority-denied', summary: 'read denied' },
             candidateDelta: { version: 1, effects: [] },
             finalGit: { head, clean: true, headChanged: false, metadataChanged: false,
                 statuses: [], truncated: false } });

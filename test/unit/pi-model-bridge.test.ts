@@ -31,7 +31,7 @@ function fixture() {
             tools: args[5] === true ? args[6] === true ? ['roadmap_phase'] :
                 ['roadmap_phase', 'roadmap_finish'] :
                 args[4] === true ? ['roadmap_read', 'roadmap_stage', 'roadmap_cancel'] :
-                ['read_file', 'list_files', 'search_paths', 'search_text', 'run_command'],
+                ['read', 'ls', 'search_paths', 'search_text', 'run_command'],
             resources: 'isolated' }; } };
     return { state, bridge, host, calls, failRefresh: () => { refreshError = true; },
         restoreRefresh: () => { refreshError = false; } };
@@ -172,7 +172,7 @@ test('Pi Chat binding accepts only the complete brokered tool boundary', async (
     const binding = await bridge.bind(selected, f.host as any, '/tmp', { chatTools: true });
     assert.equal(binding.modelId, 'exact-model');
     const incomplete = { ...f.host, openChatToolsSession: async () => ({ version: '1.4.0',
-        tools: ['read_file', 'list_files', 'search_paths', 'search_text'], resources: 'isolated' }) };
+        tools: ['read', 'ls', 'search_paths', 'search_text'], resources: 'isolated' }) };
     await assert.rejects(bridge.bind(selected, incomplete as any, '/tmp', { chatTools: true }),
         /Pi tool boundary changed/);
 });
@@ -180,7 +180,7 @@ test('Pi Chat binding accepts only the complete brokered tool boundary', async (
 test('protected proposal binding accepts the complete Pi tool set regardless of order', async () => {
     const f = fixture();
     f.state.registry.models[0].capabilities.agentExecution = known(true);
-    const proposalTools = ['read_file', 'list_files', 'search_paths', 'search_text',
+    const proposalTools = ['read', 'ls', 'search_paths', 'search_text',
         'proposal_status', 'proposal_stage_document', 'proposal_stage_prompt', 'proposal_finish'];
     const host = { ...f.host, openChatToolsSession: async (...args: any[]) => {
         f.calls.push(args);
@@ -200,7 +200,7 @@ test('protected proposal binding accepts the complete Pi tool set regardless of 
 test('protected Planning binding exposes only bounded Plan and read tools', async () => {
     const f = fixture();
     f.state.registry.models[0].capabilities.agentExecution = known(true);
-    const names = ['read_file', 'list_files', 'search_paths', 'search_text', 'plan_status',
+    const names = ['read', 'ls', 'search_paths', 'search_text', 'plan_status',
         'plan_stage_step', 'plan_correct_step', 'plan_stage_closeout', 'plan_stage_efficiency', 'plan_finish'];
     const host = { ...f.host, openChatToolsSession: async (...args: any[]) => {
         f.calls.push(args);

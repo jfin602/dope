@@ -84,18 +84,18 @@ test('protected Docs review revises one card while only Accept applies its lates
                     actualModelId: 'q4', finishReason: 'stop', usage: { tokenMeasurement: 'unavailable' as const } };
                 return;
             }
-            const page = JSON.parse(await request.projectTools!.execute('read_file',
-                { path: 'docs/policy.md', offset: 0, maxBytes: 4096 })) as {
-                text: string; sourceHash: string; fullHash: string; nextOffset: number };
+            const page = JSON.parse(await request.projectTools!.execute('read',
+                { path: 'docs/policy.md' })) as {
+                text: string; sourceHash: string; nextLine: number };
             assert.equal(page.text.includes('## Late policy'), false);
-            const late = JSON.parse(await request.projectTools!.execute('read_file',
-                { path: 'docs/policy.md', offset: page.nextOffset, maxBytes: 4096 })) as { text: string };
+            const late = JSON.parse(await request.projectTools!.execute('read',
+                { path: 'docs/policy.md', offset: page.nextLine })) as { text: string };
             assert.match(late.text, /## Late policy\nold/);
-            const notes = JSON.parse(await request.projectTools!.execute('read_file',
-                { path: 'docs/notes.md', offset: 0, maxBytes: 4096 })) as { text: string };
+            const notes = JSON.parse(await request.projectTools!.execute('read',
+                { path: 'docs/notes.md' })) as { text: string };
             assert.equal(notes.text, '# Notes\n');
             await submit([
-                { target: 'docs/policy.md', content: { operation: 'replace', sourceHash: page.fullHash,
+                { target: 'docs/policy.md', content: { operation: 'replace', sourceHash: page.sourceHash,
                     before: '## Late policy\nold\n', after: '## Late policy\nnew\n' } },
                 { target: 'docs/new.txt', content: { operation: 'create', chunk: 'Validation cases\n' } }
             ], 'I prepared the policy update and a new validation note. The proposal is ready for your review; no files have changed yet.');
