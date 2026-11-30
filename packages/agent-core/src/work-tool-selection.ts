@@ -1,7 +1,7 @@
 /** Trusted Work registration. Each eligible definition has a broker implementation;
  * the hashes are independently checked against the pinned Pi/adapter schemas by
  * the worker and again on every broker call. */
-export const WORK_TOOL_CATALOG_REVISION = 8;
+export const WORK_TOOL_CATALOG_REVISION = 9;
 export const WORK_PI_VERSION = '1.4.0';
 export const WORK_TOOL_CATALOG = [
     { id: 'read', group: 'Inspect', name: 'Read', description: 'Read a text file through the Dope broker using the Pi file schema.', effect: 'workspace-read', schemaRevision: 1 },
@@ -10,8 +10,6 @@ export const WORK_TOOL_CATALOG = [
     { id: 'write', group: 'Edit', name: 'Write', description: 'Create or overwrite a file through a whole Dope operation.', effect: 'workspace-write', schemaRevision: 1 },
     { id: 'edit', group: 'Edit', name: 'Exact edit', description: 'Apply unique exact replacements through a whole Dope operation.', effect: 'workspace-write', schemaRevision: 1 },
     { id: 'bash', group: 'Commands', name: 'Bash', description: 'Confined Pi Bash operation.', effect: 'workspace-process', schemaRevision: 1 },
-    { id: 'run_command', group: 'Commands', name: 'Run approved command', description: 'Run an approved test or build command in the selected Work mode.', effect: 'workspace-process', schemaRevision: 1 },
-    { id: 'read_command_output', group: 'Commands', name: 'Read command output', description: 'Read output from a completed approved command.', effect: 'workspace-process', schemaRevision: 1, requires: 'run_command' },
     { id: 'inspect_repository', group: 'Repository', name: 'Inspect repository', description: 'Bounded literal content search and Work-view status/diff. No shell, Git mutation, network, or protected paths.', effect: 'workspace-read', schemaRevision: 2 },
     { id: 'run_validation', group: 'Validation', name: 'Run approved validation', description: 'Run one exact Start Work validation target by ID in a verified disposable validation snapshot. This does not replace final Dope validation.', effect: 'workspace-test', schemaRevision: 1 },
     { id: 'mcp_godot_server_info', group: 'External', name: 'Godot server information', description: 'Observe the reviewed Godot server method after project activation and per-call approval.', effect: 'workspace-read', schemaRevision: 1, serverId: 'godot', toolName: 'godot_get_server_info' }
@@ -23,8 +21,6 @@ export const WORK_TOOL_REGISTRY = [
     { id: 'write', schemaHash: 'e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833', origin: 'pi', broker: 'whole-write' },
     { id: 'edit', schemaHash: '55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc', origin: 'pi', broker: 'whole-exact-edit' },
     { id: 'bash', schemaHash: '1ad6bb2c22082daa3c896b8b96ee6f799cbe3c6efeca93a3cbefbb4f9965f1fb', origin: 'pi', broker: 'bounded-shell' },
-    { id: 'run_command', schemaHash: '1899c5839e68fff80875e8fac665418167014806c11b9d01b175985ae3f917f7', origin: 'bounded-adapter', broker: 'approved-test-build' },
-    { id: 'read_command_output', schemaHash: 'e348a67f7d8edb7f5559b125ff141746efac1299b9dd6d3cd83ce2cb4afce07c', origin: 'bounded-adapter', broker: 'retained-output' },
     { id: 'inspect_repository', schemaHash: 'ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f', origin: 'bounded-adapter', broker: 'repository-inspection' },
     { id: 'run_validation', schemaHash: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884', origin: 'bounded-adapter', broker: 'approved-validation-snapshot' }
 ] as const;
@@ -47,8 +43,6 @@ export function workToolCatalogFor(context: WorkToolCatalogContext) {
     const eligible = WORK_TOOL_CATALOG.map(tool => {
         const unavailableReason = context.locality !== 'local' ?
             'Individual tools are enforceable only for the local Pi provider' :
-            tool.group === 'Commands' && tool.id !== 'bash' && !context.commandsAvailable ?
-                'No approved task command' :
             tool.group === 'Validation' && !context.validationAvailable ?
                 'No exact task validation target is approved' :
             tool.group === 'External' && !context.externalOffered ?
@@ -80,20 +74,14 @@ export function resolveWorkTools(choice: WorkToolChoice,
     const unavailable: string[] = [];
     for (const id of selected) {
         if (!ids.has(id)) unavailable.push(`${id}: unknown or changed tool`);
-        else if (!commandsAvailable && (id === 'run_command' || id === 'read_command_output'))
-            unavailable.push(`${id}: no approved task command`);
         else if (!validationAvailable && id === 'run_validation')
             unavailable.push(`${id}: no exact task validation target`);
         else if (id === 'mcp_godot_server_info' && !externalAvailable)
             unavailable.push(`${id}: reviewed server unavailable or project observation consent missing`);
     }
-    if (!selected.has('run_command') && selected.has('read_command_output'))
-        unavailable.push('read_command_output: requires run_command');
     return { tools: WORK_TOOL_CATALOG.filter(tool => selected.has(tool.id) &&
-        (commandsAvailable || tool.group !== 'Commands' || tool.id === 'bash') &&
         (validationAvailable || tool.group !== 'Validation') &&
-        (externalAvailable || tool.group !== 'External') &&
-        (tool.id !== 'read_command_output' || selected.has('run_command'))).map(tool => tool.id), unavailable };
+        (externalAvailable || tool.group !== 'External')).map(tool => tool.id), unavailable };
 }
 export function makeWorkToolSelection(input: Omit<WorkToolSelection,
     'catalogRevision' | 'tools' | 'piVersion' | 'grantId' | 'executionMode'> &
@@ -141,8 +129,6 @@ export function parseWorkToolSelection(value: unknown): WorkToolSelection {
         tools.push({ id: definition.id, schemaRevision: definition.schemaRevision,
             ...(registration ? { schemaHash: registration.schemaHash } : {}) });
     }
-    if (tools.some(tool => tool.id === 'read_command_output') && !tools.some(tool => tool.id === 'run_command'))
-        throw new Error('Work command output requires run_command');
     return { catalogRevision: x.catalogRevision as number, projectUri: x.projectUri,
         taskId: x.taskId, grantRevision: x.grantRevision as number,
         connectionId: x.connectionId, modelId: x.modelId,

@@ -24,19 +24,15 @@ test('command tools require a validation shape accepted by the sandbox broker', 
     assert.equal(hasApprovedWorkCommand('node --test check.test.js;rm'), false);
 });
 
-test('only individual choices resolve; command dependency remains enforced', () => {
-    assert.deepEqual(resolveWorkTools({ selected: ['ls', 'edit'] }, true).tools, ['ls', 'edit']);
-    assert.deepEqual(resolveWorkTools({ selected: ['read_command_output'] }, true),
-        { tools: [], unavailable: ['read_command_output: requires run_command'] });
-    assert.deepEqual(resolveWorkTools({ selected: ['run_command', 'read_command_output'] }, false),
-        { tools: [], unavailable: ['run_command: no approved task command',
-            'read_command_output: no approved task command'] });
+test('only individual choices resolve and retired command IDs are rejected', () => {
+    assert.deepEqual(resolveWorkTools({ selected: ['ls', 'edit', 'bash'] }, false).tools, ['ls', 'edit', 'bash']);
+    assert.equal(resolveWorkTools({ selected: ['run_command'] }, true).tools.length, 0);
 });
 
 test('trusted Work catalog includes the reviewed MCP observation with project and consent reasons', () => {
     const unavailable = workToolCatalogFor({ locality: 'local', commandsAvailable: false,
         externalOffered: false, externalConsent: false });
-    assert.equal(unavailable.length, 13);
+    assert.equal(unavailable.length, 11);
     assert.ok(unavailable.every(tool => !['read_file', 'list_files', 'edit_file'].includes(tool.id)));
     assert.ok(unavailable.every(tool => tool.projectScope !== 'isolated-candidate'));
     for (const id of ['grep', 'powershell'])
@@ -45,7 +41,6 @@ test('trusted Work catalog includes the reviewed MCP observation with project an
     assert.equal(unavailable.find(tool => tool.id === 'mcp_godot_server_info')?.available, false);
     assert.match(unavailable.find(tool => tool.id === 'mcp_godot_server_info')?.unavailableReason ?? '',
         /inactive for this project/);
-    assert.match(unavailable.find(tool => tool.id === 'run_command')?.unavailableReason ?? '', /approved task command/);
     assert.deepEqual(resolveWorkTools({ selected: ['bash'] }, false),
         { tools: ['bash'], unavailable: [] });
     assert.equal(unavailable.find(tool => tool.id === 'bash')?.available, true);
@@ -105,12 +100,10 @@ test('custom groups remain display metadata and never expand a draft or grant', 
     assert.deepEqual(restarted.resolve(project, 'task-b', true).tools, ['ls']);
 });
 
-test('optional validation leaves command tools out while preserving simple explicit choices', () => {
+test('Bash stays opt-in without exact validation targets', () => {
     const prefs = new WorkToolPreferences(memory());
-    assert.deepEqual(prefs.resolve(project, 'direct', false).tools, ['read', 'ls', 'write', 'edit']);
-    prefs.saveChoice(project, 'direct', { selected: ['read', 'run_command'] });
-    assert.deepEqual(prefs.resolve(project, 'direct', false).tools, ['read']);
-    assert.deepEqual(prefs.resolve(project, 'direct', true).tools, ['read', 'run_command']);
+    prefs.saveChoice(project, 'direct', { selected: ['read', 'bash'] });
+    assert.deepEqual(prefs.resolve(project, 'direct', false).tools, ['read', 'bash']);
 });
 
 test('repository and exact validation are opt-in, independently available, and frozen by schema', () => {
@@ -189,7 +182,7 @@ test('saved approval freezes identities and rejects stale catalog, unknown tools
     assert.throws(() => parseWorkToolSelection({ ...frozen, tools: [{ id: 'read', schemaRevision: 2 }] }));
     assert.throws(() => parseExecutionGrant({ ...grant, revision: 2 }));
     assert.throws(() => parseWorkToolSelection({ ...frozen, tools: [
-        { id: 'read_command_output', schemaRevision: 1 }] }));
+        { id: 'obsolete_command', schemaRevision: 1 }] }));
     assert.throws(() => parseWorkToolSelection({ ...frozen, catalogRevision: 1 }));
     assert.throws(() => makeWorkToolSelection({ projectUri: project, taskId: 'task-a',
         grantRevision: 1, ...target, grantId: 'grant-a', executionMode: 'isolated' }, ['read_file']),

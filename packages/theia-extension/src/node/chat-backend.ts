@@ -2908,14 +2908,14 @@ export class ChatBackend implements ChatService {
                     }
                 }
                 if (nativeRoadmap) throw new Error('ROADMAP_TOOL_DENIED');
-                if ((docsReview || promptStage) && name === 'run_command') {
+                if ((docsReview || promptStage) && name === 'investigate_command') {
                     toolEvents.push({ name, status: 'denied', truncated: false, brokerExecuted: false,
                         code: 'COMMAND_DENIED', stage: 'authority', approval: 'denied' });
-                    recordActivity('tool', 'run_command: denied');
+                    recordActivity('tool', 'investigate_command: denied');
                     return 'Command denied: this protected authoring turn permits brokered reads only';
                 }
                 const toolName = name as NonNullable<ChatAssistantMessage['execution']['toolEvents']>[number]['name'];
-                const field = name === 'run_command' ? 'command' :
+                const field = name === 'investigate_command' ? 'command' :
                     name === 'read' || name === 'ls' ? 'path' : 'query';
                 const detailValue = args && typeof args === 'object' && !Array.isArray(args) ?
                     (args as Record<string, unknown>)[field] : undefined;
@@ -2927,10 +2927,10 @@ export class ChatBackend implements ChatService {
                 const activityPath = name === 'read' || name === 'ls' ?
                     safeChatToolPath(detailValue) : undefined;
                 const notify = (status: 'running' | 'completed' | 'failed' | 'denied', truncated?: boolean) => {
-                    if (['read', 'ls', 'search_paths', 'search_text', 'run_command'].includes(name))
+                    if (['read', 'ls', 'search_paths', 'search_text', 'investigate_command'].includes(name))
                         recordActivity('tool', `${name}: ${status}${activityPath ? ` · ${activityPath}` : ''}`);
                     if (!this.handle || !assistant || !['read', 'ls', 'search_paths',
-                        'search_text', 'run_command'].includes(name)) return;
+                        'search_text', 'investigate_command'].includes(name)) return;
                     try { this.client.notifyChatEvent({ projectHandle: this.handle, kind: 'tool-progress',
                         chatId: key, messageId: assistant.id, name: toolName, status, truncated, detail, target }); }
                     catch { /* Transient progress never controls tool authority. */ }
@@ -2944,7 +2944,7 @@ export class ChatBackend implements ChatService {
                     (operationPolicy.mode === 'unmanaged' ? Number.POSITIVE_INFINITY :
                         protectedProposal ? 512 : protectedAssessment ? 128 : 16)))
                     throw new Error('Project discovery limit reached');
-                if (name === 'run_command') {
+                if (name === 'investigate_command') {
                     const record = args as Record<string, unknown>;
                     const commandMode = this.commandModes.get(key) === 'allow' ? 'allow' : 'ask';
                     const commandDigest = typeof record?.command === 'string' ?

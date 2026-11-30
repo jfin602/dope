@@ -112,7 +112,7 @@ export interface ChatExecution {
         compactedSha256: string; tokensBefore: number };
     finishReason?: string;
     sourceRefs?: ChatContextRef[];
-    toolEvents?: { name: 'read' | 'ls' | 'search_paths' | 'search_text' | 'run_command' |
+    toolEvents?: { name: 'read' | 'ls' | 'search_paths' | 'search_text' | 'investigate_command' |
         'dope_read' | 'dope_list' | 'dope_search_paths' | 'dope_search_text' | 'dope_command' |
         'roadmap_read' | 'roadmap_stage' | 'roadmap_cancel' | 'roadmap_phase' | 'roadmap_finish' |
         'proposal_status' | 'proposal_stage_document' | 'proposal_stage_prompt' |
@@ -660,7 +660,7 @@ function parseExecution(value: unknown): ChatExecution {
                     acceptedFindings: detail.acceptedFindings as number };
             }
             return { name: typeof event.name === 'string' && /^mcp_[a-z][a-z0-9_]{0,79}$/u.test(event.name) ?
-                event.name as `mcp_${string}` : choice(event.name, ['read', 'ls', 'search_paths', 'search_text', 'run_command',
+                event.name as `mcp_${string}` : choice(event.name, ['read', 'ls', 'search_paths', 'search_text', 'investigate_command',
                 'dope_read', 'dope_list', 'dope_search_paths', 'dope_search_text', 'dope_command',
                 'roadmap_read', 'roadmap_stage', 'roadmap_cancel', 'roadmap_phase', 'roadmap_finish',
                 'proposal_status', 'proposal_stage_document', 'proposal_stage_prompt',

@@ -31,7 +31,6 @@ export interface LocalToolTurnRequest {
     signal?: AbortSignal;
     timeoutMs?: number;
     maxOutputTokens?: number;
-    processToolAvailable?: boolean;
 }
 
 const parameters = {
@@ -41,8 +40,6 @@ const parameters = {
         path: { type: 'string' }, maxEntries: { type: 'integer', minimum: 1, maximum: LOCAL_TOOL_LIMITS.listEntries } } },
     edit: { type: 'object', additionalProperties: false, required: ['operation', 'path', 'content'], properties: {
         operation: { type: 'string', enum: ['create', 'modify'] }, path: { type: 'string' }, content: { type: 'string' } } },
-    process: { type: 'object', additionalProperties: false, required: ['kind', 'commandId'], properties: {
-        kind: { type: 'string', enum: ['test', 'build'] }, commandId: { type: 'string' } } },
 } as const;
 const tools = Object.entries(parameters).map(([name, schema]) => ({ type: 'function', function: {
     name, description: `Request the bounded ${name} operation; Dope checks authority independently. File paths are project-relative with no leading slash; list uses "." for the project root.`, parameters: schema } }));
@@ -86,8 +83,7 @@ export class LocalToolTurnTransport {
             throw failure('Local context budget unavailable', 'nonretryable-provider');
         if (maxOutputTokens > request.budget.maxOutputTokens)
             throw failure('Local output reserve exceeded', 'nonretryable-provider');
-        const declaredTools = request.processToolAvailable === false ?
-            tools.filter(tool => tool.function.name !== 'process') : tools;
+        const declaredTools = tools;
         const body = JSON.stringify({ model: request.modelId, messages: request.messages, tools: declaredTools,
             tool_choice: 'auto', stream: false, temperature: 0, max_tokens: maxOutputTokens });
         if (Buffer.byteLength(body) > MAX_INPUT_BYTES) throw failure('Local turn input too large', 'nonretryable-provider');

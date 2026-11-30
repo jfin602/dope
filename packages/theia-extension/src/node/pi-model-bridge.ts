@@ -53,7 +53,7 @@ export class PiModelBridge {
             assessmentTools?: boolean; planTools?: boolean;
             mcpTools?: NonNullable<NonNullable<ConversationRequest['projectTools']>['mcpTools']>;
             operationPolicy?: NonNullable<ConversationRequest['projectTools']>['operationPolicy'];
-            reasoningMode?: string; workProcessAvailable?: boolean; workToolNames?: readonly string[] } = {}): Promise<PiLocalBinding> {
+            reasoningMode?: string; workToolNames?: readonly string[] } = {}): Promise<PiLocalBinding> {
         if (!selection.connectionId?.trim() || !selection.modelId?.trim())
             throw unavailable('Select a Local model in AI Center first');
         const before = await this.dependencies.inventory();
@@ -163,7 +163,7 @@ export class PiModelBridge {
             await host.openChatToolsSession(modelSpec, cwd, credential, thinkingLevel, true, false, false, false,
                 options.operationPolicy) :
             options.tools ? await host.openWorkSession(modelSpec, cwd, credential, thinkingLevel,
-                options.workProcessAvailable !== false, options.mcpTools, options.workToolNames) : options.chatTools ?
+                options.mcpTools, options.workToolNames) : options.chatTools ?
                 await host.openChatToolsSession(modelSpec, cwd, credential, thinkingLevel, false, false, false, false,
                     options.operationPolicy, false, false, options.mcpTools) :
                 await host.openNoToolSession(modelSpec, cwd, credential, thinkingLevel);
@@ -180,7 +180,7 @@ export class PiModelBridge {
                     'plan_status', 'plan_stage_step', 'plan_correct_step', 'plan_stage_closeout',
                     'plan_stage_efficiency', 'plan_finish'] :
                 options.roadmapTools ? ['roadmap_cancel', 'roadmap_read', 'roadmap_stage'] :
-                ['ls', 'read', 'run_command', 'search_paths', 'search_text'] : [];
+                ['ls', 'read', 'investigate_command', 'search_paths', 'search_text'] : [];
         const offeredMCP = options.mcpTools?.map(tool => tool.name) ?? [];
         if (offeredMCP.length > 8 || offeredMCP.some(name => !/^mcp_[a-z][a-z0-9_]{0,79}$/u.test(name) ||
             expected.includes(name)) || new Set(offeredMCP).size !== offeredMCP.length ||

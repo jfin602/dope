@@ -4,7 +4,7 @@
 
 ## Current source and objective
 
-At inspected GitHub main `d2ee9a34` / product `0.14.13`, `WORK_TOOL_CATALOG` registers native Pi-facing `read`, `ls`, `find`, `write`, `edit`, bounded Dope adapters `run_command`, `read_command_output`, `inspect_repository`, `run_validation`, and one eligible Godot MCP observation. `grep`, `bash` and `powershell` are reported unavailable. Source retains obsolete Work tool IDs and selection-revision compatibility; the user directs their complete removal. Active Chat/Planning still has differently owned `read_file` and `list_files` interfaces; these require a tested current-schema replacement before deleting active consumers. Do not conflate active Chat functions with historical Work readers.
+At the P7 correction source, Pi Work offers attested `read`, `ls`, `find`, `write`, `edit` and bounded `bash`, plus `inspect_repository`, `run_validation` and the reviewed Godot MCP observation. `grep` and `powershell` remain unavailable. Work selections reject removed command/output IDs. Chat investigation commands use the separate `investigate_command` interface and retain their own Ask/Allow authority.
 
 **Target:** a small Pi-native model-facing tool surface, an explicit individually selected tool set, and Dope-controlled whole-operation enforcement. Do not add a parallel security broker, a second tool selection owner, or another model-facing command wrapper merely to enforce effects.
 
@@ -24,7 +24,7 @@ Prefer Pi SDK-maintained names, input schemas, descriptions and feedback. The de
 
 Native Bash is **not yet available**. Investigate Pi's public Bash operation seam and extend the **existing** `local-tool-sandbox.ts` / broker. Shell compatibility means familiar command syntax with enforceable effect boundaries, not arbitrary canonical-root writes. Initial read-only exploration must have no private mounts, network, Git mutation or canonical write path. Tests/builds requiring temporary writes use disposable snapshots and bounded process limits. Direct canonical mutations remain through journaled `write`/`edit`. If command effect classification, process confinement or Pi schema behavior cannot be enforced, stop and document the blocker; never enable raw Bash for parity alone.
 
-Retire `run_command` and `read_command_output` completely only after Pi-compatible Bash provides bounded command/output/cancellation receipts. Retire `inspect_repository` only after trusted read-only repository inspection (including Work-view truth without leaking private Git control) is equivalent. Retire the model-facing `run_validation` only after in-turn validation parity; Dope's independent final candidate/source validation is never retired. External MCP remains separately installed globally, activated per project (default off) and approved per call. No prohibited effect becomes allowed through tool selection or grouping.
+Pi-compatible Bash supplies bounded command/output/cancellation receipts under the selected Work grant; the superseded command and output tools have been retired. Retire `inspect_repository` only after trusted read-only repository inspection (including Work-view truth without leaking private Git control) is equivalent. Retire the model-facing `run_validation` only after in-turn validation parity; Dope's independent final candidate/source validation is never retired. External MCP remains separately installed globally, activated per project (default off) and approved per call. No prohibited effect becomes allowed through tool selection or grouping.
 
 ## Alpha removal and persisted state
 

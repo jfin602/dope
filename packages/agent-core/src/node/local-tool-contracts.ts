@@ -5,8 +5,6 @@ export type LocalToolRequest =
         offset?: number; expectedSourceHash?: string } }
     | { id: string; name: 'list'; arguments: { path: string; maxEntries: number } }
     | { id: string; name: 'edit'; arguments: { operation: 'create' | 'modify'; path: string; content: string } }
-    | { id: string; name: 'process'; arguments: { kind: 'test' | 'build'; commandId: string } }
-    | { id: string; name: 'output'; arguments: { handle: string; offset: number; maxBytes: number } };
 
 export interface LocalToolResult {
     id: string;
@@ -20,35 +18,6 @@ export const LOCAL_TOOL_LIMITS = Object.freeze({
     jsonBytes: 131_072, calls: 8, pathBytes: 512, readBytes: 32_768,
     listEntries: 100, editBytes: 65_536, resultBytes: 32_768
 });
-
-/** Only errors that cannot grant access to a path, command, or output handle are
- * returned to Pi for correction. The original arguments and parser exception are
- * deliberately not included in the feedback or saved transcript. */
-export function recoverableLocalWorkError(name: string, value: unknown, error: unknown): string | undefined {
-    if (!['run_command', 'read_command_output'].includes(name) ||
-        !(error instanceof Error)) return undefined;
-    const args = value && typeof value === 'object' && !Array.isArray(value) ?
-        value as Record<string, unknown> : undefined;
-    if (!args) return 'INVALID_ARGUMENTS: Send an object with the fields in this tool schema.';
-    if (name === 'run_command') {
-        if (args.kind === undefined || typeof args.kind !== 'string')
-            return 'INVALID_KIND: kind must be "test" or "build".';
-        if (args.kind !== 'test' && args.kind !== 'build') return undefined;
-        if (args.commandId === undefined || typeof args.commandId !== 'string')
-            return 'INVALID_COMMAND_ID: Supply an approved commandId string.';
-        return error.message === 'Invalid Local tool fields' ?
-            'INVALID_ARGUMENTS: Use only kind and commandId.' : undefined;
-    }
-    if (typeof args.handle !== 'string' || !/^[a-f0-9]{32}$/u.test(args.handle))
-        return 'INVALID_OUTPUT_HANDLE: Supply the handle returned by an approved command.';
-    if (!Number.isSafeInteger(args.offset) || (args.offset as number) < 0)
-        return 'INVALID_OFFSET: offset must be a nonnegative UTF-8 byte offset.';
-    if (!Number.isSafeInteger(args.maxBytes) || (args.maxBytes as number) < 1 ||
-        (args.maxBytes as number) > 4096)
-        return 'INVALID_PAGE_SIZE: maxBytes must be an integer from 1 to 4096.';
-    return error.message === 'Invalid Local tool fields' ?
-        'INVALID_ARGUMENTS: Use only handle, offset and maxBytes.' : undefined;
-}
 
 function object(value: unknown, fields: readonly string[], required = fields): Record<string, unknown> {
     if (value === null || typeof value !== 'object' || Array.isArray(value))
@@ -134,21 +103,6 @@ function parseRequest(value: unknown): LocalToolRequest {
         return { id, name: 'edit', arguments: { operation: args.operation,
             path: relativePath(args.path), content: boundedText(args.content, LOCAL_TOOL_LIMITS.editBytes) } };
     }
-    if (call.name === 'process') {
-        const args = object(call.arguments, ['kind', 'commandId']);
-        if (args.kind !== 'test' && args.kind !== 'build')
-            throw new Error('Unsupported Local process kind');
-        return { id, name: 'process', arguments: { kind: args.kind,
-            commandId: identifier(args.commandId) } };
-    }
-    if (call.name === 'output') {
-        const args = object(call.arguments, ['handle', 'offset', 'maxBytes']);
-        if (typeof args.handle !== 'string' || !/^[a-f0-9]{32}$/u.test(args.handle) ||
-            !Number.isSafeInteger(args.offset) || (args.offset as number) < 0)
-            throw new Error('Invalid Local output handle');
-        return { id, name: 'output', arguments: { handle: args.handle,
-            offset: args.offset as number, maxBytes: boundedInteger(args.maxBytes, 4096) } };
-    }
     throw new Error('Unsupported Local tool name');
 }
 
@@ -176,7 +130,7 @@ export function parseLocalToolRequests(json: string, usedIds: ReadonlySet<string
 /** Broker output boundary; never persist provider-native tool results as canonical AgentRun data. */
 export function parseLocalToolResult(value: unknown): LocalToolResult {
     const result = object(value, ['id', 'name', 'status', 'output', 'truncated']);
-    if (!['read', 'list', 'edit', 'process', 'output'].includes(result.name as string) ||
+    if (!['read', 'list', 'edit'].includes(result.name as string) ||
         !['completed', 'denied', 'failed', 'cancelled'].includes(result.status as string) ||
         typeof result.truncated !== 'boolean') throw new Error('Invalid Local tool result');
     return Object.freeze({ id: identifier(result.id), name: result.name as LocalToolResult['name'],

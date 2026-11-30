@@ -4,6 +4,8 @@
 
 **Local correction 2026-11-30:** `c14-tool-repair` P1 has a source checkpoint. P2 replaces active Chat/Planning `read_file`/`list_files` with Pi-schema `read`/`ls`; its [source-bound report](tasks/c14-tool-repair/qualification/P2-chat-tools.md) records the checks and the explicit oversized-line limit. P3 filters and P4–P9 shell/retirement work remain unstarted. This correction does not qualify the final stack, P10, Roadmap Gate or product version.
 
+**Local correction 2026-11-30 / P7 working tree:** The runner-owned P6 checkpoint is present. P7 removes the superseded Work command/output tools and dormant Local process path, and gives active Chat investigation the separate `investigate_command` identity. See [P7 qualification](tasks/c14-tool-repair/qualification/P7-command-retirement.md) for exact source and checks; this does not qualify P8–P10 or the Roadmap Gate.
+
 ## Read this before dated plans
 
 The dated status blocks in `AGENTS.md`, `BOOT.md`, `README.md`, `docs/workflow.md`, `docs/project-overview.md`, `docs/ARCHITECTURE.md`, and `docs/roadmap/mvp-roadmap.md` record decisions and evidence at their stated dates. Several still say **CURRENT**, **NOT IMPLEMENTED**, or name an old version. Treat those statements as historical snapshots when they conflict with this note or current source. ADRs describe approved contracts; a prompt stack's original **authored only** status describes its creation, not the present implementation. Never turn an owner progression decision into technical PASS or a product Roadmap Gate award.

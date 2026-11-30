@@ -28,7 +28,7 @@ const piGrant = (root: string, id: string, taskId: string, revision = 0) =>
         toolSelection: makeWorkToolSelection({ projectUri: pathToFileURL(root).href, taskId,
             grantRevision: revision, connectionId: 'local-1', modelId: 'local-model',
             grantId: id, executionMode: 'isolated' },
-        ['read', 'ls', 'write', 'edit', 'run_command', 'read_command_output']) });
+        ['read', 'ls', 'write', 'edit', 'bash']) });
 
 class FakeAdapter {
     id = 'fake-codex'; starts: any[] = []; cancels = 0; disposals = 0;
@@ -472,9 +472,9 @@ test('uncertain Pi command request prevents capacity retry even with unchanged c
     enablePiLocal(f);
     const accepted = piGrant(f.root, 'sequence-grant', task.id);
     const run = await f.backend.startSequence(f.handle, pathToFileURL(f.root).href, sequence.id, accepted, true);
-    f.adapter.onEvent?.({ kind: 'work-observation', toolId: 'pi-1', toolName: 'run_command',
+    f.adapter.onEvent?.({ kind: 'work-observation', toolId: 'pi-1', toolName: 'bash',
         phase: 'requested', brokerInvoked: false });
-    f.adapter.onEvent?.({ kind: 'work-observation', toolId: 'pi-1', toolName: 'run_command',
+    f.adapter.onEvent?.({ kind: 'work-observation', toolId: 'pi-1', toolName: 'bash',
         phase: 'executing', stage: 'broker-execute', brokerInvoked: true });
     f.adapter.fail('model_at_capacity');
     const done = await terminal(f.store, f.root, run.id);

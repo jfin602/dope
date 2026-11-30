@@ -1646,9 +1646,6 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         if (resolved.tools.includes('run_validation')) { const note = document.createElement('small');
             note.textContent = 'Validation runs only the exact task command approved at Start Work in a disposable snapshot. Dope still performs final validation.';
             section.append(note); }
-        if (!commandsAvailable) { const note = document.createElement('small');
-            note.textContent = 'Legacy run_command needs an approved Node test/build. Exact task validation uses the separate Validation tool.';
-            section.append(note); }
         if (resolved.unavailable.length) { const unavailable = document.createElement('p');
             unavailable.className = 'dope-work-warning';
             unavailable.textContent = resolved.unavailable.join('; '); section.append(unavailable); }

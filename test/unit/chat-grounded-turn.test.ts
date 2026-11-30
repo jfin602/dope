@@ -123,7 +123,7 @@ test('local Pi discovery is project-bound, read-only and records safe source act
         const denied = await tools.execute(name, args).catch(error => String(error));
         assert.match(denied, /UNSAFE_PATH|denied/);
       }
-      assert.match(await tools.execute('run_command', { command: '' }), /Command denied/);
+      assert.match(await tools.execute('investigate_command', { command: '' }), /Command denied/);
       const cancelled = new AbortController(); cancelled.abort();
       await assert.rejects(tools.execute('read', { path: 'package.json' }, cancelled.signal), /cancelled/);
       yield { type: 'complete' as const, text: 'The project contains ChatRepository source.', actualModelId: 'chat',
@@ -143,7 +143,7 @@ test('local Pi discovery is project-bound, read-only and records safe source act
     assert.deepEqual(saved.execution.toolEvents?.map(event => [event.name, event.status]), [
       ['ls', 'completed'], ['search_paths', 'completed'], ['search_text', 'completed'],
       ['read', 'completed'], ['read', 'failed'], ['read', 'failed'], ['read', 'failed'],
-      ['read', 'denied'], ['read', 'denied'], ['run_command', 'denied']
+      ['read', 'denied'], ['read', 'denied'], ['investigate_command', 'denied']
     ]);
     assert.deepEqual(saved.execution.sourceRefs?.map(ref => ref.kind), ['directory', 'path-search', 'text-search', 'file']);
     assert.ok(saved.execution.sourceRefs?.every(ref => ref.origin === 'tool'));

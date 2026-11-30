@@ -30,19 +30,8 @@ test('one LM Studio turn declares bounded tools and returns final text', async (
     assert.deepEqual(await transport.turn(request()), { kind: 'final', text: 'Done' });
     assert.equal(sent.model, 'loaded-model');
     assert.equal(sent.max_tokens, 512);
-    assert.deepEqual(sent.tools.map((tool: any) => tool.function.name), ['read', 'list', 'edit', 'process']);
+    assert.deepEqual(sent.tools.map((tool: any) => tool.function.name), ['read', 'list', 'edit']);
     assert.equal(sent.stream, false);
-});
-
-test('process tool is omitted when no model-side command is approved', async () => {
-    let declared: string[] = [];
-    const transport = mock((_url, init) => {
-        declared = JSON.parse(init.body as string).tools.map((tool: any) => tool.function.name);
-        return completion({ content: 'Ready for Dope validation' });
-    });
-    assert.deepEqual(await transport.turn({ ...request(), processToolAvailable: false }),
-        { kind: 'final', text: 'Ready for Dope validation' });
-    assert.deepEqual(declared, ['read', 'list', 'edit']);
 });
 
 test('LM Studio empty tool-call array is a valid final response', async () => {

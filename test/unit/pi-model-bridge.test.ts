@@ -26,12 +26,12 @@ function fixture() {
         credential: async () => undefined });
     const host = { async openNoToolSession(...args: any[]) { calls.push(args); return { version: '1.4.0', tools: [], resources: 'isolated' }; },
         async openWorkSession(...args: any[]) { calls.push(args); return { version: '1.4.0',
-            tools: args[6] ?? [], resources: 'isolated', workCatalogRevision: WORK_TOOL_CATALOG_REVISION }; },
+            tools: args[5] ?? [], resources: 'isolated', workCatalogRevision: WORK_TOOL_CATALOG_REVISION }; },
         async openChatToolsSession(...args: any[]) { calls.push(args); return { version: '1.4.0',
             tools: args[5] === true ? args[6] === true ? ['roadmap_phase'] :
                 ['roadmap_phase', 'roadmap_finish'] :
                 args[4] === true ? ['roadmap_read', 'roadmap_stage', 'roadmap_cancel'] :
-                ['read', 'ls', 'search_paths', 'search_text', 'run_command'],
+                ['read', 'ls', 'search_paths', 'search_text', 'investigate_command'],
             resources: 'isolated' }; } };
     return { state, bridge, host, calls, failRefresh: () => { refreshError = true; },
         restoreRefresh: () => { refreshError = false; } };
@@ -317,8 +317,8 @@ test('Pi bridge caps output and opens Work mode only after tool verification', a
         refreshModels: async () => noProcess.state, credential: async () => undefined,
         verifyLocalAgentExecution: async () => 'supported' });
     await noProcessBridge.bind({ connectionId: 'desk', modelId: 'exact-model' },
-        noProcess.host as any, '/tmp', { tools: true, workProcessAvailable: false });
-    assert.equal(noProcess.calls[0][4], false);
+        noProcess.host as any, '/tmp', { tools: true });
+    assert.equal(noProcess.calls[0][4], undefined);
     const selection = { connectionId: 'desk', modelId: 'exact-model', registryRevision: 3,
         loadedContextTokens: 32768 };
     await bridge.assertWorkSelection(selection, 'http://127.0.0.1:1234/v1');
@@ -352,21 +352,21 @@ test('Pi Work binding attests exactly one optional MCP descriptor alongside fixe
         f.calls.push(args);
         return { version: '1.4.0', resources: 'isolated',
             workCatalogRevision: WORK_TOOL_CATALOG_REVISION, tools: ['read', 'ls', 'write',
-                ...args[5].map((tool: any) => tool.name)] };
+                ...args[4].map((tool: any) => tool.name)] };
     };
     await f.bridge.bind({ connectionId: 'desk', modelId: 'exact-model' }, f.host as any, '/tmp',
-        { tools: true, workProcessAvailable: false,
+        { tools: true,
             workToolNames: ['read', 'ls', 'write'],
             mcpTools: [descriptor] });
-    assert.deepEqual(f.calls[0][5], [descriptor]);
+    assert.deepEqual(f.calls[0][4], [descriptor]);
     await assert.rejects(f.bridge.bind({ connectionId: 'desk', modelId: 'exact-model' }, f.host as any, '/tmp',
-        { tools: true, workProcessAvailable: false,
+        { tools: true,
             workToolNames: ['read', 'ls', 'write'],
             mcpTools: [descriptor, { ...descriptor, name: 'mcp_godot_scene_write' }] }), /boundary/);
     f.host.openWorkSession = async () => ({ version: '1.4.0', resources: 'isolated', workCatalogRevision: WORK_TOOL_CATALOG_REVISION,
         tools: ['read', 'ls', 'write'] });
     await assert.rejects(f.bridge.bind({ connectionId: 'desk', modelId: 'exact-model' }, f.host as any, '/tmp',
-        { tools: true, workProcessAvailable: false,
+        { tools: true,
             workToolNames: ['read', 'ls', 'write'],
             mcpTools: [descriptor] }), /boundary/);
 });

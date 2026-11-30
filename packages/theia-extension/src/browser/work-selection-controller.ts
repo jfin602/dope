@@ -687,9 +687,6 @@ export class WorkSelectionController {
                 JSON.stringify(selectedToolIds) !== JSON.stringify(this.followUpToolIds) ||
                 selectedToolIds.includes('mcp_godot_server_info') ||
                 selectedToolIds.some(id => !WORK_TOOL_CATALOG.some(tool => tool.id === id)) ||
-                selectedToolIds.includes('read_command_output') && !selectedToolIds.includes('run_command') ||
-                selectedToolIds.includes('run_command') &&
-                    !task.completion.validation.some(item => hasApprovedWorkCommand(item.command, item.kind)) ||
                 selectedToolIds.includes('run_validation') &&
                     !task.completion.validation.some(item => !!item.command?.trim()))
                 throw new Error('Selected tools require a fresh valid review.');

@@ -1469,10 +1469,10 @@ test('Pi Chat discovers a project without attachments through only brokered read
         const record = JSON.parse(String(chunk));
         if (record.tool) {
           calls.push(record.tool);
-          const output = record.tool.name === 'list_files' ? 'Project directory .: package.json\nsrc/' :
+          const output = record.tool.name === 'ls' ? 'Project directory .: package.json\nsrc/' :
             record.tool.name === 'search_paths' ? 'src/index.html' :
-            record.tool.name === 'read_file' ? '<h1>Fixture project</h1>' : '';
-          if (record.tool.name === 'run_command') {
+            record.tool.name === 'read' ? '<h1>Fixture project</h1>' : '';
+          if (record.tool.name === 'investigate_command') {
             void runChatInvestigationCommand(cwd, record.tool.arguments.command).then(result =>
               dispatch({ type: 'tool-result', requestId: record.id, toolId: record.tool.id,
                 result: { status: 'completed', output: result.output } }));
@@ -1487,12 +1487,12 @@ test('Pi Chat discovers a project without attachments through only brokered read
       const body = JSON.parse(options.body);
       assert.equal(body.model, 'offline-fixture');
       assert.deepEqual(body.tools.map(item => item.function.name).sort(),
-        ['list_files', 'read_file', 'run_command', 'search_paths', 'search_text']);
+        ['investigate_command', 'ls', 'read', 'search_paths', 'search_text']);
       const steps = [
-        ['list_files', '{"path":""}'],
+        ['ls', '{"path":""}'],
         ['search_paths', '{"query":"index.html"}'],
-        ['read_file', '{"path":"src/index.html"}'],
-        ['run_command', '{"command":"node --version"}']
+        ['read', '{"path":"src/index.html"}'],
+        ['investigate_command', '{"command":"node --version"}']
       ];
       const step = steps[turn++];
       if (turn === 2) assert.match(JSON.stringify(body.messages), /package.json/);
@@ -1512,14 +1512,14 @@ test('Pi Chat discovers a project without attachments through only brokered read
         'data: [DONE]\n\n', { status: 200, headers: { 'content-type': 'text/event-stream' } });
     };
     const opened = await dispatch({ type: 'open', mode: 'chat-tools', cwd, model });
-    assert.deepEqual(opened.tools.sort(), ['list_files', 'read_file', 'run_command', 'search_paths', 'search_text']);
+    assert.deepEqual(opened.tools.sort(), ['investigate_command', 'ls', 'read', 'search_paths', 'search_text']);
     const answer = await dispatch({ type: 'turn', id: 19, maxOutputTokens: 128,
       messages: [{ role: 'user', content: 'inspect this project' }],
       emit: event => streamed.push(event) });
     assert.match(answer.text, /src\/index.html/);
     assert.match(answer.text, /^The command completed\./);
     assert.doesNotMatch(answer.text, /answer is already visible/);
-    assert.deepEqual(calls.map(call => call.name), ['list_files', 'search_paths', 'read_file', 'run_command']);
+    assert.deepEqual(calls.map(call => call.name), ['ls', 'search_paths', 'read', 'investigate_command']);
     assert.deepEqual(streamed, [
       { type: 'delta', text: 'The answer is already visible, but I am checking a command.' },
       { type: 'reset' },
@@ -1737,7 +1737,7 @@ test('Pi Work exposes only selected registered tools and relays a model tool cal
     globalThis.fetch = async (_url, options) => {
       const body = JSON.parse(options.body);
       assert.deepEqual(body.tools.map(item => item.function.name).sort(),
-        ['ls', 'read', 'read_command_output', 'run_command', 'write']);
+        ['ls', 'read', 'write']);
       assert.ok(!JSON.stringify(body.messages).includes(ORDINARY_CHAT_RESPONSE_INSTRUCTION));
       const response = ++turn === 1 ? [
         { index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'call-1', type: 'function',
@@ -1755,8 +1755,8 @@ test('Pi Work exposes only selected registered tools and relays a model tool cal
         headers: { 'content-type': 'text/event-stream' } });
     };
     const opened = await dispatch({ type: 'open', mode: 'work', cwd, model,
-      workToolNames: ['read', 'ls', 'write', 'run_command', 'read_command_output'] });
-    assert.deepEqual(opened.tools.sort(), ['ls', 'read', 'read_command_output', 'run_command', 'write']);
+      workToolNames: ['read', 'ls', 'write'] });
+    assert.deepEqual(opened.tools.sort(), ['ls', 'read', 'write']);
     const answer = await dispatch({ type: 'work', id: 7, prompt: 'Inspect src/main.ts.' });
     assert.equal(answer.modelId, 'offline-fixture');
     assert.equal(seen.length, 1);
@@ -1885,7 +1885,7 @@ test('Pi Work Bash uses pinned native schema and formatter with one broker recei
       { status: 200, headers: { 'content-type': 'text/event-stream' } });
     };
     const opened = await dispatch({ type: 'open', mode: 'work', cwd, model,
-      workProcessAvailable: false, workToolNames: ['bash'] });
+      workToolNames: ['bash'] });
     assert.deepEqual(opened.tools, ['bash']);
     await dispatch({ type: 'work', id: 87, prompt: 'Run fixture.' });
     assert.equal(forwarded.length, 1);
@@ -1995,11 +1995,11 @@ test('Pi Work retains one embedded session across sequential model turns', async
   }
 });
 
-test('Pi Work without approved process commands does not offer run_command', async () => {
+test('Pi Work without approved process commands offers only selected file tools', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'dope-pi-work-no-process-'));
   try {
     const opened = await dispatch({ type: 'open', mode: 'work', cwd, model,
-      workProcessAvailable: false, workToolNames: ['read', 'write', 'edit', 'ls'] });
+      workToolNames: ['read', 'write', 'edit', 'ls'] });
     assert.deepEqual(opened.tools.slice().sort(), ['edit', 'ls', 'read', 'write']);
   } finally {
     await dispatch({ type: 'close' });
@@ -2019,16 +2019,16 @@ test('Pi Work registers only selected tools and rejects stale or dependent choic
     assert.equal(opened.workCatalogRevision, WORK_TOOL_CATALOG_REVISION);
     await dispatch({ type: 'close' });
     const inspection = await dispatch({ type: 'open', mode: 'work', cwd, model,
-      workProcessAvailable: false, workToolNames: ['inspect_repository', 'run_validation'] });
+      workToolNames: ['inspect_repository', 'run_validation'] });
     assert.deepEqual(inspection.tools.slice().sort(), ['inspect_repository', 'run_validation'],
-      'bounded inspection and exact validation do not expose legacy run_command');
+      'bounded inspection and exact validation stay selected');
     await dispatch({ type: 'close' });
     await assert.rejects(dispatch({ type: 'open', mode: 'work', cwd, model,
       workToolNames: ['future_tool'] }), /Invalid Pi Work tool selection/);
     await assert.rejects(dispatch({ type: 'open', mode: 'work', cwd, model,
       workToolNames: ['read_file'] }), /Invalid Pi Work tool selection/);
     await assert.rejects(dispatch({ type: 'open', mode: 'work', cwd, model,
-      workToolNames: ['read_command_output'] }), /Invalid Pi Work tool selection/);
+      workToolNames: ['retired_output_reader'] }), /Invalid Pi Work tool selection/);
   } finally {
     await dispatch({ type: 'close' });
     await rm(cwd, { recursive: true, force: true });
@@ -2083,78 +2083,6 @@ test('Pi host rejects forged Bash outside a selected Work session', async () => 
     await assert.rejects(turn, /model_tool_call_invalid/);
     assert.equal(brokerCalls, 0);
   } finally { host.dispose(); }
-});
-
-test('Pi Work compacts between distinct tool turns, then continues without replaying effects', async () => {
-  const originalFetch = globalThis.fetch;
-  const originalWrite = process.stdout.write;
-  const cwd = await mkdtemp(join(tmpdir(), 'dope-pi-work-compact-'));
-  const events = [];
-  const requests = [];
-  let reads = 0;
-  let commandExecutions = 0;
-  try {
-    process.stdout.write = function (chunk, ...args) {
-      try {
-        const record = JSON.parse(String(chunk));
-        if (record.tool) {
-          if (record.tool.name === 'read') reads++;
-          if (record.tool.name === 'run_command') commandExecutions++;
-          queueMicrotask(() => { void dispatch({ type: 'tool-result', requestId: record.id, toolId: record.tool.id,
-            result: { status: record.tool.name === 'read' && reads === 1 ? 'failed' : 'completed',
-              output: record.tool.name === 'run_command' ? 'command passed once' :
-                `read ${reads}: ${'distinct source line '.repeat(45)}` } }); });
-          return true;
-        }
-      } catch { /* ordinary output */ }
-      return originalWrite.call(this, chunk, ...args);
-    };
-    globalThis.fetch = async (_url, options) => {
-      const body = JSON.parse(options.body);
-      requests.push(body);
-      const summarizing = JSON.stringify(body.messages).includes('context summarization assistant');
-      const response = summarizing ? [
-        { index: 0, delta: { role: 'assistant', content: '## Goal\nInspect source.\n## Progress\nCommand completed once. First read failed; later reads completed. Exact source must be rechecked.' }, finish_reason: null },
-        { index: 0, delta: {}, finish_reason: 'stop' }
-      ] : reads < 15 ? [
-        { index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0,
-          id: `tool-${reads}`, type: 'function', function: reads === 0 && commandExecutions === 0 ?
-            { name: 'run_command', arguments: '{"kind":"test","commandId":"approved-1"}' } :
-            { name: 'read', arguments: JSON.stringify({ path: `src/file-${reads}.ts` }) } }] }, finish_reason: null },
-        { index: 0, delta: {}, finish_reason: 'tool_calls' }
-      ] : [
-        { index: 0, delta: { role: 'assistant', content: 'Inspection complete after compaction.' }, finish_reason: null },
-        { index: 0, delta: {}, finish_reason: 'stop' }
-      ];
-      return new Response(response.map((choice, i) => `data: ${JSON.stringify({ id: `compact-${requests.length}-${i}`,
-        object: 'chat.completion.chunk', created: 1, model: 'offline-fixture', choices: [choice] })}\n\n`).join('') +
-        'data: [DONE]\n\n', { status: 200, headers: { 'content-type': 'text/event-stream' } });
-    };
-    await dispatch({ type: 'open', mode: 'work', cwd, model,
-      workToolNames: ['read', 'run_command'] });
-    const anchor = 'DOPE CHECKED TASK RECOVERY\nOriginal accepted objective: Inspect distinct authorized sources.\n' +
-      'Acceptance: one approved command, no replay.\nNext step: inspect current evidence.';
-    const answer = await dispatch({ type: 'work', id: 77, prompt: 'Inspect distinct authorized sources.',
-      recoveryContext: anchor,
-      emit: event => events.push({ ...event, reads }) });
-    assert.equal(answer.text, 'Inspection complete after compaction.');
-    assert.equal(commandExecutions, 1);
-    assert.equal(reads, 15);
-    assert.equal(events.filter(event => event.kind === 'compaction_succeeded').length, 1);
-    assert.equal(events.some(event => event.kind === 'compaction_failed'), false);
-    const compactedAt = events.find(event => event.kind === 'compaction_succeeded').reads;
-    assert.ok(compactedAt > 0 && compactedAt < reads);
-    assert.ok(requests.some(body => JSON.stringify(body.messages).includes('context summarization assistant')));
-    assert.ok(requests.some(body => JSON.stringify(body.messages).includes('First read failed; later reads completed')));
-    assert.ok(requests.filter(body => !JSON.stringify(body.messages).includes('context summarization assistant'))
-      .every(body => JSON.stringify(body.messages).includes('Original accepted objective: Inspect distinct authorized sources.')));
-    assert.match(answer.compaction.originalSha256, /^[a-f0-9]{64}$/);
-  } finally {
-    process.stdout.write = originalWrite;
-    globalThis.fetch = originalFetch;
-    await dispatch({ type: 'close' });
-    await rm(cwd, { recursive: true, force: true });
-  }
 });
 
 test('Pi Work emits exposed thinking in order and keeps a non-reasoning final separate', async () => {
@@ -2218,7 +2146,7 @@ test('Pi Work preserves reasoning delivered as many tiny provider deltas', async
   }
 });
 
-test('a failed approved Work test reaches Pi as repair feedback on the next model turn', async () => {
+test('a failed approved Node test through Bash reaches Pi as repair feedback on the next model turn', async () => {
   const originalFetch = globalThis.fetch;
   const originalWrite = process.stdout.write;
   const cwd = await mkdtemp(join(tmpdir(), 'dope-pi-failed-test-'));
@@ -2229,9 +2157,10 @@ test('a failed approved Work test reaches Pi as repair feedback on the next mode
       try {
         const record = JSON.parse(String(chunk));
         if (record.tool) {
-          assert.equal(record.tool.name, 'run_command');
+          assert.equal(record.tool.name, 'bash');
+          assert.deepEqual(record.tool.arguments, { command: '/dope-node --test checkout.test.js' });
           queueMicrotask(() => { void dispatch({ type: 'tool-result', requestId: record.id, toolId: record.tool.id,
-            result: { status: 'failed', output: '3 tests failed: checkout total mismatch' } }); });
+            result: { status: 'failed', output: JSON.stringify({ status: 'failed', piResult: { output: 'status: failed\ncode: EXIT_NONZERO\nexit_code: 1\nstdout:\n3 tests failed: checkout total mismatch\nstderr:\n', exit_code: 1 }, receipt: { callId: 'bash-failed-test', status: 'failed', code: 'EXIT_NONZERO', exitCode: 1, outputSha256: createHash('sha256').update('status: failed\ncode: EXIT_NONZERO\nexit_code: 1\nstdout:\n3 tests failed: checkout total mismatch\nstderr:\n').digest('hex') } }) } }); });
           return true;
         }
       } catch { /* ordinary test output */ }
@@ -2241,7 +2170,7 @@ test('a failed approved Work test reaches Pi as repair feedback on the next mode
       const body = JSON.parse(options.body);
       const choice = ++turn === 1 ? [
         { index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'test-1', type: 'function',
-          function: { name: 'run_command', arguments: '{"kind":"test","commandId":"validation-1"}' } }] }, finish_reason: null },
+          function: { name: 'bash', arguments: '{"command":"/dope-node --test checkout.test.js"}' } }] }, finish_reason: null },
         { index: 0, delta: {}, finish_reason: 'tool_calls' }
       ] : [
         { index: 0, delta: { role: 'assistant', content: 'I will repair the checkout mismatch.' }, finish_reason: null },
@@ -2254,7 +2183,7 @@ test('a failed approved Work test reaches Pi as repair feedback on the next mode
         'data: [DONE]\n\n', { status: 200, headers: { 'content-type': 'text/event-stream' } });
     };
     await dispatch({ type: 'open', mode: 'work', cwd, model,
-      workToolNames: ['run_command'] });
+      workToolNames: ['bash'] });
     const answer = await dispatch({ type: 'work', id: 8, prompt: 'Run the approved test, then repair failures.' });
     assert.equal(answer.text, 'I will repair the checkout mismatch.');
     assert.equal(turn, 2);

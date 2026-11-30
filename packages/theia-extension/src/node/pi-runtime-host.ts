@@ -108,7 +108,7 @@ const boundedCount = (value: unknown): value is number =>
 const piWorkSchemaHashes: Record<string, string> = Object.fromEntries(
     WORK_TOOL_REGISTRY.map(tool => [tool.id, tool.schemaHash]));
 const offeredToolNames = new Set(['read', 'write', 'edit', 'ls', 'search_paths', 'search_text',
-    'run_command', 'read_command_output', 'inspect_repository', 'run_validation', 'find', 'bash',
+    'inspect_repository', 'run_validation', 'find', 'bash',
     'roadmap_read', 'roadmap_stage',
     'roadmap_cancel', 'roadmap_phase', 'roadmap_finish', 'proposal_status',
     'proposal_stage_document', 'proposal_stage_prompt', 'proposal_stage_file', 'proposal_replace_file', 'proposal_finish',
@@ -196,8 +196,7 @@ export class PiRuntimeHost {
     }
 
     openWorkSession(model: { baseUrl: string; [key: string]: unknown }, cwd: string, credential?: string,
-        thinkingLevel?: string, processAvailable = true,
-        mcpTools: NonNullable<NonNullable<ConversationRequest['projectTools']>['mcpTools']> = [],
+        thinkingLevel?: string, mcpTools: NonNullable<NonNullable<ConversationRequest['projectTools']>['mcpTools']> = [],
         workToolNames?: readonly string[]):
         Promise<{ version: string; tools: string[]; resources: string; workCatalogRevision: number }> {
         if (mcpTools.length > 1 || mcpTools.some(tool => !/^mcp_[a-z][a-z0-9_]{0,79}$/u.test(tool.name) ||
@@ -206,13 +205,11 @@ export class PiRuntimeHost {
             return Promise.reject(new Error('Invalid MCP Work manifest'));
         this.mcpToolNames = new Set(mcpTools.map(tool => tool.name));
         if (workToolNames && (new Set(workToolNames).size !== workToolNames.length ||
-            workToolNames.some(name => !Object.hasOwn(piWorkSchemaHashes, name)) ||
-            (!processAvailable && workToolNames.some(name => ['run_command', 'read_command_output'].includes(name))) ||
-            workToolNames.includes('read_command_output') && !workToolNames.includes('run_command')))
+            workToolNames.some(name => !Object.hasOwn(piWorkSchemaHashes, name))))
             return Promise.reject(new Error('Invalid selected Pi Work tools'));
         this.workSessionTools = new Set(workToolNames ?? []);
         return this.request({ type: 'open', mode: 'work', model, cwd,
-            ...(credential ? { credential } : {}), thinkingLevel, workProcessAvailable: processAvailable,
+            ...(credential ? { credential } : {}), thinkingLevel,
             ...(workToolNames ? { workToolNames } : {}),
             ...(mcpTools.length ? { mcpTools } : {}) });
     }

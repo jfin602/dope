@@ -17,7 +17,6 @@ if (version !== '1.4.0') throw new Error('Bundled Pi version mismatch');
 let session;
 let isolatedDir;
 let workMode = false;
-let workProcessAvailable = true;
 let selectedWorkToolNames;
 let chatToolsMode = false;
 let mcpChatTools = [];
@@ -269,13 +268,11 @@ function isolatedExtension() {
 // Bounded Pi-compatible adapters. Native Bash is registered only with injected
 // Dope operations; the SDK's raw shell operations are never selected.
 const WORK_TOOLS = {
-  run_command: { kind: Type.Union([Type.Literal('test'), Type.Literal('build')]), commandId: Type.String() },
-  read_command_output: { handle: Type.String(), offset: Type.Integer(), maxBytes: Type.Integer() },
   inspect_repository: { operation: Type.Union([Type.Literal('search'), Type.Literal('status'), Type.Literal('diff')]),
     query: Type.Optional(Type.String()), path: Type.Optional(Type.String()) },
   run_validation: { targetId: Type.String() }
 };
-const WORK_CATALOG_REVISION = 8;
+const WORK_CATALOG_REVISION = 9;
 const PI_WORK_SCHEMA_HASHES = Object.freeze({
   read: '134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441',
   write: 'e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833',
@@ -285,8 +282,6 @@ const PI_WORK_SCHEMA_HASHES = Object.freeze({
   bash: '1ad6bb2c22082daa3c896b8b96ee6f799cbe3c6efeca93a3cbefbb4f9965f1fb'
 });
 const WORK_ADAPTER_SCHEMA_HASHES = Object.freeze({
-  run_command: '1899c5839e68fff80875e8fac665418167014806c11b9d01b175985ae3f917f7',
-  read_command_output: 'e348a67f7d8edb7f5559b125ff141746efac1299b9dd6d3cd83ce2cb4afce07c',
   inspect_repository: 'ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f',
   run_validation: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884'
 });
@@ -340,7 +335,7 @@ const CHAT_TOOLS = {
     maxBytes: Type.Optional(Type.Integer()), expectedResultHash: Type.Optional(Type.String()) },
   search_text: { query: Type.String(), offset: Type.Optional(Type.Integer()),
     maxBytes: Type.Optional(Type.Integer()), expectedResultHash: Type.Optional(Type.String()) },
-  run_command: { command: Type.String() }
+  investigate_command: { command: Type.String() }
 };
 // OpenAI-compatible local servers require a top-level object for function parameters.
 // The broker checks the exact operation-specific shape before any stage is persisted.
@@ -363,7 +358,7 @@ export const proposalPromptSchema = Type.Object({
   complete: Type.Boolean()
 }, { additionalProperties: false });
 export const PROPOSAL_TOOLS = {
-  ...Object.fromEntries(Object.entries(CHAT_TOOLS).filter(([name]) => name !== 'run_command')),
+  ...Object.fromEntries(Object.entries(CHAT_TOOLS).filter(([name]) => name !== 'investigate_command')),
   proposal_status: {},
   proposal_stage_document: proposalDocumentSchema,
   proposal_stage_prompt: proposalPromptSchema,
@@ -376,14 +371,14 @@ export const directProposalFileSchema = Type.Object({
   handle: Type.Optional(Type.String()), complete: Type.Boolean()
 }, { additionalProperties: false });
 export const DIRECT_PROPOSAL_TOOLS = {
-  ...Object.fromEntries(Object.entries(CHAT_TOOLS).filter(([name]) => name !== 'run_command')),
+  ...Object.fromEntries(Object.entries(CHAT_TOOLS).filter(([name]) => name !== 'investigate_command')),
   proposal_status: {}, proposal_stage_file: directProposalFileSchema,
   proposal_replace_file: { handle: Type.String(), expectedRevision: Type.Integer(),
     expectedDigest: Type.String(), body: Type.String() },
   proposal_finish: { finalMessage: Type.String() }
 };
 export const ASSESSMENT_TOOLS = {
-  ...Object.fromEntries(Object.entries(CHAT_TOOLS).filter(([name]) => name !== 'run_command')),
+  ...Object.fromEntries(Object.entries(CHAT_TOOLS).filter(([name]) => name !== 'investigate_command')),
   assessment_status: {},
   assessment_stage: { objective: Type.String({ minLength: 1, maxLength: 1000 }),
     rationale: Type.String({ minLength: 1, maxLength: 500 }),
@@ -417,7 +412,7 @@ const planStepFields = { id: planText, title: planText, assessmentObjective: pla
   sourceClaims: Type.Array(Type.Object({ claim: planText, path: planText, quote: planText },
     { additionalProperties: false })), estimatedMinutes: Type.Integer() };
 export const PLAN_TOOLS = {
-  ...Object.fromEntries(Object.entries(CHAT_TOOLS).filter(([name]) => name !== 'run_command')),
+  ...Object.fromEntries(Object.entries(CHAT_TOOLS).filter(([name]) => name !== 'investigate_command')),
   plan_status: {},
   plan_stage_step: planStepFields,
   plan_correct_step: { expectedHash: Type.String(), step: Type.Object(planStepFields,
@@ -495,7 +490,7 @@ function chatTools() {
     proposalToolsMode ? PROPOSAL_TOOLS :
     assessmentToolsMode ? ASSESSMENT_TOOLS : planToolsMode ? PLAN_TOOLS : CHAT_TOOLS);
   return [...builtins, ...mcpChatTools.map(tool => [tool.name, tool.parameters])].map(([name, properties]) => ({
-    name, label: name, description: name === 'run_command' ?
+    name, label: name, description: name === 'investigate_command' ?
       'Run an eligible read-only project investigation command in an isolated Linux sandbox. The project owner may need to approve it. Never claim execution without a tool result.' :
       name === 'ls' ? 'List a bounded project directory. Use path "." for the root. Omitted entries are stated; listings do not prove file contents.' :
       name === 'read' ? 'Read complete project source lines. offset is a 1-indexed line and limit counts lines. If nextLine is returned, call read with that line as offset. Dope records exact verified byte coverage; an oversized line fails without coverage.' :
@@ -580,7 +575,7 @@ function chatTools() {
             throw new Error(chatLoopReason);
           }
         }
-        if (name !== 'run_command') {
+        if (name !== 'investigate_command') {
           const key = hash(JSON.stringify([name, normalized(params)]));
           const evidence = hash(result.output);
           chatRepeat = chatRepeat?.key === key && chatRepeat.evidence === evidence ?
@@ -608,9 +603,7 @@ function workTools() {
         'Search literal content in the bounded read-only Work view, or inspect Work-view status/diff. operation is search, status, or diff. query is required for search; optional path scopes within the project.' :
       name === 'run_validation' ?
         'Run an exact Start Work validation target by targetId (validation-1, validation-2, etc.) in a disposable verified snapshot. This is diagnostic only; Dope runs final validation separately.' :
-      name === 'read_command_output' ?
-        'Read a retained page of a completed approved command result by its returned handle. offset is a nonnegative UTF-8 byte offset; maxBytes is an integer from 1 to 4096. This does not rerun the command.' :
-        'Run an approved test or build command by its granted commandId in the selected Work mode. kind must be test or build.'),
+        'Dope Work tool'),
     parameters: Type.Object(properties, { additionalProperties: false }),
     async execute(piToolCallId, params, signal) {
       const isMCP = mcpChatTools.some(tool => tool.name === name);
@@ -808,7 +801,6 @@ async function dispose() {
   workMode = false;
   workTurnCount = 0;
   workAcceptedIds.clear();
-  workProcessAvailable = true;
   chatToolsMode = false;
   roadmapToolsMode = false;
   roadmapGenerationMode = false;
@@ -860,14 +852,9 @@ export async function dispatch(message) {
       if (!(message.model.reasoning ? ['off', 'low', 'medium', 'high'].includes(thinkingLevel) :
         thinkingLevel === 'off')) throw new Error('Unsupported Pi thinking level');
       if (message.mode !== undefined && !['work', 'chat-tools'].includes(message.mode)) throw new Error('Invalid Pi mode');
-      if (message.workProcessAvailable !== undefined &&
-          (message.mode !== 'work' || typeof message.workProcessAvailable !== 'boolean'))
-        throw new Error('Invalid Pi Work process availability');
       if (message.workToolNames !== undefined && (message.mode !== 'work' ||
           !Array.isArray(message.workToolNames) || new Set(message.workToolNames).size !== message.workToolNames.length ||
-          message.workToolNames.some(name => !Object.hasOwn(WORK_REGISTRATION_HASHES, name) ||
-            message.workProcessAvailable === false && ['run_command', 'read_command_output'].includes(name)) ||
-          message.workToolNames.includes('read_command_output') && !message.workToolNames.includes('run_command')))
+          message.workToolNames.some(name => !Object.hasOwn(WORK_REGISTRATION_HASHES, name))))
         throw new Error('Invalid Pi Work tool selection');
       if (typeof message.cwd !== 'string' || !message.cwd.startsWith('/'))
         throw new Error('Explicit absolute Pi working directory required');
@@ -890,7 +877,6 @@ export async function dispatch(message) {
           }]
         });
         workMode = message.mode === 'work';
-        workProcessAvailable = message.workProcessAvailable !== false;
         selectedWorkToolNames = message.workToolNames ?? [];
         for (const name of selectedWorkToolNames) {
           if (Object.hasOwn(PI_WORK_SCHEMA_HASHES, name)) attestPiWorkDefinition(name);

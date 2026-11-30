@@ -162,7 +162,7 @@ for line in sys.stdin:
         const realHost: any = { async start() {},
             openWorkSession(model: unknown, cwd: string, _credential: unknown, _thinking: unknown,
                 _process: unknown, mcpTools: unknown[]) {
-                return dispatch({ type: 'open', mode: 'work', model, cwd, workProcessAvailable: false, mcpTools });
+                return dispatch({ type: 'open', mode: 'work', model, cwd, mcpTools });
             },
             async runWork(prompt: string, onTool: (call: any) => Promise<any>, onEvent: (event: any) => void) {
                 const replies: Promise<unknown>[] = [];

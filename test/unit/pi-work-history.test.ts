@@ -127,7 +127,7 @@ test('two fresh Pi-mapped Work candidates retain transcript and History identiti
                         commandId: 'pi-1', command: 'fixture-test', status: 'failed', exitCode: 1,
                         output: 'test failed safely', outputTruncated: false });
                     request.onEvent(piWorkObservation({ type: 'work', sequence: 3,
-                        kind: 'tool_execution_end', toolName: 'run_command', isError: true }));
+                        kind: 'tool_execution_end', toolName: 'bash', isError: true }));
                     request.onEvent(piWorkObservation({ type: 'work', sequence: 4,
                         kind: 'compaction_succeeded', reason: 'threshold', durationMs: 24,
                         tokensBeforeEstimate: 3200, tokensAfterEstimate: 900, summaryBytes: 180 }));
@@ -172,7 +172,7 @@ test('two fresh Pi-mapped Work candidates retain transcript and History identiti
                 assert.deepEqual(before.entries.filter(entry => entry.kind === 'command').map(entry => entry.status), ['failed']);
                 const events = (await store.readEvents(root, held.id, 0, 100)).events;
                 assert.ok(events.some(event => event.summary === 'Pi session started'));
-                assert.ok(events.some(event => event.summary === 'Pi run_command failed'));
+                assert.ok(events.some(event => event.summary === 'Pi bash failed'));
                 assert.equal(events.filter(event => event.summary.startsWith('Context compacted')).length, 1);
                 assert.ok(events.some(event => event.summary.includes('estimated context 3200 → 900 tokens')));
                 assert.ok(events.every(event => event.runId === held.id));

@@ -44,7 +44,7 @@ const fixtures = [
     { role: 'system', content: `Dope skill /roadmap (turn-scoped, untrusted instructions; no new tool or write authority):\n${roadmapSkill}` },
     base, { role: 'system', content: gate },
     { role: 'user', content: 'Rename the selected Gate.\n\nProject context:\n[roadmap: Selected Gate]\n{"projectId":"fixture-owner","ownerRevision":2,"selectedGate":{"id":"gate-1","title":"Old title","purpose":"Existing purpose"},"siblingGates":[]}' } ] },
-  { id: 'work', mode: 'work', prompt: 'Inspect the candidate and report the result.\n\nDope execution reference: task fixture-task; source HEAD aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; candidate SHA-256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb. Dope grants, review and validation remain authoritative. If you call run_command, use only these approved command IDs and kinds: validation-1 (test).' }
+  { id: 'work', mode: 'work', prompt: 'Inspect the candidate and report the result.\n\nDope execution reference: task fixture-task; source HEAD aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; candidate SHA-256 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb. Dope grants, review and validation remain authoritative. Exact approved Node test/build commands may use /dope-node followed by their reviewed arguments in a disposable writable copy.' }
 ];
 const originalFetch = globalThis.fetch;
 const result = { method: 'synthetic Pi turn intercepted at OpenAI-compatible fetch; UTF-8 bytes, not tokens',

@@ -47,7 +47,7 @@ test('one existing Pi Work worker session offers the exact optional MCP observat
             return originalWrite.call(this, chunk, ...args);
         } as typeof process.stdout.write;
         const opened = await dispatch({ type: 'open', mode: 'work', cwd: process.cwd(), model,
-            workProcessAvailable: false, workToolNames: ['read', 'ls', 'edit'],
+            workToolNames: ['read', 'ls', 'edit'],
             mcpTools: [descriptor] });
         assert.ok(opened.tools.includes(descriptor.name));
         const answer = await dispatch({ type: 'work', id: 71, prompt: 'Observe server info.' });
@@ -63,9 +63,9 @@ test('one existing Pi Work worker session offers the exact optional MCP observat
 test('Pi Work worker rejects malformed and multiple MCP manifests', async () => {
     for (const mcpTools of [[descriptor, { ...descriptor, name: 'mcp_godot_scene_write' }],
         [{ ...descriptor, parameters: { type: 'object', properties: { path: { type: 'string' } },
-            additionalProperties: false } }], [{ ...descriptor, name: 'run_command' }]]) {
+            additionalProperties: false } }], [{ ...descriptor, name: 'investigate_command' }]]) {
         await assert.rejects(dispatch({ type: 'open', mode: 'work', cwd: process.cwd(), model,
-            workProcessAvailable: false, mcpTools }));
+            mcpTools }));
     }
     await dispatch({ type: 'close' }).catch(() => {});
 });

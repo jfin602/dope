@@ -9,9 +9,8 @@ const parse = (calls: unknown) => parseLocalToolRequests(JSON.stringify(calls));
 test('Local tool requests have bounded, exact adapter-only shapes', () => {
     const calls = parse([read,
         { id: 'call-2', name: 'list', arguments: { path: '.', maxEntries: 20 } },
-        { id: 'call-3', name: 'edit', arguments: { operation: 'modify', path: 'src/main.ts', content: 'ok' } },
-        { id: 'call-4', name: 'process', arguments: { kind: 'test', commandId: 'focused-test' } }]);
-    assert.equal(calls.length, 4);
+        { id: 'call-3', name: 'edit', arguments: { operation: 'modify', path: 'src/main.ts', content: 'ok' } }]);
+    assert.equal(calls.length, 3);
     assert.equal(Object.isFrozen(calls[0].arguments), true);
     assert.deepEqual(parseLocalToolResult({ id: 'call-1', name: 'read', status: 'completed',
         output: 'ok', truncated: false }), { id: 'call-1', name: 'read',

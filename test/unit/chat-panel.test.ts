@@ -865,7 +865,7 @@ test('diagnostic copy is scoped, chronological, persistent and separate from cle
     cancelledActivity.add('tool', 'read: completed');
     const completedActivity = new ChatActivityRecorder(chatId, doneId, doneRun);
     completedActivity.add('thinking', 'Captured reasoning, exactly.');
-    completedActivity.add('tool', 'run_command: denied');
+    completedActivity.add('tool', 'investigate_command: denied');
     const cancelled = { role: 'assistant', id: cancelledId, content: '',
         execution: { id: cancelledRun, status: 'cancelled' }, activity: cancelledActivity.snapshot() } as
         import('../../packages/chat/lib/index.js').ChatAssistantMessage;
@@ -900,7 +900,7 @@ test('diagnostic copy exports all captured long activity, metadata, and no secre
     const chatId = randomUUID(); const messageId = randomUUID(); const executionId = randomUUID();
     const recorder = new ChatActivityRecorder(chatId, messageId, executionId);
     recorder.add('thinking', 'api_key=veryprivate');
-    recorder.add('tool', 'run_command: completed');
+    recorder.add('tool', 'investigate_command: completed');
     recorder.add('provisional', 'A'.repeat(140_000));
     const message = { role: 'assistant', id: messageId, content: '',
         execution: { id: executionId, status: 'failed' }, activity: recorder.snapshot() } as
@@ -910,7 +910,7 @@ test('diagnostic copy exports all captured long activity, metadata, and no secre
     assert.match(exported, /\[redacted\]/);
     assert.doesNotMatch(exported, /Activity truncated|storage limit reached/);
     assert.ok(exported.includes('A'.repeat(140_000)));
-    assert.match(exported, /run_command · completed/);
+    assert.match(exported, /investigate_command · completed/);
     assert.match(exported, /No final response/);
     assert.doesNotMatch(exported, /veryprivate|approval token|raw tool output/);
 });

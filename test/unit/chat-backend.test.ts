@@ -932,7 +932,7 @@ test('Chat command approval is lease and turn scoped, one use, redacted, and san
             capabilities: { conversationalText: true, streaming: true, contextWindowTokens: 8192,
                 maxInputTokens: 8192 } }] }] }),
     async *generate(_selection: unknown, request: { projectTools?: { execute(name: string, args: unknown): Promise<string> } }) {
-        outputs.push(await request.projectTools!.execute('run_command', { command: 'printf secret-token' }));
+        outputs.push(await request.projectTools!.execute('investigate_command', { command: 'printf secret-token' }));
         yield { type: 'complete' as const, text: 'Command was not executed.', actualModelId: 'q4',
             finishReason: 'stop', usage: { tokenMeasurement: 'unavailable' as const } };
     } };

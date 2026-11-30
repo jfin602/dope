@@ -8,7 +8,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createDefaultExecutionGrant } from '../../packages/agent-core/lib/authority.js';
 import { brokerLocalRead } from '../../packages/agent-core/lib/node/local-tool-broker.js';
-import { parseLocalToolRequests, recoverableLocalWorkError } from '../../packages/agent-core/lib/node/local-tool-contracts.js';
+import { parseLocalToolRequests } from '../../packages/agent-core/lib/node/local-tool-contracts.js';
 import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution-workspace.js';
 
 const execute = promisify(execFile);
@@ -165,22 +165,4 @@ test('broker reads only candidate files under the fixed grant and isolated Linux
         await rm(work, { recursive: true, force: true });
         assert.equal((await run('read', 'src/main.ts')).status, 'denied');
     } finally { await workspace?.dispose(); await rm(parent, { recursive: true, force: true }); }
-});
-
-test('Work parser feedback corrects safe fields but leaves unsafe requests as denials', () => {
-    const invalid = (name: string, args: unknown) => {
-        try { parseLocalToolRequests(JSON.stringify([{ id: 'call-1', name,
-            arguments: args }])); assert.fail('expected invalid arguments'); }
-        catch (error) { return recoverableLocalWorkError({ process: 'run_command',
-            output: 'read_command_output' }[name] ?? name, args, error); }
-    };
-    assert.equal(invalid('list', { path: '', maxEntries: 20 }), undefined);
-    assert.equal(invalid('list', { path: '.', maxEntries: 101 }), undefined);
-    assert.equal(invalid('list', { path: '.', maxEntries: 'many' }), undefined);
-    assert.equal(invalid('edit', { operation: 'modify', path: 'safe.txt', content: 1 }), undefined);
-    assert.match(invalid('process', { kind: 'test' })!, /^INVALID_COMMAND_ID:/);
-    assert.match(invalid('output', { handle: 'a'.repeat(32), offset: -1, maxBytes: 64 })!, /^INVALID_OFFSET:/);
-    assert.equal(invalid('list', { path: '../outside', maxEntries: 101 }), undefined);
-    assert.equal(invalid('list', { path: '.env', maxEntries: 101 }), undefined);
-    assert.equal(invalid('edit', { operation: 'delete', path: 'safe.txt', content: '' }), undefined);
 });
