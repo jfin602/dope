@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { captureGitBasis, captureGitFinal } from '../../packages/agent-core/lib/node/git-evidence.js';
+import { captureGitBasis, captureGitFinal, captureGitPathStats } from '../../packages/agent-core/lib/node/git-evidence.js';
 
 const execute = promisify(execFile);
 const source = resolve(import.meta.dirname, '../..');
@@ -69,4 +69,16 @@ test('Git path evidence rejects symlink escape', async () => fixture(async root 
         await symlink(outside, join(root, 'outside-link'));
         await assert.rejects(captureGitBasis(root), /symlink/);
     } finally { await rm(outside, { recursive: true, force: true }); }
+}));
+
+test('Work change counts include only selected dirty paths with tracked and new file lines', async () => fixture(async root => {
+    await writeFile(join(root, 'BOOT.md'), `${await readFile(join(root, 'BOOT.md'), 'utf8')}New Work line\n`);
+    await writeFile(join(root, 'new.txt'), 'one\ntwo\n');
+    await writeFile(join(root, 'unrelated.txt'), 'not this Work\n');
+    const changes = await captureGitPathStats(root, ['new.txt', 'BOOT.md']);
+    assert.deepEqual(changes.files.map(file => file.path), ['BOOT.md', 'new.txt']);
+    assert.deepEqual(changes.files.find(file => file.path === 'new.txt'), { path: 'new.txt', added: 2, removed: 0 });
+    assert.equal(changes.added, 3);
+    assert.equal(changes.removed, 0);
+    await assert.rejects(captureGitPathStats(root, ['../outside']), /path/i);
 }));

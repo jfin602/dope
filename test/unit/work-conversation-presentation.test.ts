@@ -4,7 +4,21 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { build } from 'esbuild';
 import puppeteer from 'puppeteer';
-import { lockedWorkMode, workConversationTimeline, workSegmentReviewEnabled } from '../../packages/theia-extension/lib/browser/work-conversation-presentation.js';
+import { lockedWorkMode, workConversationTimeline, workSegmentReviewEnabled, workTurnDisplay } from '../../packages/theia-extension/lib/browser/work-conversation-presentation.js';
+
+test('a saved final answer freezes its Work turn until a new message starts', () => {
+    const at = (second: number) => `2026-11-29T00:00:${String(second).padStart(2, '0')}.000Z`;
+    const run: any = { id: 'run', status: 'running', createdAt: at(0), startedAt: at(0) };
+    const entries: any[] = [{ runId: 'run', kind: 'message', at: at(24), text: 'Done' }];
+    const session: any = { segments: [{ runId: 'run', startedAt: at(0) }], messages: [] };
+    assert.deepEqual(workTurnDisplay(run, entries, session), { startedAt: at(0), answeredAt: at(24) });
+    session.messages.push({ queuedAt: at(25), status: 'queued' });
+    assert.deepEqual(workTurnDisplay(run, entries, session), { startedAt: at(25) });
+    session.messages[0] = { queuedAt: at(25), deliveryStartedAt: at(27), status: 'delivered' };
+    assert.deepEqual(workTurnDisplay(run, entries, session), { startedAt: at(27) });
+    entries.push({ runId: 'run', kind: 'message', at: at(31), text: 'Next answer' });
+    assert.deepEqual(workTurnDisplay(run, entries, session), { startedAt: at(27), answeredAt: at(31) });
+});
 
 test('locked Work wording distinguishes applied Direct edits, held Isolated candidates, and unknown evidence', () => {
     const segment: any = { runId: 'run', taskId: 'task', executionMode: 'direct' };
@@ -59,7 +73,8 @@ test('dockable Work panel owns the conversation, history navigation and theme-sa
     assert.match(frontend, /await widget\.selectWorkLauncher\(\{ kind: 'run', id: runId \}\)/);
     assert.doesNotMatch(frontend, /AGENT_TRANSCRIPT_ID|AgentTranscriptWidget|openAgentTranscript/);
     assert.match(widget, /renderWorkConversation\(this\.markdown, controller\.transcript/);
-    assert.match(widget, /this\.content\.append\(region\);\s*if \(runSteerComposer\) this\.content\.append\(runSteerComposer\);\s*if \(followUpReview\) this\.content\.append\(followUpReview\);\s*if \(conversationComposer\) this\.content\.append\(conversationComposer\);\s*if \(runDetailsControl && this\.workDetailsOpen\)/);
+    assert.match(widget, /this\.content\.append\(region\);\s*if \(runSteerComposer\) this\.content\.append\(runSteerComposer\);\s*if \(followUpReview\) this\.content\.append\(followUpReview\);/);
+    assert.match(widget, /if \(conversationComposer\) this\.content\.append\(conversationComposer\);\s*if \(runDetailsControl && this\.workDetailsOpen\)/);
     assert.match(widget, /region\.append\(backdrop, overlay\)/);
     assert.match(frontend, /id: 'dope\.work\.details'.*icon: codicon\('info'\)/);
     assert.doesNotMatch(frontend, /dope\.work\.fork/);
@@ -73,14 +88,20 @@ test('dockable Work panel owns the conversation, history navigation and theme-sa
     assert.match(widget, /runDetailsBody\.append\(activity\)/);
     assert.match(frontend, /id: 'dope\.work\.refresh'/);
     assert.match(widget, /session\.segments\.at\(-1\)\?\.runId === run\.id/);
-    const runningComposer = widget.split("if (run.status === 'running' && session.segments.at(-1)?.runId === run.id &&")[1]
-        ?.split("if (['completed', 'stopped', 'recovery-required'].includes(session.status)")[0] ?? '';
-    assert.match(runningComposer, /this\.compactElapsedClock\(run\.startedAt \?\? run\.createdAt, undefined, true\)/);
+    const runningComposer = widget.split("if (run.status === 'running' && !turn.answeredAt &&")[1]
+        ?.split("if (run.status === 'running' && turn.answeredAt &&")[0] ?? '';
+    assert.match(runningComposer, /this\.compactElapsedClock\(turn\.startedAt, undefined, true\)/);
     assert.match(runningComposer, /toolbar\.append\(timer, modelPicker, stop\)/);
     assert.match(runningComposer, /this\.composerActionButton\(\(\) => void controller\.stopSession\(\), 'stop', 'Stop Work'/);
     assert.match(runningComposer, /this\.workSteerOpen \? 'Hide' : 'Steer'/);
+    assert.match(css, /button\.dope-work-steer-tab \{ right: -1px/);
+    assert.match(widget, /tab\.className = 'dope-work-changes-tab'/);
+    assert.match(widget, /path\.setAttribute\('aria-label', `Open Git diff for \$\{file\.path\}`\)/);
+    assert.match(widget, /if \(changesReview\) tray\.append\(changesReview\)/);
     assert.match(runningComposer, /if \(this\.workSteerOpen\) \{/);
     assert.doesNotMatch(runningComposer, /Finish Work|Queue for this run/);
+    assert.match(widget, /if \(run\.status === 'running' && turn\.answeredAt &&[\s\S]*?prompt\.setAttribute\('aria-label', 'New Work prompt'\)/);
+    assert.match(widget, /toolbar\.append\(modelPicker, sendButton\)/);
     assert.match(css, /\.dope-work-running-composer \.dope-work-steer-input-wrap \{ flex-direction: row/);
     assert.match(widget, /shouldSendChatInput\(event\)/);
     assert.match(widget, /element instanceof HTMLTextAreaElement && selection\)[\s\S]*?element\.setSelectionRange\(selection\[0\], selection\[1\]\)/);
@@ -123,13 +144,18 @@ test('submitted Work opens in the normal transcript and then yields to saved evi
             const saved = (window as any).DopeWork.renderWorkConversation(undefined, [
                 { runId: 'run', sequence: 1, at: '2026-11-25T00:00:01.000Z',
                     kind: 'message', text: 'Started', truncated: false }
-            ], undefined, prompt, undefined, [{ id: 'run', status: 'running' }]);
+            ], { status: 'awaiting-input', messages: [], segments: [
+                { runId: 'run', startedAt: '2026-11-25T00:00:00.000Z', prompt }
+            ] }, prompt, undefined, [{ id: 'run', status: 'running',
+                startedAt: '2026-11-25T00:00:00.000Z' }]);
             host.replaceChildren(saved);
             return { before, after: {
                 label: host.querySelector('section')?.getAttribute('aria-label'),
                 promptCount: host.querySelectorAll('[aria-label="Work request"]').length,
                 response: host.querySelector('[aria-label="Coding Agent"]')?.textContent,
-                startingNote: host.textContent?.includes('Starting Work…') } };
+                startingNote: host.textContent?.includes('Starting Work…'),
+                activity: host.querySelector('.dope-work-run-activity summary')?.textContent?.trim(),
+                clockRunning: host.querySelector('.dope-work-run-activity .dope-elapsed-time')?.getAttribute('data-running') } };
         });
         assert.deepEqual(result.before, {
             label: 'Saved Work conversation', prompt: '<script>My Work request</script>',
@@ -139,6 +165,8 @@ test('submitted Work opens in the normal transcript and then yields to saved evi
         assert.equal(result.after.promptCount, 1);
         assert.match(result.after.response ?? '', /Started/);
         assert.equal(result.after.startingNote, false);
+        assert.equal(result.after.activity, 'Finished 1s');
+        assert.equal(result.after.clockRunning, null);
     } finally { await browser.close(); }
 });
 

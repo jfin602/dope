@@ -949,19 +949,32 @@ body.theia-light:not(.dope-dark) {
     font-size: 11px; overflow-wrap: anywhere; }
 .dope-work-conversation-composer :is([role="alert"], small.dope-work-detail) {
     margin: 0; }
-.dope-chat-content-work > form.dope-work-running-composer { margin-top: 27px; }
+.dope-chat-content-work > form.dope-work-tabbed-composer { margin-top: 27px; }
 .dope-work-running-composer .dope-chat-composer-toolbar { padding-top: 0; gap: 8px; }
 .dope-work-running-composer .dope-elapsed-time { flex: none; min-width: 28px; white-space: nowrap;
     color: var(--theia-descriptionForeground); font-variant-numeric: tabular-nums; }
 .dope-work-running-composer .dope-chat-model-picker { flex: 1 1 auto; }
-.dope-work-running-composer .dope-chat-model-picker select:disabled { opacity: 1;
+.dope-work-conversation-composer .dope-chat-model-picker select:disabled { opacity: 1;
     color: var(--theia-descriptionForeground); }
-.dope-chat-panel .dope-work-running-composer button.dope-work-steer-tab {
-    position: absolute; bottom: calc(100% - 1px); left: -1px; padding: 4px 12px;
+.dope-chat-panel .dope-work-tabbed-composer button:is(.dope-work-steer-tab, .dope-work-changes-tab) {
+    position: absolute; bottom: calc(100% - 1px); padding: 4px 12px;
     border: 1px solid var(--theia-widget-border); border-bottom: 0; border-radius: 7px 7px 0 0;
     color: var(--theia-foreground); background: var(--theia-input-background); font-size: 11px; }
-.dope-chat-panel .dope-work-running-composer button.dope-work-steer-tab:hover {
+.dope-chat-panel .dope-work-tabbed-composer button.dope-work-steer-tab { right: -1px; }
+.dope-chat-panel .dope-work-tabbed-composer button.dope-work-changes-tab { left: -1px; }
+.dope-chat-panel .dope-work-tabbed-composer button:is(.dope-work-steer-tab, .dope-work-changes-tab):hover {
     color: var(--dope-primary, var(--theia-focusBorder)); }
+.dope-work-changes-tray { box-sizing: border-box; flex: 0 1 auto; min-height: 0; max-height: 40%;
+    overflow: auto; margin: 0 12px; padding: 6px 10px; border: 1px solid var(--theia-widget-border);
+    border-radius: 7px; background: var(--theia-editorWidget-background); font-size: 12px; }
+.dope-work-changes-tray > p { margin: 6px 0; }
+.dope-work-change-row { display: flex; align-items: baseline; gap: 8px; min-width: 0;
+    border-bottom: 1px solid var(--theia-widget-border); }
+.dope-chat-panel .dope-work-change-row button.dope-work-change-path { flex: 1 1 auto; min-width: 0;
+    padding: 7px 0; text-align: left; overflow-wrap: anywhere; border: 0; background: transparent;
+    color: var(--theia-textLink-foreground); cursor: pointer; }
+.dope-work-change-stat { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums;
+    color: var(--theia-descriptionForeground); }
 .dope-work-running-composer .dope-work-steer-input-wrap { flex-direction: row; align-items: flex-end;
     gap: 6px; margin-bottom: 6px; }
 .dope-chat-content-work .dope-work-steer-composer { flex-direction: row; align-items: center; gap: 8px;

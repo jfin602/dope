@@ -125,3 +125,35 @@ export async function captureGitFinal(root: string, basis: GitBasis): Promise<{
     if (await head(root) !== revision) throw new Error('Git HEAD changed during final evidence capture');
     return { final, changedFiles: paths.slice(0, 500), changeSummary };
 }
+
+/** Current Git line counts for paths recorded by one Work journal. */
+export async function captureGitPathStats(root: string, selectedPaths: readonly string[]): Promise<{
+    files: { path: string; added: number; removed: number }[]; added: number; removed: number }> {
+    await approvedRoot(root);
+    const paths = [...new Set(selectedPaths.map(path => projectPath(path)))].sort();
+    if (!paths.length) return { files: [], added: 0, removed: 0 };
+    if (paths.length > 500) throw new Error('Too many Work change paths');
+    const current = await status(root);
+    const dirty = new Set(current.flatMap(entry => [entry.path, ...(entry.previousPath ? [entry.previousPath] : [])]));
+    const counts = new Map<string, { added: number; removed: number }>();
+    const raw = await git(root, ['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--numstat', '-z', 'HEAD', '--', ...paths]);
+    for (const line of raw.split('\0').filter(Boolean)) {
+        const match = /^(\d+|-)\t(\d+|-)\t(.+)$/s.exec(line);
+        if (!match) throw new Error('Invalid Git diff stat output');
+        const path = await safePath(root, match[3]);
+        if (!paths.includes(path)) continue;
+        counts.set(path, { added: match[1] === '-' ? 0 : Number(match[1]),
+            removed: match[2] === '-' ? 0 : Number(match[2]) });
+    }
+    for (const entry of current.filter(item => item.code === '??' && paths.includes(item.path))) {
+        const file = join(root, entry.path);
+        const info = await lstat(file);
+        if (!info.isFile() || info.isSymbolicLink()) continue;
+        const bytes = await readFile(file);
+        counts.set(entry.path, { added: bytes.includes(0) ? 0 :
+            bytes.length ? bytes.toString('utf8').split('\n').length - (bytes.at(-1) === 10 ? 1 : 0) : 0, removed: 0 });
+    }
+    const files = paths.filter(path => dirty.has(path)).map(path => ({ path, ...counts.get(path) ?? { added: 0, removed: 0 } }));
+    return { files, added: files.reduce((sum, file) => sum + file.added, 0),
+        removed: files.reduce((sum, file) => sum + file.removed, 0) };
+}

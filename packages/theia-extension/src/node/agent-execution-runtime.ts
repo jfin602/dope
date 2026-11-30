@@ -4,7 +4,7 @@ import type { AgentExecutionAdapter, AgentExecutionEvent, AgentExecutionHandle, 
     AgentRunEvent, AgentTask, ExecutionGrant, ExecutionProvenance, AgentExecutionRequest, AgentTranscriptInput,
     WorkDocumentRead, WorkSession, FolderBasis } from '@dope/agent-core';
 import { AgentStore } from '@dope/agent-core/lib/node/agent-store';
-import { captureGitBasis, captureGitFinal } from '@dope/agent-core/lib/node/git-evidence';
+import { captureGitBasis, captureGitFinal, captureGitPathStats } from '@dope/agent-core/lib/node/git-evidence';
 import { assertSourceBasis, captureSourceBasis } from '@dope/agent-core/lib/node/source-evidence';
 import { captureFolderEvidence } from '@dope/agent-core/lib/node/folder-evidence';
 import { ExecutionWorkspace, PromotionFailure } from '@dope/agent-core/lib/node/execution-workspace';
@@ -222,6 +222,19 @@ export class AgentExecutionRuntime {
             !!run.validationResults.length && run.validationResults.every(result => result.owner === 'dope' &&
                 result.status === 'passed' && result.candidateFingerprint === run.candidateFingerprint);
         return { files, uncertain, validationCurrent };
+    }
+    async readWorkGitChanges(root: string, runId: string) {
+        const run = await this.store.readRun(root, runId);
+        if (!run || run.executionMode !== 'direct' || !run.directJournal || !run.basis?.head)
+            return { files: [], added: 0, removed: 0 };
+        const active = this.active.get(root);
+        const review = active?.run?.id === runId && active.directJournal ?
+            { changes: active.directJournal.changes, reverts: [] as { path: string; result: string }[] } :
+            await DirectWorkJournal.review(root, join(root, run.directJournal.path));
+        const reverted = new Set(review.reverts.filter(item => item.result === 'reverted').map(item => item.path));
+        const paths = review.changes.filter(item => item.result === 'completed' && !reverted.has(item.path))
+            .map(item => item.path);
+        return captureGitPathStats(root, paths);
     }
     async revertDirectWork(root: string, runId: string, paths: string[]): Promise<DirectWorkReview> {
         if (this.directReverts.has(runId)) throw new Error('Direct Work revert already in progress');

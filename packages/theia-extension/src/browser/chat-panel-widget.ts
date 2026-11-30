@@ -31,7 +31,7 @@ import { WorkListOrganization, workRowKey, type WorkTree } from './work-list-org
 import type { WorkRow } from './work-selection-controller';
 import { restoreWorkScroll, workDisclosureKeydown } from './work-transcript-presentation';
 import { reuseWorkTranscript } from './work-panel-update';
-import { lockedWorkMode, renderWorkConversation, workSegmentReviewEnabled } from './work-conversation-presentation';
+import { lockedWorkMode, renderWorkConversation, workSegmentReviewEnabled, workTurnDisplay } from './work-conversation-presentation';
 import { formatRunElapsed, formatRunElapsedCompact } from './run-elapsed';
 import type { AgentRuntimeService } from '@dope/contracts/lib/agent-runtime-service';
 import type { AgentRun, AgentTask } from '@dope/agent-core';
@@ -78,6 +78,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
     private workStartAttempt = 0;
     private workMessageDraft = '';
     private workSteerOpen = false;
+    private workChangesOpen = false;
+    private workChangesError = '';
     private workRefreshTimer?: ReturnType<typeof setTimeout>;
     private readonly workList = new WorkListOrganization(window.localStorage);
     private workListProject = '';
@@ -424,7 +426,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         private readonly syncPromptStackTabs?: (proposal: ChatPromptStackProposal, status: string) => void,
         private readonly openStagedReview?: (uri: string, owner: ChatPanelController, progress: ChatProposalProgress,
             paths: string[]) => Promise<void>,
-        private readonly syncStagedTabs?: (progress: ChatProposalProgress) => void) {
+        private readonly syncStagedTabs?: (progress: ChatProposalProgress) => void,
+        private readonly openWorkGitDiff?: (project: string, path: string) => Promise<void>) {
         super();
         this.module = panelModule(options);
         this.id = chatPanelWidgetId(options);
@@ -1522,6 +1525,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         if (this.panel.mode !== 'work') return;
         await Promise.all([this.workController?.refresh(), this.directController?.refresh()]);
         if (this.panel.work) await this.workController?.select(this.panel.work);
+        void this.workController?.refreshGitChanges();
     }
     scheduleWorkRefresh(): void {
         if (this.workRefreshTimer || this.isDisposed || this.panel.mode !== 'work') return;
@@ -1643,6 +1647,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             this.lastWorkSelection.id !== selection.id) {
             this.workMessageDraft = '';
             this.workSteerOpen = false;
+            this.workChangesOpen = false;
+            this.workChangesError = '';
         }
         if (selection) this.promptStacksOnly = false;
         const canonical = await this.workNavigator?.select(selection, navigationOnly);
@@ -2448,6 +2454,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             return button;
         };
         let conversationComposer: HTMLElement | undefined;
+        let changesReview: HTMLElement | undefined;
         let followUpReview: HTMLElement | undefined;
         let runSteerComposer: HTMLElement | undefined;
         let runDetailsControl: HTMLElement | undefined;
@@ -2659,6 +2666,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     const label = document.createElement('summary'); label.textContent = 'Locked Work configuration';
                     const values = document.createElement('p');
                     const currentSegment = session.segments.find(segment => segment.runId === run.id);
+                    const turn = workTurnDisplay(run, controller.transcript, session);
                     const sealedMode = lockedWorkMode(run, currentSegment,
                         controller.selectedTask?.id === run.taskId ? controller.selectedTask : undefined);
                     values.textContent = `Model: ${currentSegment?.connectionId ?? session.connectionId} / ` +
@@ -2672,7 +2680,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     ceiling.textContent = 'Reviewed permissions: ' + EFFECT_KINDS.map(kind =>
                         `${kind} ${(currentSegment?.permissions ?? session.permissionCeiling)[kind] ? 'allowed' : 'denied'}`).join(' · ');
                     config.append(label, values, ceiling); lockedConfig = config;
-                    if (run.status === 'running' && session.segments.at(-1)?.runId === run.id &&
+                    if (run.status === 'running' && !turn.answeredAt &&
+                        session.segments.at(-1)?.runId === run.id &&
                         ['running', 'awaiting-input'].includes(session.status)) {
                         const form = document.createElement('form');
                         form.className = 'dope-work-conversation-composer dope-work-running-composer dope-chat-composer';
@@ -2713,21 +2722,10 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                             resizeChatInput(input);
                         }
                         const toolbar = document.createElement('div'); toolbar.className = 'dope-chat-composer-toolbar';
-                        const timer = this.compactElapsedClock(run.startedAt ?? run.createdAt, undefined, true);
+                        const timer = this.compactElapsedClock(turn.startedAt, undefined, true);
                         timer.setAttribute('aria-label', 'Work elapsed time');
-                        const modelPicker = document.createElement('label'); modelPicker.className = 'dope-chat-model-picker';
-                        const modelIcon = document.createElement('span'); modelIcon.className = codicon('sparkle');
-                        modelIcon.setAttribute('aria-hidden', 'true');
-                        const modelSelector = document.createElement('select');
-                        modelSelector.setAttribute('aria-label', 'Work model (locked for this run)');
-                        modelSelector.title = 'Model is locked for this Work run'; modelSelector.disabled = true;
-                        const connectionId = currentSegment?.connectionId ?? session.connectionId;
-                        const modelId = currentSegment?.modelId ?? session.modelId;
-                        const connection = this.models.connections.find(item => item.id === connectionId);
-                        const model = connection?.models.find(item => item.id === modelId);
-                        modelSelector.append(new Option(connection?.label ?
-                            `${connection.label} · ${model?.label ?? modelId}` : model?.label ?? modelId));
-                        modelPicker.append(modelIcon, modelSelector);
+                        const modelPicker = this.workModelPicker(currentSegment?.connectionId ?? session.connectionId,
+                            currentSegment?.modelId ?? session.modelId, 'Work model (locked for this run)');
                         const stop = this.composerActionButton(() => void controller.stopSession(), 'stop', 'Stop Work',
                             controller.sessionBusy);
                         toolbar.append(timer, modelPicker, stop); form.append(toolbar);
@@ -2739,6 +2737,42 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                             const retry = document.createElement('small'); retry.className = 'dope-work-detail';
                             retry.textContent = `Unconfirmed message ID ${controller.sessionRetryId}. Retry the same text with this ID.`;
                             form.append(retry);
+                        }
+                        conversationComposer = form;
+                    }
+                    if (run.status === 'running' && turn.answeredAt &&
+                        session.segments.at(-1)?.runId === run.id) {
+                        const form = document.createElement('form');
+                        form.className = 'dope-work-conversation-composer dope-chat-composer';
+                        form.setAttribute('aria-label', 'Work message composer');
+                        const prompt = document.createElement('textarea'); prompt.rows = 1;
+                        prompt.setAttribute('aria-label', 'New Work prompt');
+                        prompt.placeholder = 'Continue this Work conversation…';
+                        prompt.maxLength = 16000; prompt.value = this.workMessageDraft || controller.sessionRetryText;
+                        const send = async () => {
+                            const text = (this.workMessageDraft || controller.sessionRetryText).trim();
+                            if (!text || controller.sessionBusy) return;
+                            await controller.submitSessionMessage(text);
+                            if (!controller.sessionError) this.workMessageDraft = '';
+                            this.render();
+                        };
+                        prompt.onkeydown = event => { if (shouldSendChatInput(event)) {
+                            event.preventDefault(); void send(); } };
+                        form.onsubmit = event => { event.preventDefault(); void send(); };
+                        const sendButton = this.composerActionButton(() => void send(), 'send', 'Send Work message',
+                            controller.sessionBusy || !prompt.value.trim());
+                        prompt.oninput = () => { this.workMessageDraft = prompt.value;
+                            sendButton.disabled = controller.sessionBusy || !prompt.value.trim(); resizeChatInput(prompt); };
+                        const modelPicker = this.workModelPicker(currentSegment?.connectionId ?? session.connectionId,
+                            currentSegment?.modelId ?? session.modelId, 'Work model (locked for this session)');
+                        const toolbar = document.createElement('div'); toolbar.className = 'dope-chat-composer-toolbar';
+                        toolbar.append(modelPicker, sendButton);
+                        const inputWrap = document.createElement('div'); inputWrap.className = 'dope-chat-input-wrap';
+                        inputWrap.append(prompt); form.append(inputWrap, toolbar);
+                        resizeChatInput(prompt);
+                        if (controller.sessionError) {
+                            const error = document.createElement('p'); error.setAttribute('role', 'alert');
+                            error.textContent = controller.sessionError; form.append(error);
                         }
                         conversationComposer = form;
                     }
@@ -2776,9 +2810,10 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                                     controller.followUpBusy, controller.followUpOpen, controller.followUpTargetsBusy,
                                     !!controller.followUpTarget));
                             const toolbar = document.createElement('div'); toolbar.className = 'dope-chat-composer-toolbar';
-                            const mode = document.createElement('span'); mode.className = 'dope-work-composer-mode';
-                            mode.textContent = 'New Work segment';
-                            toolbar.append(mode, reviewButton);
+                            const modelPicker = this.workModelPicker(currentSegment?.connectionId ?? session.connectionId,
+                                currentSegment?.modelId ?? session.modelId, 'Previous Work model');
+                            modelPicker.title = 'Choose the model during new segment review';
+                            toolbar.append(modelPicker, reviewButton);
                             const inputWrap = document.createElement('div'); inputWrap.className = 'dope-chat-input-wrap';
                             inputWrap.append(prompt); form.append(inputWrap, toolbar);
                             resizeChatInput(prompt);
@@ -3074,9 +3109,10 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                 }
                 if (run.executionMode === 'direct') {
                     const section = document.createElement('section'); section.className = 'dope-work-review';
-                    const title = document.createElement('h3'); title.textContent = 'Review Changes'; section.append(title);
                     const state = document.createElement('p'); state.setAttribute('role', 'status');
-                    state.textContent = run.status === 'running' ? 'Direct changes appear in the open project as the agent works.' :
+                    state.textContent = run.status === 'running' &&
+                        !workTurnDisplay(run, controller.transcript, controller.session).answeredAt ?
+                        'Direct changes appear in the open project as the agent works.' :
                         controller.directReview?.uncertain ? 'Some writes have uncertain attribution. Inspect the source before another action.' :
                         !controller.selectedTask?.completion.validation.length ? 'Project tests are not configured or run. Review source and journal effects.' :
                         controller.directReview?.validationCurrent ? 'Required validation applies to the current source.' :
@@ -3087,23 +3123,15 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                         section.append(error); }
                     if (controller.directReview) {
                         for (const file of controller.directReview.files) {
-                            const details = document.createElement('details'); details.className = 'dope-work-diagnostics';
-                            const caption = document.createElement('summary');
-                            caption.textContent = `${file.path} · ${file.reverted ? 'reverted' : file.conflict ? 'conflict' : 'applied'}`;
-                            const hashes = document.createElement('p'); hashes.className = 'dope-work-detail';
-                            hashes.textContent = `Before ${file.before ?? 'absent'} · After ${file.after}`;
-                            const diff = document.createElement('pre'); diff.textContent = file.diff;
-                            details.append(caption, hashes, diff);
-                            if (!file.reverted) details.append(this.button('Revert this file', () =>
+                            if (!file.reverted) section.append(this.button(`Revert ${file.path}`, () =>
                                 void controller.revertDirect([file.path]), controller.directReviewBusy || file.conflict));
-                            section.append(details);
                         }
                         const pending = directBatchRevertPaths(controller.directReview);
                         if (pending.length) section.append(this.button('Revert Agent Changes', () =>
                             void controller.revertDirect(pending), controller.directReviewBusy));
                     } else if (['completed', 'cancelled', 'failed', 'interrupted'].includes(run.status))
                         section.append(this.button('Review Changes', () => void controller.reviewDirect(), controller.directReviewBusy));
-                    scroll.append(section);
+                    changesReview = section;
                 }
                 if (run.candidateReview && controller.selectedTask?.reviewPolicy?.kind === 'required') {
                     const review = run.candidateReview;
@@ -3244,7 +3272,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                         controller.startTarget.context ? `, observed context ${controller.startTarget.context} tokens` : ''})` :
                         controller.startTargetReason}`);
                     info(task.executionMode === 'direct' ?
-                        'Direct Work edits this project as it runs. Dope validates the applied source; Review Changes and source-checked revert are available after Stop or Finish.' :
+                        'Direct Work edits this project as it runs. Dope validates the applied source; the Changes tray offers source-checked review and revert.' :
                         'Candidate changes remain held for Dope validation and developer review.');
                     section.append(this.renderWorkTools(controller.project ?? '', `task:${task.id}`,
                         controller.startTarget?.locality,
@@ -3308,6 +3336,53 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         this.content.append(region);
         if (runSteerComposer) this.content.append(runSteerComposer);
         if (followUpReview) this.content.append(followUpReview);
+        if (conversationComposer && displayedRun?.executionMode === 'direct') {
+            conversationComposer.classList.add('dope-work-tabbed-composer');
+            const changes = controller.gitChanges;
+            const tab = this.button(`Changes +${changes?.added ?? 0} | +${changes?.removed ?? 0}`, () => {
+                this.workChangesOpen = !this.workChangesOpen;
+                if (this.workChangesOpen) void controller.refreshGitChanges(true);
+                this.render();
+            });
+            tab.className = 'dope-work-changes-tab';
+            tab.setAttribute('aria-expanded', String(this.workChangesOpen));
+            tab.setAttribute('aria-controls', 'dope-work-changes-tray');
+            tab.setAttribute('aria-label', `Changes: ${changes?.added ?? 0} lines added, ${changes?.removed ?? 0} lines removed`);
+            conversationComposer.prepend(tab);
+            if (this.workChangesOpen) {
+                const tray = document.createElement('section'); tray.id = 'dope-work-changes-tray';
+                tray.className = 'dope-work-changes-tray'; tray.setAttribute('aria-label', 'Changed files');
+                if (controller.gitChangesError || this.workChangesError) {
+                    const error = document.createElement('p'); error.setAttribute('role', 'alert');
+                    error.textContent = controller.gitChangesError || this.workChangesError; tray.append(error);
+                }
+                if (!changes?.files.length) {
+                    const empty = document.createElement('p'); empty.textContent = 'No changed files for this Work.';
+                    tray.append(empty);
+                }
+                for (const file of changes?.files ?? []) {
+                    const row = document.createElement('div'); row.className = 'dope-work-change-row';
+                    const path = this.button(file.path, () => {
+                        const project = controller.project;
+                        if (!project || !this.openWorkGitDiff) return;
+                        void this.openWorkGitDiff(project, file.path).then(() => {
+                            this.workChangesError = '';
+                        }).catch(error => {
+                            this.workChangesError = error instanceof Error ? error.message : 'Git diff unavailable';
+                            this.render();
+                        });
+                    });
+                    path.className = 'dope-work-change-path';
+                    path.setAttribute('aria-label', `Open Git diff for ${file.path}`);
+                    const stat = document.createElement('span'); stat.className = 'dope-work-change-stat';
+                    stat.textContent = `+${file.added} | +${file.removed}`;
+                    stat.setAttribute('aria-label', `${file.added} lines added, ${file.removed} lines removed`);
+                    row.append(path, stat); tray.append(row);
+                }
+                if (changesReview) tray.append(changesReview);
+                this.content.append(tray);
+            }
+        }
         if (conversationComposer) this.content.append(conversationComposer);
         if (runDetailsControl && this.workDetailsOpen) {
             region.classList.add('dope-chat-settings-region');
@@ -3338,6 +3413,20 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         if (running) clock.dataset.running = 'true';
         clock.textContent = `Elapsed ${formatRunElapsed(startedAt, endedAt) ?? '—'}`;
         return clock;
+    }
+    private workModelPicker(connectionId: string, modelId: string, label: string): HTMLLabelElement {
+        const picker = document.createElement('label'); picker.className = 'dope-chat-model-picker';
+        const icon = document.createElement('span'); icon.className = codicon('sparkle');
+        icon.setAttribute('aria-hidden', 'true');
+        const selector = document.createElement('select');
+        selector.setAttribute('aria-label', label);
+        selector.title = 'Model is locked for this Work session'; selector.disabled = true;
+        const connection = this.models.connections.find(item => item.id === connectionId);
+        const model = connection?.models.find(item => item.id === modelId);
+        selector.append(new Option(connection?.label ?
+            `${connection.label} · ${model?.label ?? modelId}` : model?.label ?? modelId));
+        picker.append(icon, selector);
+        return picker;
     }
     private compactElapsedClock(startedAt: string, endedAt?: string, running = false): HTMLSpanElement {
         const clock = document.createElement('span');

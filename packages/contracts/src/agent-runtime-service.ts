@@ -46,6 +46,11 @@ export interface DirectWorkReview {
     uncertain: boolean;
     validationCurrent: boolean;
 }
+export interface WorkGitChanges {
+    files: { path: string; added: number; removed: number }[];
+    added: number;
+    removed: number;
+}
 export interface AgentRuntimeService {
     attach(folderUri: string): Promise<{ projectHandle: string }>;
     workMCPObservationOffer(projectHandle: string, connectionId: string, modelId: string): Promise<WorkMCPObservationScope | undefined>;
@@ -74,6 +79,7 @@ export interface AgentRuntimeService {
     decideCandidate(projectHandle: string, runId: string, expectedRevision: number,
         candidateFingerprint: string, decision: 'accept' | 'reject', grant?: ExecutionGrant): Promise<AgentRun>;
     reviewDirectWork(projectHandle: string, runId: string): Promise<DirectWorkReview>;
+    readWorkGitChanges(projectHandle: string, runId: string): Promise<WorkGitChanges>;
     revertDirectWork(projectHandle: string, runId: string, paths: string[]): Promise<DirectWorkReview>;
     listRuns(projectHandle: string): Promise<AgentRun[]>;
     listActions(projectHandle: string, taskId?: string): Promise<ProposedAction[]>;

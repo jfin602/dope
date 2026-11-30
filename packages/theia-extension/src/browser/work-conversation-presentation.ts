@@ -35,6 +35,23 @@ export function workConversationTimeline(entries: readonly AgentTranscriptEntry[
     ].sort((a, b) => a.at.localeCompare(b.at));
 }
 
+/** A persistent Work session can be idle after a final answer while its run is still open. */
+export function workTurnDisplay(run: AgentRun, entries: readonly AgentTranscriptEntry[],
+    session?: WorkSession): { startedAt: string; answeredAt?: string } {
+    const segment = session?.segments.find(item => item.runId === run.id);
+    const segmentStart = segment?.startedAt ?? run.startedAt ?? run.createdAt;
+    const messages = session?.segments.at(-1)?.runId === run.id ?
+        session.messages.filter(message => message.queuedAt >= segmentStart && message.status !== 'abandoned') : [];
+    const latest = messages.at(-1);
+    const startedAt = latest?.status === 'delivering' || latest?.status === 'delivered' ?
+        latest.deliveryStartedAt ?? latest.deliveredAt ?? latest.queuedAt :
+        latest?.status === 'queued' ? latest.queuedAt : segmentStart;
+    const answer = [...entries].reverse().find(entry => entry.runId === run.id && entry.kind === 'message' &&
+        entry.at >= startedAt);
+    const pending = messages.some(message => message.status === 'queued' || message.status === 'delivering');
+    return { startedAt, ...(answer && !pending ? { answeredAt: answer.at } : {}) };
+}
+
 /** Render Work conversation evidence, including a just-submitted prompt awaiting its run. */
 export function renderWorkConversation(markdown: MarkdownRenderer, entries: readonly AgentTranscriptEntry[],
     session?: WorkSession, initialPrompt?: string, steering?: AgentSteeringState,
@@ -134,6 +151,8 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
         const existing = activities.get(runId);
         if (existing) return existing;
         const run = runs.find(value => value.id === runId);
+        const turn = run ? workTurnDisplay(run, entries, session) : undefined;
+        const endedAt = turn?.answeredAt ?? run?.endedAt;
         const disclosure = document.createElement('details');
         disclosure.className = 'dope-chat-stream-activity dope-work-run-activity';
         disclosure.open = true;
@@ -141,17 +160,18 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
         const label = document.createElement('span');
         label.textContent = `${run?.status === 'failed' ? 'Error' :
             run?.status === 'completed' ? 'Finished' : run?.status === 'interrupted' ? 'Error' :
-                run?.status === 'cancelled' ? 'Canceled' : run?.status === 'running' ? 'Working...' :
+                run?.status === 'cancelled' ? 'Canceled' : turn?.answeredAt ? 'Finished' :
+                    run?.status === 'running' ? 'Working...' :
                     run?.status ?? 'Saved activity'} `;
         summary.append(label);
-        if (run?.startedAt) {
+        if (turn?.startedAt) {
             const clock = document.createElement('span');
             clock.className = 'dope-elapsed-time';
-            clock.dataset.startedAt = run.startedAt;
+            clock.dataset.startedAt = turn.startedAt;
             clock.dataset.compact = 'true';
-            if (run.status === 'running') clock.dataset.running = 'true';
-            clock.textContent = formatRunElapsedCompact(run.startedAt,
-                run.endedAt ? Date.parse(run.endedAt) : Date.now()) ?? '0s';
+            if (run?.status === 'running' && !endedAt) clock.dataset.running = 'true';
+            clock.textContent = formatRunElapsedCompact(turn.startedAt,
+                endedAt ? Date.parse(endedAt) : Date.now()) ?? '0s';
             summary.append(clock);
         }
         const body = document.createElement('div'); body.className = 'dope-work-run-activity-body';

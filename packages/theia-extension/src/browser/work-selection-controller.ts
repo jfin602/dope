@@ -1,6 +1,6 @@
 import type { AgentMapImpact, AgentRun, AgentSteeringRequest, AgentSteeringState, AgentTask, WorkSession,
     AgentRunEvent, AgentTranscriptEntry, AgentTaskSequence, ProposedAction } from '@dope/agent-core';
-import type { AgentRuntimeService, DirectWorkReview } from '@dope/contracts/lib/agent-runtime-service';
+import type { AgentRuntimeService, DirectWorkReview, WorkGitChanges } from '@dope/contracts/lib/agent-runtime-service';
 import type { WorkMCPObservationScope } from '@dope/agent-core/lib/authority';
 import type { CandidateResumePreview, WorktreeReview } from '@dope/contracts/lib/agent-runtime-service';
 import { createDefaultExecutionGrant, createMCPObservationExecutionGrant, makeWorkToolSelection,
@@ -323,6 +323,10 @@ export class WorkSelectionController {
     directReview?: DirectWorkReview;
     directReviewError = '';
     directReviewBusy = false;
+    gitChanges?: WorkGitChanges;
+    gitChangesError = '';
+    private gitChangesBusy = false;
+    private lastGitChangesAt = 0;
     session?: WorkSession;
     sessionBusy = false;
     sessionError = '';
@@ -397,6 +401,20 @@ export class WorkSelectionController {
         } catch (error) { this.directReviewError = error instanceof Error ? error.message : 'Direct review unavailable'; }
         finally { this.directReviewBusy = false; this.changed(); }
     }
+    async refreshGitChanges(force = false): Promise<void> {
+        const run = this.selectedRun, handle = this.handle;
+        if (!run || !handle || run.executionMode !== 'direct' || this.gitChangesBusy ||
+            !force && Date.now() - this.lastGitChangesAt < 1500) return;
+        this.gitChangesBusy = true; this.lastGitChangesAt = Date.now();
+        try {
+            const result = await this.runtime.readWorkGitChanges(handle, run.id);
+            if (this.selectedRun?.id !== run.id || this.handle !== handle) return;
+            this.gitChanges = result; this.gitChangesError = '';
+        } catch (error) {
+            if (this.selectedRun?.id !== run.id || this.handle !== handle) return;
+            this.gitChangesError = error instanceof Error ? error.message : 'Git changes unavailable';
+        } finally { this.gitChangesBusy = false; this.changed(); }
+    }
     async revertDirect(paths: string[]): Promise<void> {
         const run = this.selectedRun, handle = this.handle;
         if (!run || !handle || run.executionMode !== 'direct' || this.directReviewBusy) return;
@@ -404,6 +422,7 @@ export class WorkSelectionController {
         try {
             this.directReview = await this.runtime.revertDirectWork(handle, run.id, paths);
             this.selectedRun = await this.runtime.readRun(handle, run.id);
+            void this.refreshGitChanges(true);
         } catch (error) { this.directReviewError = error instanceof Error ? error.message : 'Direct revert unavailable'; }
         finally { this.directReviewBusy = false; this.changed(); }
     }
@@ -777,7 +796,10 @@ export class WorkSelectionController {
             const task = run ? await this.runtime.readTask(handle, run.taskId) :
                 selection.kind === 'task' ? await this.runtime.readTask(handle, selection.id) : undefined;
             if (serial !== this.serial || handle !== this.handle) return;
+            const changedRun = this.selectedRun?.id !== run?.id;
             this.selectedRun = run; this.selectedTask = task;
+            if (changedRun) { this.gitChanges = undefined; this.gitChangesError = '';
+                this.lastGitChangesAt = 0; if (run?.executionMode === 'direct') void this.refreshGitChanges(true); }
             this.directReview = undefined; this.directReviewError = '';
             this.session = run ? await (this.runtime.readWorkSessionForRun?.(handle, run.id) ??
                 this.runtime.readWorkSession?.(handle, run.id)) : undefined;

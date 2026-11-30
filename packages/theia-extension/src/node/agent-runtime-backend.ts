@@ -352,6 +352,10 @@ export class AgentRuntimeBackend implements AgentRuntimeService {
         if (!this.execution) throw new Error('Direct Work execution unavailable');
         return this.execution.reviewDirectWork(this.active(handle), runId);
     }
+    readWorkGitChanges(handle: string, runId: string) {
+        if (!this.execution) throw new Error('Direct Work execution unavailable');
+        return this.execution.readWorkGitChanges(this.active(handle), runId);
+    }
     revertDirectWork(handle: string, runId: string, paths: string[]) {
         if (!this.execution) throw new Error('Direct Work execution unavailable');
         return this.execution.revertDirectWork(this.active(handle), runId, paths);

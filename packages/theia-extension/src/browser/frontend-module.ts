@@ -15,6 +15,7 @@ import type { RpcServer } from '@theia/core/lib/common/messaging/proxy-factory';
 import { ServiceConnectionProvider } from '@theia/core/lib/browser/messaging/service-connection-provider';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import { EditorManager } from '@theia/editor/lib/browser/editor-manager';
+import { DiffUris } from '@theia/core/lib/browser/diff-uris';
 import { EditorWidgetFactory } from '@theia/editor/lib/browser/editor-widget-factory';
 import { EditorPreviewWidgetFactory } from '@theia/editor-preview/lib/browser/editor-preview-widget-factory';
 import { NativeDocumentEditorWidgetFactory, NativeDocumentPreviewWidgetFactory } from './native-doc-editor-widget';
@@ -874,7 +875,16 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
                     firstId ??= tab.id;
                 }
                 if (firstId) await context.container.get(ApplicationShell).activateWidget(firstId);
-            }, progress => context.container.get(ProposalDocumentTabs).syncStaged(progress));
+            }, progress => context.container.get(ProposalDocumentTabs).syncStaged(progress),
+            async (project, path) => {
+                const roots = await context.container.get(WorkspaceService).roots;
+                if (roots.length !== 1 || roots[0].resource.toString() !== project ||
+                    path.startsWith('/') || path.split('/').some(part => !part || part === '.' || part === '..'))
+                    throw new Error('Work Git diff belongs to a different project');
+                const file = new URI(project).resolve(path);
+                const original = file.withScheme('git').withQuery(JSON.stringify({ path: file.path.fsPath(), ref: 'HEAD' }));
+                await context.container.get(EditorManager).open(DiffUris.encode(original, file, `${path} (Git Diff)`));
+            });
     bind(WidgetFactory).toDynamicValue(context => ({ id: CHAT_PANEL_ID, createWidget: (options: ChatPanelOptions) =>
         createChatWidget(context, options) })).inSingletonScope();
     for (const side of ['left', 'right'] as const) bind(WidgetFactory).toDynamicValue(context => ({
