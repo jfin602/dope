@@ -1,6 +1,6 @@
 # Current product and documentation status
 
-**Inspected 2026-11-28:** local HEAD `58a0e0d1`, root package version `0.14.0`. This is a source and documentation routing note, not a release or qualification receipt. Recheck HEAD, the working tree, source, and the relevant exact-source report before changing behavior or claiming a gate. The working tree had owner changes when this note was written.
+**Remote-source review 2026-11-30:** GitHub `main` at `d2ee9a34`, root package version `0.14.13`; the local working tree was not inspected. New alpha clean-removal and Pi tool-filter/native-shell decisions are documentation only and do not establish product implementation or qualification. Recheck local HEAD, dirty files, built source and exact-source reports before implementation or Green claims.
 
 ## Read this before dated plans
 
@@ -18,7 +18,7 @@ The dated status blocks in `AGENTS.md`, `BOOT.md`, `README.md`, `docs/workflow.m
 
 ## Where to work next
 
-- For Work tools, use [ADR 0060](decisions/0060-pi-native-work-tools-dope-controlled-operations.md), [tool selection](planning/p13/work-tool-selection-proposal.md), ADR 0059, and the current broker/worker source together. Preserve exact selected tools, Start Work authority, journals, candidate review, and validation.
+- For Work tools, use [ADR 0060](decisions/0060-pi-native-work-tools-dope-controlled-operations.md), [tool selection](planning/p13/work-tool-selection-proposal.md), [alpha clean-removal principle](PRINCIPLES.md), ADR 0059 and current broker/worker source. The present compatibility parsers and vertical group checkboxes are **not yet removed**. Secure native Bash remains unavailable. Preserve exact Start Work selected tools, OS/broker checks, journals, Isolated candidate review and final validation; qualify replacement before retiring active operations.
 - For prompt authoring, inspect both active routes and their current source. Do not retire the older commands on the strength of design approval or deterministic tests alone.
 - For MCP, keep global configuration separate from project enablement and per-call authority. Do not infer live Godot compatibility from UI wiring or contained-fixture tests.
 - For a current Work correction, read the exact-source qualification report and current working tree. Reports under `docs/tasks/**/qualification/` are historical evidence for their recorded source; they are not automatically valid for later edits.

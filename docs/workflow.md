@@ -123,6 +123,16 @@ Keep offered references, observed reads and demonstrated requirement-following s
 
 This product capability is implemented only by later authorized execution of its own stack. External repository `/docs-apply` performed during authoring does not claim that an unimplemented Dope History source recorded it. DW1-DW10 define focused plus source-bound GUI qualification. Broader continuous semantic alignment remains Phase 13.
 
+## Alpha-stage cleanup and replacement contract (owner decision 2026-11-30)
+
+Apply [the alpha clean-removal principle](PRINCIPLES.md) to all new implementation, correction, planning and closeout work. An internal tool/schema/format/route retired in alpha has no compatibility obligation. Replacing it means removing the old implementation, registration, parser branches, fallbacks, saved-preference migrations, obsolete tests and outdated current instructions. Do not add backwards-compatible aliases to work around failed upgrades. Unsupported saved development state fails visibly with safe reset/review instructions; no silent state deletion, auto-migration or misinterpretation. Preserve supported external interfaces and non-bypassable authority, journaling, isolation, consent, data-loss protections and qualification truth.
+
+**Removal completion gate:** inspect current callers (including Chat, Work, prompts, UI, tests and provider registration); replace all active consumers; search the tracked active-source tree for retired identifiers and behavior; run focused replacement and security regressions. Distinguish historical evidence/documents from active code; do not rewrite old pass/fail results, but correct or remove superseded *current* design instructions. A nominally disabled, unregistered or hidden legacy implementation still fails this gate when executable code remains.
+
+**Tool selection:** groups (including `All`) are horizontal *filters*, never a separate permission source. Individual selected tool identities, frozen at Start Work, remain the sole Work tool authorization choice. Favor Pi-maintained tool contracts; implement security under a Dope-controlled whole operation. Never enable native shell by bypassing existing effect and OS controls. See [Work tool selection](planning/p13/work-tool-selection-proposal.md) and [ADR 0060](decisions/0060-pi-native-work-tools-dope-controlled-operations.md).
+
+The present `/docs-review` approval authorizes documentation application only; prompt-stack publication, runner implementation and T3 qualification remain distinct. A documentation-only commit is not a product qualification, version bump or Roadmap award.
+
 ## Issue and feature registry workflow
 
 Registry commands update the root issue/feature logs directly. They are bookkeeping commands, not substitutes for `/docs-review`, implementation planning, or qualification evidence.
@@ -193,7 +203,7 @@ The owner selects the immutable safe slug and retains original task/conversation
 
 Progressively preview incomplete files in existing read-only native Theia tabs; Accept stays disabled until one complete verified proposal seals. Revise one selected draft file with a checked handle and copy-on-write state, preserving other valid files; revalidate whole-stack consistency before approval. Only the existing distinct guarded prompt publisher writes exact approved bytes under docs/tasks/<slug>/ and enables Work discovery. Never automatically Run/grant Work, apply Docs changes or award Roadmap progress.
 
-**Legacy transition:** Historical /prompt-ass → /prompt-plan → /prompt-write remains a readable, currently implemented route while /gen-stack is built and independently qualified. It is **not** the new default or a hidden /gen-stack fallback. After successful real GPT-OSS complete-stack, targeted revision, owner-approved guarded publication and Work-discovery evidence, a separate explicit owner decision must retire old active commands and unused controllers/chips/tests. Preserve historical Chats, executed prompts and NOT GREEN/PASS evidence; no early deletion. See [historical named-chain contract](planning/p13/named-prompt-authoring-chain-contract.md).
+**Parallel active routes pending qualification:** `/prompt-ass` → `/prompt-plan` → `/prompt-write` still functions in current source while `/gen-stack` lacks complete live qualification. Its continued existence is a currently supported capability, not a backward-compatibility requirement. Once the owner approves `/gen-stack` as its replacement after actual live proof, remove the retired route, commands, controllers, chips and tests completely; do not retain historical parsers or fallback execution. Previously saved unsupported drafts must fail clearly rather than be silently reinterpreted. Past test reports remain evidence. See [historical named-chain contract](planning/p13/named-prompt-authoring-chain-contract.md).
 
 ### Mandatory Prompt Efficiency Gate (before /prompt-write completion)
 

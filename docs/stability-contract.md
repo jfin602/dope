@@ -6,6 +6,10 @@ Dope combines an IDE, persistent project knowledge, and eventually model inferen
 
 Reliability includes software correctness, state truth, developer understanding, and containment of unintended effects.
 
+## Current alpha compatibility boundary (2026-11-30)
+
+[Dope Principles](PRINCIPLES.md) and [the repository removal workflow](workflow.md) govern current internal alpha cleanup. Obsolete internal schemas, stored alpha formats, tools, commands, UI routes and their migration/fallback code have **no backwards-compatibility requirement**. A retired implementation must be deleted end-to-end, not disabled or silently maintained for earlier snapshots. Unsupported owner state must be rejected without modifying its bytes and may receive an explicit reviewed reset, not an implicit destructive migration. This policy supersedes dated internal migration/readability clauses elsewhere in this document; they remain historical requirements for the source at their dates. Current external protocols, owner data protection, authorization, independent validation and honest historical qualification remain mandatory.
+
 ## Phase-aware qualification
 
 Stability requirements apply when the corresponding capability exists in the approved phase.
@@ -69,7 +73,7 @@ When the corresponding capabilities exist, qualification should verify:
 - Git history and ordinary build/test entry points remain usable outside Dope;
 - durable canonical project knowledge has a documented backup/export/recovery path independent of a healthy GUI path;
 - self-targeted agent work receives the same observation/mutation authority as equivalent work on another repository;
-- upgrade or migration failure leaves a recoverable fallback path;
+- failure during a currently supported state update leaves owner bytes intact and an explicit recovery action; do not retain an obsolete alpha implementation as a fallback;
 - self-development evidence is not generalized into compatibility claims for unrelated stacks without separate evidence.
 
 Foundation Spike 0 does not need to self-host. It only needs to preserve these architectural boundaries so later phases can qualify them without redesigning the foundation.
@@ -598,7 +602,7 @@ Hard substrate blockers cannot be waived into technical Green.
 While ADR 0018 remains authoritative, changes to Architecture Review persistence or acceptance must preserve these invariants:
 
 - a `review_required` working draft survives backend/app restart exactly enough for continued developer editing;
-- existing persisted schema-1 review runs remain readable or receive an explicit, tested compatibility path;
+- retired schema-1 review runs are not loaded by current code; unsupported stored runs receive an explicit non-destructive rejection or owner-reviewed reset, not a compatibility reader;
 - invalid review drafts can be persisted safely without becoming canonical or initialized;
 - mutable draft saves reject stale revisions rather than silently losing newer work;
 - project/root switching cannot leak or overwrite another project's review;
