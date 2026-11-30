@@ -46,6 +46,8 @@ test('trusted Work catalog includes the reviewed MCP observation with project an
     assert.match(unavailable.find(tool => tool.id === 'mcp_godot_server_info')?.unavailableReason ?? '',
         /inactive for this project/);
     assert.match(unavailable.find(tool => tool.id === 'run_command')?.unavailableReason ?? '', /approved task command/);
+    assert.deepEqual(resolveWorkTools({ selected: ['bash'] }, true),
+        { tools: [], unavailable: ['bash: model registration is not available yet'] });
     assert.equal(unavailable.find(tool => tool.id === 'inspect_repository')?.available, true);
     assert.match(unavailable.find(tool => tool.id === 'run_validation')?.unavailableReason ?? '', /validation target/);
     const offered = workToolCatalogFor({ locality: 'local', commandsAvailable: true,
@@ -133,7 +135,7 @@ test('repository and exact validation are opt-in, independently available, and f
             schemaHash: 'e2860a6a7269aefdad8ba983e46b41480a3cab695d1360ee52bbc79d30b1aaa8' } : tool) };
     assert.throws(() => parseWorkToolSelection(archived), /Invalid/);
     assert.throws(() => parseWorkToolSelection({ ...archived, catalogRevision: 6 }),
-        /Unknown or changed/);
+        /Invalid/);
     assert.deepEqual(resolveWorkTools({ selected: ['find'] }, false).tools,
         ['find']);
 });
@@ -241,7 +243,7 @@ test('current selection fails on duplicate, removed, changed schema, mode and Pi
         { ...selection.tools[0], schemaHash: '0'.repeat(64) }] }), /Unknown or changed/);
     assert.throws(() => parseWorkToolSelection({ ...selection, piVersion: '1.5.0' }), /Invalid/);
     assert.throws(() => parseWorkToolSelection({ ...selection, executionMode: 'other' }), /Invalid/);
-    for (const revision of [1, 2, 3, 4, 5])
+    for (const revision of [1, 2, 3, 4, 5, 6])
         assert.throws(() => parseWorkToolSelection({ ...selection, catalogRevision: revision }), /Invalid/);
     for (const id of ['read_file', 'list_files', 'edit_file'])
         assert.throws(() => parseWorkToolSelection({ ...selection,

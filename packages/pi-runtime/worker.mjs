@@ -274,7 +274,7 @@ const WORK_TOOLS = {
     query: Type.Optional(Type.String()), path: Type.Optional(Type.String()) },
   run_validation: { targetId: Type.String() }
 };
-const WORK_CATALOG_REVISION = 6;
+const WORK_CATALOG_REVISION = 7;
 const PI_WORK_SCHEMA_HASHES = Object.freeze({
   read: '134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441',
   write: 'e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833',

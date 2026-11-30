@@ -155,7 +155,8 @@ async function executable(value: string, expected: string): Promise<string> {
 
 /** Runs only after checking mount targets and binaries. No raw-spawn fallback exists. */
 export async function launchLocalSandboxedTool(policy: LocalSandboxPolicy, command: readonly string[],
-    timeoutMs = 5000, signal?: AbortSignal): Promise<LocalSandboxResult> {
+    timeoutMs = 5000, signal?: AbortSignal,
+    onCaptured?: (stream: 'stdout' | 'stderr', bytes: Buffer) => void): Promise<LocalSandboxResult> {
     if (process.platform !== 'linux' || process.arch !== 'x64')
         throw new LocalSandboxUnavailable('Linux x86-64 is the only supported platform');
     if (!policy || typeof policy.workspaceRoot !== 'string' || !isAbsolute(policy.workspaceRoot) ||
@@ -223,6 +224,7 @@ export async function launchLocalSandboxedTool(policy: LocalSandboxPolicy, comma
         const stdoutDecoder = new StringDecoder('utf8');
         const stderrDecoder = new StringDecoder('utf8');
         let settled = false, timedOut = false, cancelled = false;
+        let captureFailed = false;
         let stdoutTruncated = false, stderrTruncated = false;
         const kill = () => { if (child.pid) try { process.kill(-child.pid, 'SIGKILL'); } catch { /* exited */ } };
         const abort = () => { cancelled = true; kill(); };
@@ -234,7 +236,8 @@ export async function launchLocalSandboxedTool(policy: LocalSandboxPolicy, comma
             settled = true; clearTimeout(timer); signal?.removeEventListener('abort', abort);
             stdout += stdoutDecoder.end();
             stderr += stderrDecoder.end();
-            if (error) reject(new LocalSandboxUnavailable('sandbox process could not start'));
+            if (error || captureFailed) reject(new LocalSandboxUnavailable(captureFailed ?
+                'output journal unavailable' : 'sandbox process could not start'));
             else resolve({ exitCode: code ?? 1, stdout, stderr, timedOut, cancelled,
                 stdoutTruncated, stderrTruncated });
         };
@@ -242,12 +245,16 @@ export async function launchLocalSandboxedTool(policy: LocalSandboxPolicy, comma
             stdoutTruncated ||= stdoutBytes + chunk.length > CAPTURE_BYTES;
             const retained = chunk.subarray(0, Math.max(0, CAPTURE_BYTES - stdoutBytes));
             stdoutBytes += retained.length;
+            try { if (retained.length) onCaptured?.('stdout', retained); }
+            catch { captureFailed = true; kill(); }
             stdout += stdoutDecoder.write(retained);
         });
         child.stderr!.on('data', (chunk: Buffer) => {
             stderrTruncated ||= stderrBytes + chunk.length > CAPTURE_BYTES;
             const retained = chunk.subarray(0, Math.max(0, CAPTURE_BYTES - stderrBytes));
             stderrBytes += retained.length;
+            try { if (retained.length) onCaptured?.('stderr', retained); }
+            catch { captureFailed = true; kill(); }
             stderr += stderrDecoder.write(retained);
         });
         child.on('error', error => done(error));

@@ -3,8 +3,17 @@ import type { AgentExecutionRequest } from '../execution';
 import { LOCAL_TOOL_LIMITS, parseLocalToolRequests, parseLocalToolResult } from './local-tool-contracts';
 import type { LocalToolRequest, LocalToolResult } from './local-tool-contracts';
 import { launchLocalSandboxedTool } from './local-tool-sandbox';
+import type { LocalSandboxResult } from './local-tool-sandbox';
 import { ExecutionWorkspace } from './execution-workspace';
+import { fingerprintCandidate } from './execution-workspace';
 import { createHash } from 'node:crypto';
+import { closeSync, constants, fsyncSync, openSync, writeSync } from 'node:fs';
+import { cp, mkdir, mkdtemp, open, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { StringDecoder } from 'node:string_decoder';
+import { workToolRegistration } from '../work-tool-selection';
 
 export const privatePart = (part: string): boolean => {
     const p = part.toLowerCase();
@@ -377,4 +386,228 @@ export async function brokerLocalProcess(request: AgentExecutionRequest,
         truncated || sandbox.stdoutTruncated || sandbox.stderrTruncated ||
             sandbox.stderr.includes('[Dope test report capture truncated]') || sandbox.timedOut);
     } catch { return result(call, signal?.aborted ? 'cancelled' : 'denied'); }
+}
+
+/** Pi 1.4.0 BashToolInput, validated after trusted tool registration mapping. */
+export interface LocalBashInput { command: string; timeout?: number }
+export type LocalBashView = 'investigate' | 'test' | 'build';
+export interface LocalBashResult {
+    status: 'completed' | 'failed' | 'denied' | 'cancelled';
+    stdout: string; stderr: string; exitCode: number; timedOut: boolean; cancelled: boolean;
+    stdoutTruncated: boolean; stderrTruncated: boolean;
+    /** One bounded Pi result; no output handle or host temporary file is needed. */
+    output: string;
+    piResult: { output: string; truncated: boolean; exit_code: number; wall_time_seconds: number };
+    receipt: { callId: string; status: LocalBashResult['status']; code: string;
+        exitCode: number; timedOut: boolean; cancelled: boolean; truncated: boolean;
+        outputSha256: string };
+}
+
+function clipBashUtf8(text: string, limit: number): string {
+    const bytes = Buffer.from(text, 'utf8');
+    if (bytes.length <= limit) return text;
+    let end = limit;
+    while (end > 0 && (bytes[end] & 0xc0) === 0x80) end--;
+    return bytes.subarray(0, end).toString('utf8');
+}
+
+function safeBashStream(raw: string, boundary: boolean): string {
+    const bytes = Buffer.byteLength(raw, 'utf8');
+    const text = boundary ? clipBashUtf8(raw, Math.max(0, bytes - 256)) +
+        '\n[capture boundary omitted]' : raw;
+    return text.replace(/<think(?:\s[^>]*)?>[\s\S]*?<\/think>/gimu, '[reasoning omitted]')
+        .replace(/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|AKIA[A-Z0-9]{16})\b|\b(?:access[_-]?token|api[_-]?key|password|secret|token|authorization)\s*[:=]\s*\S+|\bBearer\s+\S+/giu,
+            '[redacted]')
+        .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, ' ');
+}
+
+/** Called only after the owning Pi process is confirmed dead. A started marker becomes an
+ * uncertain terminal receipt; the same call ID remains unavailable for replay. */
+export async function recoverLocalBashCall(workspace: ExecutionWorkspace, callId: string): Promise<
+    LocalBashResult | { receipt: { callId: string; status: 'uncertain'; code: 'INTERRUPTED_UNCERTAIN' };
+        stdout: string; stderr: string }> {
+    if (!(workspace instanceof ExecutionWorkspace) ||
+        !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u.test(callId)) throw new Error('Invalid Bash receipt owner');
+    const handle = await open(join(workspace.root, '..', 'bash-journal', callId),
+        constants.O_RDWR | constants.O_NOFOLLOW);
+    try {
+        if ((await handle.stat()).size > 256_000) throw new Error('Invalid Bash receipt size');
+        const saved: unknown = JSON.parse(await handle.readFile('utf8'));
+        if (!saved || typeof saved !== 'object' ||
+            (saved as { callId?: string; receipt?: { callId?: string } }).callId !== callId &&
+            (saved as { receipt?: { callId?: string } }).receipt?.callId !== callId)
+            throw new Error('Invalid Bash receipt identity');
+        const terminal = (saved as { receipt?: Record<string, unknown> }).receipt;
+        const partial = async (stream: 'stdout' | 'stderr'): Promise<string> => {
+            const path = join(workspace.root, '..', 'bash-journal', `${callId}.${stream}`);
+            const capture = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch(error => {
+                if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+                throw error;
+            });
+            if (!capture) return '';
+            try {
+                if ((await capture.stat()).size > 65_536) throw new Error('Invalid Bash capture size');
+                if ((await capture.stat()).size === 0) return '';
+                const decoder = new StringDecoder('utf8');
+                return clipBashUtf8(safeBashStream(decoder.write(await capture.readFile()), true), 16_000);
+            } finally { await capture.close(); }
+        };
+        if (terminal?.status === 'uncertain' && terminal.code === 'INTERRUPTED_UNCERTAIN')
+            return { receipt: { callId, status: 'uncertain', code: 'INTERRUPTED_UNCERTAIN' },
+                stdout: await partial('stdout'), stderr: await partial('stderr') };
+        if (terminal && terminal.callId === callId &&
+            typeof terminal.status === 'string' &&
+            ['completed', 'failed', 'denied', 'cancelled'].includes(terminal.status) &&
+            typeof terminal.code === 'string' && Number.isSafeInteger(terminal.exitCode) &&
+            typeof terminal.timedOut === 'boolean' && typeof terminal.cancelled === 'boolean' &&
+            typeof terminal.truncated === 'boolean' &&
+            typeof (saved as { output?: unknown }).output === 'string' &&
+            createHash('sha256').update((saved as { output: string }).output).digest('hex') === terminal.outputSha256)
+            return saved as LocalBashResult;
+        if ((saved as { status?: string }).status !== 'started')
+            throw new Error('Invalid Bash receipt state');
+        const receipt = { callId, status: 'uncertain' as const, code: 'INTERRUPTED_UNCERTAIN' as const };
+        const bytes = Buffer.from(JSON.stringify({ callId, receipt }));
+        await handle.write(bytes, 0, bytes.length, 0);
+        await handle.truncate(bytes.length);
+        await handle.sync();
+        return { receipt, stdout: await partial('stdout'), stderr: await partial('stderr') };
+    } finally { await handle.close(); }
+}
+
+/** Invoked only by a trusted Pi adapter. `view` is Dope's process class, never a model field.
+ * P6 will wire this operation to Pi's maintained Bash tool; P5 does not expose it. */
+export async function brokerLocalBash(request: AgentExecutionRequest, workspace: ExecutionWorkspace,
+    callId: string, untrusted: unknown, view: LocalBashView,
+    signal?: AbortSignal): Promise<LocalBashResult> {
+    const startedAt = Date.now();
+    const finish = (status: LocalBashResult['status'], code: string, values: Partial<Omit<LocalBashResult,
+        'status' | 'output' | 'receipt'>> = {}): LocalBashResult => {
+        const exitCode = values.exitCode ?? 1, timedOut = values.timedOut ?? false;
+        const cancelled = values.cancelled ?? false;
+        const stdoutTruncated = values.stdoutTruncated ?? false;
+        const stderrTruncated = values.stderrTruncated ?? false;
+        const stdout = safeBashStream(values.stdout ?? '', stdoutTruncated);
+        const stderr = safeBashStream(values.stderr ?? '', stderrTruncated);
+        // Pi's output accumulator receives this one bounded frame; it cannot spill a
+        // second model-facing output file because the complete frame is below its limit.
+        const prefix = `status: ${status}\ncode: ${code}\nexit_code: ${exitCode}\n` +
+            `timed_out: ${timedOut}\ncancelled: ${cancelled}\n`;
+        const budget = LOCAL_TOOL_LIMITS.resultBytes - Buffer.byteLength(prefix, 'utf8') - 100;
+        const linePage = (text: string, maxLines: number) => text.split('\n').slice(0, maxLines).join('\n');
+        const stdoutPage = linePage(clipBashUtf8(stdout, budget), 950);
+        const stderrPage = linePage(clipBashUtf8(stderr, budget - Buffer.byteLength(stdoutPage, 'utf8')), 950);
+        const truncated = stdoutTruncated || stderrTruncated || stdoutPage !== stdout || stderrPage !== stderr;
+        const output = `${prefix}truncated: ${truncated}\nstdout:\n${stdoutPage}\nstderr:\n${stderrPage}`;
+        return { status, stdout: stdoutPage, stderr: stderrPage, exitCode, timedOut, cancelled,
+            stdoutTruncated: stdoutTruncated || stdoutPage !== stdout,
+            stderrTruncated: stderrTruncated || stderrPage !== stderr, output,
+            piResult: { output, truncated, exit_code: exitCode,
+                wall_time_seconds: Math.round((Date.now() - startedAt) / 100) / 10 },
+            receipt: { callId, status, code, exitCode, timedOut, cancelled, truncated,
+                outputSha256: createHash('sha256').update(output).digest('hex') } };
+    };
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u.test(callId) ||
+        !untrusted || typeof untrusted !== 'object' || Array.isArray(untrusted) ||
+        Object.keys(untrusted).some(key => !['command', 'timeout'].includes(key)) ||
+        typeof (untrusted as LocalBashInput).command !== 'string' ||
+        !Buffer.byteLength((untrusted as LocalBashInput).command, 'utf8') ||
+        Buffer.byteLength((untrusted as LocalBashInput).command, 'utf8') > 8192 ||
+        (untrusted as LocalBashInput).command.includes('\0') ||
+        (untrusted as LocalBashInput).timeout !== undefined &&
+            (typeof (untrusted as LocalBashInput).timeout !== 'number' ||
+                !Number.isFinite((untrusted as LocalBashInput).timeout) ||
+                (untrusted as LocalBashInput).timeout! <= 0) ||
+        !['investigate', 'test', 'build'].includes(view)) return finish('denied', 'INVALID_BASH_CALL');
+    if (signal?.aborted) return finish('cancelled', 'CANCELLED', { cancelled: true });
+    const input = untrusted as LocalBashInput;
+    let scratch: string | undefined;
+    let journal: Awaited<ReturnType<typeof open>> | undefined;
+    let observed: LocalSandboxResult | undefined;
+    let stdoutFd: number | undefined, stderrFd: number | undefined;
+    const settle = async (outcome: LocalBashResult): Promise<LocalBashResult> => {
+        if (!journal) return outcome;
+        const bytes = Buffer.from(JSON.stringify(outcome));
+        let written = 0;
+        while (written < bytes.length)
+            written += (await journal.write(bytes, written, bytes.length - written, written)).bytesWritten;
+        await journal.truncate(bytes.length);
+        await journal.sync();
+        return outcome;
+    };
+    try {
+        if (!(workspace instanceof ExecutionWorkspace) || request.projectRoot !== workspace.projectRoot ||
+            request.executionRoot !== workspace.root || request.connectionId !== request.registrationId)
+            return finish('denied', 'WORKSPACE_IDENTITY');
+        const grant = parseExecutionGrant(request.grant);
+        const selection = grant.toolSelection;
+        const bash = workToolRegistration('bash');
+        if (!selection || !bash || grant.taskId !== request.taskId ||
+            selection.projectUri !== pathToFileURL(request.projectRoot).toString() ||
+            selection.connectionId !== request.connectionId || selection.modelId !== request.modelId ||
+            selection.executionMode !== (request.executionMode ?? 'isolated') ||
+            !selection.tools.some(tool => tool.id === 'bash' && tool.schemaHash === bash.schemaHash) ||
+            !checkEffect(grant, { kind: 'workspace-process', scope: 'workspace', path: '.' }).allowed ||
+            !checkEffect(grant, { kind: view === 'investigate' ? 'workspace-read' :
+                view === 'test' ? 'workspace-test' : 'workspace-build', scope: 'workspace', path: '.' }).allowed)
+            return finish('denied', 'BASH_AUTHORITY');
+        await workspace.assertActiveBasis(request.projectRoot, request.executionRoot);
+        const before = await workspace.fingerprint();
+        // This file is outside the sandbox mount. Its exclusive name makes a repeated Pi call
+        // ID fail closed after a crash, including a crash between dispatch and terminal receipt.
+        const journalRoot = join(workspace.root, '..', 'bash-journal');
+        await mkdir(journalRoot, { recursive: true, mode: 0o700 });
+        try { journal = await open(join(journalRoot, callId), 'wx', 0o600); }
+        catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'EEXIST') return finish('denied', 'CALL_REPLAY');
+            throw error;
+        }
+        await journal.writeFile(JSON.stringify({ callId, status: 'started', view,
+            commandSha256: createHash('sha256').update(input.command).digest('hex') }));
+        await journal.sync();
+        let root = workspace.root;
+        if (view !== 'investigate') {
+            scratch = await mkdtemp(join(tmpdir(), 'dope-bash-'));
+            root = join(scratch, 'work');
+            await cp(workspace.root, root, { recursive: true, verbatimSymlinks: true });
+            if (await workspace.fingerprint() !== before || await fingerprintCandidate(root) !== before)
+                return await settle(finish('denied', 'SOURCE_DRIFT'));
+            await workspace.assertActiveBasis(request.projectRoot, request.executionRoot);
+        }
+        if (signal?.aborted) return await settle(finish('cancelled', 'CANCELLED', { cancelled: true }));
+        const timeoutMs = Math.max(1, Math.min(60_000,
+            Math.ceil((input.timeout ?? 30) * 1000)));
+        const capturePath = join(workspace.root, '..', 'bash-journal', callId);
+        const captureFlags = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW;
+        stdoutFd = openSync(`${capturePath}.stdout`, captureFlags, 0o600);
+        stderrFd = openSync(`${capturePath}.stderr`, captureFlags, 0o600);
+        const sandbox = await launchLocalSandboxedTool({ workspaceRoot: root,
+            readOnlyWorkspace: view === 'investigate', requireGitControl: workspace.requiresGitControl },
+        ['/bin/sh', '-c', input.command], timeoutMs, signal, (stream, bytes) => {
+            const fd = stream === 'stdout' ? stdoutFd! : stderrFd!;
+            let offset = 0;
+            while (offset < bytes.length) offset += writeSync(fd, bytes, offset, bytes.length - offset);
+            fsyncSync(fd);
+        });
+        observed = sandbox;
+        // A concurrent source change cannot turn output from a stale view into current evidence.
+        if (await workspace.fingerprint() !== before)
+            return await settle(finish('failed', 'SOURCE_DRIFT', sandbox));
+        try { await workspace.assertActiveBasis(request.projectRoot, request.executionRoot); }
+        catch { return await settle(finish('failed', 'SOURCE_DRIFT', sandbox)); }
+        const status = sandbox.cancelled || signal?.aborted ? 'cancelled' :
+            sandbox.timedOut || sandbox.exitCode !== 0 ? 'failed' : 'completed';
+        return await settle(finish(status, sandbox.cancelled || signal?.aborted ? 'CANCELLED' :
+            sandbox.timedOut ? 'TIMEOUT' : sandbox.exitCode === 0 ? 'OK' : 'EXIT_NONZERO', sandbox));
+    } catch {
+        const outcome = finish(signal?.aborted ? 'cancelled' : observed ? 'failed' : 'denied',
+            signal?.aborted ? 'CANCELLED' : observed ? 'POST_EXECUTION_CHECK_FAILED' :
+                'BASH_UNAVAILABLE', { ...observed, cancelled: signal?.aborted ?? false });
+        try { return await settle(outcome); } catch { return outcome; }
+    } finally {
+        if (stdoutFd !== undefined) closeSync(stdoutFd);
+        if (stderrFd !== undefined) closeSync(stderrFd);
+        if (journal) await journal.close();
+        if (scratch) await rm(scratch, { recursive: true, force: true });
+    }
 }
