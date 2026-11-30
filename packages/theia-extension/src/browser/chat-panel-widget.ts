@@ -3110,24 +3110,26 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                 }
                 if (run.executionMode === 'direct') {
                     const section = document.createElement('section'); section.className = 'dope-work-review';
-                    const state = document.createElement('p'); state.setAttribute('role', 'status');
-                    state.textContent = run.status === 'running' &&
-                        !workTurnDisplay(run, controller.transcript, controller.session).answeredAt ?
-                        'Direct changes appear in the open project as the agent works.' :
-                        controller.directReview?.uncertain ? 'Some writes have uncertain attribution. Inspect the source before another action.' :
-                        !controller.selectedTask?.completion.validation.length ? 'Project tests are not configured or run. Review source and journal effects.' :
-                        controller.directReview?.validationCurrent ? 'Required validation applies to the current source.' :
-                        'Validation is missing, failed or no longer applies to the current source.';
-                    section.append(state);
+                    if (controller.directReview?.uncertain) { const warning = document.createElement('p');
+                        warning.className = 'dope-work-warning';
+                        warning.textContent = 'Some writes have uncertain attribution. Inspect the source before another action.';
+                        section.append(warning); }
                     if (controller.directReviewError) { const error = document.createElement('p');
                         error.className = 'dope-work-warning'; error.textContent = controller.directReviewError;
                         section.append(error); }
                     if (controller.directReview) {
                         const pending = directBatchRevertPaths(controller.directReview);
-                        if (pending.length) revertAllChangesButton = this.button('Revert all changes', () =>
-                            void controller.revertDirect(pending), controller.directReviewBusy);
+                        if (pending.length) {
+                            revertAllChangesButton = this.button('', () => void controller.revertDirect(pending),
+                                controller.directReviewBusy);
+                            revertAllChangesButton.className = 'dope-work-revert-all';
+                            revertAllChangesButton.title = 'Undo all';
+                            revertAllChangesButton.setAttribute('aria-label', 'Undo all changes');
+                            const icon = document.createElement('span'); icon.className = codicon('discard');
+                            icon.setAttribute('aria-hidden', 'true'); revertAllChangesButton.append(icon);
+                        }
                     }
-                    changesReview = section;
+                    if (section.childElementCount) changesReview = section;
                 }
                 if (run.candidateReview && controller.selectedTask?.reviewPolicy?.kind === 'required') {
                     const review = run.candidateReview;
@@ -3392,10 +3394,13 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     fileArea.append(path);
                     const reviewFile = controller.directReview?.files.find(review => review.path === file.path);
                     if (reviewFile && !reviewFile.reverted) {
-                        const revert = this.button('Revert', () => void controller.revertDirect([file.path]),
+                        const revert = this.button('', () => void controller.revertDirect([file.path]),
                             controller.directReviewBusy || reviewFile.conflict);
                         revert.className = 'dope-work-change-revert';
-                        revert.setAttribute('aria-label', `Revert ${file.path}`);
+                        revert.title = 'Undo';
+                        revert.setAttribute('aria-label', `Undo changes to ${file.path}`);
+                        const icon = document.createElement('span'); icon.className = codicon('discard');
+                        icon.setAttribute('aria-hidden', 'true'); revert.append(icon);
                         fileArea.append(revert);
                     }
                     const stat = document.createElement('span'); stat.className = 'dope-work-change-stat';
@@ -3403,12 +3408,46 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     stat.setAttribute('aria-label', `${file.added} lines added, ${file.removed} lines removed`);
                     row.append(fileArea, stat); tray.append(row);
                 }
-                if (changesReview) tray.prepend(changesReview);
+                if (changesReview) tray.append(changesReview);
                 if (revertAllChangesButton) tray.append(revertAllChangesButton);
                 conversationComposer.prepend(tray);
             }
         }
-        if (conversationComposer) this.content.append(conversationComposer);
+        if (conversationComposer) {
+            if (!conversationComposer.classList.contains('dope-work-running-composer')) {
+                const toolbar = conversationComposer.querySelector('.dope-chat-composer-toolbar');
+                if (toolbar) {
+                    const menu = document.createElement('div'); menu.className = 'dope-chat-composer-menu';
+                    menu.popover = 'auto'; menu.id = `${this.id}-conversation-composer-actions`;
+                    menu.setAttribute('role', 'dialog'); menu.setAttribute('aria-label', 'Work settings');
+                    const more = this.button('', () => {
+                        if (menu.matches(':popover-open')) { menu.hidePopover(); return; }
+                        const bounds = more.getBoundingClientRect();
+                        menu.style.left = `${Math.max(8, Math.min(bounds.left, window.innerWidth - 208))}px`;
+                        menu.style.bottom = `${Math.max(8, window.innerHeight - bounds.top + 6)}px`;
+                        menu.showPopover(); menu.querySelector<HTMLElement>('button')?.focus();
+                    });
+                    more.className = 'dope-chat-composer-more'; more.title = 'Work settings';
+                    more.setAttribute('aria-label', 'Work settings'); more.setAttribute('aria-haspopup', 'dialog');
+                    more.setAttribute('aria-controls', menu.id); more.setAttribute('aria-expanded', 'false');
+                    const addIcon = document.createElement('span'); addIcon.className = codicon('add');
+                    addIcon.setAttribute('aria-hidden', 'true'); more.append(addIcon);
+                    menu.addEventListener('toggle', () => more.setAttribute('aria-expanded', String(menu.matches(':popover-open'))));
+                    const menuAction = (label: string, icon: string, action: () => void) => {
+                        const button = this.button('', () => { menu.hidePopover(); action(); });
+                        const glyph = document.createElement('span'); glyph.className = codicon(icon);
+                        glyph.setAttribute('aria-hidden', 'true'); button.append(glyph, document.createTextNode(label));
+                        menu.append(button);
+                    };
+                    menuAction('Run details', 'info', () => this.toggleWorkDetails());
+                    if (conversationComposer.querySelector('.dope-work-changes-tab'))
+                        menuAction('Changed files', 'diff', () =>
+                            conversationComposer.querySelector<HTMLButtonElement>('.dope-work-changes-tab')?.click());
+                    toolbar.prepend(more); conversationComposer.prepend(menu);
+                }
+            }
+            this.content.append(conversationComposer);
+        }
         if (runDetailsControl && this.workDetailsOpen) {
             region.classList.add('dope-chat-settings-region');
             const backdrop = document.createElement('div');

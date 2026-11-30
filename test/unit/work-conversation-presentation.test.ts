@@ -74,7 +74,7 @@ test('dockable Work panel owns the conversation, history navigation and theme-sa
     assert.doesNotMatch(frontend, /AGENT_TRANSCRIPT_ID|AgentTranscriptWidget|openAgentTranscript/);
     assert.match(widget, /renderWorkConversation\(this\.markdown, controller\.transcript/);
     assert.match(widget, /this\.content\.append\(region\);\s*if \(runSteerComposer\) this\.content\.append\(runSteerComposer\);\s*if \(followUpReview\) this\.content\.append\(followUpReview\);/);
-    assert.match(widget, /if \(conversationComposer\) this\.content\.append\(conversationComposer\);\s*if \(runDetailsControl && this\.workDetailsOpen\)/);
+    assert.match(widget, /this\.content\.append\(conversationComposer\);\s*}\s*if \(runDetailsControl && this\.workDetailsOpen\)/);
     assert.match(widget, /region\.append\(backdrop, overlay\)/);
     assert.match(frontend, /id: 'dope\.work\.details'.*icon: codicon\('info'\)/);
     assert.doesNotMatch(frontend, /dope\.work\.fork/);
@@ -97,9 +97,13 @@ test('dockable Work panel owns the conversation, history navigation and theme-sa
     assert.match(css, /button\.dope-work-steer-tab \{ right: -1px/);
     assert.match(widget, /tab\.className = 'dope-work-changes-tab'/);
     assert.match(widget, /path\.setAttribute\('aria-label', `Open Git diff for \$\{file\.path\}`\)/);
-    assert.match(widget, /if \(changesReview\) tray\.prepend\(changesReview\)/);
+    assert.match(widget, /if \(changesReview\) tray\.append\(changesReview\)/);
     assert.match(widget, /row\.append\(fileArea, stat\); tray\.append\(row\)/);
     assert.match(widget, /if \(revertAllChangesButton\) tray\.append\(revertAllChangesButton\)/);
+    assert.match(widget, /revert\.title = 'Undo'/);
+    assert.match(widget, /revertAllChangesButton\.title = 'Undo all'/);
+    assert.match(widget, /toolbar\.prepend\(more\); conversationComposer\.prepend\(menu\)/);
+    assert.doesNotMatch(css, /\.dope-work-change-file \{[^}]*background:/s);
     assert.match(runningComposer, /if \(this\.workSteerOpen\) \{/);
     assert.doesNotMatch(runningComposer, /Finish Work|Queue for this run/);
     assert.match(widget, /if \(run\.status === 'running' && turn\.answeredAt &&[\s\S]*?prompt\.setAttribute\('aria-label', 'New Work prompt'\)/);
