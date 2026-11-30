@@ -1,10 +1,12 @@
 # c14-tool-repair — Pi tool cleanup, filter UI and secure native Bash
 
+**2026-11-30 execution status:** P1–P7 have runner checkpoints. P8 stopped PARTIAL, then the owner directed complete `inspect_repository` removal and [approved a P8 PASS for progression](qualification/P8-owner-progression-2026-11-30.md) with preserved technical gaps. P9 is the next independent integrated security check; P10 remains manual. The authoring-only status and source inventory below describe the stack when it was written.
+
 **Status:** ASSESSED / PLANNED / TEN PROMPTS AUTHORED; NOT RUN / NOT QUALIFIED. **Authoring basis:** GitHub main after the 2026-11-30 docs application `61dbb7e`, product `0.14.13`, pinned Pi SDK observed `1.4.0`. This is a remote source review, **not** a local working-tree or GUI check. Verify local HEAD, owner dirty files, SDK and current code at entry.
 
 ## Owner goal
 
-Make Dope alpha clean: zero executable backward-compatibility paths for removed internal tools, schemas and preferences. Preserve the native Pi tool definitions where Dope can broker their operations safely. Stop presenting tool groups as selectable tools: make `All`, Inspect, Discovery, Edit, Commands, Repository, Validation and External horizontal filters, while individual tool checkboxes alone control authorization. Restore familiar `bash` behind the existing Linux sandbox and Dope broker where it is actually enforceable. Retire redundant model-facing Dope wrappers **completely** after replacement passes. No old aliases or hidden fallbacks.
+Make Dope alpha clean: zero executable backward-compatibility paths for removed internal tools, schemas and preferences. Preserve the native Pi tool definitions where Dope can broker their operations safely. Stop presenting tool groups as selectable tools: make `All`, Inspect, Discovery, Edit, Commands, Validation and External horizontal filters, while individual tool checkboxes alone control authorization. Restore familiar `bash` behind the existing Linux sandbox and Dope broker where it is actually enforceable. Retire redundant model-facing Dope wrappers **completely** after replacement passes. No old aliases or hidden fallbacks.
 
 ## Existing source and protected boundaries
 

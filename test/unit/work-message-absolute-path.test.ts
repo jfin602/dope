@@ -29,7 +29,7 @@ test('only an active selected and granted Work message may retain its exact exec
         await store.createTask(root, task);
         const selection = makeWorkToolSelection({ projectUri: uri, taskId: task.id, grantRevision: 0,
             grantId: 'grant-1', executionMode: 'isolated', connectionId: 'local', modelId: 'fixture' },
-        ['read', 'ls', 'find', 'inspect_repository']);
+        ['read', 'ls', 'find']);
         const grant = createDefaultExecutionGrant({ id: 'grant-1', revision: 0, taskId: task.id,
             acceptedAt: now, toolSelection: selection });
         const pending: any = { version: 1, id: 'run-1', taskId: task.id, status: 'pending',
@@ -56,7 +56,7 @@ test('only an active selected and granted Work message may retain its exact exec
                 async assertActiveBasis() {} }, tail: Promise.resolve(), stopping: false, denied: false };
         (runtime as any).active.set(root, active);
         const path = `${join(executionRoot, 'scripts')}/`;
-        const text = `Compare ls, find and inspect_repository for ${path} with scripts/ and ./scripts/.`;
+        const text = `Compare ls and find for ${path} with scripts/ and ./scripts/.`;
         await assert.rejects(store.updateWorkSession(root, session, { ...session, revision: 1,
             messages: [{ id: 'unauthorized', text, queuedAt: now, status: 'queued' }] }),
         /credential or private-path/);

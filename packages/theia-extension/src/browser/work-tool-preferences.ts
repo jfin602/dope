@@ -2,7 +2,7 @@ import { makeWorkToolSelection, resolveWorkTools, workToolCatalogFor, WORK_TOOL_
 
 export function workToolFilters(catalog: ReturnType<typeof workToolCatalogFor>, groups: readonly WorkToolCustomGroup[]) {
     return [{ id: 'All', name: 'All', tools: catalog.map(tool => tool.id) },
-        ...['Inspect', 'Discovery', 'Edit', 'Commands', 'Repository', 'Validation', 'External'].map(id =>
+        ...['Inspect', 'Discovery', 'Edit', 'Commands', 'Validation', 'External'].map(id =>
             ({ id, name: id, tools: catalog.filter(tool => tool.group === id).map(tool => tool.id) })),
         ...groups];
 }

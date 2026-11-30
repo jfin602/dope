@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createDefaultExecutionGrant, parseExecutionGrant } from '../../packages/agent-core/lib/authority.js';
-import { makeWorkToolSelection, parseWorkToolSelection, resolveWorkTools, workToolCatalogFor } from
+import { makeWorkToolSelection, parseWorkToolSelection, resolveWorkTools, workToolCatalogFor, WORK_TOOL_CATALOG_REVISION } from
     '../../packages/agent-core/lib/work-tool-selection.js';
 import { WorkToolPreferences, hasApprovedWorkCommand, workToolFilters } from '../../packages/theia-extension/lib/browser/work-tool-preferences.js';
 
@@ -32,7 +32,7 @@ test('only individual choices resolve and retired command IDs are rejected', () 
 test('trusted Work catalog includes the reviewed MCP observation with project and consent reasons', () => {
     const unavailable = workToolCatalogFor({ locality: 'local', commandsAvailable: false,
         externalOffered: false, externalConsent: false });
-    assert.equal(unavailable.length, 11);
+    assert.equal(unavailable.length, 10);
     assert.ok(unavailable.every(tool => !['read_file', 'list_files', 'edit_file'].includes(tool.id)));
     assert.ok(unavailable.every(tool => tool.projectScope !== 'isolated-candidate'));
     for (const id of ['grep', 'powershell'])
@@ -44,7 +44,7 @@ test('trusted Work catalog includes the reviewed MCP observation with project an
     assert.deepEqual(resolveWorkTools({ selected: ['bash'] }, false),
         { tools: ['bash'], unavailable: [] });
     assert.equal(unavailable.find(tool => tool.id === 'bash')?.available, true);
-    assert.equal(unavailable.find(tool => tool.id === 'inspect_repository')?.available, true);
+    assert.equal(unavailable.some(tool => tool.id === 'inspect_repository'), false);
     assert.match(unavailable.find(tool => tool.id === 'run_validation')?.unavailableReason ?? '', /validation target/);
     const offered = workToolCatalogFor({ locality: 'local', commandsAvailable: true,
         externalOffered: true, externalConsent: true });
@@ -106,30 +106,32 @@ test('Bash stays opt-in without exact validation targets', () => {
     assert.deepEqual(prefs.resolve(project, 'direct', false).tools, ['read', 'bash']);
 });
 
-test('repository and exact validation are opt-in, independently available, and frozen by schema', () => {
+test('retired inspection is rejected and exact validation is opt-in and frozen by schema', () => {
     const prefs = new WorkToolPreferences(memory());
     assert.deepEqual(prefs.resolve(project, 'direct', false, false, true).tools,
         ['read', 'ls', 'write', 'edit'], 'existing presets do not acquire new tools');
-    prefs.saveChoice(project, 'direct', { selected: ['inspect_repository', 'run_validation'] });
+    prefs.saveChoice(project, 'direct', { selected: ['run_validation'] });
     assert.deepEqual(prefs.resolve(project, 'direct', false, false, true).tools,
-        ['inspect_repository', 'run_validation']);
+        ['run_validation']);
     assert.match(prefs.resolve(project, 'direct', false, false, false).unavailable.join(' '),
         /run_validation: no exact task validation target/);
     const selection = prefs.snapshot(project, 'direct', 'task-a', 1, target,
         false, false, 'grant-a', 'direct', true);
-    assert.deepEqual(selection.tools.map(tool => tool.id), ['inspect_repository', 'run_validation']);
+    assert.deepEqual(selection.tools.map(tool => tool.id), ['run_validation']);
     assert.throws(() => parseWorkToolSelection({ ...selection, tools: [
-        { ...selection.tools[0], schemaHash: '0'.repeat(64) }, selection.tools[1]] }),
+        { ...selection.tools[0], schemaHash: '0'.repeat(64) }] }),
     /Unknown or changed/);
+    assert.deepEqual(resolveWorkTools({ selected: ['inspect_repository'] }, false).tools, []);
+    assert.match(resolveWorkTools({ selected: ['inspect_repository'] }, false).unavailable.join(' '),
+        /unknown or changed tool/);
     const prior = { ...selection, catalogRevision: 4, tools: [] };
     assert.throws(() => parseWorkToolSelection(prior), /Invalid/);
     assert.throws(() => parseWorkToolSelection({ ...prior, tools: selection.tools }), /Invalid/);
-    const archived = { ...selection, catalogRevision: 5, tools: selection.tools.map(tool =>
-        tool.id === 'inspect_repository' ? { ...tool, schemaRevision: 1,
-            schemaHash: 'e2860a6a7269aefdad8ba983e46b41480a3cab695d1360ee52bbc79d30b1aaa8' } : tool) };
+    const archived = { ...selection, catalogRevision: 9, tools: [{ id: 'inspect_repository',
+        schemaRevision: 2, schemaHash: 'ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f' }] };
     assert.throws(() => parseWorkToolSelection(archived), /Invalid/);
-    assert.throws(() => parseWorkToolSelection({ ...archived, catalogRevision: 6 }),
-        /Invalid/);
+    assert.throws(() => parseWorkToolSelection({ ...archived, catalogRevision: WORK_TOOL_CATALOG_REVISION }),
+        /Unknown or changed/);
     assert.deepEqual(resolveWorkTools({ selected: ['find'] }, false).tools,
         ['find']);
 });

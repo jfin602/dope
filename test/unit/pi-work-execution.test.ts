@@ -11,7 +11,7 @@ import { makeWorkToolSelection, workToolRegistration, WORK_PI_VERSION,
     WORK_TOOL_CATALOG_REVISION } from '../../packages/agent-core/lib/work-tool-selection.js';
 import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution-workspace.js';
 import { DirectWorkJournal } from '../../packages/agent-core/lib/node/direct-work-journal.js';
-import { PiWorkExecutionAdapter, canonicalPiListPath, parsePiFindOperation, parsePiRepositoryInspection, piFileArgumentDetail, projectPathForPiFile } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
+import { PiWorkExecutionAdapter, canonicalPiListPath, parsePiFindOperation, piFileArgumentDetail, projectPathForPiFile } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
 import { dispatch } from '../../packages/pi-runtime/worker.mjs';
 
 const execute = promisify(execFile);
@@ -273,20 +273,8 @@ test('Pi Find terminal broker JSON precedes its correlated worker model result',
     } finally { await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
 });
 
-test('Pi repository inspection scopes use the same safe directory spellings', () => {
-    const workspace = { root: '/tmp/dope-execution-test/work' };
-    for (const path of ['scripts', 'scripts/', './scripts/', `${workspace.root}/scripts/`])
-        assert.deepEqual(parsePiRepositoryInspection({ operation: 'search', query: 'needle', path }, workspace),
-            { operation: 'search', query: 'needle', path: 'scripts' });
-    assert.equal(parsePiRepositoryInspection({ operation: 'paths', path: 'scripts/' }, workspace), undefined);
-    assert.throws(() => parsePiRepositoryInspection({ operation: 'search', query: 'needle', path: '.git/' }, workspace),
-        /Pi file path/u);
-    assert.throws(() => parsePiRepositoryInspection({ operation: 'status', path: '/tmp/outside/' }, workspace),
-        /Pi file path/u);
-});
-
 for (const mode of ['isolated', 'direct'] as const)
-test(`Pi ${mode} Work inspects source and reruns exact approved script after a brokered edit`, async () => {
+test(`Pi ${mode} Work finds files and reruns exact approved script after a brokered edit`, async () => {
     const project = await mkdtemp(join(tmpdir(), `dope-pi-repository-${mode}-`));
     let workspace: ExecutionWorkspace | undefined;
     const observations: any[] = [];
@@ -304,23 +292,18 @@ test(`Pi ${mode} Work inspects source and reruns exact approved script after a b
         const head = (await execute('git', ['rev-parse', 'HEAD'], { cwd: project })).stdout.trim();
         workspace = await ExecutionWorkspace.create(project);
         const grant = selectedGrant(project, `repository-${mode}`, `repository-task-${mode}`, 'model',
-            ['inspect_repository', 'find', 'run_validation', 'edit'], mode);
+            ['find', 'run_validation', 'edit'], mode);
         const journal = mode === 'direct' ? await DirectWorkJournal.create(project, head,
             `repository-task-${mode}`, `repository-run-${mode}`, grant) : undefined;
         if (journal) workspace.bindDirectBasis(journal);
-        const host: any = { async start() {}, async runWork(_prompt: string,
+        const host: any = { async start() {}, async runWork(prompt: string,
             onTool: (call: any) => Promise<any>) {
+            assert.doesNotMatch(prompt, /inspect_repository/);
+            assert.match(prompt, /run_validation with only the targetId on a fingerprint-verified snapshot/);
+            assert.doesNotMatch(prompt, /Bash investigations run/);
             let id = 0;
             const call = (name: string, args: unknown) => brokerCall(onTool,
                 { id: ++id, name, arguments: args });
-            assert.match((await call('inspect_repository', { operation: 'search', query: 'symbolNeedle' })).output,
-                /src\/file.txt:1/);
-            for (const path of ['scripts/', './scripts/', `${workspace!.root}/scripts/`]) {
-                const scoped = await call('inspect_repository',
-                    { operation: 'search', query: 'validation-passed', path });
-                assert.equal(scoped.status, 'completed');
-                assert.match(scoped.output, /scripts\/check-phase01.sh/);
-            }
             assert.match((await call('find', { pattern: '*check-phase01*' })).output,
                 /scripts\/check-phase01.sh/);
             for (const path of ['scripts/', './scripts/', `${workspace!.root}/scripts`, `${workspace!.root}/scripts/`]) {
@@ -328,8 +311,6 @@ test(`Pi ${mode} Work inspects source and reruns exact approved script after a b
                 assert.equal(found.status, 'completed');
                 assert.match(found.output, /check-phase01.sh/);
             }
-            assert.match((await call('inspect_repository', { operation: 'status' })).output,
-                /no Work-view changes/);
             const unknown = await call('run_validation', { targetId: 'validation-999' });
             assert.equal(unknown.status, 'failed');
             assert.match(unknown.output, /VALIDATION_UNAVAILABLE/);
@@ -341,16 +322,16 @@ test(`Pi ${mode} Work inspects source and reruns exact approved script after a b
             assert.match(failed.output, /expected-PASS/);
             assert.equal((await call('edit', { path: './src/file.txt', edits: [
                 { oldText: 'FAIL', newText: 'PASS' }] })).status, 'completed');
-            assert.match((await call('inspect_repository', { operation: 'status' })).output,
-                /modify src\/file.txt/);
-            const diff = await call('inspect_repository', { operation: 'diff' });
-            assert.equal(diff.status, 'completed');
-            assert.match(diff.output, /src\/file.txt/);
-            assert.match(diff.output, /\+symbolNeedle PASS/);
+            const delta = await workspace!.delta();
+            assert.ok(delta.effects.some(effect => effect.path === 'src/file.txt'));
+            if (mode === 'isolated')
+                assert.match((await workspace!.reviewDiff(delta)).diff, /\+symbolNeedle PASS/);
             const passed = await call('run_validation', { targetId: 'validation-1' });
             assert.equal(passed.status, 'completed');
             assert.match(passed.output, /validation-passed/);
             assert.match(passed.output, /finalValidationRequired/);
+            assert.match(passed.output, /"workspaceId":"[^"]+"/);
+            assert.match(passed.output, /"snapshot":"[a-f0-9]{64}"/);
             return { modelId: 'model', text: 'Validation repaired.' };
         }, dispose() {} };
         const adapter = new PiWorkExecutionAdapter({ async bind() {
@@ -372,16 +353,13 @@ test(`Pi ${mode} Work inspects source and reruns exact approved script after a b
             event.toolName === 'run_validation' && event.phase === 'completed' &&
             event.brokerInvoked === true && event.effectExecuted === true));
         assert.ok(observations.some(event => event.kind === 'work-observation' &&
-            event.toolName === 'inspect_repository' && event.phase === 'completed' &&
-            event.brokerInvoked === true && event.effectExecuted === false));
-        assert.ok(observations.some(event => event.kind === 'work-observation' &&
             event.toolName === 'run_validation' && event.phase === 'recoverable' &&
             event.brokerInvoked === false && event.effectExecuted === false));
         assert.doesNotMatch(JSON.stringify(observations), /protected-canary/);
     } finally { await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
 });
 
-test('Pi repository and validation adapters terminally deny forged shell, Git, and unsafe path arguments', async () => {
+test('Pi Work denies retired inspection and forged validation or file arguments', async () => {
     const project = await mkdtemp(join(tmpdir(), 'dope-pi-repository-denial-'));
     let workspace: ExecutionWorkspace | undefined;
     const observations: any[] = [];
@@ -393,21 +371,17 @@ test('Pi repository and validation adapters terminally deny forged shell, Git, a
             'commit', '-qm', 'basis'], { cwd: project });
         workspace = await ExecutionWorkspace.create(project);
         const grant = selectedGrant(project, 'denial-grant', 'denial-task', 'model',
-            ['inspect_repository', 'run_validation', 'read', 'ls', 'write', 'edit']);
+            ['run_validation', 'read', 'ls', 'write', 'edit']);
         const host: any = { async start() {}, async runWork(_prompt: string,
             onTool: (call: any) => Promise<any>) {
             for (const [id, name, args] of [
-                [1, 'inspect_repository', { operation: 'git', query: 'commit' }],
-                [2, 'inspect_repository', { operation: 'status', command: 'git reset --hard' }],
-                [3, 'inspect_repository', { operation: 'search', query: 'safe', path: '../outside' }],
-                [4, 'inspect_repository', { operation: 'search', query: 'safe', command: 'curl example.invalid' }],
-                [5, 'run_validation', { targetId: 'validation-1', command: 'rm -rf .' }],
-                [6, 'inspect_repository', { operation: 'paths', query: 'file' }],
-                [7, 'find', { pattern: '*.txt' }],
-                [8, 'read', { path: null }],
-                [9, 'ls', { path: null }],
-                [10, 'write', { path: null, content: 'bad' }],
-                [11, 'edit', { path: null, edits: [{ oldText: 'safe', newText: 'bad' }] }]
+                [1, 'inspect_repository', { operation: 'status' }],
+                [2, 'run_validation', { targetId: 'validation-1', command: 'rm -rf .' }],
+                [3, 'find', { pattern: '*.txt' }],
+                [4, 'read', { path: null }],
+                [5, 'ls', { path: null }],
+                [6, 'write', { path: null, content: 'bad' }],
+                [7, 'edit', { path: null, edits: [{ oldText: 'safe', newText: 'bad' }] }]
             ] as const) await assert.rejects(brokerCall(onTool,
                 { id, name, arguments: args }), /denied/);
             return { modelId: 'model', text: 'Denied.' };
@@ -424,7 +398,7 @@ test('Pi repository and validation adapters terminally deny forged shell, Git, a
             validationTargets: [{ kind: 'test', label: 'approved', command: 'scripts/check.sh' }],
             prompt: 'Inspect.', onEvent: event => observations.push(event) });
         await assert.rejects(run.result, /denied/);
-        for (let id = 1; id <= 11; id++) {
+        for (let id = 1; id <= 7; id++) {
             const terminal = observations.filter(event => event.kind === 'work-observation' &&
                 event.toolId === `pi-${id}` && ['completed', 'failed', 'recoverable', 'denied', 'cancelled'].includes(event.phase));
             assert.equal(terminal.length, 1);
@@ -741,8 +715,8 @@ test('Pi Work broker rejects a forged unselected edit before candidate mutation'
         await assert.rejects(readFile(join(workspace.root, 'forged.txt')), { code: 'ENOENT' });
         assert.ok(events.some(event => event.kind === 'work-observation' && event.toolName === 'write' &&
             event.phase === 'denied' && event.brokerInvoked === false));
-        assert.ok(events.some(event => event.kind === 'work-observation' && event.toolName === 'inspect_repository' &&
-            event.phase === 'denied' && event.brokerInvoked === false));
+        assert.equal(events.some(event => event.kind === 'work-observation' &&
+            event.toolName === 'inspect_repository' && event.brokerInvoked === true), false);
     } finally { await workspace?.dispose(); await rm(parent, { recursive: true, force: true }); }
 });
 

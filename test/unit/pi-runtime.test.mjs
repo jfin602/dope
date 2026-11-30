@@ -2018,11 +2018,12 @@ test('Pi Work registers only selected tools and rejects stale or dependent choic
     assert.deepEqual(opened.tools.slice().sort(), ['ls', 'read']);
     assert.equal(opened.workCatalogRevision, WORK_TOOL_CATALOG_REVISION);
     await dispatch({ type: 'close' });
-    const inspection = await dispatch({ type: 'open', mode: 'work', cwd, model,
-      workToolNames: ['inspect_repository', 'run_validation'] });
-    assert.deepEqual(inspection.tools.slice().sort(), ['inspect_repository', 'run_validation'],
-      'bounded inspection and exact validation stay selected');
+    const validation = await dispatch({ type: 'open', mode: 'work', cwd, model,
+      workToolNames: ['run_validation'] });
+    assert.deepEqual(validation.tools, ['run_validation']);
     await dispatch({ type: 'close' });
+    await assert.rejects(dispatch({ type: 'open', mode: 'work', cwd, model,
+      workToolNames: ['inspect_repository'] }), /Invalid Pi Work tool selection/);
     await assert.rejects(dispatch({ type: 'open', mode: 'work', cwd, model,
       workToolNames: ['future_tool'] }), /Invalid Pi Work tool selection/);
     await assert.rejects(dispatch({ type: 'open', mode: 'work', cwd, model,
@@ -2035,10 +2036,10 @@ test('Pi Work registers only selected tools and rejects stale or dependent choic
   }
 });
 
-test('Pi host delivers selected Bash, repository inspection and validation calls to the Work broker', async () => {
+test('Pi host delivers selected Bash and validation calls to the Work broker', async () => {
   const host = new PiRuntimeHost('/unused');
   const calls = [];
-  host.workSessionTools = new Set(['bash', 'inspect_repository', 'run_validation']);
+  host.workSessionTools = new Set(['bash', 'run_validation']);
   host.child = { exitCode: null, killed: false, kill() { this.killed = true; },
     stdin: { writableLength: 0, write(line, callback) {
       const frame = JSON.parse(line);
@@ -2053,7 +2054,7 @@ test('Pi host delivers selected Bash, repository inspection and validation calls
       return { status: 'completed', output: 'broker result' };
     });
     const requestId = host.nextId;
-    for (const [index, name] of ['bash', 'inspect_repository', 'run_validation'].entries()) {
+    for (const [index, name] of ['bash', 'run_validation'].entries()) {
       const tool = WORK_TOOL_REGISTRY.find(item => item.id === name);
       host.acceptOutput(JSON.stringify({ id: requestId, tool: { id: index + 1, name,
         arguments: {}, contract: { revision: WORK_TOOL_CATALOG_REVISION,
@@ -2063,7 +2064,7 @@ test('Pi host delivers selected Bash, repository inspection and validation calls
     }
     host.acceptOutput(JSON.stringify({ id: requestId, ok: true, data: { text: 'done' } }) + '\n');
     assert.equal((await turn).text, 'done');
-    assert.deepEqual(calls, ['bash', 'inspect_repository', 'run_validation']);
+    assert.deepEqual(calls, ['bash', 'run_validation']);
   } finally { host.dispose(); }
 });
 

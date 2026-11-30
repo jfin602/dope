@@ -1,0 +1,9 @@
+# Correction 14 / P8 — owner-approved progression
+
+**Owner decision:** 2026-11-30. The owner explicitly approved P8 as a **PASS for stack progression** and directed a runner-compatible checkpoint commit after removal of `inspect_repository`. This decision applies to the current uncommitted P8 source on parent HEAD `ce915653407e62bfc2041c1ec509e364dc27175a`, with product version `0.14.13` and pinned Pi `1.4.0` unchanged.
+
+The approved P8 disposition is to remove `inspect_repository` completely from active product source and keep `run_validation` as a selected exact-target diagnostic. The owner accepts that content search now requires separately selected confined Bash and that the model no longer has an in-turn Work status/diff tool. Dope-owned source-bound deltas, candidate review and independent final validation remain. The [original P8 report](P8-functional-parity.md) and [removal evidence](P8-owner-inspection-retirement.md) retain their technical **PARTIAL** results; this owner decision does not reclassify their failed or unrun checks as passing.
+
+**Carry to P9:** Resolve or explicitly qualify the candidate-validation stdout and Node 24 abort cases, the legacy Direct-journal failure, the broader Pi runtime test failures including old Chat/Planning tool-name expectations, and the final-source cross-package security/dead-code matrix. P9 must check revision-9 selection rejection, no executable `inspect_repository` path, confined Bash permissions, Direct/Isolated review and independent validation on the committed P8 source. A P9 checkpoint and P10 manual real-model/browser closeout remain separate. No Roadmap Gate, product phase, model or browser qualification is awarded here.
+
+**Status dimensions:** owner progression = **P8 PASS / P9 ready**; P8 technical verification = **PARTIAL with named gaps**; P9 and P10 = **not executed**.

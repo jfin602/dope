@@ -4,7 +4,9 @@
 
 **Local correction 2026-11-30:** `c14-tool-repair` P1 has a source checkpoint. P2 replaces active Chat/Planning `read_file`/`list_files` with Pi-schema `read`/`ls`; its [source-bound report](tasks/c14-tool-repair/qualification/P2-chat-tools.md) records the checks and the explicit oversized-line limit. P3 filters and P4–P9 shell/retirement work remain unstarted. This correction does not qualify the final stack, P10, Roadmap Gate or product version.
 
-**Local correction 2026-11-30 / P7 working tree:** The runner-owned P6 checkpoint is present. P7 removes the superseded Work command/output tools and dormant Local process path, and gives active Chat investigation the separate `investigate_command` identity. See [P7 qualification](tasks/c14-tool-repair/qualification/P7-command-retirement.md) for exact source and checks; this does not qualify P8–P10 or the Roadmap Gate.
+**Local correction 2026-11-30 / P8 source:** P8 initially stopped PARTIAL. A subsequent owner-directed correction removes the model-facing `inspect_repository` registration, adapter, UI text and implementation. Work still computes source-bound candidate deltas and review diffs; content search requires separately selected confined Bash. `run_validation` remains selected only with an exact approved target. See the [P8 PARTIAL report](tasks/c14-tool-repair/qualification/P8-functional-parity.md) and [owner-directed removal evidence](tasks/c14-tool-repair/qualification/P8-owner-inspection-retirement.md); P9/P10, final-source security, real-model and browser qualification remain unexecuted.
+
+**P8 owner decision 2026-11-30:** The owner [approved P8 PASS for progression](tasks/c14-tool-repair/qualification/P8-owner-progression-2026-11-30.md) and a runner-compatible checkpoint commit after `inspect_repository` removal. The two technical P8 reports remain PARTIAL with named gaps assigned to P9; this is not P8 technical Green, P9/P10 qualification, Roadmap Gate or product phase Green.
 
 ## Read this before dated plans
 
@@ -22,7 +24,7 @@ The dated status blocks in `AGENTS.md`, `BOOT.md`, `README.md`, `docs/workflow.m
 
 ## Where to work next
 
-- For Work tools, use [ADR 0060](decisions/0060-pi-native-work-tools-dope-controlled-operations.md), [tool selection](planning/p13/work-tool-selection-proposal.md), [alpha clean-removal principle](PRINCIPLES.md), ADR 0059 and current broker/worker source. P1 removed old Work selection parsing; vertical group checkboxes remain for P3. Secure native Bash remains unavailable. Preserve exact Start Work selected tools, OS/broker checks, journals, Isolated candidate review and final validation; qualify replacement before retiring active operations.
+- For Work tools, use [ADR 0060](decisions/0060-pi-native-work-tools-dope-controlled-operations.md), [tool selection](planning/p13/work-tool-selection-proposal.md), [alpha clean-removal principle](PRINCIPLES.md), ADR 0059 and current broker/worker source. Reconcile each local P1–P8 checkpoint and uncommitted correction with exact source. Preserve exact Start Work selected tools, OS/broker checks, journals, Isolated candidate review and final validation; qualify final source before progression.
 - For prompt authoring, inspect both active routes and their current source. Do not retire the older commands on the strength of design approval or deterministic tests alone.
 - For MCP, keep global configuration separate from project enablement and per-call authority. Do not infer live Godot compatibility from UI wiring or contained-fixture tests.
 - For a current Work correction, read the exact-source qualification report and current working tree. Reports under `docs/tasks/**/qualification/` are historical evidence for their recorded source; they are not automatically valid for later edits.

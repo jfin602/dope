@@ -98,6 +98,18 @@ test('validation records pass/fail, bounded output, cancellation and infrastruct
     assert.match(unavailable.reason ?? '', /infrastructure|namespace/);
 }));
 
+test('validation refuses a stale candidate fingerprint before running the target', async () => fixture(async root => {
+    await writeFile(join(root, 'source.txt'), 'before');
+    const stale = await fingerprintCandidate(root);
+    await writeFile(join(root, 'source.txt'), 'after');
+    const result = await new CandidateValidationRunner().run({ candidateRoot: root,
+        candidateFingerprint: stale, target: { kind: 'test', label: 'stale',
+            command: 'touch ran.txt' }, signal: new AbortController().signal }, async () => {});
+    assert.equal(result.status, 'not-started');
+    assert.equal(await readFile(join(root, 'source.txt'), 'utf8'), 'after');
+    await assert.rejects(readFile(join(root, 'ran.txt')), { code: 'ENOENT' });
+}));
+
 test('cancelling validation reaps a long-lived child process', async () => fixture(async root => {
     const marker = `dope-val-${process.pid}`.slice(0, 15);
     await writeFile(join(root, 'child.cjs'), `const{spawn}=require('node:child_process');spawn('node',['-e',${JSON.stringify(

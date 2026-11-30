@@ -268,11 +268,9 @@ function isolatedExtension() {
 // Bounded Pi-compatible adapters. Native Bash is registered only with injected
 // Dope operations; the SDK's raw shell operations are never selected.
 const WORK_TOOLS = {
-  inspect_repository: { operation: Type.Union([Type.Literal('search'), Type.Literal('status'), Type.Literal('diff')]),
-    query: Type.Optional(Type.String()), path: Type.Optional(Type.String()) },
   run_validation: { targetId: Type.String() }
 };
-const WORK_CATALOG_REVISION = 9;
+const WORK_CATALOG_REVISION = 10;
 const PI_WORK_SCHEMA_HASHES = Object.freeze({
   read: '134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441',
   write: 'e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833',
@@ -282,7 +280,6 @@ const PI_WORK_SCHEMA_HASHES = Object.freeze({
   bash: '1ad6bb2c22082daa3c896b8b96ee6f799cbe3c6efeca93a3cbefbb4f9965f1fb'
 });
 const WORK_ADAPTER_SCHEMA_HASHES = Object.freeze({
-  inspect_repository: 'ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f',
   run_validation: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884'
 });
 const WORK_REGISTRATION_HASHES = Object.freeze({ ...PI_WORK_SCHEMA_HASHES, ...WORK_ADAPTER_SCHEMA_HASHES });
@@ -599,10 +596,8 @@ function workTools() {
   const adapters = [...Object.entries(WORK_TOOLS).filter(([name]) => selectedWorkToolNames.includes(name)),
     ...mcpChatTools.map(tool => [tool.name, {}])].map(([name, properties]) => ({
     name, label: name, description: mcpChatTools.find(tool => tool.name === name)?.description ??
-      (name === 'inspect_repository' ?
-        'Search literal content in the bounded read-only Work view, or inspect Work-view status/diff. operation is search, status, or diff. query is required for search; optional path scopes within the project.' :
-      name === 'run_validation' ?
-        'Run an exact Start Work validation target by targetId (validation-1, validation-2, etc.) in a disposable verified snapshot. This is diagnostic only; Dope runs final validation separately.' :
+      (name === 'run_validation' ?
+        'Run an exact Start Work target by targetId (validation-1, validation-2, etc.) in a fingerprint-verified disposable snapshot. The result is diagnostic; Dope runs independent final validation.' :
         'Dope Work tool'),
     parameters: Type.Object(properties, { additionalProperties: false }),
     async execute(piToolCallId, params, signal) {

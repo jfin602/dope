@@ -1,7 +1,7 @@
 /** Trusted Work registration. Each eligible definition has a broker implementation;
  * the hashes are independently checked against the pinned Pi/adapter schemas by
  * the worker and again on every broker call. */
-export const WORK_TOOL_CATALOG_REVISION = 9;
+export const WORK_TOOL_CATALOG_REVISION = 10;
 export const WORK_PI_VERSION = '1.4.0';
 export const WORK_TOOL_CATALOG = [
     { id: 'read', group: 'Inspect', name: 'Read', description: 'Read a text file through the Dope broker using the Pi file schema.', effect: 'workspace-read', schemaRevision: 1 },
@@ -10,8 +10,7 @@ export const WORK_TOOL_CATALOG = [
     { id: 'write', group: 'Edit', name: 'Write', description: 'Create or overwrite a file through a whole Dope operation.', effect: 'workspace-write', schemaRevision: 1 },
     { id: 'edit', group: 'Edit', name: 'Exact edit', description: 'Apply unique exact replacements through a whole Dope operation.', effect: 'workspace-write', schemaRevision: 1 },
     { id: 'bash', group: 'Commands', name: 'Bash', description: 'Confined Pi Bash operation.', effect: 'workspace-process', schemaRevision: 1 },
-    { id: 'inspect_repository', group: 'Repository', name: 'Inspect repository', description: 'Bounded literal content search and Work-view status/diff. No shell, Git mutation, network, or protected paths.', effect: 'workspace-read', schemaRevision: 2 },
-    { id: 'run_validation', group: 'Validation', name: 'Run approved validation', description: 'Run one exact Start Work validation target by ID in a verified disposable validation snapshot. This does not replace final Dope validation.', effect: 'workspace-test', schemaRevision: 1 },
+    { id: 'run_validation', group: 'Validation', name: 'Run approved validation', description: 'Run an exact Start Work target by ID on a fingerprint-verified disposable snapshot; return diagnostic evidence. Independent final validation is still required.', effect: 'workspace-test', schemaRevision: 1 },
     { id: 'mcp_godot_server_info', group: 'External', name: 'Godot server information', description: 'Observe the reviewed Godot server method after project activation and per-call approval.', effect: 'workspace-read', schemaRevision: 1, serverId: 'godot', toolName: 'godot_get_server_info' }
 ] as const;
 export const WORK_TOOL_REGISTRY = [
@@ -21,7 +20,6 @@ export const WORK_TOOL_REGISTRY = [
     { id: 'write', schemaHash: 'e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833', origin: 'pi', broker: 'whole-write' },
     { id: 'edit', schemaHash: '55866598f02c5e00ddfcbcae3df78081e3712de09a622bac7a6bc02ef2acc1bc', origin: 'pi', broker: 'whole-exact-edit' },
     { id: 'bash', schemaHash: '1ad6bb2c22082daa3c896b8b96ee6f799cbe3c6efeca93a3cbefbb4f9965f1fb', origin: 'pi', broker: 'bounded-shell' },
-    { id: 'inspect_repository', schemaHash: 'ff12d4ef01767f9598272ba84cb3e72ade52e661fd94546972908d75e9dc563f', origin: 'bounded-adapter', broker: 'repository-inspection' },
     { id: 'run_validation', schemaHash: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884', origin: 'bounded-adapter', broker: 'approved-validation-snapshot' }
 ] as const;
 export const WORK_TOOL_UNAVAILABLE = [
@@ -30,7 +28,7 @@ export const WORK_TOOL_UNAVAILABLE = [
 ] as const;
 export const workToolRegistration = (id: string) => WORK_TOOL_REGISTRY.find(tool => tool.id === id);
 export type WorkToolId = typeof WORK_TOOL_CATALOG[number]['id'];
-export type WorkToolGroup = 'Inspect' | 'Discovery' | 'Edit' | 'Commands' | 'Repository' | 'Validation' | 'External';
+export type WorkToolGroup = 'Inspect' | 'Discovery' | 'Edit' | 'Commands' | 'Validation' | 'External';
 export interface WorkToolCatalogContext {
     locality: 'local' | 'hosted' | undefined;
     commandsAvailable: boolean;

@@ -1326,7 +1326,7 @@ export class AgentExecutionRuntime {
                 active.grant.taskId !== active.task.id || active.run.taskId !== active.task.id ||
                 !selected || JSON.stringify(selected) !== JSON.stringify(active.run.toolSelection) ||
                 !active.grant.permissions['workspace-read'] ||
-                !['ls', 'find', 'inspect_repository'].every(id => selected.tools.some(tool => tool.id === id)) ||
+                !['ls', 'find'].every(id => selected.tools.some(tool => tool.id === id)) ||
                 !(await lstat(target)).isDirectory() || await realpath(target) !== target)
                 throw new Error('Work message absolute path requires the active reviewed workspace and selected tools');
             await active.workspace!.assertActiveBasis(root, active.workspace!.root);

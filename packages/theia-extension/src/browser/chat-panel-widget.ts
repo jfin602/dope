@@ -1637,14 +1637,11 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             }
             details.append(summary, reasons); section.append(details);
         }
-        if (resolved.tools.includes('inspect_repository')) { const note = document.createElement('small');
-            note.textContent = 'Repository inspection searches literal content in a bounded read-only Work view; status and diff describe that view, not Git history.';
-            section.append(note); }
         if (resolved.tools.includes('find')) { const note = document.createElement('small');
             note.textContent = 'Find matches file and directory glob patterns in the selected Work view.';
             section.append(note); }
         if (resolved.tools.includes('run_validation')) { const note = document.createElement('small');
-            note.textContent = 'Validation runs only the exact task command approved at Start Work in a disposable snapshot. Dope still performs final validation.';
+            note.textContent = 'Validation runs an exact Start Work target on a fingerprint-verified disposable snapshot. Dope still performs independent final validation.';
             section.append(note); }
         if (resolved.unavailable.length) { const unavailable = document.createElement('p');
             unavailable.className = 'dope-work-warning';
