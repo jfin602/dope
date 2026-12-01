@@ -22,13 +22,13 @@ test('Explorer lock actions keep inherited protection and permit removing an exp
     assert.match(explorerLockLabel(undefined, false, 'offline'), /unavailable: offline/);
 });
 
-test('P5 wires native menu and backend authority while keeping activation off for P6', () => {
+test('P5 controls use backend authority after P6 editor activation', () => {
     const backend = source('packages/theia-extension/src/node/change-lock-explorer-backend.ts');
     const frontend = source('packages/theia-extension/src/browser/frontend-module.ts');
     const commands = source('packages/theia-extension/src/browser/explorer-change-lock.ts');
     const widget = source('packages/theia-extension/src/browser/explorer-search-widget.ts');
     const css = source('packages/theia-extension/src/browser/dope.css');
-    assert.match(backend, /CHANGE_LOCK_EXPLORER_ACTIVE = false/);
+    assert.match(backend, /CHANGE_LOCK_EXPLORER_ACTIVE = true/);
     assert.match(backend, /if \(!CHANGE_LOCK_EXPLORER_ACTIVE\) throw/);
     assert.match(backend, /authority\.setExplicit\(/);
     assert.match(frontend, /bind\(MenuContribution\)\.toService\(ExplorerChangeLocks\)/);
@@ -40,7 +40,7 @@ test('P5 wires native menu and backend authority while keeping activation off fo
     assert.match(css, /\.dope-explorer-lock-indicator[^\n]*margin-left: auto/);
 });
 
-test('backend denies mutation while P6 activation is pending', async () => {
+test('backend mutation uses current authority after P6 activation', async () => {
     const require = createRequire(import.meta.url);
     const { ChangeLockExplorerBackend } = require('../../packages/theia-extension/lib/node/change-lock-explorer-backend.js');
     let writes = 0;
@@ -49,10 +49,10 @@ test('backend denies mutation while P6 activation is pending', async () => {
         read: async (root: string, path: string) => { readInput = { root, path }; return { revision: 0, explicit: false }; },
         setExplicit: async () => { writes++; return { revision: 1, explicit: true }; }
     });
-    assert.equal(await backend.available(), false);
+    assert.equal(await backend.available(), true);
     assert.deepEqual(await backend.read('file:///tmp', 'test.txt'), { revision: 0, explicit: false });
     assert.deepEqual(readInput, { root: '/tmp', path: 'test.txt' });
     assert.throws(() => backend.read('https://example.com/project', 'test.txt'), /Invalid change-lock project/);
-    assert.throws(() => backend.set('file:///tmp', 'test.txt', true, 0), /await native editor protection/);
-    assert.equal(writes, 0);
+    assert.deepEqual(await backend.set('file:///tmp', 'test.txt', true, 0), { revision: 1, explicit: true });
+    assert.equal(writes, 1);
 });

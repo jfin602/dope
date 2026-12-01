@@ -22,6 +22,8 @@ import { EditorPreviewWidgetFactory } from '@theia/editor-preview/lib/browser/ed
 import { NativeDocumentEditorWidgetFactory, NativeDocumentPreviewWidgetFactory } from './native-doc-editor-widget';
 import { ProposalDocumentResources, ProposalDocumentTabs } from './native-doc-editor-proposal';
 import { ResourceResolver } from '@theia/core/lib/common/resource';
+import { FileResourceResolver } from '@theia/filesystem/lib/browser/file-resource';
+import { ChangeLockEditorResourceResolver } from './change-lock-editor-resource';
 import { FileService } from '@theia/filesystem/lib/browser/file-service';
 import { FileDialogService } from '@theia/filesystem/lib/browser/file-dialog/file-dialog-service';
 import { OpenerService } from '@theia/core/lib/browser';
@@ -208,6 +210,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     bind(ExplorerChangeLocks).toSelf().inSingletonScope();
     bind(CommandContribution).toService(ExplorerChangeLocks);
     bind(MenuContribution).toService(ExplorerChangeLocks);
+    rebind(FileResourceResolver).to(ChangeLockEditorResourceResolver).inSingletonScope();
     rebind(FileNavigatorWidget).toDynamicValue(context => {
         const child = createFileNavigatorContainer(context.container);
         child.rebind(FileNavigatorWidget).to(ExplorerSearchWidget);

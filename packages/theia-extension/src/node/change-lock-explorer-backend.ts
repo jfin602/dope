@@ -3,8 +3,7 @@ import URI from '@theia/core/lib/common/uri';
 import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 import type { ChangeLockExplorerService } from '../change-lock-explorer-service';
 
-// P6 enables this only after native save protection is complete.
-export const CHANGE_LOCK_EXPLORER_ACTIVE = false;
+export const CHANGE_LOCK_EXPLORER_ACTIVE = true;
 
 export class ChangeLockExplorerBackend implements ChangeLockExplorerService {
     constructor(private readonly authority: ChangeLockAuthority) {}
