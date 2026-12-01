@@ -136,41 +136,42 @@ test('retired inspection is rejected and exact validation is opt-in and frozen b
         ['find']);
 });
 
-test('unsupported saved preferences require review and preserve their bytes', () => {
+test('unsupported saved preferences reset only tool choices and allow immediate Work selection', () => {
     const storage = memory();
+    storage.setItem('other-setting', 'keep');
     storage.setItem('dope.work-tool-selection.v1', JSON.stringify({ revision: 2,
         groups: [], defaults: { [project]: { groups: ['Repository'], allow: [], deny: [] } },
         drafts: {}, reviewed: [] }));
     const restarted = new WorkToolPreferences(storage);
-    const original = storage.getItem('dope.work-tool-selection.v1');
-    assert.deepEqual(restarted.resolve(project, 'task-new', false).tools, []);
-    assert.match(restarted.resolve(project, 'task-new', false).unavailable.join(' '), /review and reset/);
-    assert.throws(() => restarted.snapshot(project, 'task-new', 'task-new', 1, target,
-        false, false, 'grant-x', 'isolated'), /review and reset/);
-    assert.throws(() => restarted.saveChoice(project, 'task-new',
-        { selected: ['inspect_repository'] }), /review and reset/);
-    assert.equal(storage.getItem('dope.work-tool-selection.v1'), original);
+    assert.deepEqual(restarted.resolve(project, 'task-new', false),
+        { tools: ['read', 'ls', 'write', 'edit'], unavailable: [] });
+    assert.deepEqual(JSON.parse(storage.getItem('dope.work-tool-selection.v1')!),
+        { revision: 4, groups: [], defaults: {}, drafts: {} });
+    assert.equal(storage.getItem('other-setting'), 'keep');
+    assert.deepEqual(restarted.snapshot(project, 'task-new', 'task-new', 1, target,
+        false, false, 'grant-x', 'isolated').tools.map(tool => tool.id), ['read', 'ls', 'write', 'edit']);
+    restarted.saveChoice(project, 'task-new', { selected: ['read', 'find'] });
+    assert.deepEqual(restarted.resolve(project, 'task-new', false).tools, ['read', 'find']);
 });
 
-test('revision-three group choices cannot be silently reinterpreted as explicit selections', () => {
+test('revision-three group choices reset instead of becoming tool permissions', () => {
     const storage = memory();
     const raw = JSON.stringify({ revision: 3, groups: [],
         defaults: { [project]: { groups: ['Inspect'], allow: [], deny: [] } }, drafts: {} });
     storage.setItem('dope.work-tool-selection.v1', raw);
     const prefs = new WorkToolPreferences(storage);
-    assert.deepEqual(prefs.resolve(project, 'direct', true).tools, []);
-    assert.match(prefs.resolve(project, 'direct', true).unavailable[0], /review and reset/);
-    assert.throws(() => prefs.saveChoice(project, 'direct', { selected: ['read'] }), /review and reset/);
-    assert.equal(storage.getItem('dope.work-tool-selection.v1'), raw);
+    assert.deepEqual(prefs.resolve(project, 'direct', true).tools, ['read', 'ls', 'write', 'edit']);
+    assert.notEqual(storage.getItem('dope.work-tool-selection.v1'), raw);
 });
 
-test('a saved legacy file choice requires review before a new Work approval', () => {
-    const prefs = new WorkToolPreferences(memory());
-    prefs.saveChoice(project, 'legacy', { selected: ['read_file', 'edit_file'] });
-    assert.deepEqual(prefs.resolve(project, 'legacy', true).tools, []);
-    assert.match(prefs.resolve(project, 'legacy', true).unavailable.join(' '), /unknown or changed tool/);
-    assert.throws(() => prefs.snapshot(project, 'legacy', 'new-task', 0, target, true),
-        /Review unavailable Work tools/);
+test('a saved current-format choice with removed tools resets to safe defaults', () => {
+    const storage = memory();
+    storage.setItem('dope.work-tool-selection.v1', JSON.stringify({ revision: 4, groups: [],
+        defaults: {}, drafts: { [`${project}\u0000legacy`]: { selected: ['read_file', 'edit_file'] } } }));
+    const prefs = new WorkToolPreferences(storage);
+    assert.deepEqual(prefs.resolve(project, 'legacy', true).tools, ['read', 'ls', 'write', 'edit']);
+    assert.deepEqual(JSON.parse(storage.getItem('dope.work-tool-selection.v1')!).drafts, {});
+    assert.throws(() => prefs.saveChoice(project, 'legacy', { selected: ['read_file'] }), /Invalid/);
 });
 
 test('saved approval freezes identities and rejects stale catalog, unknown tools and grant drift', () => {
@@ -211,21 +212,35 @@ test('a custom filter cannot add tools to a frozen approval', () => {
     assert.deepEqual(after, before);
 });
 
-test('revision-one defaults cannot load or be silently migrated across projects', () => {
+test('revision-one defaults reset across projects without inheriting old permissions', () => {
     const storage = memory();
     storage.setItem('dope.work-tool-selection.v1', JSON.stringify({ revision: 1,
         groups: [], defaults: { [project]: { groups: ['Inspect', 'Edit'], allow: [], deny: [] } },
         drafts: {} }));
     const prefs = new WorkToolPreferences(storage);
-    const original = storage.getItem('dope.work-tool-selection.v1');
-    assert.deepEqual(prefs.resolve(project, 'new-task', true).tools, []);
-    assert.match(prefs.resolve(project, 'new-task', true).unavailable.join(' '), /review and reset/);
-    assert.throws(() => prefs.snapshot(project, 'new-task', 'task-a', 1, target, true,
-        false, 'grant-a', 'isolated'), /review and reset/);
-    assert.deepEqual(prefs.resolve('file:///tmp/other', 'new-task', true).tools, []);
-    assert.throws(() => prefs.saveChoice(project, 'new-task',
-        { selected: ['read'] }), /review and reset/);
-    assert.equal(storage.getItem('dope.work-tool-selection.v1'), original);
+    assert.deepEqual(prefs.resolve(project, 'new-task', true).tools, ['read', 'ls', 'write', 'edit']);
+    assert.deepEqual(prefs.resolve('file:///tmp/other', 'new-task', true).tools,
+        ['read', 'ls', 'write', 'edit']);
+    assert.deepEqual(JSON.parse(storage.getItem('dope.work-tool-selection.v1')!).defaults, {});
+});
+
+test('malformed saved tool preferences reset without a reload', () => {
+    const storage = memory();
+    storage.setItem('dope.work-tool-selection.v1', '{broken');
+    const prefs = new WorkToolPreferences(storage);
+    assert.deepEqual(prefs.choice(project, 'direct').selected, ['read', 'ls', 'write', 'edit']);
+    prefs.saveChoice(project, 'direct', { selected: ['ls', 'bash'] });
+    assert.deepEqual(prefs.resolve(project, 'direct', false).tools, ['ls', 'bash']);
+});
+
+test('valid current tool preferences remain byte-for-byte intact when read', () => {
+    const storage = memory();
+    const raw = JSON.stringify({ revision: 4, groups: [],
+        defaults: { [project]: { selected: ['read', 'find'] } }, drafts: {} });
+    storage.setItem('dope.work-tool-selection.v1', raw);
+    const prefs = new WorkToolPreferences(storage);
+    assert.deepEqual(prefs.resolve(project, 'direct', false).tools, ['read', 'find']);
+    assert.equal(storage.getItem('dope.work-tool-selection.v1'), raw);
 });
 
 test('current selection fails on duplicate, removed, changed schema, mode and Pi identity', () => {

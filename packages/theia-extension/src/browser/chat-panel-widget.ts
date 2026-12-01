@@ -1606,8 +1606,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             const box = document.createElement('input'); box.type = 'checkbox';
             box.setAttribute('aria-label', `Select ${tool.id}`);
             box.checked = choice.selected.includes(tool.id);
-            box.disabled = resolved.unavailable.some(reason => reason.startsWith('Saved Work tool preferences are unsupported')) ||
-                !tool.available && !box.checked &&
+            box.disabled = !tool.available && !box.checked &&
                 tool.unavailableReason !== 'Project observation consent is required';
             box.onchange = () => {
                 const next = followUp ? { selected: [...followUp.selected] } : this.workTools.choice(project, taskKey);

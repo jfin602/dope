@@ -10,12 +10,14 @@ export function workToolFilters(catalog: ReturnType<typeof workToolCatalogFor>, 
 export const WORK_TOOL_PREFERENCES_KEY = 'dope.work-tool-selection.v1';
 const key = WORK_TOOL_PREFERENCES_KEY;
 const initial: WorkToolChoice = { selected: ['read', 'ls', 'write', 'edit'] };
+const knownTools = new Set<string>(WORK_TOOL_CATALOG.map(tool => tool.id));
 interface Saved { revision: number; groups: WorkToolCustomGroup[];
     defaults: Record<string, WorkToolChoice>; drafts: Record<string, WorkToolChoice> }
 const blank = (): Saved => ({ revision: 4, groups: [], defaults: {}, drafts: {} });
 const validChoice = (value: unknown): value is WorkToolChoice => !!value && typeof value === 'object' &&
     Object.keys(value).length === 1 && Array.isArray((value as Record<string, unknown>).selected) &&
-    ((value as Record<string, unknown>).selected as unknown[]).every(item => typeof item === 'string');
+    ((value as Record<string, unknown>).selected as unknown[]).every(item =>
+        typeof item === 'string' && knownTools.has(item));
 export const hasApprovedWorkCommand = (command?: string, kind: 'test' | 'build' | 'typecheck' = 'test'): boolean => {
     if (kind === 'typecheck') return false;
     const words = command?.split(' ');
@@ -62,8 +64,10 @@ export class WorkToolPreferences {
                     group.tools.every(id => typeof id === 'string')) &&
                 [...Object.values(parsed.defaults), ...Object.values(parsed.drafts)].every(validChoice))
                 return parsed;
-        } catch { /* Keep unsupported saved data untouched. */ }
-        throw new Error('Saved Work tool preferences are unsupported; review and reset them before starting Work');
+        } catch { /* Reset only the unsupported tool preference record below. */ }
+        const reset = blank();
+        this.write(reset);
+        return reset;
     }
     private write(saved: Saved): void { this.storage.setItem(key, JSON.stringify(saved)); }
     private display(): Saved | undefined {
@@ -105,8 +109,6 @@ export class WorkToolPreferences {
     }
     resolve(project: string, task: string, commandsAvailable: boolean, externalAvailable = false,
         validationAvailable = false) {
-        if (!this.display()) return { tools: [] as ReturnType<typeof resolveWorkTools>['tools'],
-            unavailable: ['Saved Work tool preferences are unsupported; review and reset them before starting Work'] };
         const choice = this.choice(project, task);
         const resolved = resolveWorkTools(choice, commandsAvailable, externalAvailable, validationAvailable);
         return resolved;
