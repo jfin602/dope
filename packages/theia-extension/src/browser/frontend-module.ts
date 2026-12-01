@@ -88,6 +88,8 @@ import { createFileNavigatorContainer } from '@theia/navigator/lib/browser/navig
 import { EXPLORER_VIEW_CONTAINER_ID } from '@theia/navigator/lib/browser/navigator-widget-factory';
 import { SearchInWorkspaceFrontendContribution } from '@theia/search-in-workspace/lib/browser/search-in-workspace-frontend-contribution';
 import { ExplorerSearchWidget } from './explorer-search-widget';
+import { ExplorerChangeLocks } from './explorer-change-lock';
+import { changeLockExplorerServicePath, type ChangeLockExplorerService } from '../change-lock-explorer-service';
 import { ExplorerInlineNewFileCommands } from './explorer-inline-new-file';
 import { WorkspaceCommandContribution } from '@theia/workspace/lib/browser/workspace-commands';
 import { SearchNavigationContribution } from './search-navigation-contribution';
@@ -201,6 +203,11 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     bind(ProposalDocumentResources).toSelf().inSingletonScope();
     bind(ResourceResolver).toService(ProposalDocumentResources);
     bind(ProposalDocumentTabs).toSelf().inSingletonScope();
+    bind(changeLockExplorerServicePath).toDynamicValue(context =>
+        ServiceConnectionProvider.createProxy<ChangeLockExplorerService>(context.container, changeLockExplorerServicePath)).inSingletonScope();
+    bind(ExplorerChangeLocks).toSelf().inSingletonScope();
+    bind(CommandContribution).toService(ExplorerChangeLocks);
+    bind(MenuContribution).toService(ExplorerChangeLocks);
     rebind(FileNavigatorWidget).toDynamicValue(context => {
         const child = createFileNavigatorContainer(context.container);
         child.rebind(FileNavigatorWidget).to(ExplorerSearchWidget);

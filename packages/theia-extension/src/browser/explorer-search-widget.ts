@@ -6,12 +6,15 @@ import { FileNavigatorWidget } from '@theia/navigator/lib/browser/navigator-widg
 import { WorkspaceSearchFilterService } from '@theia/workspace/lib/browser';
 import { FileSearchService } from '@theia/file-search/lib/common/file-search-service';
 import { DirNode } from '@theia/filesystem/lib/browser';
+import { ExplorerChangeLocks, explorerLockTarget } from './explorer-change-lock';
+import { explorerLockLabel } from '../explorer-lock-state';
 
 /** A small file-name filter on the existing navigator, backed by Theia's file search. */
 @injectable()
 export class ExplorerSearchWidget extends FileNavigatorWidget {
     @inject(FileSearchService) protected readonly fileSearch!: FileSearchService;
     @inject(WorkspaceSearchFilterService) protected readonly searchFilters!: WorkspaceSearchFilterService;
+    @inject(ExplorerChangeLocks) protected readonly changeLocks!: ExplorerChangeLocks;
 
     private query = '';
     private searching = false;
@@ -24,6 +27,7 @@ export class ExplorerSearchWidget extends FileNavigatorWidget {
     private creation: { parent: URI; kind: 'file' | 'folder'; name: string; error: string; busy: boolean;
         submit: (name: string) => Promise<string | undefined> } | undefined;
     private readonly creationInput = React.createRef<HTMLInputElement>();
+    private lockControlsEnabled = false;
 
     /** Show the naming field in the existing Explorer tree, under the chosen directory. */
     async startCreation(parent: URI, kind: 'file' | 'folder', submit: (name: string) => Promise<string | undefined>): Promise<void> {
@@ -65,6 +69,10 @@ export class ExplorerSearchWidget extends FileNavigatorWidget {
 
     protected override doUpdateRows(): void {
         super.doUpdateRows();
+        if (this.changeLocks.enabled) for (const row of this.rows.values()) {
+            const target = explorerLockTarget(this.workspaceService, row.node);
+            if (target) void this.changeLocks.load(target, true);
+        }
         if (!this.creation) return;
         const rows = Array.from(this.rows.entries());
         const parentIndex = rows.findIndex(([, row]) => 'uri' in row.node &&
@@ -92,6 +100,25 @@ export class ExplorerSearchWidget extends FileNavigatorWidget {
 
     protected override needsExpansionTogglePadding(_node: TreeNode): boolean {
         return false;
+    }
+
+    protected override renderTailDecorations(node: TreeNode, props: NodeProps): React.ReactNode {
+        const native = super.renderTailDecorations(node, props);
+        if (!this.changeLocks.enabled) return native;
+        const target = explorerLockTarget(this.workspaceService, node);
+        if (!target) return native;
+        const state = this.changeLocks.state(target);
+        const error = this.changeLocks.error(target);
+        const loading = this.changeLocks.loading(target);
+        const title = explorerLockLabel(state, loading, error);
+        const icon = title ? React.createElement('span', {
+            className: `dope-explorer-lock-indicator ${error ? 'is-error' : state?.inheritedFrom && !state.explicit ? 'is-inherited' : ''}`,
+            title, 'aria-label': title
+        }, React.createElement('span', {
+            className: `codicon codicon-${error ? 'warning' : loading ? 'loading codicon-modifier-spin' : state?.inheritedFrom && !state.explicit ? 'lock-small' : 'lock'}`,
+            'aria-hidden': true
+        })) : undefined;
+        return React.createElement(React.Fragment, undefined, native, icon);
     }
 
     protected override doRenderNodeRow(row: TreeWidget.NodeRow): React.ReactNode {
@@ -163,6 +190,14 @@ export class ExplorerSearchWidget extends FileNavigatorWidget {
         this.addClass('dope-explorer-search');
         this.toDispose.push(this.workspaceService.onWorkspaceChanged(() => this.clearSearch()));
         this.toDispose.push(this.workspaceService.onWorkspaceLocationChanged(() => this.clearSearch()));
+        this.toDispose.push(this.changeLocks.onDidChange(() => {
+            if (this.changeLocks.enabled && !this.lockControlsEnabled) {
+                this.lockControlsEnabled = true;
+                this.updateRows();
+            }
+            this.update();
+        }));
+        this.toDispose.push(this.changeLocks.onDidInvalidate(() => this.updateRows()));
         this.toDispose.push({ dispose: () => { if (this.timer) clearTimeout(this.timer); this.request++; } });
         this.toDispose.push({ dispose: () => this.setControlsNode(null) });
     }

@@ -1825,6 +1825,11 @@ body.theia-light:not(.dope-dark) {
 .dope-explorer-search-tree { flex: 1; min-height: 0; overflow: hidden; }
 .dope-explorer-search-tree .theia-ExpansionToggle::before { font-size: 12px; }
 .dope-explorer-search-tree .theia-DirNode .theia-TreeNodeSegmentGrow { margin-left: 2px; }
+.dope-explorer-lock-indicator { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 18px; margin-left: auto; color: var(--theia-icon-foreground, var(--theia-foreground)); }
+.dope-explorer-lock-indicator.is-inherited { color: var(--theia-descriptionForeground); }
+.dope-explorer-lock-indicator.is-error { color: var(--theia-errorForeground); }
+.dope-explorer-search-tree .theia-TreeNodeContent { min-width: 0; }
+.dope-explorer-search-tree .theia-TreeNodeSegmentGrow { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dope-explorer-search-empty { padding: 10px; color: var(--theia-descriptionForeground); }
 .dope-explorer-new-file-row { display: flex; align-items: flex-start; gap: 5px; box-sizing: border-box; min-height: 24px; padding-right: 8px; color: var(--theia-foreground); }
 .dope-explorer-new-file-row > .codicon { flex: none; margin-top: 5px; color: var(--theia-icon-foreground, var(--theia-foreground)); }

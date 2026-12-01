@@ -45,6 +45,8 @@ import { BackendApplicationContribution } from '@theia/core/lib/node/backend-app
 import { CodexAuthBackend } from './codex-auth-backend';
 import { AgentStore } from '@dope/agent-core/lib/node/agent-store';
 import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
+import { changeLockExplorerServicePath } from '../change-lock-explorer-service';
+import { ChangeLockExplorerBackend } from './change-lock-explorer-backend';
 import { DiskFileSystemProvider } from '@theia/filesystem/lib/node/disk-file-system-provider';
 import { ChangeLockFileSystemProvider } from './change-lock-filesystem-provider';
 import { NodeFileUploadService } from '@theia/filesystem/lib/node/upload/node-file-upload-service';
@@ -93,6 +95,8 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     bind(ProjectMindStore).toSelf().inSingletonScope();
     bind(AgentStore).toSelf().inSingletonScope();
     bind(ChangeLockAuthority).toSelf().inSingletonScope();
+    bind(ConnectionHandler).toDynamicValue(context => new RpcConnectionHandler(changeLockExplorerServicePath,
+        () => new ChangeLockExplorerBackend(context.container.get(ChangeLockAuthority)))).inSingletonScope();
     bind(CodexAgentExecutionAdapter).toDynamicValue(context => new CodexAgentExecutionAdapter(
         context.container.get(CodexAuthManager))).inSingletonScope();
     bind(WorkMCPObservationAuthority).toDynamicValue(context => new WorkMCPObservationAuthority(
