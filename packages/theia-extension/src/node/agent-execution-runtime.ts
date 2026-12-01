@@ -403,7 +403,9 @@ export class AgentExecutionRuntime {
                     authorityDecision = { allowed: true, blocked: [] };
                     appliedFiles = error.appliedFiles;
                 }
-                outcome = { code: 'other', summary: 'Candidate promotion failed; inspect applied files' };
+                outcome = error instanceof Error && error.message.startsWith('CHANGE_LOCKED:') ?
+                    { code: 'authority-denied', summary: error.message } :
+                    { code: 'other', summary: 'Candidate promotion failed; inspect applied files' };
             }
             const evidence = run.basis.folder ? undefined : await captureGitFinal(root, run.basis).catch(() => undefined);
             if (!run.basis.folder && (!evidence || evidence.final.headChanged)) {
@@ -1429,6 +1431,7 @@ export class AgentExecutionRuntime {
         let validationMissing = false;
         let promotionBlocked = false;
         let promotionError = false;
+        let changeLockDenial: string | undefined;
         let promotionSucceeded = false;
         let candidateChanged = false;
         let reviewHoldError = false;
@@ -1543,24 +1546,26 @@ export class AgentExecutionRuntime {
                 }
             } catch (error) {
                 promotionBlocked = true;
+                if (error instanceof Error && error.message.startsWith('CHANGE_LOCKED:'))
+                    changeLockDenial = error.message;
                 reviewHoldError = reviewRequired;
                 reviewScopeDenied = reviewHoldError && error instanceof Error &&
                     error.message.includes('delegation or execution authority');
-                promotionError = !reviewScopeDenied;
+                promotionError = !reviewScopeDenied && !changeLockDenial;
                 if (error instanceof Error && error.message.includes('Frozen candidate')) {
                     validationMissing = true;
                     candidateChanged = true;
                 }
                 if (error instanceof PromotionFailure) await this.serial(active, () => this.update(active, run => ({ ...run,
                     authorityDecision: { allowed: true, blocked: [] }, appliedFiles: error.appliedFiles })));
-                await this.event(active, 'authority', active.directJournal ?
+                await this.event(active, 'authority', changeLockDenial ?? (active.directJournal ?
                     'Direct applied-source review or validation failed' : reviewHoldError ?
-                    `Candidate review hold failed at ${reviewStage}` : 'Candidate classification or promotion failed');
+                    `Candidate review hold failed at ${reviewStage}` : 'Candidate classification or promotion failed'));
             }
         }
         const status = active.denied || active.budgetExhausted || validationMissing || promotionBlocked ? 'failed' : promotionSucceeded ? 'completed' : active.stopping ?
             active.interruptionFailed ? 'interrupted' : 'cancelled' : failed ? 'failed' : 'completed';
-        const code = active.denied || reviewScopeDenied ? 'authority-denied' : active.budgetExhausted ? 'other' : candidateChanged || validationMissing ? 'validation-failed' : promotionError ? 'other' : promotionBlocked ? 'authority-denied' : promotionSucceeded ? undefined : active.stopping ?
+        const code = active.denied || reviewScopeDenied || changeLockDenial ? 'authority-denied' : active.budgetExhausted ? 'other' : candidateChanged || validationMissing ? 'validation-failed' : promotionError ? 'other' : promotionBlocked ? 'authority-denied' : promotionSucceeded ? undefined : active.stopping ?
             active.interruptionFailed ? 'interrupted' : 'cancelled' : capacityExhausted ? 'capacity-exhausted' : failed ? 'provider-error' : undefined;
         const directChanges = active.directJournal ? directApplied(active.directJournal.changes) : [];
         const directSummary = active.directJournal ?
@@ -1573,7 +1578,7 @@ export class AgentExecutionRuntime {
                     active.stopping ? 'run stopped; review applied changes' : failed ?
                         'run failed; review applied changes' : 'run completed; review applied changes') : undefined;
         await this.finish(active, status, code, directSummary ?? (candidateChanged ? 'Frozen candidate changed after validation' :
-            reviewHoldError ? reviewScopeDenied ? 'Candidate exceeds delegation or execution authority' :
+            changeLockDenial ? changeLockDenial : reviewHoldError ? reviewScopeDenied ? 'Candidate exceeds delegation or execution authority' :
                 'Candidate review hold failed; inspect run evidence' :
             promotionError ? 'Candidate promotion failed; inspect applied files' :
             active.denied || promotionBlocked ? 'Execution authority denied' :

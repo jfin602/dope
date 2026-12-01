@@ -7,6 +7,7 @@ import { checkEffect, parseExecutionGrant, type ExecutionGrant } from '../author
 import { projectPath, type AcceptedDirtyBasis, type FolderBasis } from '../contracts';
 import { assertDirtyBasis, captureDirtyBasis, parseAcceptedDirtyBasis } from './dirty-basis';
 import { assertFolderEvidence, captureFolderEvidence } from './folder-evidence';
+import { ChangeLockAuthority } from './change-lock-authority';
 
 type FileIdentity = { device: number; inode: number; mtimeNs: string; ctimeNs: string };
 
@@ -415,13 +416,14 @@ export class DirectWorkJournal {
     private writing = false;
     private constructor(readonly root: string, readonly path: string, private ledger: Ledger,
         private readonly grant: ExecutionGrant,
-        private readonly scope?: { authorizedPaths: readonly string[]; reservedPaths: readonly string[] }) {}
+        private readonly scope?: { authorizedPaths: readonly string[]; reservedPaths: readonly string[] },
+        private readonly locks = new ChangeLockAuthority()) {}
     static async create(root: string, source: string | FolderBasis, taskId: string, runId: string,
         offeredGrant: ExecutionGrant,
         scope?: { authorizedPaths: readonly string[]; reservedPaths: readonly string[] },
         inherited?: readonly { path: string; after: string; afterIdentity: {
             device: number; inode: number; mtimeNs: string; ctimeNs: string } }[],
-        acceptedDirty?: AcceptedDirtyBasis): Promise<DirectWorkJournal> {
+        acceptedDirty?: AcceptedDirtyBasis, locks = new ChangeLockAuthority()): Promise<DirectWorkJournal> {
         const grant = parseExecutionGrant(offeredGrant);
         if (!isAbsolute(root) || await realpath(root) !== root || grant.taskId !== taskId || !runId)
             throw new Error('Direct Work identity mismatch');
@@ -446,7 +448,7 @@ export class DirectWorkJournal {
             ...(inherited?.length ? { inherited: [...inherited] } : {}) };
         const path = join(directory, `${ledger.id}.json`);
         await syncJson(path, ledger);
-        return new DirectWorkJournal(root, path, ledger, grant, scope);
+        return new DirectWorkJournal(root, path, ledger, grant, scope, locks);
     }
     get id(): string { return this.ledger.id; }
     get changes(): readonly DirectChange[] { return this.ledger.changes; }
@@ -577,7 +579,8 @@ export class DirectWorkJournal {
         if (this.writing) throw new Error('Concurrent Direct Work operation conflict');
         this.writing = true;
         const selectedIdentity = toolIdentity ?? 'write';
-        try { return await this.performEdit(operation, path, content, unsaved, signal, expectedBefore, fault, expectedState, selectedIdentity); }
+        try { return await this.locks.withMutation(this.root, [path], () =>
+            this.performEdit(operation, path, content, unsaved, signal, expectedBefore, fault, expectedState, selectedIdentity)); }
         finally { this.writing = false; }
     }
     private async performEdit(operation: 'create' | 'modify', path: string, content: string,
@@ -829,6 +832,24 @@ export class DirectWorkJournal {
         return { changes, inherited: ledger.inherited ?? [], reverts: ledger.reverts ?? [], conflicts };
     }
     static async revert(root: string, path: string, files: readonly string[],
+        unsaved: (path: string) => Promise<boolean>,
+        locks = new ChangeLockAuthority()): Promise<{ path: string; result: 'reverted' | 'conflict'; reason?: string }[]> {
+        const requested = [...new Set(files)];
+        const ledger = JSON.parse(await readFile(path, 'utf8')) as Ledger;
+        const affected = [...new Set(requested.flatMap(file => [file, ...ledger.changes
+            .filter(change => change.path === file && change.result === 'completed')
+            .flatMap(change => (change.parents ?? []).filter(parent => parent.before === 'absent')
+                .map(parent => parent.path))]))];
+        try {
+            return await locks.withMutation(root, affected, () =>
+                this.revertUnlocked(root, path, requested, unsaved));
+        } catch (error) {
+            if (error instanceof Error && error.message.startsWith('CHANGE_LOCKED:'))
+                throw new Error(`${error.message}; unlock the path or request owner recovery before reverting`);
+            throw error;
+        }
+    }
+    private static async revertUnlocked(root: string, path: string, files: readonly string[],
         unsaved: (path: string) => Promise<boolean>): Promise<{ path: string; result: 'reverted' | 'conflict'; reason?: string }[]> {
         if (this.reverting.has(path)) throw new Error('Direct Work revert already in progress');
         this.reverting.add(path);

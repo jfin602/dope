@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { createDefaultExecutionGrant, parseCandidateDelta } from '../../packages/agent-core/lib/index.js';
 import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution-workspace.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 
 const run = promisify(execFile);
 const grant = () => createDefaultExecutionGrant({ id: 'grant-1', revision: 1,
@@ -47,6 +48,22 @@ test('workspace edits are candidates; create and modify promote without Git writ
     assert.equal((await run('git', ['rev-parse', 'HEAD'], { cwd: root })).stdout.trim(), startingHead);
     assert.match((await run('git', ['status', '--porcelain'], { cwd: root })).stdout, / M a\.ts/);
     assert.equal((await run('git', ['diff', '--cached', '--name-only'], { cwd: root })).stdout, '');
+}));
+
+test('promotion rechecks the whole candidate under the current lock before applying any file', async () => fixture(async (root, workspace) => {
+    const config = await mkdtemp(join(tmpdir(), 'dope-promotion-locks-'));
+    try {
+        const locks = new ChangeLockAuthority(config);
+        await writeFile(join(workspace.root, 'a.ts'), 'candidate\n');
+        await writeFile(join(workspace.root, 'new.ts'), 'new\n');
+        const delta = await workspace.delta();
+        await locks.setExplicit(root, 'a.ts', true, 0);
+        await assert.rejects(workspace.promote(grant(), delta, locks), /CHANGE_LOCKED: a.ts/);
+        assert.equal(await readFile(join(root, 'a.ts'), 'utf8'), 'first\n');
+        await assert.rejects(readFile(join(root, 'new.ts')));
+        await locks.setExplicit(root, 'a.ts', false, 1);
+        assert.deepEqual((await workspace.promote(grant(), delta, locks)).applied, ['a.ts', 'new.ts']);
+    } finally { await rm(config, { recursive: true, force: true }); }
 }));
 
 test('ignored build output stays outside the candidate while protected state remains visible', async () => fixture(async (_root, workspace) => {
@@ -95,7 +112,7 @@ test('a substituted authoritative parent path blocks promotion', async () => fix
     await writeFile(join(workspace.root, 'src/new.ts'), 'candidate\n');
     const delta = await workspace.delta();
     await symlink(tmpdir(), join(root, 'src'));
-    await assert.rejects(workspace.promote(grant(), delta), /substituted or unsafe/);
+    await assert.rejects(workspace.promote(grant(), delta), /substituted or unsafe|Unsafe change-lock alias/);
 }));
 
 test('Dope state is a visible blocked candidate, never an authoritative write', async () => fixture(async (root, workspace) => {

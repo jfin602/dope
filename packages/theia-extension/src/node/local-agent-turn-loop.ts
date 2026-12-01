@@ -10,6 +10,7 @@ import { READ_POLICY } from '@dope/agent-core/lib/read-policy';
 import { ExecutionWorkspace } from '@dope/agent-core/lib/node/execution-workspace';
 import { DirectWorkJournal } from '@dope/agent-core/lib/node/direct-work-journal';
 import { brokerIsolatedFileOperation } from '@dope/agent-core/lib/node/isolated-file-operations';
+import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 import { lstat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -45,6 +46,7 @@ const fileFeedback: Record<string, string> = {
     RECONCILE_CANDIDATE: 'EFFECT_UNCERTAIN: The candidate effect needs review before further Work.'
 };
 export function piFileFeedback(output: string): string {
+    if (output.startsWith('CHANGE_LOCKED:')) return output;
     if (output.startsWith('SOURCE_HASH_MISMATCH:')) return fileFeedback.SOURCE_HASH_MISMATCH;
     if (output.startsWith('NOT_A_DIRECTORY:'))
         return 'NOT_A_DIRECTORY: Read this file, or list one of its parent directories.';
@@ -54,7 +56,7 @@ export function piFileFeedback(output: string): string {
 export async function brokerPiFileOperation(request: AgentExecutionRequest, workspace: ExecutionWorkspace,
     direct: { journal: DirectWorkJournal; unsaved(path: string): Promise<boolean>;
         refresh(path: string): Promise<boolean> } | undefined,
-    input: PiFileOperation, signal: AbortSignal): Promise<LocalToolResult> {
+    input: PiFileOperation, signal: AbortSignal, locks = new ChangeLockAuthority()): Promise<LocalToolResult> {
     const denied = (status: LocalToolResult['status'] = 'denied', output = '') => parseLocalToolResult({
         id: /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u.test(input?.id ?? '') ? input.id : 'invalid',
         name: input?.kind === 'ls' ? 'list' : input?.kind === 'read' ? 'read' : 'edit',
@@ -91,7 +93,7 @@ export async function brokerPiFileOperation(request: AgentExecutionRequest, work
             return result.status === 'completed' ? denied('completed', success) :
                 denied(result.status, piFileFeedback(result.output));
         }
-        const result = await brokerIsolatedFileOperation(request, workspace, input, signal);
+        const result = await brokerIsolatedFileOperation(request, workspace, input, signal, false, locks);
         return denied(result.status === 'recovery-required' ? 'failed' : result.status,
             result.status === 'completed' ? success : piFileFeedback(result.output));
     }
@@ -189,6 +191,7 @@ export async function brokerDirectFileOperation(request: AgentExecutionRequest, 
         if (effects.some(change => change.result === 'prepared' || change.result === 'uncertain'))
             return outcome('failed', 'DIRECT_EDIT_RECONCILE_REQUIRED');
         if (error instanceof Error) {
+            if (error.message.startsWith('CHANGE_LOCKED:')) return outcome('denied', error.message);
             if (error.message.includes('exact edit target conflict')) return outcome('failed', piFileFeedback('MISSING_FILE'));
             if (error.message.includes('exact edit match conflict') || error.message.includes('exact edit overlap conflict'))
                 return outcome('failed', piFileFeedback('EDIT_MATCH_CONFLICT'));

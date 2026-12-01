@@ -6,6 +6,7 @@ import { ExecutionWorkspace } from './execution-workspace';
 import { privateLocalPathPart, LOCAL_TOOL_LIMITS } from './local-tool-contracts';
 import { brokerLocalRead } from './local-tool-broker';
 import { launchLocalSandboxedTool } from './local-tool-sandbox';
+import { ChangeLockAuthority } from './change-lock-authority';
 
 export type IsolatedFileOperation =
     | { kind: 'read'; path: string; offset?: number; maxBytes?: number; expectedSourceHash?: string }
@@ -63,7 +64,7 @@ try:
   fd=os.open(leaf,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=parent)
   try:
    info=os.fstat(fd)
-   if not stat.S_ISREG(info.st_mode) or info.st_size>33554432: raise ValueError()
+   if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or info.st_size>33554432: raise ValueError()
    before=(info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns)
    mode=stat.S_IMODE(info.st_mode)
    if kind=='edit' or kind=='write' and expected!='unbound':
@@ -101,6 +102,12 @@ try:
   with os.fdopen(fd,'wb',closefd=False) as out: out.write(data); out.flush()
   os.fsync(fd)
  finally: os.close(fd)
+ mounted=os.stat('/work',follow_symlinks=False); opened=os.fstat(root)
+ if (mounted.st_dev,mounted.st_ino)!=(opened.st_dev,opened.st_ino): raise ValueError()
+ for index,part in enumerate(parts[:-1]):
+  linked=os.stat(part,dir_fd=dirs[index],follow_symlinks=False)
+  opened=os.fstat(dirs[index+1])
+  if (linked.st_dev,linked.st_ino)!=(opened.st_dev,opened.st_ino): raise ValueError()
  if before is None:
   os.link(temp,leaf,src_dir_fd=parent,dst_dir_fd=parent,follow_symlinks=False)
  else:
@@ -108,7 +115,7 @@ try:
   try:
    info=os.fstat(fd)
    now=(info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns)
-   if not stat.S_ISREG(info.st_mode) or now!=before: raise ValueError()
+   if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or now!=before: raise ValueError()
    if kind=='edit':
     current=os.read(fd,info.st_size+1)
     if hashlib.sha256(current).digest()!=hashlib.sha256(original).digest(): raise ValueError()
@@ -152,7 +159,7 @@ function validText(value: unknown): value is string {
 /** P2's operation entry point. P4/P5 will bind Pi registrations to it; no model tool is added here. */
 export async function brokerIsolatedFileOperation(request: AgentExecutionRequest,
     workspace: ExecutionWorkspace, input: IsolatedFileOperation, signal?: AbortSignal,
-    directMirror = false): Promise<IsolatedFileResult> {
+    directMirror = false, locks = new ChangeLockAuthority()): Promise<IsolatedFileResult> {
     if (signal?.aborted) return denied('cancelled');
     if (!(workspace instanceof ExecutionWorkspace) || request.executionMode === 'direct' ||
         !input || typeof input !== 'object') return denied();
@@ -204,11 +211,11 @@ export async function brokerIsolatedFileOperation(request: AgentExecutionRequest
             input.expectedSourceHash !== null && !/^[a-f0-9]{64}$/u.test(input.expectedSourceHash)) return denied();
         const wirePayload = input.kind === 'write' && input.expectedSourceHash !== undefined ?
             { content: input.content, expectedSourceHash: input.expectedSourceHash } : payload;
-        const sandbox = await launchLocalSandboxedTool({ workspaceRoot: workspace.root,
+        const sandbox = await locks.withMutation(request.projectRoot, [path], () => launchLocalSandboxedTool({ workspaceRoot: workspace.root,
             requireGitControl: workspace.requiresGitControl },
             ['/usr/bin/python3', '-c', ISOLATED_FILE_SCRIPT, input.kind, path,
                 Buffer.from(JSON.stringify(wirePayload), 'utf8').toString('base64'), String(LOCAL_TOOL_LIMITS.fileWriteBytes)],
-            5000, signal);
+            5000, signal));
         if (sandbox.cancelled || signal?.aborted || sandbox.timedOut || sandbox.exitCode !== 0)
             return denied('recovery-required');
         const wire: unknown = JSON.parse(sandbox.stdout);
@@ -224,5 +231,9 @@ export async function brokerIsolatedFileOperation(request: AgentExecutionRequest
             'EDIT_MATCH_CONFLICT', 'STALE_SOURCE'].includes(String(response.code)))
             return { status: 'failed', output: String(response.code) };
         return response.status === 'denied' ? denied() : denied('recovery-required');
-    } catch { return denied(signal?.aborted ? 'recovery-required' : 'denied'); }
+    } catch (error) {
+        if (error instanceof Error && error.message.startsWith('CHANGE_LOCKED:'))
+            return { status: 'denied', output: error.message };
+        return denied(signal?.aborted ? 'recovery-required' : 'denied');
+    }
 }

@@ -5,13 +5,14 @@ import { chmod, cp, lstat, mkdir, mkdtemp, open, readdir, readlink, realpath, re
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { AGENT_SCHEMA_VERSION, projectPath } from '../contracts';
+import { AGENT_SCHEMA_VERSION, parseCandidateDelta, projectPath } from '../contracts';
 import type { AuthorityDecision, CandidateDelta, CandidateEffect, FolderBasis } from '../contracts';
 import { checkEffect, parseExecutionGrant } from '../authority';
 import type { ExecutionGrant } from '../authority';
 import { captureGitBasis } from './git-evidence';
 import { AcceptedDirtyBasis, assertDirtyBasis } from './dirty-basis';
 import { assertFolderEvidence } from './folder-evidence';
+import { ChangeLockAuthority } from './change-lock-authority';
 
 const execute = promisify(execFile);
 const MAX_FILES = 50_000;
@@ -117,7 +118,7 @@ async function safeTarget(root: string, path: string, expect: 'file' | 'absent',
         try {
             const info = await lstat(cursor);
             if (info.isSymbolicLink() || index < parts.length - 1 && !info.isDirectory() ||
-                index === parts.length - 1 && (expect === 'absent' || !info.isFile()))
+                index === parts.length - 1 && (expect === 'absent' || !info.isFile() || info.nlink !== 1))
                 throw new Error('Project path substituted or unsafe');
         } catch (error) {
             if (!missing(error)) throw error;
@@ -131,7 +132,8 @@ async function safeTarget(root: string, path: string, expect: 'file' | 'absent',
 async function fileHash(path: string): Promise<string> {
     const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
-        if (!(await handle.stat()).isFile()) throw new Error('Project entry is not a file');
+        const info = await handle.stat();
+        if (!info.isFile() || info.nlink !== 1) throw new Error('Project entry is not a safe file');
         return createHash('sha256').update(await handle.readFile()).digest('hex');
     } finally { await handle.close(); }
 }
@@ -192,7 +194,7 @@ class AuthoritativeToolExecutor {
                             throw error;
                         });
                         if (effect.kind === 'create' && existing || effect.kind === 'modify' &&
-                            (!existing?.isFile() || existing.isSymbolicLink() ||
+                            (!existing?.isFile() || existing.isSymbolicLink() || existing.nlink !== 1 ||
                                 await fileHash(anchoredTarget) !== effect.before))
                             throw new Error('Project target changed before promotion');
                         await rename(temp, anchoredTarget);
@@ -506,7 +508,16 @@ export class ExecutionWorkspace {
     }
 
     /** Check the *whole* delta before applying any file. Model events are never consulted. */
-    async promote(grant: ExecutionGrant, delta: CandidateDelta): Promise<{
+    async promote(grant: ExecutionGrant, delta: CandidateDelta, locks = new ChangeLockAuthority()): Promise<{
+        decision: AuthorityDecision; applied: string[] }> {
+        // One policy snapshot covers the whole candidate, including parent creation and apply.
+        const sealed = parseCandidateDelta(delta);
+        return locks.withMutation(this.projectRoot, sealed.effects.flatMap(effect =>
+            effect.kind === 'rename' ? [effect.path, effect.previousPath!] : [effect.path]), () =>
+            this.promoteUnlocked(grant, sealed));
+    }
+
+    private async promoteUnlocked(grant: ExecutionGrant, delta: CandidateDelta): Promise<{
         decision: AuthorityDecision; applied: string[] }> {
         const accepted = parseExecutionGrant(grant);
         if (delta.version !== AGENT_SCHEMA_VERSION || JSON.stringify(delta) !== JSON.stringify(await this.delta()))

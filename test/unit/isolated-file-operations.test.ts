@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFile } from 'node:child_process';
 import { existsSync, watch } from 'node:fs';
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { link, lstat, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,6 +14,7 @@ import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution
 import { brokerIsolatedFileOperation } from '../../packages/agent-core/lib/node/isolated-file-operations.js';
 import { ISOLATED_FILE_SCRIPT } from '../../packages/agent-core/lib/node/isolated-file-operations.js';
 import { launchLocalSandboxedTool } from '../../packages/agent-core/lib/node/local-tool-sandbox.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 
 const execute = promisify(execFile);
 
@@ -57,6 +58,33 @@ test('isolated whole operations create parents, overwrite, edit exactly, and pro
     ]);
     assert.deepEqual((await workspace.promote(request.grant, delta)).applied, ['index.html', 'src/main.ts']);
     assert.equal(await readFile(join(root, 'src/main.ts'), 'utf8'), 'export const n = 1;\n');
+}));
+
+test('isolated writes and edits obey the current canonical lock while reads remain available', async () => fixture(async (root, workspace, request) => {
+    const locks = new ChangeLockAuthority(join(root, '..', 'lock-state'));
+    await locks.setExplicit(root, 'index.html', true, 0);
+    const call = (input: any) => brokerIsolatedFileOperation(request, workspace, input, undefined, false, locks);
+    assert.equal((await call({ kind: 'read', path: 'index.html' })).status, 'completed');
+    for (const input of [
+        { kind: 'write', path: 'index.html', content: 'blocked' },
+        { kind: 'edit', path: 'index.html', edits: [{ oldText: 'first', newText: 'blocked' }] }
+    ]) {
+        const result = await call(input);
+        assert.equal(result.status, 'denied');
+        assert.equal(result.output, 'CHANGE_LOCKED: index.html');
+    }
+    assert.equal(await readFile(join(workspace.root, 'index.html'), 'utf8'), '<html>first</html>\r\n');
+    assert.equal((await call({ kind: 'write', path: 'new/file', content: 'allowed' })).status, 'completed');
+    await locks.setExplicit(root, 'packages', true, 1);
+    assert.equal((await call({ kind: 'write', path: 'packages/new/next', content: 'blocked' })).output,
+        'CHANGE_LOCKED: packages/new/next');
+    await link(join(root, 'index.html'), join(workspace.root, 'alias'));
+    const before = await lstat(join(root, 'index.html'));
+    assert.equal((await call({ kind: 'write', path: 'alias', content: 'bad' })).status, 'denied');
+    assert.equal(await readFile(join(root, 'index.html'), 'utf8'), '<html>first</html>\r\n');
+    const after = await lstat(join(root, 'index.html'));
+    assert.deepEqual([after.ino, after.nlink, after.mtimeMs, after.ctimeMs],
+        [before.ino, before.nlink, before.mtimeMs, before.ctimeMs]);
 }));
 
 test('isolated denials leave no new parent and exact edits reject stale, duplicate, overlap and invalid data', async () => fixture(async (root, workspace, request) => {

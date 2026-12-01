@@ -11,6 +11,7 @@ import { createDefaultExecutionGrant } from '../../packages/agent-core/lib/autho
 import { makeWorkToolSelection } from '../../packages/agent-core/lib/work-tool-selection.js';
 import { parseAgentRun, parseAgentTask } from '../../packages/agent-core/lib/contracts.js';
 import { DirectWorkJournal } from '../../packages/agent-core/lib/node/direct-work-journal.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 import { captureDirtyBasis } from '../../packages/agent-core/lib/node/dirty-basis.js';
 import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution-workspace.js';
 import { launchLocalSandboxedTool } from '../../packages/agent-core/lib/node/local-tool-sandbox.js';
@@ -82,6 +83,37 @@ test('Direct Work creates, modifies successively, and retains exact before image
         ['completed', 'completed', 'completed']);
     assert.deepEqual((await DirectWorkJournal.reconcile(root, journal.path)).map(item => item.result),
         ['completed', 'completed', 'completed']);
+}));
+
+test('Direct journal and revert serialize with current locks and leave protected source unchanged', async () => fixture(async (root, head) => {
+    const config = await mkdtemp(join(tmpdir(), 'dope-direct-locks-'));
+    try {
+        const locks = new ChangeLockAuthority(config);
+        const journal = await DirectWorkJournal.create(root, head, 'task-direct', 'locked-run',
+            grant(root), undefined, undefined, undefined, locks);
+        await locks.setExplicit(root, 'src/old.txt', true, 0);
+        const protectedBefore = await lstat(join(root, 'src/old.txt'));
+        await assert.rejects(journal.edit('modify', 'src/old.txt', 'blocked', async () => false), /CHANGE_LOCKED/);
+        assert.equal(await readFile(join(root, 'src/old.txt'), 'utf8'), 'original\n');
+        const protectedAfter = await lstat(join(root, 'src/old.txt'));
+        assert.deepEqual([protectedAfter.ino, protectedAfter.mtimeMs, protectedAfter.ctimeMs],
+            [protectedBefore.ino, protectedBefore.mtimeMs, protectedBefore.ctimeMs]);
+        await locks.setExplicit(root, 'src/old.txt', false, 1);
+        const inFlight = journal.edit('modify', 'src/old.txt', 'applied\n', async () => false,
+            undefined, undefined, 'pause-after-temp');
+        await waitForPreparedTemp(journal);
+        const pending = locks.setExplicit(root, 'src/old.txt', true, 2);
+        assert.equal(await Promise.race([pending.then(() => 'effective'),
+            new Promise(resolve => setTimeout(() => resolve('waiting'), 30))]), 'waiting');
+        await inFlight;
+        await pending;
+        await assert.rejects(DirectWorkJournal.revert(root, journal.path, ['src/old.txt'],
+            async () => false, locks), /unlock the path or request owner recovery/);
+        assert.equal(await readFile(join(root, 'src/old.txt'), 'utf8'), 'applied\n');
+        await locks.setExplicit(root, 'src/old.txt', false, 3);
+        assert.equal((await DirectWorkJournal.revert(root, journal.path, ['src/old.txt'],
+            async () => false, locks))[0].result, 'reverted');
+    } finally { await rm(config, { recursive: true, force: true }); }
 }));
 
 test('reviewed owner-dirty files remain attributable through successive edits and selective revert', async () => fixture(async (root, head) => {

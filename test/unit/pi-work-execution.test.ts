@@ -11,6 +11,7 @@ import { makeWorkToolSelection, workToolRegistration, WORK_PI_VERSION,
     WORK_TOOL_CATALOG_REVISION } from '../../packages/agent-core/lib/work-tool-selection.js';
 import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution-workspace.js';
 import { DirectWorkJournal } from '../../packages/agent-core/lib/node/direct-work-journal.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 import { PiWorkExecutionAdapter, canonicalPiListPath, parsePiFindOperation, piFileArgumentDetail, projectPathForPiFile } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
 import { brokerPiFileOperation } from '../../packages/theia-extension/lib/node/local-agent-turn-loop.js';
 import { dispatch } from '../../packages/pi-runtime/worker.mjs';
@@ -923,6 +924,34 @@ test('Pi Work read continuation rejects a changed source', async () => {
         assert.equal(fresh.status, 'completed');
         assert.match(JSON.parse(fresh.output).text, /changed debug/);
     } finally { await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
+});
+
+test('Pi file results report current change locks without hiding allowed reads', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'dope-pi-change-lock-'));
+    const project = join(parent, 'project');
+    let workspace: ExecutionWorkspace | undefined;
+    try {
+        await mkdir(project);
+        await writeFile(join(project, 'source.md'), 'basis\n');
+        await execute('git', ['init', '-q', project]);
+        await execute('git', ['-C', project, 'add', 'source.md']);
+        await execute('git', ['-C', project, '-c', 'user.name=Fixture',
+            '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'basis']);
+        workspace = await ExecutionWorkspace.create(project);
+        const locks = new ChangeLockAuthority(join(parent, 'locks'));
+        const grant = selectedGrant(project, 'lock-grant', 'lock-task', 'model', ['read', 'write', 'edit']);
+        const request = { projectRoot: project, executionRoot: workspace.root, grant,
+            taskId: 'lock-task', connectionId: 'local', registrationId: 'local',
+            modelId: 'model', prompt: '', onEvent() {} };
+        await locks.setExplicit(project, 'source.md', true, 0);
+        const call = (input: any) => brokerPiFileOperation(request, workspace!, undefined,
+            input, new AbortController().signal, locks);
+        assert.equal((await call({ id: 'read-1', kind: 'read', path: 'source.md' })).status, 'completed');
+        const denied = await call({ id: 'write-1', kind: 'write', path: 'source.md', content: 'bad' });
+        assert.equal(denied.status, 'denied');
+        assert.equal(denied.output, 'CHANGE_LOCKED: source.md');
+        assert.equal(await readFile(join(workspace.root, 'source.md'), 'utf8'), 'basis\n');
+    } finally { await workspace?.dispose(); await rm(parent, { recursive: true, force: true }); }
 });
 
 test('Pi Work native list handles missing and file targets before a directory retry', async () => {
