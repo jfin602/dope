@@ -8,6 +8,7 @@
     "build": "tsc -p ."
   },
   "dependencies": {
+    "@dope/agent-core": "0.15.7",
     "@dope/contracts": "0.15.7"
   }
 }

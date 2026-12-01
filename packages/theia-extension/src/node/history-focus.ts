@@ -5,6 +5,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { ChatRepository } from '@dope/chat/lib/node/chat-repository';
 import { AgentStore } from '@dope/agent-core/lib/node/agent-store';
 import { PlanningStore } from '@dope/visual-planning/lib/node/planning-store';
+import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 import type { HistoryContinuation, HistoryFocusTarget, HistoryProject, VerifiedHistoryFocus } from '@dope/contracts/lib/history';
 
 interface FocusRecord extends HistoryProject {
@@ -102,6 +103,12 @@ async function basis(project: HistoryProject, owner: HistoryFocusTarget): Promis
 export async function writeHistoryFocus(project: HistoryProject, owner: HistoryFocusTarget,
     stillCurrent: () => boolean): Promise<void> {
     if (!validOwner(owner)) throw new Error('Unsupported History focus target');
+    return new ChangeLockAuthority().withMutation(project.projectRoot, ['.dope/history-focus.json'],
+        () => writeHistoryFocusLocked(project, owner, stillCurrent));
+}
+
+async function writeHistoryFocusLocked(project: HistoryProject, owner: HistoryFocusTarget,
+    stillCurrent: () => boolean): Promise<void> {
     const ownerBasis = await basis(project, owner);
     if (!ownerBasis || !stillCurrent()) return;
     const path = await filePath(project, true);

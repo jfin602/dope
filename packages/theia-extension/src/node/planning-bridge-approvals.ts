@@ -6,6 +6,7 @@ import type { RoadmapIndex } from '@dope/project-intelligence/lib/node/roadmap-s
 import type { PlanningBasis, PlanningMap } from '@dope/visual-planning';
 import { checkedRoadmapDocumentFile } from '@dope/project-intelligence/lib/node/roadmap-document-patch';
 import { discoverRoadmapTaskStacks } from '@dope/agent-core/lib/node/roadmap-task-discovery';
+import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 
 export type BridgeGate = 'scope' | 'target' | 'stack';
 export interface BridgeOwnerSnapshot {
@@ -191,6 +192,11 @@ export class PlanningBridgeApprovals {
         catch { return false; }
     }
     async approve(root: string, token: string, developerAction: boolean): Promise<BridgeApprovalDocument> {
+        return new ChangeLockAuthority().withMutation(root,
+            ['.dope/planning-bridge-approvals.json', '.dope/planning-bridge-approvals.lock'],
+            () => this.approveLocked(root, token, developerAction));
+    }
+    private async approveLocked(root: string, token: string, developerAction: boolean): Promise<BridgeApprovalDocument> {
         const preview = this.pending.get(token);
         if (!preview || !developerAction || preview.reference.projectRoot !== root) throw new Error('Explicit developer preview approval required');
         this.pending.delete(token); // a failed/stale approval is never replayable

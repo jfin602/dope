@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { assignedChatColor, compareChatsByInteraction, parseChatMessage } from '../../packages/chat/lib/index.js';
 import { ChatRepository } from '../../packages/chat/lib/node/chat-repository.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 import { TypeScriptAnalyzer } from '../../packages/code-analysis-typescript/lib/index.js';
 import { SoftwareMapIndex } from '../../packages/code-analysis/lib/node/software-map-index.js';
 import { sameSemanticBasis } from '../../packages/visual-planning/lib/index.js';
@@ -16,6 +17,23 @@ const id = () => randomUUID();
 const model = { connectionId: 'local', modelId: 'model' };
 const provenance = { schemaVersion: 1 as const, ...model, providerId: 'test', modelLabel: 'Test' };
 const emptyAnalysis = { projects: [], nodes: [], relationships: [], evidence: [], status: { completeness: 'complete' as const, errors: [] } };
+
+test('locked Chat index denies repository changes and preserves bytes', async () => {
+  const parent = await folder(), root = join(parent, 'project');
+  await mkdir(root);
+  const locks = new ChangeLockAuthority(join(parent, 'registry'));
+  const repo = new ChatRepository(locks);
+  try {
+    await repo.mutate(root, 0, { type: 'create-folder', path: 'First' });
+    const index = join(root, '.dope/chats/index.json');
+    const before = await readFile(index);
+    const state = await locks.setExplicit(root, '.dope/chats/index.json', true, 0);
+    await assert.rejects(repo.mutate(root, 1, { type: 'create-folder', path: 'Second' }), /CHANGE_LOCKED/);
+    assert.deepEqual(await readFile(index), before);
+    await locks.setExplicit(root, '.dope/chats/index.json', false, state.revision);
+    assert.equal((await repo.mutate(root, 1, { type: 'create-folder', path: 'Second' })).revision, 2);
+  } finally { await rm(parent, { recursive: true, force: true }); }
+});
 
 test('drag placement persists chat order and nested folder order across reopen', async () => {
   const root = await folder(), repo = new ChatRepository(), first = id(), second = id(), third = id();

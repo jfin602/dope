@@ -9,6 +9,7 @@ import type { Chat, ChatCollection, ChatFolder, ChatPlanningActivity, ChatPrompt
 import type { ChatEvent, ChatLeaseResult, ChatOperation, ChatSearchHit } from '../service';
 import type { ChatProposalProgress } from '../index';
 import { parseExecutionActivity, type ChatActivityEvent, type ChatExecutionActivity } from '../activity';
+import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 
 const absent = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT';
 const DEFAULT_SETTINGS = { schemaVersion: 1 as const, contextMode: 'managed' as const, modelPolicy: { type: 'follow-interactive' as const }, outputLimitPolicy: 'ask' as const, context: {
@@ -145,6 +146,7 @@ async function syncedJson(path: string, value: unknown): Promise<void> {
 }
 
 export class ChatRepository {
+    constructor(private readonly changeLocks = new ChangeLockAuthority()) {}
     /** Named draft stages use the Chat lock, lease and proposal staging directory, not a second manifest. */
     async transactPromptDraft<T>(root: string, identity: ChatPromptDraftIdentity, leaseToken: string,
         update: (current: unknown | undefined) => Promise<{ snapshot?: unknown; result: T }>): Promise<T> {
@@ -415,6 +417,9 @@ export class ChatRepository {
         } finally { await handle?.close(); }
     }
     private async locked<T>(root: string, work: (base: string) => Promise<T>): Promise<T> {
+        return this.changeLocks.withMutation(root, ['.dope/chats'], () => this.lockedInProject(root, work));
+    }
+    private async lockedInProject<T>(root: string, work: (base: string) => Promise<T>): Promise<T> {
         const { base } = await this.paths(root, true);
         const handle = await this.acquire(base);
         try { return await work(base); }
@@ -447,6 +452,11 @@ export class ChatRepository {
     async appendActivity(root: string, chatId: string, messageId: string, executionId: string,
         events: readonly ChatActivityEvent[], leaseToken: string): Promise<void> {
         if (!events.length) return;
+        return this.changeLocks.withMutation(root, ['.dope/chats'],
+            () => this.appendActivityInProject(root, chatId, messageId, executionId, events, leaseToken));
+    }
+    private async appendActivityInProject(root: string, chatId: string, messageId: string, executionId: string,
+        events: readonly ChatActivityEvent[], leaseToken: string): Promise<void> {
         const { base } = await this.paths(root, true);
         const lease = await this.lease(base, chatId);
         if (!lease || !this.active(lease) || lease.token !== leaseToken) throw new Error('Chat ownership lease required');
@@ -486,6 +496,10 @@ export class ChatRepository {
             issue: failed ? 'persistence-failed' : 'interrupted' }, chatId, messageId, executionId);
     }
     async removeActivityLog(root: string, chatId: string, messageId: string, executionId: string): Promise<void> {
+        return this.changeLocks.withMutation(root, ['.dope/chats'],
+            () => this.removeActivityLogInProject(root, chatId, messageId, executionId));
+    }
+    private async removeActivityLogInProject(root: string, chatId: string, messageId: string, executionId: string): Promise<void> {
         const { base } = await this.paths(root);
         await rm(this.activityFile(base, chatId, messageId, executionId), { force: true });
     }

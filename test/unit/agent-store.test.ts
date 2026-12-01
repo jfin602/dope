@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { cp, mkdtemp, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readFile, readdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -10,6 +10,7 @@ import { AgentStore, AGENT_EVENT_LIMIT, AGENT_EVENT_PAGE_LIMIT } from '../../pac
 import { createDefaultExecutionGrant } from '../../packages/agent-core/lib/authority.js';
 import { parseWorkSession } from '../../packages/agent-core/lib/work-session.js';
 import { AgentRuntimeBackend } from '../../packages/theia-extension/lib/node/agent-runtime-backend.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 
 const at = '2026-10-05T12:00:00Z';
 const later = '2026-10-05T12:00:01Z';
@@ -28,6 +29,56 @@ async function folders(work: (a: string, b: string) => Promise<void>) {
     const a = join(base, 'a'), b = join(base, 'b');
     try { await mkdir(a); await mkdir(b); await work(a, b); } finally { await rm(base, { recursive: true, force: true }); }
 }
+
+test('locked Agent task folder denies creation before directory metadata changes', async () => folders(async (root, sibling) => {
+    const locks = new ChangeLockAuthority(join(sibling, 'registry'));
+    const store = new AgentStore(locks);
+    await store.createTask(root, task('one'));
+    const dir = join(root, '.dope/agent/tasks');
+    const state = await locks.setExplicit(root, '.dope/agent/tasks', true, 0);
+    const before = { entries: await readdir(dir), directory: await stat(dir), bytes: await readFile(join(dir, 'one.json')) };
+    await assert.rejects(store.createTask(root, task('two')), /CHANGE_LOCKED/);
+    const after = { entries: await readdir(dir), directory: await stat(dir), bytes: await readFile(join(dir, 'one.json')) };
+    assert.deepEqual(after.entries, before.entries);
+    assert.equal(after.directory.mtimeMs, before.directory.mtimeMs);
+    assert.deepEqual(after.bytes, before.bytes);
+    await locks.setExplicit(root, '.dope/agent/tasks', false, state.revision);
+    await store.createTask(root, task('two'));
+    assert.equal((await readdir(dir)).includes('two.json'), true);
+    const parent = await locks.setExplicit(root, '.dope/agent', true, state.revision + 1);
+    const inheritedBefore = await readdir(dir);
+    await assert.rejects(store.createTask(root, task('three')), /CHANGE_LOCKED/);
+    assert.deepEqual(await readdir(dir), inheritedBefore);
+    await locks.setExplicit(root, '.dope/agent', false, parent.revision);
+    await store.createTask(root, task('three'));
+}));
+
+test('in-flight Agent record completes before a new lock becomes effective', async () => folders(async (root, sibling) => {
+    const locks = new ChangeLockAuthority(join(sibling, 'registry'));
+    const store = new AgentStore(locks);
+    await store.createTask(root, task('one'));
+    let reached!: () => void, resume!: () => void;
+    const atEffect = new Promise<void>(resolve => { reached = resolve; });
+    const continueEffect = new Promise<void>(resolve => { resume = resolve; });
+    const atomic = (store as any).atomic.bind(store);
+    (store as any).atomic = async (...args: unknown[]) => {
+        reached();
+        await continueEffect;
+        return atomic(...args);
+    };
+    const order: string[] = [];
+    const writing = store.createTask(root, task('two')).then(() => { order.push('write'); });
+    await atEffect;
+    const locking = locks.setExplicit(root, '.dope/agent/tasks', true, 0).then(() => { order.push('lock'); });
+    assert.equal(await Promise.race([locking.then(() => true), new Promise<boolean>(resolve => setTimeout(() => resolve(false), 20))]), false);
+    resume();
+    await Promise.all([writing, locking]);
+    assert.deepEqual(order, ['write', 'lock']);
+    const dir = join(root, '.dope/agent/tasks');
+    const before = await readdir(dir);
+    await assert.rejects(store.createTask(root, task('three')), /CHANGE_LOCKED/);
+    assert.deepEqual(await readdir(dir), before);
+}));
 
 test('new Work segments seal the task/run mode; legacy reads remain unchanged', async () => folders(async a => {
     const store = new AgentStore();

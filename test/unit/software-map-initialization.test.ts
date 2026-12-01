@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -10,6 +10,7 @@ import { SoftwareMapIndex } from '../../packages/code-analysis/lib/node/software
 import { acceptInitialization, readInitialization } from '../../packages/code-analysis/lib/node/smap-initialization-file.js';
 import { readSynthesisRun } from '../../packages/code-analysis/lib/node/smap-analysis-file.js';
 import { SoftwareMapBackend } from '../../packages/theia-extension/lib/node/software-map-backend.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 import type { SynthesisProvider, SynthesisStageRequest, SoftwareMapClient, AnalysisProgressEvent } from '../../packages/software-map/lib/index.js';
 import { architectureDraft, branchFingerprint, targetBranch, isDirectSystemResponsibilityEvidence, parseArchitecture, SynthesisProviderFailure } from '../../packages/software-map/lib/index.js';
 
@@ -70,6 +71,29 @@ const fakeProvider = (observe?: (request: SynthesisStageRequest) => Promise<void
 const backend = (index: SoftwareMapIndex, provider?: SynthesisProvider, client: SoftwareMapClient = { notifySoftwareMapChanged() {} }) =>
   new SoftwareMapBackend(index, client, provider);
 const attach = async (service: SoftwareMapBackend, root: string) => (await service.attach(pathToFileURL(root).href)).projectHandle;
+test('Software Map initialization respects a locked project state directory', async () => {
+  const root = await fixture(), registry = await mkdtemp(join(tmpdir(), 'dope-smap-locks-'));
+  const locks = new ChangeLockAuthority(registry);
+  const service = new SoftwareMapBackend(new SoftwareMapIndex(new TypeScriptAnalyzer()),
+    { notifySoftwareMapChanged() {} }, undefined, undefined, undefined, undefined, locks);
+  const synthesis = new SoftwareMapBackend(new SoftwareMapIndex(new TypeScriptAnalyzer()),
+    { notifySoftwareMapChanged() {} }, fakeProvider(), undefined, undefined, undefined, locks);
+  try {
+    await mkdir(join(root, '.dope'));
+    const handle = await attach(service, root);
+    const synthesisHandle = await attach(synthesis, root);
+    const before = await stat(join(root, '.dope'));
+    const state = await locks.setExplicit(root, '.dope', true, 0);
+    await assert.rejects(synthesis.startInitialization(synthesisHandle), /CHANGE_LOCKED/);
+    await assert.rejects(service.acceptManual(handle, declaration, (await readInitialization(root)).declarationFingerprint), /CHANGE_LOCKED/);
+    const after = await stat(join(root, '.dope'));
+    assert.equal(after.mtimeMs, before.mtimeMs);
+    assert.deepEqual(await readdir(join(root, '.dope')), []);
+    await locks.setExplicit(root, '.dope', false, state.revision);
+    await service.acceptManual(handle, declaration, (await readInitialization(root)).declarationFingerprint);
+    assert.equal((await readInitialization(root)).initialized, true);
+  } finally { service.dispose(); synthesis.dispose(); await rm(root, { recursive: true, force: true }); await rm(registry, { recursive: true, force: true }); }
+});
 test('synthesis warms the selected runtime before its first repository-evidence request', async () => {
   const root = await fixture(), calls: string[] = [];
   const provider = { ...fakeProvider(request => { calls.push(request.stage); }),

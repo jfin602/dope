@@ -8,6 +8,7 @@
     "build": "tsc -p ."
   },
   "dependencies": {
+    "@dope/agent-core": "0.15.7",
     "@dope/software-map": "0.15.7"
   }
 }

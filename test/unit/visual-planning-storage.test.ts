@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { PlanningStore } from '../../packages/visual-planning/lib/node/planning-store.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 import { VisualPlanningBackend } from '../../packages/theia-extension/lib/node/visual-planning-backend.js';
 
 const basis = { architectureRevision: 1, architectureFingerprint: 'architecture', physicalInputFingerprint: 'source', physicalGeneration: 1 };
@@ -42,6 +43,18 @@ test('empty collection, multiple maps, history, duplicate and reopen retain proj
   const other = await store.mutate(second, 4, create('third'));
   assert.equal(other.projectId, four.projectId);
   assert.equal((await store.read(root)).revision, 4);
+}));
+
+test('locked Planning collection denies mutation and preserves protected bytes', async () => fixture(async first => {
+  const locks = new ChangeLockAuthority(join(first, '..', 'lock-state'));
+  const store = new PlanningStore(locks);
+  await store.mutate(first, 0, create('first'));
+  const before = await readFile(file(first));
+  const state = await locks.setExplicit(first, '.dope/planning-maps.json', true, 0);
+  await assert.rejects(store.mutate(first, 1, create('second')), /CHANGE_LOCKED/);
+  assert.deepEqual(await readFile(file(first)), before);
+  await locks.setExplicit(first, '.dope/planning-maps.json', false, state.revision);
+  assert.equal((await store.mutate(first, 1, create('second'))).revision, 2);
 }));
 
 test('typed transformation and WorkItem mutations reject traversal and preserve revision', async () => fixture(async first => {

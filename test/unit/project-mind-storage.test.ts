@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { ProjectMindStore } from '../../packages/project-intelligence/lib/node/project-mind-store.js';
 import { ProjectMindBackend } from '../../packages/theia-extension/lib/node/project-mind-backend.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 
 const now = '2026-09-28T12:00:00.000Z';
 const draft = (type: string, id = randomUUID()) => ({
@@ -25,6 +26,19 @@ async function folders(run: (first: string, second: string) => Promise<void>): P
     try { await run(first, second); }
     finally { await rm(parent, { recursive: true, force: true }); }
 }
+
+test('locked Project Mind snapshot denies mutation without changing bytes', async () => folders(async first => {
+    const locks = new ChangeLockAuthority(join(first, '..', 'lock-state'));
+    const store = new ProjectMindStore(locks);
+    await store.mutate(first, 0, { type: 'create', artifact: draft('note') });
+    const file = join(first, '.dope/project-mind.json');
+    const before = await readFile(file);
+    const state = await locks.setExplicit(first, '.dope/project-mind.json', true, 0);
+    await assert.rejects(store.mutate(first, 1, { type: 'create', artifact: draft('idea') }), /CHANGE_LOCKED/);
+    assert.deepEqual(await readFile(file), before);
+    await locks.setExplicit(first, '.dope/project-mind.json', false, state.revision);
+    assert.equal((await store.mutate(first, 1, { type: 'create', artifact: draft('idea') })).revision, 2);
+}));
 
 test('all artifact types round trip, reconstruct and reject stale revisions and wrong handles', async () => folders(async (first, second) => {
     const store = new ProjectMindStore();

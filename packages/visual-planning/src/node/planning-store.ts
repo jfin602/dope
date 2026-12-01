@@ -16,6 +16,7 @@ import { planAdoption } from '../adoption';
 import type { AdoptionPreview } from '../adoption';
 import type { ArchitectureDeclaration } from '@dope/software-map';
 import { acceptRebase, previewRebase } from '../rebase';
+import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 import type { RebaseReality } from '../index';
 import type { RebaseAcceptance } from '../service';
 
@@ -43,6 +44,8 @@ export function parsePlanningCollection(value: unknown): PlanningCollection {
 }
 
 export class PlanningStore {
+  constructor(private readonly changeLocks = new ChangeLockAuthority()) {}
+
   async root(uri: string): Promise<string> {
     if (typeof uri !== 'string') throw new Error('Planning requires a local folder');
     let url: URL;
@@ -139,6 +142,12 @@ export class PlanningStore {
   }
 
   async mutate(root: string, expectedRevision: number, operation: PlanningOperation, expectedProjectId?: string,
+    reality?: () => Promise<RebaseReality>): Promise<PlanningCollection> {
+    return this.changeLocks.withMutation(root, ['.dope/planning-maps.json', '.dope/planning-maps.lock'],
+      () => this.mutateLocked(root, expectedRevision, operation, expectedProjectId, reality));
+  }
+
+  private async mutateLocked(root: string, expectedRevision: number, operation: PlanningOperation, expectedProjectId?: string,
     reality?: () => Promise<RebaseReality>): Promise<PlanningCollection> {
     if (!validRevision(expectedRevision) || !operation || typeof operation !== 'object') throw new Error('Invalid planning mutation');
     const { directory, lock } = await this.paths(root);
@@ -279,6 +288,11 @@ export class PlanningStore {
   }
 
   async rebase(root: string, request: RebaseAcceptance, reality: () => Promise<RebaseReality>, expectedProjectId?: string): Promise<PlanningCollection> {
+    return this.changeLocks.withMutation(root, ['.dope/planning-maps.json', '.dope/planning-maps.lock'],
+      () => this.rebaseLocked(root, request, reality, expectedProjectId));
+  }
+
+  private async rebaseLocked(root: string, request: RebaseAcceptance, reality: () => Promise<RebaseReality>, expectedProjectId?: string): Promise<PlanningCollection> {
     const { lock } = await this.paths(root);
     const handle = await this.acquire(lock);
     try {
@@ -320,6 +334,13 @@ export class PlanningStore {
   }
 
   async adopt(root: string, request: AdoptionAcceptance, expectedProjectId: string | undefined,
+    writer: (expectedFingerprint: string, declaration: ArchitectureDeclaration, beforeCommit: () => Promise<() => Promise<void>>) => Promise<string>): Promise<PlanningCollection> {
+    return this.changeLocks.withMutation(root,
+      ['.dope/planning-maps.json', '.dope/planning-maps.lock', '.dope/architecture.json', '.dope/smap.json'],
+      () => this.adoptLocked(root, request, expectedProjectId, writer));
+  }
+
+  private async adoptLocked(root: string, request: AdoptionAcceptance, expectedProjectId: string | undefined,
     writer: (expectedFingerprint: string, declaration: ArchitectureDeclaration, beforeCommit: () => Promise<() => Promise<void>>) => Promise<string>): Promise<PlanningCollection> {
     const { lock } = await this.paths(root);
     const handle = await this.acquire(lock);

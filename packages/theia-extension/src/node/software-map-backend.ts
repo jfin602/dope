@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 import { AIRegistryStore } from './ai-registry-store';
 import { AICredentialManager } from './ai-credential-manager';
 import { canonicalLocalRoot, readArchitecture } from '@dope/code-analysis/lib/node/architecture-file';
@@ -51,11 +52,28 @@ export class SoftwareMapBackend implements SoftwareMapService {
     constructor(private readonly index: SoftwareMapIndex, private readonly client: SoftwareMapClient,
         provider?: SynthesisProvider,
         private readonly makeGemini = (apiKey: string) => new GeminiSynthesisProvider({ apiKey }),
-        private readonly registry?: AIRegistryStore, private readonly credentials?: AICredentialManager) {
+        private readonly registry?: AIRegistryStore, private readonly credentials?: AICredentialManager,
+        private readonly changeLocks = new ChangeLockAuthority()) {
         this.provider = provider;
         this.unlisten = index.onChange((root, status) => {
             if (!this.disposed && this.initialized && root === this.root) client.notifySoftwareMapChanged(status);
         });
+    }
+
+    private writeRun(root: string, run: SavedSynthesisRun, stillCurrent?: () => void): Promise<void> {
+        return this.changeLocks.withMutation(root, ['.dope/smap-analysis.json'],
+            () => writeSynthesisRun(root, run, stillCurrent));
+    }
+    private clearRun(root: string): Promise<void> {
+        return this.changeLocks.withMutation(root, ['.dope/smap-analysis.json'], () => clearSynthesisRun(root));
+    }
+    private saveDraft(root: string, reviewId: string, expectedRevision: number, draft: ArchitectureReviewNode[]): Promise<number> {
+        return this.changeLocks.withMutation(root, ['.dope/smap-analysis.json'],
+            () => saveSynthesisReviewDraft(root, reviewId, expectedRevision, draft));
+    }
+    private acceptMap(root: string, fingerprint: string, declaration?: ArchitectureDeclaration): Promise<void> {
+        return this.changeLocks.withMutation(root, ['.dope/architecture.json', '.dope/smap.json'],
+            () => acceptInitialization(root, fingerprint, declaration));
     }
 
     async attach(folderUri: string) {
@@ -84,7 +102,7 @@ export class SoftwareMapBackend implements SoftwareMapService {
                         subject: invalid.request.context.subjectSubsystemKey ?? invalid.request.context.subjectSystemKey ?? undefined,
                         providerKind: invalid.providerKind, modelLabel: invalid.modelLabel },
                     checkpoints: this.synthesisCache.checkpoints(), failure: undefined };
-                await writeSynthesisRun(root, this.analysisRun);
+                await this.writeRun(root, this.analysisRun);
             }
             this.phase = this.analysisRun.status === 'review_required' ? 'review_required' : 'failed';
             this.pending = this.analysisRun.review;
@@ -254,7 +272,7 @@ export class SoftwareMapBackend implements SoftwareMapService {
         if (!this.provider || !(await this.synthesisReady(projectHandle))) throw new Error('Synthesis provider is not ready');
         this.analysisRun = undefined;
         this.synthesisCache.clear();
-        await clearSynthesisRun(root);
+        await this.clearRun(root);
         return this.executeInitialization(projectHandle);
     }
     async retryFailedStage(projectHandle: string): Promise<ArchitectureReview> {
@@ -301,21 +319,21 @@ export class SoftwareMapBackend implements SoftwareMapService {
             if (!saved) {
                 this.analysisRun = { schemaVersion: 1, runId: randomUUID(), packet, declarationFingerprint: fingerprint,
                     status: 'analyzing', checkpoints: [], attempts: [] };
-                await writeSynthesisRun(root, this.analysisRun, () => this.still(projectHandle, root, run));
+                await this.writeRun(root, this.analysisRun, () => this.still(projectHandle, root, run));
                 emit({ stage: 'collecting-evidence', status: 'completed', elapsedMs: 0, message: 'Repository evidence collected' });
             }
             this.synthesisCache.onStageStart = async (stage, subject, providerKind, modelLabel, checkpoints) => {
                 this.still(projectHandle, root, run);
                 const next = { ...this.analysisRun!, status: 'analyzing' as const,
                     current: { stage, subject, providerKind, modelLabel }, checkpoints, failure: undefined };
-                await writeSynthesisRun(root, next, () => this.still(projectHandle, root, run));
+                await this.writeRun(root, next, () => this.still(projectHandle, root, run));
                 this.still(projectHandle, root, run);
                 this.analysisRun = next;
             };
             this.synthesisCache.onCheckpoint = async (checkpoints, attempts) => {
                 this.still(projectHandle, root, run);
                 const next = { ...this.analysisRun!, checkpoints, attempts };
-                await writeSynthesisRun(root, next, () => this.still(projectHandle, root, run));
+                await this.writeRun(root, next, () => this.still(projectHandle, root, run));
                 this.still(projectHandle, root, run);
                 this.analysisRun = next;
             };
@@ -348,7 +366,7 @@ export class SoftwareMapBackend implements SoftwareMapService {
             this.pending = { reviewId, revision: 0, packet, proposal, draft, coverageLedger, componentDescents, fingerprint };
             this.analysisRun = { ...this.analysisRun!, status: 'review_required', review: this.pending,
                 checkpoints: this.synthesisCache.checkpoints(), attempts: this.synthesisCache.attempts(), current: undefined, failure: undefined };
-            await writeSynthesisRun(root, this.analysisRun, () => this.still(projectHandle, root, run));
+            await this.writeRun(root, this.analysisRun, () => this.still(projectHandle, root, run));
             this.phase = 'review_required';
             this.analysisStarted = undefined;
             const blockers = reviewDiagnostics(draft).length;
@@ -367,7 +385,7 @@ export class SoftwareMapBackend implements SoftwareMapService {
                         failure: { stage: this.analysisRun.current?.stage ?? 'system-discovery',
                             subject: this.analysisRun.current?.subject, message,
                             providerKind: provider.kind, modelLabel: capability?.modelLabel ?? 'unknown' } };
-                    await writeSynthesisRun(root, this.analysisRun, () => this.still(projectHandle, root, run));
+                    await this.writeRun(root, this.analysisRun, () => this.still(projectHandle, root, run));
                 }
                 emit({ stage: 'failed', status: 'failed', elapsedMs: 0,
                     message: this.analysisRun?.failure?.message ?? `Analysis failed during ${currentStage.replaceAll('-', ' ')}.`,
@@ -388,7 +406,7 @@ export class SoftwareMapBackend implements SoftwareMapService {
         const root = this.active(projectHandle);
         if (this.phase !== 'review_required' || this.pending?.reviewId !== reviewId)
             throw new Error('No matching architecture review');
-        const revision = await saveSynthesisReviewDraft(root, reviewId, expectedRevision, draft);
+        const revision = await this.saveDraft(root, reviewId, expectedRevision, draft);
         if (this.root === root && this.pending?.reviewId === reviewId) {
             this.pending = { ...this.pending, draft: structuredClone(draft), revision };
             if (this.analysisRun?.review?.reviewId === reviewId)
@@ -496,7 +514,7 @@ export class SoftwareMapBackend implements SoftwareMapService {
         this.analysisRun = undefined;
         this.synthesisCache.onCheckpoint = undefined;
         this.synthesisCache.onStageStart = undefined;
-        await clearSynthesisRun(root);
+        await this.clearRun(root);
     }
     async acceptReview(projectHandle: string, reviewId: string, draft: ArchitectureReviewNode[]) {
         const root = this.active(projectHandle);
@@ -505,25 +523,25 @@ export class SoftwareMapBackend implements SoftwareMapService {
         if (issues.length) throw new Error(`Invalid architecture review draft (${issues.length} blockers): ${issues.map(issue => `${issue.code}: ${issue.message}`).join('; ')}`);
         const declaration = parseArchitecture(reviewDeclaration(draft));
         if ((await this.index.collectEvidence(root)).sourceFingerprint !== this.pending.packet.sourceFingerprint) throw new Error('Stale Software Map evidence');
-        await acceptInitialization(root, this.pending.fingerprint, declaration);
+        await this.acceptMap(root, this.pending.fingerprint, declaration);
         this.initialized = true;
         this.phase = undefined;
         this.pending = undefined;
         this.analysisRun = undefined;
-        await clearSynthesisRun(root);
+        await this.clearRun(root);
         return this.index.analyze(root);
     }
     async acceptExisting(projectHandle: string, expectedFingerprint: string) {
         const root = this.active(projectHandle);
         if (this.phase) throw new Error('Software Map initialization is active');
-        await acceptInitialization(root, expectedFingerprint);
+        await this.acceptMap(root, expectedFingerprint);
         this.initialized = true;
         return this.index.analyze(root);
     }
     async acceptManual(projectHandle: string, declaration: ArchitectureDeclaration, expectedFingerprint: string) {
         const root = this.active(projectHandle);
         if (this.phase) throw new Error('Software Map initialization is active');
-        await acceptInitialization(root, expectedFingerprint, parseArchitecture(declaration));
+        await this.acceptMap(root, expectedFingerprint, parseArchitecture(declaration));
         this.initialized = true;
         return this.index.analyze(root);
     }
@@ -542,10 +560,12 @@ export class SoftwareMapBackend implements SoftwareMapService {
         if (!(await readInitialization(root)).initialized) throw new Error('Software Map is not initialized');
         this.active(projectHandle);
         const replacement = parseArchitecture(declaration);
-        const declarationFingerprint = await replaceArchitecture(root, expectedFingerprint, replacement, async () => {
-            if (this.active(projectHandle) !== root) throw new Error('Detached Software Map project');
-            return async () => {};
-        });
+        const declarationFingerprint = await this.changeLocks.withMutation(root,
+            ['.dope/architecture.json', '.dope/smap.json'],
+            () => replaceArchitecture(root, expectedFingerprint, replacement, async () => {
+                if (this.active(projectHandle) !== root) throw new Error('Detached Software Map project');
+                return async () => {};
+            }));
         let status;
         try { status = await this.index.analyze(root); }
         catch (error) {
