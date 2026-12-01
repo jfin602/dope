@@ -1,0 +1,23 @@
+TASK: Phase 15 / P3 — Enforce locks across Bash and validation processes
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed T2 implementation/integration.
+
+VERSIONING
+- The assigned project version is `0.15.3`.
+- Advance from the actual prior checkpoint to this version coherently across product manifests, internal pins and existing runtime lock metadata. Do not change dependencies or create a root package-lock.json.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, docs/planning/p15/phase-15-plan.md, ADR 0061, FL1–FL9 contract and stack README/implementation-plan. Inspect actual local HEAD, dirty/untracked files, prior PASS reports, relevant source and coherent manifests. Preserve owner work, current grant/source/OS containment and historical evidence. Use disposable fixtures; no real owner-project mutations. Never reset/stash/clean or weaken existing safety.
+Require P2 actual PASS before proceeding.
+
+GOAL / SCOPE
+Inspect local-tool-broker.ts (brokerLocalBash), local-tool-sandbox.ts (actual bwrap mounts and process lifecycle), candidate-validation.ts, Work runtime and existing process masks. Extend existing confinement, not shell-string filtering. For all process views including scratch test/build and independent validation, prevent changes to locked file/directory inputs, creation inside protected dirs, parent replacement, aliases, alternate mounts and child-process effects. Use a demonstrably non-bypassable read-only input/mount or equivalent contained design; conservative read-only project snapshot with separate authorized writable outputs is acceptable if it preserves required test execution. No writable canonical Bash, no unsafe fallback. Ensure the entire view cannot replace protected inputs through an ancestor or alias; if protection cannot be enforced deny that process/view rather than permit it. New lock must synchronize with active process lifecycle: stop/wait for safe termination or isolate before reporting effective; never allow stale process to run against old lock rules. Preserve normal locked reads and test execution, current network/private masks, time limits and process receipts. Bind final validation to original protected inputs, independently verify hashes and relevant metadata (ordinary read atime is not a mutation), avoid relying only on post-hoc detection.
+
+VERIFY: Extend local-tool-broker-bash.test.ts, local-tool-sandbox.test.ts, candidate-validation.test.ts and focused change-lock process cases. Real containment negatives with fixture child process, overwrite/delete/rename/parent replacement, alias and new descendant attempts; positive read/test with protected input plus authorized output; late lock, termination and unchanged canonical/snapshot inputs. Record actual OS support and results in docs/tasks/p15/qualification/P3-process.md. Missing essential containment is BLOCKED, not mocked PASS.
+
+EXIT / STOP
+PASS only if this responsibility and required focused checks succeed. Stop at material security/authority, correctness or evidence blockers. Leave changes uncommitted; runner owns checkpoints. Do not run the next prompt yourself.
+End the response with exactly one final PHASE_VERDICT line using PASS, PARTIAL, NOT GREEN or BLOCKED. No extra text after that receipt.

@@ -1,0 +1,23 @@
+TASK: Phase 15 / P5 — Native Explorer change-lock controls
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol Medium`.
+- Browser required: no.
+- Runner-managed T1 implementation/integration.
+
+VERSIONING
+- The assigned project version is `0.15.5`.
+- Advance from the actual prior checkpoint to this version coherently across product manifests, internal pins and existing runtime lock metadata. Do not change dependencies or create a root package-lock.json.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, docs/planning/p15/phase-15-plan.md, ADR 0061, FL1–FL9 contract and stack README/implementation-plan. Inspect actual local HEAD, dirty/untracked files, prior PASS reports, relevant source and coherent manifests. Preserve owner work, current grant/source/OS containment and historical evidence. Use disposable fixtures; no real owner-project mutations. Never reset/stash/clean or weaken existing safety.
+Require P4 actual PASS before proceeding.
+
+GOAL / SCOPE
+Inspect explorer-search-widget.ts, explorer-inline-new-file.ts, frontend-module.ts, dope.css, existing native tree/menu registration and ADR 0016/0037. Add actual right-click Lock Changes / Unlock Changes on eligible project file/folder rows. Developer-only calls use backend authority, not client state. Right-aligned padlock independent of file icon/indent; explicit vs inherited distinguishable by icon/tooltip and semantic theme tokens, no component literal palette. Inherited-only child cannot unlock ancestor, show actionable reason/path; explicit child can remove own lock while inherited protection remains. Correct keyboard/context selection, focus, narrow rows, rename/create/search behavior, multi-project switch, refresh and error/loading feedback. Reflect effective state only after backend commit; no optimistic false lock. Preserve 0.15.1 Explorer row/inline creation fixes. Keep feature activation unavailable until P6 completes native save and other mandatory protection; if P4 inventory has unresolved route, block instead of advertising protection.
+
+VERIFY: Add focused test/unit/change-lock-explorer.test.ts (new) and run affected Explorer tests including explorer-roadmap-navigation.test.ts and existing inline-row checks found in source. Test commands/enablement, explicit/inherited indicators, project change, failed RPC, keyboard and narrow layout where deterministic. Build changed Theia package only as needed. Record docs/tasks/p15/qualification/P5-explorer.md; defer direct GUI to P8. Do not claim visual qualification.
+
+EXIT / STOP
+PASS only if this responsibility and required focused checks succeed. Stop at material security/authority, correctness or evidence blockers. Leave changes uncommitted; runner owns checkpoints. Do not run the next prompt yourself.
+End the response with exactly one final PHASE_VERDICT line using PASS, PARTIAL, NOT GREEN or BLOCKED. No extra text after that receipt.

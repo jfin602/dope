@@ -1,0 +1,23 @@
+TASK: Phase 15 / P4 — Guard other project mutation routes
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed T2 implementation/integration.
+
+VERSIONING
+- The assigned project version is `0.15.4`.
+- Advance from the actual prior checkpoint to this version coherently across product manifests, internal pins and existing runtime lock metadata. Do not change dependencies or create a root package-lock.json.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, docs/planning/p15/phase-15-plan.md, ADR 0061, FL1–FL9 contract and stack README/implementation-plan. Inspect actual local HEAD, dirty/untracked files, prior PASS reports, relevant source and coherent manifests. Preserve owner work, current grant/source/OS containment and historical evidence. Use disposable fixtures; no real owner-project mutations. Never reset/stash/clean or weaken existing safety.
+Require P3 actual PASS before proceeding.
+
+GOAL / SCOPE
+Audit actual registered project mutation paths beyond P2/P3. Inspect documentation-application.ts, planning-stack-publication.ts, project-intelligence roadmap-publication.ts, Roadmap sync and other actual guarded publishers, mcp-work-observation.ts, mcp-chat-observation.ts, mcp-contained-launch.ts, backend/frontend module composition and applicable native filesystem/source control/terminal routes. Reuse P1 authority at actual effect owner; source/destination, ancestor, multi-file full preflight and operation synchronization. Proposal approval does not unlock paths. Prevent agent access to registry and lock setter through any generic action. For opaque external MCP or other uncontrolled filesystem-capable tools, fail closed while protection is relevant unless actual containment proves all effects honor current policy; no trust in declared tool arguments or read-only labels alone. Ensure user IDE delete/move/create/replace routes are guarded, including search/replace and other supported mutation entry points, without treating arbitrary external OS processes as controlled. Coordinate P6 editor save coverage; until all routes complete keep lock controls unpublished/disabled. Preserve current grants, receipts and no new permissions. Inventory each applicable path and enforcement or explicit denial boundary; do not invent completeness.
+
+VERIFY: Existing documentation-application.test.ts, planning-stack-publication.test.ts, roadmap-publication.test.ts, mcp-work-observation-authority.test.ts, mcp-contained-launch.test.ts and directly applicable tests; add focused change-lock-publisher/IDE negative tests. Confirm atomic denial of mixed targets, no writes, protected registry, safe ordinary unlocked path, and opaque tools denied before effects. Record inventory and actual results in docs/tasks/p15/qualification/P4-routes.md. Unproven reachable agent mutation route is NOT GREEN/BLOCKED.
+
+EXIT / STOP
+PASS only if this responsibility and required focused checks succeed. Stop at material security/authority, correctness or evidence blockers. Leave changes uncommitted; runner owns checkpoints. Do not run the next prompt yourself.
+End the response with exactly one final PHASE_VERDICT line using PASS, PARTIAL, NOT GREEN or BLOCKED. No extra text after that receipt.

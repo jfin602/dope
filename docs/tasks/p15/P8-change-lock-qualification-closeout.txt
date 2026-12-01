@@ -1,0 +1,25 @@
+TASK: Phase 15 / P8 — Independent change lock qualification closeout
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: yes.
+- Independent manual T3 feature qualification; never runner auto-closeout.
+
+VERSIONING
+- The assigned project version is `0.15.8`.
+- Final candidate version only; see manual qualification instructions. No phase transition.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, docs/planning/p15/phase-15-plan.md, ADR 0061, FL1–FL9 contract and stack README/implementation-plan. Inspect actual local HEAD, dirty/untracked files, prior PASS reports, relevant source and coherent manifests. Preserve owner work, current grant/source/OS containment and historical evidence. Use disposable fixtures; no real owner-project mutations. Never reset/stash/clean or weaken existing safety.
+Require P7 actual PASS before proceeding.
+
+GOAL / SCOPE
+MANUAL ONLY. Require actual P1–P7 PASS receipts and exact source; if unavailable record BLOCKED. Inspect local HEAD/dirty state, coherent manifests, built UI/backend/worker identities and available local model. Target version 0.15.8 is the runner grammar's final candidate version: prepare coherent final candidate before exact-source qualification if required, do not use a version-only change as evidence or advance phase; if blocked before testing preserve 0.15.7. No automatic commit or push. Any repair must be bounded to lock scope and repeat affected checks on actual final bytes. Use connected real Dope browser, fresh disposable Git/folder fixtures and a ready local Pi model, no hosted fallback or persistent owner-project mutation.
+
+Observe native Explorer file/folder context menu, far-right lock icon, inherited/explicit distinction, normal/narrow layout, real editor tab read-only, dirty/save handling, unlock, restart/reopen and project switch. Developer locks acceptance test and config for a small failing implementation. Demonstrate actual local agent read/search and test execution; capture a real blocked write/edit attempt and denial, independently exercise deterministic adversarial negatives even if model cooperates. Agent changes allowed implementation, independent validation uses original protected test/config bytes and passes; compare before/after hashes and relevant metadata, and unlock restores normal authorized editing. Observe Direct Work and Isolated candidate acceptance/rejection incl. stale lock where safe, saved receipts and ordinary unlocked behavior. Use P7 deterministic evidence for unsafe races/alias/MCP cases not safely induced live; do not mislabel them GUI observations. Distinguish actual model outcomes, OS containment and source tests. If browser/model/required containment unavailable, report GAP/BLOCKED, no Green. Record Electron/native observations only if actually exercised.
+
+Run full npm run check on exact final candidate once (includes typecheck, test, browser and Electron builds; do not duplicate constituent commands); run any explicitly required lock tests not in aggregate only if genuinely absent, and remedy registration. Record actual results, source/built hashes, model/settings, fixture inputs, denial receipts, screenshots, per-FL1–FL9 PASS/FAIL/GAP/BLOCKED and remaining gaps in docs/tasks/p15/qualification/P8-final-closeout.md. Reconcile only current docs/roadmap routing and feature state using workflow closeout reconciliation, preserve historical evidence. Green only for locking on all required evidence; otherwise NOT GREEN with exact blocker. No phase Green, phase closeout, /closeout, next milestone, test-authoring/orchestration, Phase 16, release or automatic continuation. Stop and return control to developer even on success.
+
+EXIT / STOP
+Report the terminal feature-only qualification and stop. Do not run any further prompts or close Phase 15.
+End the response with exactly one final PHASE_VERDICT line using PASS, PARTIAL, NOT GREEN or BLOCKED. No extra text after that receipt.

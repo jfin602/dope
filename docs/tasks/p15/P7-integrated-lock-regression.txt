@@ -1,0 +1,23 @@
+TASK: Phase 15 / P7 — Integrated change lock security and regression gate
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed T2 implementation/integration.
+
+VERSIONING
+- The assigned project version is `0.15.7`.
+- Advance from the actual prior checkpoint to this version coherently across product manifests, internal pins and existing runtime lock metadata. Do not change dependencies or create a root package-lock.json.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, docs/planning/p15/phase-15-plan.md, ADR 0061, FL1–FL9 contract and stack README/implementation-plan. Inspect actual local HEAD, dirty/untracked files, prior PASS reports, relevant source and coherent manifests. Preserve owner work, current grant/source/OS containment and historical evidence. Use disposable fixtures; no real owner-project mutations. Never reset/stash/clean or weaken existing safety.
+Require P6 actual PASS before proceeding.
+
+GOAL / SCOPE
+Reconcile P1–P6 actual code, tests and reports against ADR 0061 and FL1–FL8. Verify all earlier security negatives remain executable on final implementation source. Consolidate only missing integration coverage: Direct/Isolated candidate lifecycle, process/validation protected inputs, editor/Explorer and project switches, publisher/MCP denial, persisted registry recovery, alias/ancestor/TOCTOU races, active process lock transitions, unlocked normal operations. Use disposable Git/folder fixtures and exact fingerprint evidence. Ensure no feature-enabled route bypasses the common authority and no registry path is writable through selected tools. Do not broaden phase or refactor unrelated systems. Register new tests and applicable existing lock-related regressions in the actual explicit package test aggregate; check test imports, avoid duplicate commands and stale builds.
+
+VERIFY: Run affected package builds and one consolidated relevant node --test invocation (new lock tests plus affected Work, process, publisher, editor suites from prior steps). Use real OS sandbox and actual broker APIs, not only mocks; document any unsupported environment. Record coverage matrix FL1–FL8, commands, source/version, test counts, denied receipts, protected hashes and remaining manual cases in docs/tasks/p15/qualification/P7-integration.md. Defer full npm run check and real GUI/model proof to P8. Mandatory security or functional failure stops; don't relax criteria to hit time. P7 PASS is integrated implementation evidence only, not feature Green.
+
+EXIT / STOP
+PASS only if this responsibility and required focused checks succeed. Stop at material security/authority, correctness or evidence blockers. Leave changes uncommitted; runner owns checkpoints. Do not run the next prompt yourself.
+End the response with exactly one final PHASE_VERDICT line using PASS, PARTIAL, NOT GREEN or BLOCKED. No extra text after that receipt.

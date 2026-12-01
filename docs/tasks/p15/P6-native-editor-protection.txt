@@ -1,0 +1,23 @@
+TASK: Phase 15 / P6 — Native editor read-only and save protection
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed T2 implementation/integration.
+
+VERSIONING
+- The assigned project version is `0.15.6`.
+- Advance from the actual prior checkpoint to this version coherently across product manifests, internal pins and existing runtime lock metadata. Do not change dependencies or create a root package-lock.json.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, docs/planning/p15/phase-15-plan.md, ADR 0061, FL1–FL9 contract and stack README/implementation-plan. Inspect actual local HEAD, dirty/untracked files, prior PASS reports, relevant source and coherent manifests. Preserve owner work, current grant/source/OS containment and historical evidence. Use disposable fixtures; no real owner-project mutations. Never reset/stash/clean or weaken existing safety.
+Require P5 actual PASS before proceeding.
+
+GOAL / SCOPE
+Inspect existing Theia/Monaco editor integration, frontend/backend modules, native-doc-editor-widget.ts and native editor proposal/mode helpers, actual file service/save authority and P4 mutation inventory. Project files locked by own/ancestor policy display tab padlock, effective read-only status and clear recovery action, without replacing native editor. Handle already-open and dirty buffers, autosave, save-as/rename/replace/format/undo paths as applicable. No silent discard or auto-save of dirty protected buffer; resolve conflict explicitly before reporting effective or retain unsaved edits with safe blocked save and clear feedback. Backend actual writes still check locks, no reliance on visual read-only option. Revalidate on unlock, project switch and restart, preserve unrelated pre-existing editor readonly restrictions. Complete activation of P5 only after P1–P4 and editor guard required enforcement are wired; no hidden bypass or uncontrolled tool fallback. Respect ADR 0016/0037 and native editor proposal restrictions.
+
+VERIFY: Add focused test/unit/change-lock-editor.test.ts (new), existing native-doc-editor-modes.test.ts and native-doc-editor-proposal.test.ts as relevant, actual save owner integration tests. Locked save/dirty/autosave, inherited protection, concurrent lock, unlock and ordinary edit, native proposal remains read-only, backend denied even with forged client state. Run focused checks and changed outputs only. Record docs/tasks/p15/qualification/P6-editor.md. No PASS if read-only UI can be bypassed through Dope's actual save authority.
+
+EXIT / STOP
+PASS only if this responsibility and required focused checks succeed. Stop at material security/authority, correctness or evidence blockers. Leave changes uncommitted; runner owns checkpoints. Do not run the next prompt yourself.
+End the response with exactly one final PHASE_VERDICT line using PASS, PARTIAL, NOT GREEN or BLOCKED. No extra text after that receipt.

@@ -1,0 +1,23 @@
+TASK: Phase 15 / P2 — Enforce change locks across Work mutations
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed T2 implementation/integration.
+
+VERSIONING
+- The assigned project version is `0.15.2`.
+- Advance from the actual prior checkpoint to this version coherently across product manifests, internal pins and existing runtime lock metadata. Do not change dependencies or create a root package-lock.json.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, docs/planning/p15/phase-15-plan.md, ADR 0061, FL1–FL9 contract and stack README/implementation-plan. Inspect actual local HEAD, dirty/untracked files, prior PASS reports, relevant source and coherent manifests. Preserve owner work, current grant/source/OS containment and historical evidence. Use disposable fixtures; no real owner-project mutations. Never reset/stash/clean or weaken existing safety.
+Require P1 actual PASS before proceeding.
+
+GOAL / SCOPE
+Integrate P1 policy with the authoritative Pi write/edit routes, inspecting pi-work-execution.ts, agent-execution-runtime.ts, direct-work-journal.ts, isolated-file-operations.ts and execution-workspace.ts. Bind canonical and isolated views to the same current project lock authority. Check all affected paths and ancestors at the effect boundary, hold policy synchronization across actual mutation, preserve existing descriptor/path protections and journal atomicity, including create parents, replacement, recovery/revert and candidate promotion. Recheck latest policy at review/accept, regardless of candidate age or grant. Prevent partial application of a candidate containing locked paths; preflight full affected set and enforce through operation. Reject unsafe symlinks/hardlinks/aliases including alternate names to protected inodes; ensure race-safe checks. A new lock must not be reported effective while a conflicting mutation is in flight. Return attributable terminal denial using current Pi result conventions and concise CHANGE_LOCKED feedback; preserve allowed reads, exact tools, permissions, source and dirty checks. No exposed feature or lock mutation tools yet. If existing recovery conflicts with a lock, stop with explicit owner recovery/unlock guidance, never silently rewrite.
+
+VERIFY: Extend test/unit/direct-work-journal.test.ts, isolated-file-operations.test.ts, agent-execution-workspace.test.ts and pi-work-execution.test.ts where affected; add focused change-lock-work tests if required. Direct and Isolated real filesystem fixtures: write/edit allowed vs denied, inherited create, source/destination/ancestor operations, stale grants and post-candidate lock, rollback/recovery, aliases and synchronized race, protected bytes and relevant metadata unchanged. Run one focused invocation after required changed builds. Record docs/tasks/p15/qualification/P2-work.md. No PASS with a known Work mutation bypass.
+
+EXIT / STOP
+PASS only if this responsibility and required focused checks succeed. Stop at material security/authority, correctness or evidence blockers. Leave changes uncommitted; runner owns checkpoints. Do not run the next prompt yourself.
+End the response with exactly one final PHASE_VERDICT line using PASS, PARTIAL, NOT GREEN or BLOCKED. No extra text after that receipt.

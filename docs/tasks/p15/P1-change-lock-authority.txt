@@ -1,0 +1,25 @@
+TASK: Phase 15 / P1 — Persistent change lock authority
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Manual entry implementation; owner-reviewed real checkpoint only.
+
+VERSIONING
+- The assigned project version is `0.15.1`.
+- Preserve existing coherent 0.15.1 manifests; no version rollback, dependency change or fake completion.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, docs/planning/p15/phase-15-plan.md, ADR 0061, FL1–FL9 contract and stack README/implementation-plan. Inspect actual local HEAD, dirty/untracked files, prior PASS reports, relevant source and coherent manifests. Preserve owner work, current grant/source/OS containment and historical evidence. Use disposable fixtures; no real owner-project mutations. Never reset/stash/clean or weaken existing safety.
+This is the first real locking implementation, not the historical Explorer fix.
+
+GOAL / SCOPE
+Create one backend-owned project-scoped lock authority in the appropriate agent-core node/domain seam, with Theia backend composition ready for later consumers. Inspect existing protected .dope project state and real project/worktree identity, agent-store, Direct journal path safety and execution-workspace canonicalization. Choose storage outside agent mutation access, durable atomic revision/serialization, and a trustworthy way to distinguish a new registry from missing/corrupt established state; no silent reset. Model explicit versus inherited file/directory locks; recursive protection of existing/future children, ancestor destructive operations, source/destination checks, explicit child survival after parent unlock. Use path-component matching, canonical identity, alias/link handling and a synchronization primitive that later mutation owners can hold across effect and policy change. Reject unsafe aliases if they cannot be resolved safely, never follow untrusted paths. Only trusted developer UI/control flow may set/remove a lock; no model-callable setter. Avoid introducing a second permission system or exposing usable lock UI before all effect boundaries are wired.
+
+VERIFY: Add focused test/unit/change-lock-authority.test.ts (new) for project identity, restart persistence, independent registries, atomic/concurrent state, invalid/missing established state, exact/ancestor/descendant and sibling matching, aliases, explicit/inherited unlock, creation under locked directory, and untrusted modification rejection. Inspect actual test import/build seams; compile only changed outputs, run the focused tests. Record decisions, actual commands and results in docs/tasks/p15/qualification/P1-authority.md. Any fail-open state or ambiguous project identity blocks.
+
+MANUAL ENTRY CHECKPOINT: This is a real implementation prompt at the already-existing 0.15.1; it is not a version-only or retroactive marker. The clean unsliced p15 runner cannot start before an actual P1 PASS. Leave changes uncommitted for owner review. After actual successful implementation/verification, the owner may stage only reviewed P1 changes and create one commit with exact subject 0.15.1 and the actual final response as body (ending in the PASS receipt). Never create a marker for failure or for the prior Explorer fix. Do not manufacture a dirty-tree continuation. See stack README. No agent self-commit.
+
+EXIT / STOP
+PASS only if this responsibility and required focused checks succeed. Stop at material security/authority, correctness or evidence blockers. Leave changes uncommitted for explicit owner checkpoint review. Do not run the next prompt yourself.
+End the response with exactly one final PHASE_VERDICT line using PASS, PARTIAL, NOT GREEN or BLOCKED. No extra text after that receipt.
