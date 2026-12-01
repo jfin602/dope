@@ -44,6 +44,7 @@ import { CodexAppServer } from './codex-app-server';
 import { BackendApplicationContribution } from '@theia/core/lib/node/backend-application';
 import { CodexAuthBackend } from './codex-auth-backend';
 import { AgentStore } from '@dope/agent-core/lib/node/agent-store';
+import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 import { agentRuntimeServicePath, type AgentRuntimeClient } from '@dope/contracts/lib/agent-runtime-service';
 import { AgentRuntimeBackend } from './agent-runtime-backend';
 import { AgentExecutionRuntime } from './agent-execution-runtime';
@@ -85,6 +86,7 @@ export default new ContainerModule(bind => {
     bind(NoteStore).toSelf().inSingletonScope();
     bind(ProjectMindStore).toSelf().inSingletonScope();
     bind(AgentStore).toSelf().inSingletonScope();
+    bind(ChangeLockAuthority).toSelf().inSingletonScope();
     bind(CodexAgentExecutionAdapter).toDynamicValue(context => new CodexAgentExecutionAdapter(
         context.container.get(CodexAuthManager))).inSingletonScope();
     bind(WorkMCPObservationAuthority).toDynamicValue(context => new WorkMCPObservationAuthority(
