@@ -1,8 +1,10 @@
 /** Adapter-internal Local tool protocol. Provider-native envelopes must be translated before
  * this parser; these requests are untrusted data and confer no ExecutionGrant authority. */
+import { READ_POLICY } from '../read-policy';
+
 export type LocalToolRequest =
     | { id: string; name: 'read'; arguments: { path: string; maxBytes: number;
-        offset?: number; expectedSourceHash?: string } }
+        offset?: number; expectedSourceHash?: string; lineOffset?: number; lineLimit?: number } }
     | { id: string; name: 'list'; arguments: { path: string; maxEntries: number } }
 
 export interface LocalToolResult {
@@ -75,8 +77,17 @@ function parseRequest(value: unknown): LocalToolRequest {
     const call = object(value, ['id', 'name', 'arguments']);
     const id = identifier(call.id);
     if (call.name === 'read') {
-        const args = object(call.arguments, ['path', 'maxBytes', 'offset', 'expectedSourceHash'], ['path']);
-        const range = args.offset !== undefined || args.expectedSourceHash !== undefined;
+        const args = object(call.arguments, ['path', 'maxBytes', 'offset', 'expectedSourceHash',
+            'lineOffset', 'lineLimit'], ['path']);
+        if (args.lineOffset !== undefined && (!Number.isSafeInteger(args.lineOffset) ||
+            (args.lineOffset as number) < 1) ||
+            args.lineLimit !== undefined && (!Number.isSafeInteger(args.lineLimit) ||
+                (args.lineLimit as number) < 1) ||
+            args.lineLimit !== undefined && args.lineOffset === undefined ||
+            args.lineOffset !== undefined && args.offset !== undefined)
+            throw new Error('Invalid Local read line range');
+        const range = args.lineOffset === undefined &&
+            (args.offset !== undefined || args.expectedSourceHash !== undefined);
         if (args.offset !== undefined && (!Number.isSafeInteger(args.offset) || (args.offset as number) < 0))
             throw new Error('Invalid Local read offset');
         if (args.expectedSourceHash !== undefined &&
@@ -85,9 +96,11 @@ function parseRequest(value: unknown): LocalToolRequest {
         if ((args.offset as number | undefined ?? 0) > 0 && args.expectedSourceHash === undefined)
             throw new Error('Local read continuation requires source identity');
         return { id, name: 'read', arguments: { path: relativePath(args.path),
-            maxBytes: boundedInteger(args.maxBytes ?? (range ? 4096 : 8192),
+            maxBytes: boundedInteger(args.maxBytes ?? (range ? 4096 : READ_POLICY.textBytes),
                 range ? 4096 : LOCAL_TOOL_LIMITS.readBytes),
             ...(range ? { offset: (args.offset as number | undefined) ?? 0 } : {}),
+            ...(args.lineOffset === undefined ? {} : { lineOffset: args.lineOffset as number }),
+            ...(args.lineLimit === undefined ? {} : { lineLimit: args.lineLimit as number }),
             ...(args.expectedSourceHash === undefined ? {} : { expectedSourceHash: args.expectedSourceHash as string }) } };
     }
     if (call.name === 'list') {

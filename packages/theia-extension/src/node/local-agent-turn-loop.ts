@@ -6,6 +6,7 @@ import { parseWorkToolSelection, WORK_TOOL_CATALOG_REVISION,
 import type { LocalToolRequest, LocalToolResult } from '@dope/agent-core/lib/node/local-tool-contracts';
 import { parseLocalToolResult } from '@dope/agent-core/lib/node/local-tool-contracts';
 import { brokerLocalRead } from '@dope/agent-core/lib/node/local-tool-broker';
+import { READ_POLICY } from '@dope/agent-core/lib/read-policy';
 import { ExecutionWorkspace } from '@dope/agent-core/lib/node/execution-workspace';
 import { DirectWorkJournal } from '@dope/agent-core/lib/node/direct-work-journal';
 import { brokerIsolatedFileOperation } from '@dope/agent-core/lib/node/isolated-file-operations';
@@ -28,6 +29,8 @@ export type PiFileOperation =
     { id: string; kind: 'read'; path: string; offset?: number; limit?: number } |
     { id: string; kind: 'ls'; path?: string; limit?: number } |
     DirectFileOperation;
+
+const readSources = new WeakMap<ExecutionWorkspace, Map<string, string>>();
 
 const fileFeedback: Record<string, string> = {
     MISSING_FILE: 'MISSING_FILE: Check the path with ls, then use an existing file or write to create one.',
@@ -103,34 +106,20 @@ export async function brokerPiFileOperation(request: AgentExecutionRequest, work
             .sort().join('\n') + (result.truncated ? '\n[Listing truncated at 100 entries]' : ''));
     }
     if (input.offset !== undefined && (!Number.isSafeInteger(input.offset) || input.offset < 1) ||
-        input.limit !== undefined && (!Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > 2000))
+        input.limit !== undefined && (!Number.isSafeInteger(input.limit) || input.limit < 1))
         return denied();
-    let byteOffset = 0;
-    let sourceHash: string | undefined;
-    let contents = '';
-    let more = true;
-    while (more && byteOffset < 65536) {
-        const result = await brokerIsolatedFileOperation({ ...request, executionMode: 'isolated' }, workspace, { kind: 'read', path,
-            offset: byteOffset, maxBytes: 4096, ...(sourceHash ? { expectedSourceHash: sourceHash } : {}) }, signal);
-        if (result.status !== 'completed') return denied(result.status === 'recovery-required' ? 'failed' : result.status,
-            piFileFeedback(result.output));
-        const page = JSON.parse(result.output) as { text: string; nextOffset: number | null; sourceHash: string };
-        if (sourceHash && page.sourceHash !== sourceHash) return denied('failed', piFileFeedback('SOURCE_HASH_MISMATCH'));
-        sourceHash = page.sourceHash;
-        contents += page.text;
-        more = page.nextOffset !== null;
-        if (more && page.nextOffset! <= byteOffset) return denied('failed');
-        byteOffset = page.nextOffset ?? byteOffset;
-    }
-    const lines = contents.split('\n');
-    const start = (input.offset ?? 1) - 1;
-    if (start >= lines.length) return denied('failed', 'Line offset is beyond the bounded file scan');
-    const selected = lines.slice(start, start + (input.limit ?? 2000));
-    let output = selected.join('\n');
-    if (Buffer.byteLength(output, 'utf8') > 16384)
-        output = Buffer.from(output, 'utf8').subarray(0, 16000).toString('utf8') + '\n[Read output truncated]';
-    if (more || start + selected.length < lines.length) output += '\n[More lines available]';
-    return denied('completed', output);
+    const result = await brokerLocalRead(request, { id: input.id, name: 'read', arguments: {
+        path, maxBytes: READ_POLICY.textBytes, lineOffset: input.offset ?? 1,
+        ...(input.limit === undefined ? {} : { lineLimit: input.limit })
+    } }, signal, workspace);
+    if (result.status !== 'completed') return denied(result.status, piFileFeedback(result.output));
+    const page = JSON.parse(result.output) as { sourceHash: string };
+    let sources = readSources.get(workspace);
+    if (!sources) { sources = new Map(); readSources.set(workspace, sources); }
+    if ((input.offset ?? 1) > 1 && sources.has(path) && sources.get(path) !== page.sourceHash)
+        return denied('failed', piFileFeedback('SOURCE_HASH_MISMATCH'));
+    sources.set(path, page.sourceHash);
+    return denied('completed', result.output);
 }
 
 export async function brokerDirectFileOperation(request: AgentExecutionRequest, workspace: ExecutionWorkspace,

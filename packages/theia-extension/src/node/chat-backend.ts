@@ -13,6 +13,7 @@ import type { AIRoleHardConstraints, RoutingProvenance } from '@dope/ai';
 import { ModelConnectionsRegistry } from './model-connections';
 import { ChatContextComposer } from './chat-context-composer';
 import { ChatProjectGrounder, type GroundingResult } from './chat-project-grounder';
+import { effectiveReadLimit, READ_POLICY } from '@dope/agent-core/lib/read-policy';
 import { canonicalPiListPath, projectPathForPiFile } from './pi-work-execution';
 import { runChatInvestigationCommand } from './chat-command-broker';
 import { AIRoleRoutingService, RoleRoutingFailure, exactRoutingProvenance, type RoutedConversationEvent } from './ai-role-routing';
@@ -2458,6 +2459,7 @@ export class ChatBackend implements ChatService {
         let toolBytes = 0;
         const documentationPages: DocumentationReadPage[] = [];
         const documentationHashes = new Map<string, string>();
+        const readHashes = new Map<string, string>();
         const protectedProposal = retryIndex < 0 && (docsReview || promptStage?.stage === 'prompt-write' ||
             !!directContinuation);
         const directReadRefs = () => {
@@ -3032,7 +3034,7 @@ export class ChatBackend implements ChatService {
                     return 'INVALID_ARGUMENTS: Use this tool schema and an eligible project-relative path.';
                 }
                 const rangeMeta = { offset: record.offset as number | undefined,
-                    pageSize: 4096, sourceHashSupplied: false };
+                    pageSize: READ_POLICY.textBytes, sourceHashSupplied: false };
                 let grounderInvoked = false;
                 try {
                     if (rangeRead || name === 'ls') {
@@ -3041,18 +3043,22 @@ export class ChatBackend implements ChatService {
                             canonicalPiListPath(path || '.', { root });
                     }
                     if (rangeRead) {
-                        const lineOffset = record.offset ?? 1, limit = record.limit ?? 2000;
+                        const lineOffset = record.offset ?? 1;
+                        let limit: number;
+                        try { limit = effectiveReadLimit(record.limit); }
+                        catch { limit = 0; }
                         if (!Number.isSafeInteger(lineOffset) || (lineOffset as number) < 1 ||
-                            !Number.isSafeInteger(limit) || (limit as number) < 1 || (limit as number) > 2000) {
+                            limit < 1) {
                             toolEvents.push({ name: toolName, status: 'failed', truncated: false,
                                 code: 'INVALID_OFFSET', stage: 'argument-validation', brokerExecuted: false });
-                            return 'INVALID_OFFSET: offset is a 1-indexed line; limit is 1–2000 lines.';
+                            return 'INVALID_OFFSET: offset is a 1-indexed line; limit must be a positive integer.';
                         }
                         const expectedPage = protectedAssessment ?
                             (await assessmentController!.status()).required.find(item =>
                                 item.path === record.path) : undefined;
                         const expectedHash = expectedPage?.coveredBytes ? expectedPage.expectedSourceHash :
-                            docsReview ? documentationHashes.get(record.path as string) : undefined;
+                            docsReview ? documentationHashes.get(record.path as string) :
+                                (lineOffset as number) > 1 ? readHashes.get(record.path as string) : undefined;
                         grounderInvoked = true;
                         const page = await this.grounder!.readFileLines(root, record.path as string,
                             lineOffset as number, limit as number, expectedHash);
@@ -3067,11 +3073,13 @@ export class ChatBackend implements ChatService {
                             return 'INVALID_OFFSET: Continue from the nextLine in the last verified read.';
                         }
                         const payload = JSON.stringify({ path: page.path, lineOffset: page.lineOffset,
+                            effectiveLimit: page.effectiveLimit, linesReturned: page.linesReturned,
                             nextLine: page.nextLine, startByte: page.offset, endByte: page.endOffset,
                             fileBytes: page.fileBytes, text: page.text, truncated: page.truncated,
                             sourceHash: page.sourceHash });
-                        if (Buffer.byteLength(payload, 'utf8') > 8000)
+                        if (Buffer.byteLength(payload, 'utf8') > 16000)
                             throw new Error('Project discovery output limit reached');
+                        readHashes.set(page.path, page.sourceHash);
                         if (docsReview) {
                             documentationHashes.set(page.path, page.sourceHash);
                             documentationPages.push(page);

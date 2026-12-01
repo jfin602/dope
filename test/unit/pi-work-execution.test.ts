@@ -12,6 +12,7 @@ import { makeWorkToolSelection, workToolRegistration, WORK_PI_VERSION,
 import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution-workspace.js';
 import { DirectWorkJournal } from '../../packages/agent-core/lib/node/direct-work-journal.js';
 import { PiWorkExecutionAdapter, canonicalPiListPath, parsePiFindOperation, piFileArgumentDetail, projectPathForPiFile } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
+import { brokerPiFileOperation } from '../../packages/theia-extension/lib/node/local-agent-turn-loop.js';
 import { dispatch } from '../../packages/pi-runtime/worker.mjs';
 
 const execute = promisify(execFile);
@@ -843,6 +844,10 @@ test('Pi Work native read ranges return candidate content and retain emitted rea
         const later = await brokerCall(tool, { id: 3, name: 'read', arguments: {
             path: 'CANDIDATE.txt', offset: 501, limit: 2 } });
         observed.push(later);
+        observed.push(await brokerCall(tool, { id: 4, name: 'read', arguments: {
+            path: 'CANDIDATE.txt', offset: 1000 } }));
+        observed.push(await brokerCall(tool, { id: 5, name: 'read', arguments: {
+            path: 'CANDIDATE.txt', offset: 1100, limit: 999 } }));
         stream({ type: 'work', sequence: 3, kind: 'reasoning_omitted' });
         return { modelId: 'fixture-model', text: 'Candidate read complete' };
     }, dispose() {} };
@@ -851,7 +856,8 @@ test('Pi Work native read ranges return candidate content and retain emitted rea
         await execute('git', ['clone', '--no-local', '--quiet', '--', resolve('.'), project]);
         workspace = await ExecutionWorkspace.create(project);
         await writeFile(join(workspace.root, 'AGENTS.md'), 'Use the approved Work tools and keep changes in the candidate.\n');
-        await writeFile(join(workspace.root, 'CANDIDATE.txt'), `${'safe candidate line\n'.repeat(650)}TAIL-9247\n`);
+        await writeFile(join(workspace.root, 'CANDIDATE.txt'),
+            `${'safe candidate line\n'.repeat(999)}debug candidate line\n${'safe candidate line\n'.repeat(1000)}TAIL-9247\n`);
         const original = await readFile(join(workspace.root, 'CANDIDATE.txt'));
         const grant = selectedGrant(project, 'grant-recovery', 'task-recovery', 'fixture-model');
         const events: any[] = [];
@@ -866,6 +872,13 @@ test('Pi Work native read ranges return candidate content and retain emitted rea
         assert.equal(observed[1].status, 'completed');
         assert.equal(observed[2].status, 'completed');
         assert.match(observed[2].output, /safe candidate line/);
+        const bounded = JSON.parse(observed[3].output);
+        assert.equal(observed[3].status, 'completed');
+        assert.deepEqual([bounded.lineOffset, bounded.effectiveLimit, bounded.linesReturned,
+            bounded.nextLine, bounded.truncated], [1000, 50, 50, 1050, true]);
+        assert.match(bounded.text, /debug candidate line/);
+        const capped = JSON.parse(observed[4].output);
+        assert.deepEqual([capped.effectiveLimit, capped.linesReturned, capped.nextLine], [200, 200, 1300]);
         assert.ok(events.some(event => event.kind === 'reasoning'));
         assert.match(JSON.stringify(events.filter(event => event.kind === 'reasoning')), /hiddenvalue|password=/);
         assert.ok(events.some(event => event.kind === 'work-observation' && event.toolId === 'pi-1' &&
@@ -879,6 +892,37 @@ test('Pi Work native read ranges return candidate content and retain emitted rea
         assert.deepEqual(await readFile(join(workspace.root, 'CANDIDATE.txt')), original);
         adapter.dispose();
     } finally { await workspace?.dispose(); await rm(parent, { recursive: true, force: true }); }
+});
+
+test('Pi Work read continuation rejects a changed source', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'dope-pi-read-source-'));
+    let workspace: ExecutionWorkspace | undefined;
+    try {
+        await writeFile(join(project, 'source.md'), 'basis\n');
+        await execute('git', ['init', '-q', project]);
+        await execute('git', ['-C', project, 'add', 'source.md']);
+        await execute('git', ['-C', project, '-c', 'user.name=Fixture',
+            '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'basis']);
+        workspace = await ExecutionWorkspace.create(project);
+        await writeFile(join(workspace.root, 'source.md'), 'one\ntwo\nthree\n');
+        const grant = selectedGrant(project, 'read-source-grant', 'read-source-task', 'model', ['read']);
+        const request = { projectRoot: project, executionRoot: workspace.root, grant,
+            taskId: 'read-source-task', connectionId: 'local', registrationId: 'local',
+            modelId: 'model', prompt: '', onEvent() {} };
+        const first = await brokerPiFileOperation(request, workspace, undefined,
+            { id: 'first', kind: 'read', path: 'source.md', limit: 1 }, new AbortController().signal);
+        assert.equal(first.status, 'completed');
+        assert.equal(JSON.parse(first.output).nextLine, 2);
+        await writeFile(join(workspace.root, 'source.md'), 'one\nchanged debug\nthree\n');
+        const stale = await brokerPiFileOperation(request, workspace, undefined,
+            { id: 'later', kind: 'read', path: 'source.md', offset: 2 }, new AbortController().signal);
+        assert.equal(stale.status, 'failed');
+        assert.match(stale.output, /^STALE_SOURCE:/);
+        const fresh = await brokerPiFileOperation(request, workspace, undefined,
+            { id: 'fresh', kind: 'read', path: 'source.md' }, new AbortController().signal);
+        assert.equal(fresh.status, 'completed');
+        assert.match(JSON.parse(fresh.output).text, /changed debug/);
+    } finally { await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
 });
 
 test('Pi Work native list handles missing and file targets before a directory retry', async () => {

@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
 import { workToolRegistration } from '../work-tool-selection';
+import { effectiveReadLimit, READ_POLICY } from '../read-policy';
 
 export const privatePart = (part: string): boolean => {
     const p = part.toLowerCase();
@@ -27,7 +28,7 @@ export const privatePart = (part: string): boolean => {
 /** Fixed code runs in P2's isolated /work mount. Path components are opened relative to
  * directory descriptors with O_NOFOLLOW, so a rename or symlink cannot redirect a read. */
 const READ_SCRIPT = `import os,sys,json,base64,stat,hashlib,re
-name,path,limit,offset=sys.argv[1:]
+name,path,limit,offset,line_offset,line_limit=sys.argv[1:]
 limit=int(limit)
 def private(part):
  p=part.lower()
@@ -53,6 +54,28 @@ try:
   if (before.st_dev,before.st_ino,before.st_size,before.st_mtime_ns)!=(after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns) or len(data)!=before.st_size: denied()
   text=data.decode('utf-8')
   if re.search(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|AKIA[A-Z0-9]{16})\\b|\\b(?:access[_-]?token|api[_-]?key|password|secret|token|authorization)\\s*[:=]\\s*\\S+|\\bBearer\\s+\\S+|<think\\b|(?:^|[\\s"\\x27(])(?:/[A-Za-z0-9._~-]+/[^\\s"\\x27)]+|[A-Za-z]:\\\\Users\\\\[^\\s"\\x27)]+)',text,re.I): denied()
+  if int(line_offset):
+   line=1
+   start=0
+   while line<int(line_offset):
+    newline=data.find(b'\\n',start)
+    if newline<0 or newline+1>=len(data):
+     print(json.dumps({'status':'invalid-line'})); sys.exit(0)
+    start=newline+1
+    line+=1
+   end=start
+   returned=0
+   while returned<int(line_limit) and end<len(data):
+    newline=data.find(b'\\n',end)
+    next_end=newline+1 if newline>=0 else len(data)
+    if next_end-start>limit:
+     if returned==0:
+      print(json.dumps({'status':'output-budget'})); sys.exit(0)
+     break
+    end=next_end
+    returned+=1
+   more=end<len(data)
+   print(json.dumps({'status':'completed','data':base64.b64encode(data[start:end]).decode('ascii'),'truncated':more,'fileBytes':len(data),'startOffset':start,'endOffset':end,'digest':hashlib.sha256(data).hexdigest(),'lineOffset':int(line_offset),'linesReturned':returned,'nextLine':int(line_offset)+returned if more else None,'effectiveLimit':int(line_limit)})); sys.exit(0)
   start=int(offset)
   if start<0 or start>len(data):
    print(json.dumps({'status':'invalid-range','fileBytes':len(data),'digest':hashlib.sha256(data).hexdigest()})); sys.exit(0)
@@ -127,14 +150,20 @@ export async function brokerLocalRead(request: AgentExecutionRequest, untrusted:
         await workspace.assertActiveBasis(request.projectRoot, request.executionRoot);
         if (signal?.aborted) return result(call, 'cancelled');
     } catch { return result(call, 'denied'); }
-    const limit = call.name === 'read' ? call.arguments.maxBytes : call.arguments.maxEntries;
+    const lineOffset = call.name === 'read' ? call.arguments.lineOffset : undefined;
+    const lineLimit = call.name === 'read' ? call.arguments.lineLimit : undefined;
+    const lineMode = lineOffset !== undefined;
+    const limit = call.name === 'read' ? lineMode ? Math.min(call.arguments.maxBytes, READ_POLICY.textBytes) :
+        call.arguments.maxBytes : call.arguments.maxEntries;
     const ranged = call.name === 'read';
     try {
         const candidateHash = ranged ? await workspace!.fingerprint() : undefined;
         const sandbox = await launchLocalSandboxedTool({ workspaceRoot: request.executionRoot,
             requireGitControl: workspace!.requiresGitControl },
             ['/usr/bin/python3', '-c', READ_SCRIPT, call.name, call.arguments.path, String(limit),
-                call.name === 'read' ? String(call.arguments.offset ?? 0) : '0'], 5000, signal);
+                call.name === 'read' ? String(call.arguments.offset ?? 0) : '0',
+                lineMode ? String(lineOffset) : '0',
+                lineMode ? String(effectiveReadLimit(lineLimit)) : '0'], 5000, signal);
         if (signal?.aborted) return result(call, 'cancelled');
         if (sandbox.exitCode !== 0) return result(call, 'failed');
         const response: unknown = JSON.parse(sandbox.stdout);
@@ -143,6 +172,10 @@ export async function brokerLocalRead(request: AgentExecutionRequest, untrusted:
         if (wire.status === 'missing') return result(call, 'failed',
             call.name === 'list' ? 'MISSING_DIRECTORY' : 'MISSING_FILE');
         if (wire.status === 'denied') return result(call, 'denied');
+        if (lineMode && wire.status === 'output-budget')
+            return result(call, 'failed', 'OUTPUT_BUDGET: A complete line exceeds the 8 KiB read payload ceiling.');
+        if (lineMode && wire.status === 'invalid-line')
+            return result(call, 'failed', 'INVALID_OFFSET: Use a 1-indexed line within the file.');
         if (wire.status === 'not-directory' && call.name === 'list')
             return result(call, 'failed', 'NOT_A_DIRECTORY: Use a directory for list or a file for read.');
         if (wire.status === 'invalid-range' && call.name === 'read' && ranged) {
@@ -162,10 +195,17 @@ export async function brokerLocalRead(request: AgentExecutionRequest, untrusted:
             if (typeof wire.data !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(wire.data))
                 return result(call, 'failed');
             const bytes = Buffer.from(wire.data, 'base64');
-            if (bytes.length > call.arguments.maxBytes) return result(call, 'failed');
+            if (bytes.length > limit) return result(call, 'failed');
             if (!Number.isSafeInteger(wire.fileBytes) || !Number.isSafeInteger(wire.endOffset) ||
                 typeof wire.digest !== 'string' || !/^[a-f0-9]{64}$/u.test(wire.digest) ||
-                wire.endOffset !== (call.arguments.offset ?? 0) + bytes.length ||
+                wire.endOffset !== (lineMode ? wire.startOffset as number : call.arguments.offset ?? 0) + bytes.length ||
+                lineMode && (!Number.isSafeInteger(wire.startOffset) || !Number.isSafeInteger(wire.lineOffset) ||
+                    !Number.isSafeInteger(wire.linesReturned) || !Number.isSafeInteger(wire.effectiveLimit) ||
+                    wire.lineOffset !== call.arguments.lineOffset ||
+                    wire.effectiveLimit !== effectiveReadLimit(lineLimit) ||
+                    (wire.linesReturned as number) < 0 ||
+                    (wire.linesReturned as number) > (wire.effectiveLimit as number) ||
+                    wire.nextLine !== null && wire.nextLine !== (wire.lineOffset as number) + (wire.linesReturned as number)) ||
                 (wire.fileBytes as number) < (wire.endOffset as number)) return result(call, 'failed');
             const sourceHash = createHash('sha256').update(JSON.stringify([
                 workspace!.id, workspace!.projectRoot, workspace!.root, call.arguments.path,
@@ -173,8 +213,11 @@ export async function brokerLocalRead(request: AgentExecutionRequest, untrusted:
             if (await workspace!.fingerprint() !== candidateHash) return result(call, 'denied');
             if (call.arguments.expectedSourceHash && call.arguments.expectedSourceHash !== sourceHash)
                 return result(call, 'denied', 'SOURCE_HASH_MISMATCH: The supplied file source identity is not current. Start at offset 0 without expectedSourceHash to obtain a new one.');
-            output = JSON.stringify({ path: call.arguments.path, offset: call.arguments.offset ?? 0,
+            output = JSON.stringify({ path: call.arguments.path,
+                offset: lineMode ? wire.startOffset : call.arguments.offset ?? 0,
                 endOffset: wire.endOffset, nextOffset: wire.truncated ? wire.endOffset : null,
+                ...(lineMode ? { lineOffset: wire.lineOffset, effectiveLimit: wire.effectiveLimit,
+                    linesReturned: wire.linesReturned, nextLine: wire.nextLine } : {}),
                 fileBytes: wire.fileBytes, text: bytes.toString('utf8'),
                 truncated: wire.truncated, sourceHash, contentHash: wire.digest });
         } else {
@@ -184,13 +227,15 @@ export async function brokerLocalRead(request: AgentExecutionRequest, untrusted:
             output = JSON.stringify(wire.entries);
         }
         const bytes = Buffer.from(output, 'utf8');
-        const capped = bytes.length > LOCAL_TOOL_LIMITS.resultBytes;
+        const capped = bytes.length > (lineMode ? 16000 : LOCAL_TOOL_LIMITS.resultBytes);
         if (capped && call.name === 'list') {
             const entries = JSON.parse(output) as unknown[];
             while (entries.length && Buffer.byteLength(JSON.stringify(entries), 'utf8') > LOCAL_TOOL_LIMITS.resultBytes)
                 entries.pop();
             output = JSON.stringify(entries);
-        } else if (capped) output = bytes.subarray(0, LOCAL_TOOL_LIMITS.resultBytes - 4).toString('utf8');
+        } else if (capped && lineMode) return result(call, 'failed',
+            'OUTPUT_BUDGET: A complete line cannot fit the bounded result.');
+        else if (capped) output = bytes.subarray(0, LOCAL_TOOL_LIMITS.resultBytes - 4).toString('utf8');
         return result(call, 'completed', output, wire.truncated || capped);
     } catch { return result(call, signal?.aborted ? 'cancelled' : 'denied'); }
 }

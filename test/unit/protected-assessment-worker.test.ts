@@ -209,8 +209,15 @@ test('Pi line pages retain exact byte coverage and fail closed on changed or ove
         await writeFile(join(root, path), 'é\nsecond\nchanged\n');
         await assert.rejects(grounder.readFileLines(root, path, 3, 2, first.sourceHash),
             /Stale file continuation/u);
-        await writeFile(join(root, path), 'x'.repeat(5000));
+        await writeFile(join(root, path), 'x'.repeat(8193));
         await assert.rejects(grounder.readFileLines(root, path), /Line exceeds bounded Chat output/u);
+        await writeFile(join(root, path), 'page\n'.repeat(2000));
+        const defaultPage = await grounder.readFileLines(root, path);
+        assert.equal(defaultPage.nextLine, 51);
+        assert.equal(defaultPage.text, 'page\n'.repeat(50));
+        const cappedPage = await grounder.readFileLines(root, path, 1000, 999);
+        assert.equal(cappedPage.nextLine, 1200);
+        assert.equal(cappedPage.text, 'page\n'.repeat(200));
         await assert.rejects(grounder.readFileLines(root, '.dope/private'), /Unsafe project-relative path/u);
     } finally { await rm(root, { recursive: true, force: true }); }
 });

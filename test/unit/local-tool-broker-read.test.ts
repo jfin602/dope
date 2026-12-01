@@ -170,3 +170,71 @@ test('broker reads only candidate files under the fixed grant and isolated Linux
         assert.equal((await run('read', 'src/main.ts')).status, 'denied');
     } finally { await workspace?.dispose(); await rm(parent, { recursive: true, force: true }); }
 });
+
+test('broker enforces complete 50-line pages, a 200-line cap, and an 8 KiB text ceiling', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'dope-line-pages-'));
+    let workspace: ExecutionWorkspace | undefined;
+    try {
+        await writeFile(join(project, 'basis.txt'), 'basis\n');
+        await execute('git', ['init', '-q', project]);
+        await execute('git', ['-C', project, 'add', 'basis.txt']);
+        await execute('git', ['-C', project, '-c', 'user.name=Fixture',
+            '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'basis']);
+        workspace = await ExecutionWorkspace.create(project);
+        const lines = Array.from({ length: 2000 }, (_, index) => `line-${index + 1}\n`);
+        await writeFile(join(workspace.root, 'reference.md'), lines.join(''));
+        await writeFile(join(workspace.root, 'wide.md'), `${'é'.repeat(100)}\n`.repeat(60));
+        await writeFile(join(workspace.root, 'oversized.md'), 'é'.repeat(4097));
+        const grant = createDefaultExecutionGrant({ id: 'line-grant', revision: 0,
+            taskId: 'line-task', acceptedAt: new Date().toISOString() });
+        const request = { projectRoot: project, executionRoot: workspace.root, grant,
+            taskId: 'line-task', connectionId: 'local', registrationId: 'local',
+            modelId: 'model', prompt: '', onEvent() {} };
+        const read = (path: string, lineOffset = 1, lineLimit?: number) =>
+            brokerLocalRead(request, { id: 'line-read', name: 'read', arguments: {
+                path, maxBytes: 8192, lineOffset,
+                ...(lineLimit === undefined ? {} : { lineLimit }) } }, undefined, workspace);
+        const first = JSON.parse((await read('reference.md')).output);
+        assert.deepEqual([first.lineOffset, first.effectiveLimit, first.linesReturned,
+            first.nextLine, first.text], [1, 50, 50, 51, lines.slice(0, 50).join('')]);
+        const offsetOnly = JSON.parse((await read('reference.md', 1000)).output);
+        assert.deepEqual([offsetOnly.lineOffset, offsetOnly.effectiveLimit,
+            offsetOnly.linesReturned, offsetOnly.nextLine], [1000, 50, 50, 1050]);
+        assert.equal(offsetOnly.text, lines.slice(999, 1049).join(''));
+        const smaller = JSON.parse((await read('reference.md', 1, 3)).output);
+        assert.deepEqual([smaller.linesReturned, smaller.nextLine], [3, 4]);
+        const capped = JSON.parse((await read('reference.md', 1, 999)).output);
+        assert.deepEqual([capped.effectiveLimit, capped.linesReturned, capped.nextLine], [200, 200, 201]);
+        let next = 1;
+        let reconstructed = '';
+        while (next) {
+            const page = JSON.parse((await read('reference.md', next)).output);
+            reconstructed += page.text;
+            next = page.nextLine ?? 0;
+            if (!next) assert.equal(page.truncated, false);
+        }
+        assert.equal(reconstructed, lines.join(''));
+        const wide = JSON.parse((await read('wide.md')).output);
+        assert.ok(Buffer.byteLength(wide.text, 'utf8') <= 8192);
+        assert.ok(wide.linesReturned < 50);
+        assert.equal(wide.nextLine, wide.linesReturned + 1);
+        const tooWide = await read('oversized.md');
+        assert.equal(tooWide.status, 'failed');
+        assert.match(tooWide.output, /^OUTPUT_BUDGET:/);
+        for (const invalid of [0, -1, 1.5, NaN, Infinity, '5']) {
+            const reply = await read('reference.md', 1, invalid as number);
+            assert.equal(reply.status, 'denied', String(invalid));
+        }
+        const stale = await brokerLocalRead(request, { id: 'stale-line', name: 'read',
+            arguments: { path: 'reference.md', maxBytes: 8192, lineOffset: 51,
+                expectedSourceHash: first.sourceHash } }, undefined, workspace);
+        assert.equal(stale.status, 'completed');
+        await writeFile(join(workspace.root, 'reference.md'), lines.join('') + 'changed\n');
+        const changed = await brokerLocalRead(request, { id: 'changed-line', name: 'read',
+            arguments: { path: 'reference.md', maxBytes: 8192, lineOffset: 101,
+                expectedSourceHash: first.sourceHash } }, undefined, workspace);
+        assert.equal(changed.status, 'denied');
+        assert.match(changed.output, /^SOURCE_HASH_MISMATCH:/);
+        assert.equal((await read('.git/config')).status, 'denied');
+    } finally { await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
+});

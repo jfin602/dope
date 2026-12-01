@@ -307,7 +307,7 @@ function checkedPiWorkArgs(name, params) {
   if (params.path !== undefined && (typeof params.path !== 'string' || !params.path ||
       Buffer.byteLength(params.path, 'utf8') > 512)) throw new Error('Invalid Pi Work path');
   if (name === 'read' && (params.offset !== undefined && (!Number.isSafeInteger(params.offset) || params.offset < 1) ||
-      params.limit !== undefined && (!Number.isSafeInteger(params.limit) || params.limit < 1 || params.limit > 2000)))
+      params.limit !== undefined && (!Number.isSafeInteger(params.limit) || params.limit < 1)))
     throw new Error('Invalid Pi Work read range');
   if (name === 'ls' && params.limit !== undefined && (!Number.isSafeInteger(params.limit) ||
       params.limit < 1 || params.limit > 100)) throw new Error('Invalid Pi Work list limit');
@@ -490,7 +490,7 @@ function chatTools() {
     name, label: name, description: name === 'investigate_command' ?
       'Run an eligible read-only project investigation command in an isolated Linux sandbox. The project owner may need to approve it. Never claim execution without a tool result.' :
       name === 'ls' ? 'List a bounded project directory. Use path "." for the root. Omitted entries are stated; listings do not prove file contents.' :
-      name === 'read' ? 'Read complete project source lines. offset is a 1-indexed line and limit counts lines. If nextLine is returned, call read with that line as offset. Dope records exact verified byte coverage; an oversized line fails without coverage.' :
+      name === 'read' ? 'Read a bounded page of project source lines. offset is a 1-indexed line and limit counts lines. If nextLine is returned, call read with that line as offset. Dope records exact verified byte coverage; an oversized line fails without coverage.' :
       name === 'search_paths' ? 'Search eligible project paths by name. Continue a partial result with nextOffset and expectedResultHash; narrow an omitted search. Search results do not prove file contents.' :
       name === 'roadmap_read' ? 'Read current typed Roadmap entities and establish this turn\'s trusted staging basis. Omit ids to discover entities; Phase entries include gateIds so you can read their Gates by ID. Results contain up to 20 entries; when nextOffset is not null, pass it as offset in another roadmap_read until all relevant entities are found. Read before staging; Dope retains source and revision preconditions.' :
       name === 'roadmap_phase' ? 'Submit the next Phase with nested Gates and observable Criteria. Wait for the checked noncanonical stage receipt before continuing. This tool cannot apply a Roadmap.' :
@@ -676,7 +676,7 @@ function workTools() {
           args && typeof args === 'object' && !Array.isArray(args) &&
           Object.hasOwn(args, 'path') && args.path === null ? { ...args, path: '' } : args } : {}),
         description: name === 'read' ?
-          'Read text file contents through Dope. Use offset/limit for line ranges. A call scans at most 64KB and returns at most 16KB.' :
+          'Read text file contents through Dope. offset is a 1-indexed line; omitted limit reads 50 lines, requests above 200 are capped, and text is bounded to 8 KiB. Continue with nextLine.' :
           name === 'ls' ? 'List directory contents through Dope. Returns sorted entries with / for directories. Includes permitted dotfiles. At most 100 entries.' :
           name === 'find' ? definition.description :
           `${definition.description} Dope checks and records the whole operation.`,

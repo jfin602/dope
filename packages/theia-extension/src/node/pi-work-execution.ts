@@ -112,7 +112,7 @@ function parsePiFileOperation(id: number, name: string, value: unknown,
     if (name === 'read' || name === 'ls') {
         for (const field of ['offset', 'limit']) if (args[field] !== undefined &&
             (!Number.isSafeInteger(args[field]) || (args[field] as number) < 1 ||
-                field === 'limit' && (args[field] as number) > (name === 'ls' ? 100 : 2000)))
+                field === 'limit' && name === 'ls' && (args[field] as number) > 100))
             throw new Error('Invalid Pi file range');
         return name === 'read' ? { id: `pi-${id}`, kind: 'read', path,
             ...(args.offset === undefined ? {} : { offset: args.offset as number }),
@@ -574,7 +574,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                             response.output.startsWith('RECONCILE_CANDIDATE');
                         const recoverable = /^(?:MISSING_FILE|EXISTING_TARGET|EDIT_MATCH_CONFLICT|STALE_SOURCE|SOURCE_CONFLICT):/u
                             .exec(response.output)?.[0].slice(0, -1);
-                        modelOutput = safe(response.output, 16384, true);
+                        modelOutput = operation.kind === 'read' && response.status === 'completed' ?
+                            response.output : safe(response.output, 16384, true);
                         observe(response.status === 'completed' ? 'completed' : recoverable ? 'recoverable' :
                             response.status === 'denied' ? 'denied' : response.status === 'cancelled' ? 'cancelled' : 'failed', {
                             stage, code: uncertain ? 'FILE_EFFECT_REVIEW_REQUIRED' : recoverable,

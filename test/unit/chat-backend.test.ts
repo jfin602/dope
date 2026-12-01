@@ -605,8 +605,14 @@ test('Chat broker line pages preserve exact late source and report bounded listi
     async *generate(_selection: unknown, request: { projectTools?: { execute(name: string, args: unknown): Promise<string> } }) {
         const first = JSON.parse(await request.projectTools!.execute('read', { path: 'guide.md' }));
         assert.equal(first.lineOffset, 1);
-        assert.ok(first.nextLine > 1);
+        assert.deepEqual([first.effectiveLimit, first.linesReturned, first.nextLine], [50, 50, 51]);
         assert.equal(first.startByte, 0);
+        const short = JSON.parse(await request.projectTools!.execute('read',
+            { path: 'guide.md', limit: 3 }));
+        assert.deepEqual([short.effectiveLimit, short.linesReturned, short.nextLine], [3, 3, 4]);
+        const capped = JSON.parse(await request.projectTools!.execute('read',
+            { path: 'guide.md', limit: 999 }));
+        assert.equal(capped.effectiveLimit, 200);
         const duplicate = JSON.parse(await request.projectTools!.execute('read', { path: 'guide.md' }));
         assert.equal(duplicate.sourceHash, first.sourceHash);
         let text = first.text, nextLine = first.nextLine, last = first;

@@ -7,6 +7,7 @@ import { queryStaticFlow } from '@dope/software-map';
 import { readArchitecture } from '@dope/code-analysis/lib/node/architecture-file';
 import { readInitialization } from '@dope/code-analysis/lib/node/smap-initialization-file';
 import { SoftwareMapIndex } from '@dope/code-analysis/lib/node/software-map-index';
+import { effectiveReadLimit, READ_POLICY } from '@dope/agent-core/lib/read-policy';
 
 /** Limits apply to each primitive. Search counts examined entries, including skipped entries. */
 export const GROUNDING_LIMITS = { entries: 60, visited: 2000, depth: 6, results: 24,
@@ -24,7 +25,9 @@ export interface GroundingBlock { text: string; ref: ChatContextRef }
 export interface GroundingResult { blocks: GroundingBlock[]; diagnostics: GroundingDiagnostic[] }
 export interface FileRangeResult { path: string; offset: number; endOffset: number; nextOffset: number | null;
     fileBytes: number; text: string; truncated: boolean; sourceHash: string; fullHash: string }
-export interface FileLinesResult extends FileRangeResult { lineOffset: number; nextLine: number | null }
+export interface FileLinesResult extends FileRangeResult {
+    lineOffset: number; effectiveLimit: number; linesReturned: number; nextLine: number | null
+}
 export type InvestigationQuery = { kind: 'paths' | 'text'; query: string } |
     { kind: 'read' | 'directory'; path: string } | { kind: 'architecture' | 'physical-map'; query: string };
 export interface InvestigationRequest { queries: InvestigationQuery[]; projectId?: string; signal?: AbortSignal }
@@ -146,7 +149,7 @@ export class ChatProjectGrounder {
         expectedSourceHash?: string): Promise<FileRangeResult> {
         safePath(path);
         if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(maxBytes) ||
-            maxBytes < 1 || maxBytes > 4096 ||
+            maxBytes < 1 || maxBytes > READ_POLICY.textBytes ||
             (expectedSourceHash !== undefined && !/^[a-f0-9]{64}$/u.test(expectedSourceHash)) ||
             (offset > 0 && !expectedSourceHash))
             throw new Error('Invalid file range');
@@ -196,7 +199,7 @@ export class ChatProjectGrounder {
             // JSON escaping can expand the payload. Never return an envelope that will be clipped.
             while (Buffer.byteLength(JSON.stringify({ path, offset, endOffset: offset + length,
                 nextOffset: offset + length < opened.size ? offset + length : null,
-                fileBytes: opened.size, text, truncated: offset + length < opened.size, sourceHash }), 'utf8') > 8000) {
+                fileBytes: opened.size, text, truncated: offset + length < opened.size, sourceHash }), 'utf8') > 16000) {
                 length = Math.floor(length / 2);
                 while (length && (data[length] & 0xc0) === 0x80) length--;
                 if (!length) throw new Error('File page cannot fit output budget');
@@ -214,11 +217,11 @@ export class ChatProjectGrounder {
         } finally { await handle.close(); }
     }
     /** Pi addresses lines; source evidence still records the exact bytes returned. */
-    async readFileLines(root: string, path: string, lineOffset = 1, limit = 2000,
+    async readFileLines(root: string, path: string, lineOffset = 1, limit: number = READ_POLICY.defaultLines,
         expectedSourceHash?: string): Promise<FileLinesResult> {
-        if (!Number.isSafeInteger(lineOffset) || lineOffset < 1 ||
-            !Number.isSafeInteger(limit) || limit < 1 || limit > 2000)
+        if (!Number.isSafeInteger(lineOffset) || lineOffset < 1)
             throw new Error('Invalid line range');
+        limit = effectiveReadLimit(limit);
         const canonical = await this.root(root);
         const actual = await this.target(canonical, path);
         const handle = await open(actual, constants.O_RDONLY | constants.O_NOFOLLOW);
@@ -262,16 +265,17 @@ export class ChatProjectGrounder {
         if (expectedSourceHash && sourceHash !== expectedSourceHash) throw new Error('Stale file continuation');
         if (totalLines && lineOffset > totalLines) throw new Error('Invalid line range');
         // A complete line is the smallest truthful Pi unit. Never credit a clipped line.
-        if (ranges[0] && ranges[0].end - ranges[0].start > 4096)
+        if (ranges[0] && ranges[0].end - ranges[0].start > READ_POLICY.textBytes)
             throw new Error('Line exceeds bounded Chat output');
-        const firstOver = ranges.findIndex(range => range.end - ranges[0].start > 4096);
+        const firstOver = ranges.findIndex(range => range.end - ranges[0].start > READ_POLICY.textBytes);
         if (firstOver >= 0) ranges = ranges.slice(0, Math.max(1, firstOver));
         const start = ranges[0]?.start ?? 0;
         const end = ranges.at(-1)?.end ?? 0;
         const page = await this.readFileRange(root, path, start, Math.max(1, end - start), sourceHash);
         if (page.endOffset !== end) throw new Error('Line exceeds bounded Chat output');
         const lastLine = lineOffset + ranges.length - 1;
-        return { ...page, lineOffset, nextLine: lastLine < totalLines ? lastLine + 1 : null,
+        return { ...page, lineOffset, effectiveLimit: limit, linesReturned: ranges.length,
+            nextLine: lastLine < totalLines ? lastLine + 1 : null,
             truncated: lastLine < totalLines };
     }
     async listDirectory(root: string, path = '', limit: number = GROUNDING_LIMITS.entries): Promise<GroundingResult> {
