@@ -28,7 +28,7 @@ Actual paths beyond inspected seams are deliberately not asserted; implementer d
 5. Evidence: early security negatives mandatory; P7 cross-boundary integration, P8 real browser/model/restart and final aggregate.
 6. Deduplication: inspected root check invokes typecheck, test, browser and Electron builds; test:product already invokes build:extension. Avoid rerunning constituent commands after same-candidate aggregate; P7 adds applicable new tests to explicit aggregate; P8 run check once and only genuinely missing checks.
 7. Model economy: GPT-6 Sol Medium P5, High for authority, persistence, real containment, native save cross-boundary and qualification. No XHigh.
-8. Traceability: P1–P8 contiguous, one final closeout, version 0.15.1–0.15.8; manual actual P1 checkpoint required by unsliced grammar, P8 Browser required yes. No automatic closeout. Prior phase evidence unchanged.
+8. Traceability: P1–P8 contiguous, one final closeout, targets 0.15.2–0.15.9 from explicit P1 entry 0.15.1; P1–P7 runner-managed, P8 Browser required yes. No automatic closeout. Prior phase evidence unchanged.
 9. UI: ADR 0016/0037 existing semantic theme, right-aligned icons, keyboard/narrow, explicit/inherited distinction, actual error/blocked recovery; no local hardcoded palette. P5/P6 focused checks, P8 visual.
 10. Usability: developer can manually lock/unlock without ambiguous state, see inherited reason, protect dirty buffer and restore allowed editing; real task at P8. Distinguish observed browser and native evidence.
 

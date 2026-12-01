@@ -347,6 +347,8 @@ The runner owns prompt parsing, concrete model/reasoning routing, Codex compatib
 
 Implementation agents must not create commits when invoked by the runner.
 
+An unsliced phase whose actual entry is already at a nonzero patch may explicitly declare `Required entry project version` once in P1 only (not in correction or lettered continuation stacks). Use a bullet with the exact field label, a backticked semantic version, and a final period. The runner validates roadmap family/phase and uses that patch as the offset for contiguous targets; P1 targets entry + 1. The entry is not a completed prompt, and does not relax clean-start, version, Git-proven prefix or PASS-receipt checks. Without the field, existing unsliced grammar starts at patch zero. Phase 15 uses entry `0.15.1` and targets `0.15.2`–`0.15.9`; no manual P1 checkpoint.
+
 ## Phase 0
 
 Dope explicitly supports p0 for Foundation Spike 0.

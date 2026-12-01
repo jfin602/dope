@@ -3829,3 +3829,23 @@ test('runner forwards explicit sandbox networking to the pending worker', async 
     await rm(rootDirectory, { recursive: true, force: true });
   }
 });
+
+
+test('p15 explicit entry starts at P1 and resumes only real version checkpoints', () => {
+  const p1 = continuationPrompt(1, { phase: 15, basePatch: 1 });
+  p1.text = p1.text.replace('VERSIONING\n', 'VERSIONING\n- Required entry project version: `0.15.1`.\n');
+  const plan = buildPlan([p1, continuationPrompt(2, { phase: 15, basePatch: 1 }),
+    continuationPrompt(3, { phase: 15, basePatch: 1, closeout: true })], 'p15');
+  const history = [{ sha: 'prior', subject: '0.15.1' }];
+  const initial = detectCompletedPromptPrefix(plan, history, '0.15.1');
+  assert.equal(initial.completedCount, 0);
+  assert.equal(initial.previousVersion, '0.15.1');
+  assert.equal(initial.nextPrompt?.number, 1);
+  assert.equal(initial.nextPrompt?.targetVersion, '0.15.2');
+  const resumed = detectCompletedPromptPrefix(plan, [{ sha: 'p1', subject: '0.15.2' }, ...history], '0.15.2');
+  assert.equal(resumed.completedCount, 1);
+  assert.equal(resumed.nextPrompt?.targetVersion, '0.15.3');
+  assert.throws(() => detectCompletedPromptPrefix(plan, history, '0.15.0'), /expected 0\.15\.1/);
+  assert.throws(() => detectCompletedPromptPrefix(plan, history, '0.15.2'), /expected 0\.15\.1/);
+  assert.throws(() => detectCompletedPromptPrefix(plan, [{ sha: 'later', subject: '0.15.3' }, ...history], '0.15.3'), /unsafe to resume/);
+});

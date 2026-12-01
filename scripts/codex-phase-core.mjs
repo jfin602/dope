@@ -164,6 +164,18 @@ export function parsePrompt(filename, text) {
     versionPolicy = { mode, unchangedVersion };
   }
 
+  // Only P1 of an unsliced phase can declare an established entry patch.
+  const entryVersionFields = [...text.matchAll(/^- Required entry project version:(.*)$/gm)];
+  let entryVersion;
+  if (entryVersionFields.length) {
+    if (entryVersionFields.length !== 1 || mode !== 'phase' || number !== 1) {
+      throw new Error(`Required entry project version is allowed exactly once, on phase P1 only: ${filename}`);
+    }
+    const match = /^ `((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))`\.$/.exec(entryVersionFields[0][1]);
+    if (!match) throw new Error(`Required entry project version must be canonical: ${filename}`);
+    entryVersion = match[1];
+  }
+
   const filenameSignal = /(?:^|-)closeout(?:-|$)/.test(filenameSlug);
   const titleSignal = /\bcloseout\b/i.test(title);
   if (filenameSignal !== titleSignal) {
@@ -181,6 +193,7 @@ export function parsePrompt(filename, text) {
     browserRequired,
     ...config,
     ...versionPolicy,
+    ...(entryVersion !== undefined ? { entryVersion } : {}),
     kind,
     text,
   });
@@ -286,6 +299,16 @@ export function buildPlan(entries, folderName) {
         );
       }
       versionOffset = parts[2] - 1;
+      if (prompts[0].entryVersion !== undefined) {
+        throw new Error('Required entry project version is for unsliced phase folders only.');
+      }
+    } else if (prompts[0].entryVersion !== undefined) {
+      const parts = prompts[0].entryVersion.split('.').map(Number);
+      if (parts[0] !== roadmapFamily.major || parts[1] !== phase ||
+          !Number.isSafeInteger(parts[2]) || !Number.isSafeInteger(parts[2] + prompts.length)) {
+        throw new Error(`Required entry project version must match the roadmap family and phase of ${folderName} with a safe patch.`);
+      }
+      versionOffset = parts[2];
     }
     const versionPlan = Object.freeze({
       phase,

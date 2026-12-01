@@ -3,11 +3,12 @@ TASK: Phase 15 / P1 — Persistent change lock authority
 MODEL / REASONING / USAGE
 - Recommended configuration: `GPT-6 Sol High`.
 - Browser required: no.
-- Manual entry implementation; owner-reviewed real checkpoint only.
+- Runner-managed T1 implementation.
 
 VERSIONING
-- The assigned project version is `0.15.1`.
-- Preserve existing coherent 0.15.1 manifests; no version rollback, dependency change or fake completion.
+- The assigned project version is `0.15.2`.
+- Required entry project version: `0.15.1`.
+- Advance from existing coherent 0.15.1 to 0.15.2 across product manifests, internal pins and existing runtime lock metadata. Do not change dependencies, create a root package-lock.json, roll back or fabricate completion.
 
 PREFLIGHT
 Read BOOT.md, AGENTS.md, docs/workflow.md, docs/planning/p15/phase-15-plan.md, ADR 0061, FL1–FL9 contract and stack README/implementation-plan. Inspect actual local HEAD, dirty/untracked files, prior PASS reports, relevant source and coherent manifests. Preserve owner work, current grant/source/OS containment and historical evidence. Use disposable fixtures; no real owner-project mutations. Never reset/stash/clean or weaken existing safety.
@@ -18,8 +19,8 @@ Create one backend-owned project-scoped lock authority in the appropriate agent-
 
 VERIFY: Add focused test/unit/change-lock-authority.test.ts (new) for project identity, restart persistence, independent registries, atomic/concurrent state, invalid/missing established state, exact/ancestor/descendant and sibling matching, aliases, explicit/inherited unlock, creation under locked directory, and untrusted modification rejection. Inspect actual test import/build seams; compile only changed outputs, run the focused tests. Record decisions, actual commands and results in docs/tasks/p15/qualification/P1-authority.md. Any fail-open state or ambiguous project identity blocks.
 
-MANUAL ENTRY CHECKPOINT: This is a real implementation prompt at the already-existing 0.15.1; it is not a version-only or retroactive marker. The clean unsliced p15 runner cannot start before an actual P1 PASS. Leave changes uncommitted for owner review. After actual successful implementation/verification, the owner may stage only reviewed P1 changes and create one commit with exact subject 0.15.1 and the actual final response as body (ending in the PASS receipt). Never create a marker for failure or for the prior Explorer fix. Do not manufacture a dirty-tree continuation. See stack README. No agent self-commit.
+RUNNER ENTRY: Start from 0.15.1 with no completed locking prompts. The prior Explorer fix is not a locking checkpoint. Leave actual P1 changes uncommitted; the runner alone creates the 0.15.2 checkpoint after PASS. No manual marker or dirty-tree workaround.
 
 EXIT / STOP
-PASS only if this responsibility and required focused checks succeed. Stop at material security/authority, correctness or evidence blockers. Leave changes uncommitted for explicit owner checkpoint review. Do not run the next prompt yourself.
+PASS only if this responsibility and required focused checks succeed. Stop at material security/authority, correctness or evidence blockers. Leave changes uncommitted; runner owns checkpoints. Do not run the next prompt yourself.
 End the response with exactly one final PHASE_VERDICT line using PASS, PARTIAL, NOT GREEN or BLOCKED. No extra text after that receipt.

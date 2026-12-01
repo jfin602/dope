@@ -6,7 +6,7 @@ MODEL / REASONING / USAGE
 - Runner-managed T1 implementation/integration.
 
 VERSIONING
-- The assigned project version is `0.15.5`.
+- The assigned project version is `0.15.6`.
 - Advance from the actual prior checkpoint to this version coherently across product manifests, internal pins and existing runtime lock metadata. Do not change dependencies or create a root package-lock.json.
 
 PREFLIGHT

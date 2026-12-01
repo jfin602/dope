@@ -751,3 +751,25 @@ test('Dope supports Foundation Spike Phase 0 versioning', () => {
     '0.0.2',
   ]);
 });
+
+
+test('explicit unsliced phase entry version is P1-only and preserves contiguous target grammar', () => {
+  const entry = (p: { filename: string; text: string }, version = '0.15.1') => ({ ...p, text: p.text.replace('VERSIONING\n', 'VERSIONING\n- Required entry project version: `' + version + '`.\n') });
+  const p1 = prompt(1, { phase: 15, version: '0.15.2' });
+  const p2 = prompt(2, { phase: 15, version: '0.15.3', closeout: true });
+  const plan = buildPlan([p2, entry(p1)], 'p15');
+  assert.equal(plan.mode, 'phase');
+  if (plan.mode !== 'phase') throw new Error('Expected phase.');
+  assert.equal(plan.versionOffset, 1);
+  assert.equal(plan.prompts[0].targetVersion, '0.15.2');
+  assert.throws(() => buildPlan([p1, p2], 'p15'), /does not match 0\.15\.1/);
+  assert.throws(() => buildPlan([entry(p1, '1.15.1'), p2], 'p15'), /must match the roadmap family and phase/);
+  assert.throws(() => buildPlan([entry(p1, '0.14.1'), p2], 'p15'), /must match the roadmap family and phase/);
+  assert.throws(() => buildPlan([entry(p1, '0.15.2'), p2], 'p15'), /does not match 0\.15\.3/);
+  assert.throws(() => buildPlan([entry(p1), entry(p2)], 'p15'), /phase P1 only/);
+  assert.throws(() => buildPlan([entry(entry(p1)), p2], 'p15'), /exactly once/);
+  assert.throws(() => buildPlan([entry(p1, '0.15.01'), p2], 'p15'), /must be canonical/);
+  assert.throws(() => buildPlan([entry(p1), p2], 'p15a'), /unsliced phase folders only/);
+  const c = entry(correctionPrompt(1));
+  assert.throws(() => parsePrompt(c.filename, c.text), /phase P1 only/);
+});
