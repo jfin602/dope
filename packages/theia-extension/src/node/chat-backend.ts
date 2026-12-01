@@ -13,6 +13,7 @@ import type { AIRoleHardConstraints, RoutingProvenance } from '@dope/ai';
 import { ModelConnectionsRegistry } from './model-connections';
 import { ChatContextComposer } from './chat-context-composer';
 import { ChatProjectGrounder, type GroundingResult } from './chat-project-grounder';
+import { canonicalPiListPath, projectPathForPiFile } from './pi-work-execution';
 import { runChatInvestigationCommand } from './chat-command-broker';
 import { AIRoleRoutingService, RoleRoutingFailure, exactRoutingProvenance, type RoutedConversationEvent } from './ai-role-routing';
 import { ProjectPlanningActions, type PlanningAction, type PlanningActionRequest } from '@dope/project-intelligence/lib/node/project-planning-actions';
@@ -3016,7 +3017,7 @@ export class ChatBackend implements ChatService {
                 if (!allowed.includes(name as typeof allowed[number]) || !args || typeof args !== 'object' ||
                     Array.isArray(args)) throw new Error('Project discovery tool denied');
                 const field = name === 'read' || name === 'ls' ? 'path' : 'query';
-                const record = args as Record<string, unknown>;
+                const record = { ...(args as Record<string, unknown>) };
                 const keys = Object.keys(record);
                 const toolName = name as typeof allowed[number];
                 const rangeRead = name === 'read';
@@ -3032,7 +3033,13 @@ export class ChatBackend implements ChatService {
                 }
                 const rangeMeta = { offset: record.offset as number | undefined,
                     pageSize: 4096, sourceHashSupplied: false };
+                let grounderInvoked = false;
                 try {
+                    if (rangeRead || name === 'ls') {
+                        const path = record.path as string | undefined;
+                        record.path = rangeRead ? projectPathForPiFile(path!, { root }) :
+                            canonicalPiListPath(path || '.', { root });
+                    }
                     if (rangeRead) {
                         const lineOffset = record.offset ?? 1, limit = record.limit ?? 2000;
                         if (!Number.isSafeInteger(lineOffset) || (lineOffset as number) < 1 ||
@@ -3046,6 +3053,7 @@ export class ChatBackend implements ChatService {
                                 item.path === record.path) : undefined;
                         const expectedHash = expectedPage?.coveredBytes ? expectedPage.expectedSourceHash :
                             docsReview ? documentationHashes.get(record.path as string) : undefined;
+                        grounderInvoked = true;
                         const page = await this.grounder!.readFileLines(root, record.path as string,
                             lineOffset as number, limit as number, expectedHash);
                         if (signal?.aborted || abort.signal.aborted ||
@@ -3097,6 +3105,7 @@ export class ChatBackend implements ChatService {
                                 code: 'INVALID_ARGUMENTS', stage: 'argument-validation', brokerExecuted: false });
                             return 'INVALID_ARGUMENTS: limit must be 1–100 entries.';
                         }
+                        grounderInvoked = true;
                         const result = await this.grounder!.listDirectory(root, path,
                             Math.min(limit as number, 30));
                         if (signal?.aborted || this.active(request.projectHandle) !== root)
@@ -3171,7 +3180,12 @@ export class ChatBackend implements ChatService {
                         message === 'Stale file continuation' || message === 'Project file changed during read' ?
                         'STALE_SOURCE' : message === 'Invalid file range' ||
                         message === 'Offset splits UTF-8 character' || message === 'Invalid line range' ? 'INVALID_OFFSET' :
-                        message === 'Unsafe project-relative path' ? 'UNSAFE_PATH' :
+                        message === 'Unsafe project-relative path' ||
+                        message === 'Invalid Pi file path' ||
+                        message === 'Pi file path is outside the execution workspace' ||
+                        message.startsWith('Project path escapes') ? 'UNSAFE_PATH' :
+                        message === 'Project path is not a file' ? 'NOT_A_FILE' :
+                        message === 'Project path is not a directory' ? 'NOT_A_DIRECTORY' :
                         (error as NodeJS.ErrnoException).code === 'ENOENT' && name === 'read' &&
                         typeof record.path === 'string' && requestedPaths(content).includes(record.path) ?
                         'MISSING_FILE' : undefined;
@@ -3188,23 +3202,23 @@ export class ChatBackend implements ChatService {
                         toolEvents.push({ name: toolName, status: 'failed', truncated: false, code,
                             stage: code === 'OUTPUT_BUDGET' ? 'output-budget' :
                                 code === 'STALE_SOURCE' ? 'source-identity' :
-                                    code === 'MISSING_FILE' ? 'broker' :
+                                    code === 'MISSING_FILE' || code === 'NOT_A_FILE' ? 'broker' :
                                         code === 'UNSAFE_PATH' ? 'authority' : 'argument-validation',
-                            brokerExecuted: code !== 'OUTPUT_BUDGET', ...rangeMeta });
+                            brokerExecuted: code === 'UNSAFE_PATH' ? grounderInvoked :
+                                code !== 'OUTPUT_BUDGET', ...rangeMeta });
                         return code === 'STALE_SOURCE' ? 'STALE_SOURCE: Reread from line 1 to obtain a fresh sourceHash.' :
                             code === 'OUTPUT_BUDGET' ? 'OUTPUT_BUDGET: A complete line cannot fit the bounded result; source coverage is incomplete.' :
                             code === 'MISSING_FILE' ? 'MISSING_FILE: Requested file is absent. Check the relative path with the owner.' :
                             code === 'UNSAFE_PATH' ? 'UNSAFE_PATH: Use an eligible project-relative file path.' :
+                            code === 'NOT_A_FILE' ? 'NOT_A_FILE: read expects a file. Use ls for this directory.' :
                             'INVALID_OFFSET: Use a 1-indexed line within the file.';
                     }
-                    if (name === 'ls' && promptStage?.stage === 'prompt-ass' &&
-                        typeof record.path === 'string' && requestedPaths(content).includes(record.path)) {
-                        try {
-                            await this.grounder!.readFileRange(root, record.path, 0, 1);
-                            toolEvents.push({ name: toolName, status: 'failed', truncated: false,
-                                code: 'NOT_A_DIRECTORY', stage: 'broker', brokerExecuted: true });
-                            return 'NOT_A_DIRECTORY: ls expects a directory. Use read with this relative file path.';
-                        } catch { /* Never reveal protected, foreign or missing paths. */ }
+                    if (name === 'ls' && (code === 'UNSAFE_PATH' || code === 'NOT_A_DIRECTORY')) {
+                        toolEvents.push({ name: toolName, status: 'failed', truncated: false,
+                            code, stage: code === 'UNSAFE_PATH' ? 'authority' : 'broker',
+                            brokerExecuted: grounderInvoked });
+                        return code === 'UNSAFE_PATH' ? 'UNSAFE_PATH: Use an eligible path inside this project.' :
+                            'NOT_A_DIRECTORY: ls expects a directory. Use read with this file path.';
                     }
                     toolEvents.push({ name: toolName, status: 'denied', truncated: false,
                         code: 'AUTHORITY_DENIED', stage: 'authority', brokerExecuted: true });

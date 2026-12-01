@@ -143,7 +143,7 @@ test('local Pi discovery is project-bound, read-only and records safe source act
     assert.deepEqual(saved.execution.toolEvents?.map(event => [event.name, event.status]), [
       ['ls', 'completed'], ['search_paths', 'completed'], ['search_text', 'completed'],
       ['read', 'completed'], ['read', 'failed'], ['read', 'failed'], ['read', 'failed'],
-      ['read', 'denied'], ['read', 'denied'], ['investigate_command', 'denied']
+      ['read', 'failed'], ['read', 'denied'], ['investigate_command', 'denied']
     ]);
     assert.deepEqual(saved.execution.sourceRefs?.map(ref => ref.kind), ['directory', 'path-search', 'text-search', 'file']);
     assert.ok(saved.execution.sourceRefs?.every(ref => ref.origin === 'tool'));
@@ -157,6 +157,71 @@ test('local Pi discovery is project-bound, read-only and records safe source act
     assert.equal(JSON.stringify(saved).includes('unsafe'), false);
     assert.equal((await readFile(join(root, 'package.json'), 'utf8')), '{"name":"grounded"}');
   } finally { service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 }); }
+});
+
+test('Pi Chat follows listed directories with Work path spellings without widening project access', async () => {
+  const root = await fixture();
+  const outside = await mkdtemp(join(tmpdir(), 'dope-chat-path-outside-'));
+  await mkdir(join(root, 'game'));
+  await writeFile(join(root, 'game', 'project.godot'), '[application]\n');
+  await writeFile(join(outside, 'secret.txt'), 'outside-secret');
+  await symlink(outside, join(root, 'outside-link'));
+  const repository = new ChatRepository();
+  const grounder = new ChatProjectGrounder(noMap as never);
+  const composer = new ChatContextComposer({} as never, {} as never, noMap as never, repository);
+  let turnNumber = 0;
+  const models = { list: async () => ({ connections: [{ id: 'local', ready: true, providerId: 'local',
+    models: [{ id: 'chat', label: 'Chat', usable: true, capabilities }] }] }),
+    async *generate(_selection: typeof target, request: { projectTools?: {
+      execute(name: string, args: unknown): Promise<string> } }) {
+      const tools = request.projectTools!;
+      if (turnNumber++ === 0) {
+        const rootListing = JSON.parse(await tools.execute('ls', { path: '.' }));
+        assert.match(rootListing.text, /game\//);
+        const plain = JSON.parse(await tools.execute('ls', { path: 'game' }));
+        assert.match(plain.text, /project\.godot/);
+        for (const path of ['game/', './game/', `${root}/game/`])
+          assert.deepEqual(JSON.parse(await tools.execute('ls', { path })), plain);
+        assert.deepEqual(JSON.parse(await tools.execute('ls', { path: `${root}/` })), rootListing);
+        assert.equal(JSON.parse(await tools.execute('read', { path: `${root}/game/project.godot` })).text,
+          '[application]\n');
+        assert.equal(JSON.parse(await tools.execute('read', { path: './game/project.godot' })).text,
+          '[application]\n');
+      } else {
+        for (const path of ['game//', 'game/./', 'game/../test', '.dope/',
+          'outside-link/', `${outside}/`, 'game/\u0000bad']) {
+          assert.match(await tools.execute('ls', { path }), /^UNSAFE_PATH:/);
+        }
+        for (const path of ['game/project.godot/', 'game//project.godot', 'outside-link/secret.txt'])
+          assert.match(await tools.execute('read', { path }), /^UNSAFE_PATH:/);
+        assert.match(await tools.execute('ls', { path: 'game/project.godot' }), /^NOT_A_DIRECTORY:/);
+        assert.match(await tools.execute('read', { path: 'game' }), /^NOT_A_FILE:/);
+      }
+      yield { type: 'complete' as const, text: 'Listed game files.', actualModelId: 'chat',
+        finishReason: 'stop', usage: { tokenMeasurement: 'unavailable' as const } };
+    } };
+  const service = new ChatBackend(repository, { notifyChatEvent() {} }, models as never,
+    composer, undefined, grounder);
+  try {
+    const turn = await open(service, root);
+    await service.runTurn({ ...turn, selectedModel: target, content: 'inspect game files', context: [] });
+    await service.runTurn({ ...turn, selectedModel: target, content: 'check path boundaries', context: [] });
+    const saved = (await service.get(turn.projectHandle, turn.chatId))!.messages.at(-1);
+    assert.equal(saved?.role, 'assistant');
+    if (saved?.role === 'assistant') {
+      assert.equal(saved.execution.toolEvents?.some(event => event.status === 'denied'), false);
+      const unsafe = saved.execution.toolEvents?.filter(event => event.code === 'UNSAFE_PATH') ?? [];
+      assert.equal(unsafe.length, 10);
+      assert.equal(unsafe.filter(event => event.brokerExecuted).length, 2);
+      assert.equal(saved.execution.toolEvents?.filter(event =>
+        event.code === 'NOT_A_DIRECTORY' || event.code === 'NOT_A_FILE').length, 2);
+      assert.doesNotMatch(JSON.stringify(saved), /outside-secret/);
+    }
+  } finally {
+    service.dispose();
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 });
+    await rm(outside, { recursive: true, force: true, maxRetries: 10, retryDelay: 25 });
+  }
 });
 
 test('Chat line read errors are recoverable and saved without false file evidence', async () => {

@@ -677,7 +677,7 @@ function parseExecution(value: unknown): ChatExecution {
                 ...(event.code === undefined ? {} : { code: choice(event.code, ['INVALID_ARGUMENTS',
                     'INVALID_OFFSET', 'INVALID_PAGE_SIZE', 'SOURCE_IDENTITY_REQUIRED',
                     'INVALID_SOURCE_IDENTITY', 'STALE_SOURCE', 'OUTPUT_BUDGET', 'AUTHORITY_DENIED',
-                    'NOT_A_DIRECTORY', 'MISSING_FILE', 'UNSAFE_PATH',
+                    'NOT_A_DIRECTORY', 'NOT_A_FILE', 'MISSING_FILE', 'UNSAFE_PATH',
                     'COMMAND_INVALID', 'COMMAND_DENIED', 'COMMAND_EXPIRED'] as const, 'Chat tool code') }),
                 ...(event.stage === undefined ? {} : { stage: choice(event.stage,
                     ['schema', 'argument-validation', 'source-identity', 'output-budget', 'broker', 'authority'] as const,
