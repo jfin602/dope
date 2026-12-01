@@ -45,6 +45,10 @@ import { BackendApplicationContribution } from '@theia/core/lib/node/backend-app
 import { CodexAuthBackend } from './codex-auth-backend';
 import { AgentStore } from '@dope/agent-core/lib/node/agent-store';
 import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
+import { DiskFileSystemProvider } from '@theia/filesystem/lib/node/disk-file-system-provider';
+import { ChangeLockFileSystemProvider } from './change-lock-filesystem-provider';
+import { NodeFileUploadService } from '@theia/filesystem/lib/node/upload/node-file-upload-service';
+import { ChangeLockUploadService } from './change-lock-upload-service';
 import { agentRuntimeServicePath, type AgentRuntimeClient } from '@dope/contracts/lib/agent-runtime-service';
 import { AgentRuntimeBackend } from './agent-runtime-backend';
 import { AgentExecutionRuntime } from './agent-execution-runtime';
@@ -70,7 +74,9 @@ import { roadmapPhaseNumber } from '@dope/project-intelligence/lib/roadmap-phase
 import { createRoadmapActionRuntime } from './roadmap-action-runtime';
 import { RoadmapPlanningLinks } from './roadmap-planning-links';
 
-export default new ContainerModule(bind => {
+export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
+    rebind(DiskFileSystemProvider).to(ChangeLockFileSystemProvider).inSingletonScope();
+    rebind(NodeFileUploadService).to(ChangeLockUploadService).inSingletonScope();
     bind(PiRuntimeFactory).toSelf().inSingletonScope();
     bind(PiModelBridge).toDynamicValue(context => {
         const inventory = context.container.get(AIInventoryController);
@@ -111,7 +117,8 @@ export default new ContainerModule(bind => {
     })).inSingletonScope();
     bind(SoftwareMapIndex).toDynamicValue(() => new SoftwareMapIndex(new TypeScriptAnalyzer())).inSingletonScope();
     bind(PlanningStore).toSelf().inSingletonScope();
-    bind(RoadmapStore).toSelf().inSingletonScope();
+    bind(RoadmapStore).toDynamicValue(context => new RoadmapStore((root, paths, effect) =>
+        context.container.get(ChangeLockAuthority).withMutation(root, paths, effect))).inSingletonScope();
     bind(RoadmapGreenfield).toDynamicValue(context => new RoadmapGreenfield(context.container.get(RoadmapStore))).inSingletonScope();
     bind(ConnectionHandler).toDynamicValue(context => new RpcConnectionHandler<RoadmapClient>(
         roadmapServicePath, client => {

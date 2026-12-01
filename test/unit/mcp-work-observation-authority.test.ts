@@ -3,10 +3,19 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createMCPObservationExecutionGrant } from '../../packages/agent-core/lib/authority.js';
+import { makeWorkToolSelection } from '../../packages/agent-core/lib/work-tool-selection.js';
 import { MCPServerRegistryStore } from '../../packages/theia-extension/lib/node/mcp-server-registry-store.js';
 import { MCPProjectPreferencesStore, mcpProjectKey } from '../../packages/theia-extension/lib/node/mcp-project-preferences-store.js';
 import { WorkMCPObservationAuthority } from '../../packages/theia-extension/lib/node/mcp-work-observation.js';
 import { AgentRuntimeBackend } from '../../packages/theia-extension/lib/node/agent-runtime-backend.js';
+
+const selectedGrant = (id: string, scope: { connectionId: string; modelId: string } &
+    Parameters<typeof createMCPObservationExecutionGrant>[0]['mcpObservation']) =>
+    createMCPObservationExecutionGrant({ id, revision: 1, taskId: 'task',
+        acceptedAt: new Date().toISOString(), mcpObservation: scope,
+        toolSelection: makeWorkToolSelection({ projectUri: 'file:///project', taskId: 'task',
+            grantRevision: 1, grantId: id, executionMode: 'isolated',
+            connectionId: scope.connectionId, modelId: scope.modelId }, ['read', 'mcp_godot_server_info']) });
 
 test('Work MCP offer requires global install, secure credential, explicit exact project and reviewed method', async () => {
     const base = await mkdtemp(join(process.cwd(), '.dope-work-mcp-authority-'));
@@ -43,13 +52,10 @@ test('Work MCP offer requires global install, secure credential, explicit exact 
         assert.ok(offered);
         assert.equal(offered.toolName, 'godot_get_server_info');
         assert.equal(await authority.offer(other, 'local', 'model'), undefined, 'wrong project');
-        const grant = createMCPObservationExecutionGrant({ id: 'grant', revision: 1, taskId: 'task',
-            acceptedAt: new Date().toISOString(), mcpObservation: offered });
+        const grant = selectedGrant('grant', offered);
         await authority.assertScope(root, grant, 'local', 'model');
-        const mutatingGrant = createMCPObservationExecutionGrant({ id: 'mutating', revision: 1,
-            taskId: 'task', acceptedAt: new Date().toISOString(),
-            mcpObservation: { ...offered, toolName: 'godot_scene_write' } });
-        await assert.rejects(authority.assertScope(root, mutatingGrant, 'local', 'model'), /scope unavailable/);
+        await assert.rejects(authority.assertScope(root,
+            { ...grant, mcpObservation: { ...offered, toolName: 'godot_scene_write' } }, 'local', 'model'));
         await assert.rejects(authority.assertScope(other, grant, 'local', 'model'));
         await assert.rejects(authority.assertScope(root, grant, 'wrong', 'model'));
         await assert.rejects(authority.assertScope(root, grant, 'local', 'wrong'));
@@ -67,8 +73,7 @@ test('one pending Work MCP approval is tied to run, task, grant and abort', asyn
     const scope = { projectKey: 'a'.repeat(64), serverId: 'godot', registrationRevision: 1,
         catalogRevision: 4, toolName: 'godot_get_server_info', connectionId: 'local', modelId: 'model',
         maxCalls: 1 as const, expiresAt: new Date(Date.now() + 600_000).toISOString() };
-    const grant = createMCPObservationExecutionGrant({ id: 'grant', revision: 1, taskId: 'task',
-        acceptedAt: new Date().toISOString(), mcpObservation: scope });
+    const grant = selectedGrant('grant', scope);
     const current = { grantId: grant.id, grantRevision: grant.revision, taskId: grant.taskId,
         projectKey: scope.projectKey, serverId: scope.serverId,
         registrationRevision: scope.registrationRevision, catalogRevision: scope.catalogRevision,
@@ -111,7 +116,7 @@ test('Work approval RPC is bound to one project handle and current run; project 
         decide(...args: unknown[]) { decisions.push(args); } };
     const store = { onChange() { return () => {}; }, root: async (uri: string) => uri,
         listSequences: async () => [] };
-    const execution = { reconcile: async () => {}, activeRunId: () => 'run' };
+    const execution = { reconcile: async () => {}, activeRunId: () => 'run', registerEditorGuard: () => () => {} };
     const backend = new AgentRuntimeBackend(store as never, { notifyAgentStateChanged() {} },
         execution as never, undefined, authority as never);
     try {

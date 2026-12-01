@@ -53,6 +53,22 @@ test('recursive matching, explicit child survival, creation, source/destination 
     await locks.withMutation(root, ['locked/child'], async () => writeFile(join(root, 'locked', 'child'), 'allowed'));
 }));
 
+test('native absolute paths serialize against a new project lock and reject aliases', async () => fixture(async (root, other, locks) => {
+    await writeFile(join(root, 'protected'), 'original');
+    await writeFile(join(root, 'free'), 'free');
+    await locks.setExplicit(root, 'protected', true, 0);
+    await assert.rejects(locks.withAbsoluteMutation([join(root, 'protected')], async () =>
+        writeFile(join(root, 'protected'), 'bad')), /CHANGE_LOCKED/);
+    await assert.rejects(locks.withAbsoluteMutation([join(root, 'free'), join(root, 'protected')], async () =>
+        writeFile(join(root, 'free'), 'bad')), /CHANGE_LOCKED/);
+    assert.equal(await readFile(join(root, 'free'), 'utf8'), 'free');
+    await locks.withAbsoluteMutation([join(root, 'free')], async () => writeFile(join(root, 'free'), 'allowed'));
+    await link(join(root, 'protected'), join(other, 'alias'));
+    await assert.rejects(locks.withAbsoluteMutation([join(other, 'alias')], async () =>
+        writeFile(join(other, 'alias'), 'bad')), /Unsafe native mutation alias/);
+    assert.equal(await readFile(join(root, 'protected'), 'utf8'), 'original');
+}));
+
 test('state changes serialize with effects and concurrent revisions', async () => fixture(async (root, _other, locks, config) => {
     await writeFile(join(root, 'file'), 'old');
     let started!: () => void, release!: () => void;

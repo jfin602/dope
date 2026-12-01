@@ -14,10 +14,27 @@ import { captureSequenceEvidence } from '../../packages/agent-core/lib/node/sequ
 import { PlanningBridgeApprovals } from '../../packages/theia-extension/lib/node/planning-bridge-approvals.js';
 import { PlanningStackPublication } from '../../packages/theia-extension/lib/node/planning-stack-publication.js';
 import { createPromptStackProposal } from '../../packages/theia-extension/lib/node/prompt-stack-proposal.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 import type { BridgeOwnerSnapshot } from '../../packages/theia-extension/src/node/planning-bridge-approvals.ts';
 
 const execute = promisify(execFile);
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+test('locked task folder denies reviewed stack publication before creating a destination', async () => {
+    const f = await fixture();
+    const previous = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = f.root + '-config';
+    try {
+        const preview = await f.service.preview(f.root, 'checkpoint', f.draft);
+        await new ChangeLockAuthority().setExplicit(f.root, 'docs/tasks', true, 0);
+        await assert.rejects(f.service.publish(f.root, preview.token, true), /CHANGE_LOCKED/);
+        await assert.rejects(readFile(join(f.root, 'docs/tasks', f.draft.folderName, 'README.md')), /ENOENT/);
+    } finally {
+        if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
+        else process.env.XDG_CONFIG_HOME = previous;
+        await rm(f.root + '-config', { recursive: true, force: true });
+        await f.dispose();
+    }
+});
 const basis = { architectureRevision: 1, architectureFingerprint: 'architecture', physicalInputFingerprint: 'physical', physicalGeneration: 1 };
 async function fixture() {
     const temporary = await mkdtemp(join(tmpdir(), 'dope-publish-'));
@@ -120,7 +137,7 @@ test('native prompt publication denies changed bytes and a symlink destination b
         const outside = join(f.root, 'ROADMAP.md');
         const original = await readFile(outside, 'utf8');
         await symlink(outside, join(f.root, f.draft.sourcePath));
-        await assert.rejects(native.publishNative(f.root, proposal), /collision/);
+        await assert.rejects(native.publishNative(f.root, proposal), /collision|Unsafe change-lock alias/);
         assert.equal(await readFile(outside, 'utf8'), original);
         assert.equal((await native.inspect(f.root, f.draft.folderName)).record, undefined);
     } finally { await f.dispose(); }

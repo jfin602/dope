@@ -454,6 +454,7 @@ export function parseRetiredCheckpointIndex(value: unknown, root: string): Roadm
 }
 
 export class RoadmapStore {
+    constructor(private readonly mutationGuard?: (root: string, paths: readonly string[], effect: () => Promise<unknown>) => Promise<unknown>) {}
     private readonly archive = new RoadmapRevisionArchive();
     private readonly listeners = new Set<(change: RoadmapChange) => void>();
     private readonly publicationReviews = new Map<string, RoadmapPublicationPreview>();
@@ -2093,7 +2094,7 @@ export class RoadmapStore {
             const next = await this.settleRoadmapPublication(root, marker, expectedHash);
             settled = true;
             return next;
-        });
+        }, [preview.path]);
         this.publicationReviews.delete(preview.approvalId);
         if (settled) this.publish({ root, projectId: result.projectId, revision: result.revision,
             changedIds: [...result.phases, ...result.gates, ...result.corrections].map(item => item.id) });
@@ -2303,7 +2304,20 @@ export class RoadmapStore {
         });
     }
 
-    private async locked<T>(root: string, work: () => Promise<T>): Promise<T> {
+    private async locked<T>(root: string, work: () => Promise<T>, additionalPaths: readonly string[] = []): Promise<T> {
+        if (!this.mutationGuard) return this.lockedEffect(root, work);
+        const current = await this.read<RoadmapIndex | RoadmapGateIndex>(root, { scheduleAutoSync: false });
+        const linked = current.linkedDocument?.path;
+        const pending = 'pendingPublication' in current ? current.pendingPublication?.path : undefined;
+        const creation = 'pendingCreation' in current ? current.pendingCreation?.path : undefined;
+        const paths = ['.dope/roadmap.json', '.dope/roadmap.lock', '.dope/roadmap-revisions',
+            '.dope/roadmap-auto-sync.json', ...[linked, pending, creation].filter((path): path is string => !!path),
+            ...additionalPaths];
+        if (linked) paths.push(`${linked}.dope-pending-backup`);
+        return this.mutationGuard(root, paths, () => this.lockedEffect(root, work)) as Promise<T>;
+    }
+
+    private async lockedEffect<T>(root: string, work: () => Promise<T>): Promise<T> {
         const { directory, lock } = await this.paths(root);
         let created = false;
         try { await lstat(directory); } catch (error) { if (missing(error)) created = true; else throw error; }
@@ -2476,7 +2490,7 @@ export class RoadmapStore {
                     ...(topology?.length ? { topology } : {}), ...(planOrigin ? { planOrigin } : {}) } }, root);
             await this.replace(root, marker);
             return marker;
-        });
+        }, [path]);
         this.publish({ root, projectId: result.projectId, revision: result.revision, changedIds: [] });
         return this.recoverGreenfield(root);
     }

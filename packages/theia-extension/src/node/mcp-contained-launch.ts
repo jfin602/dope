@@ -6,6 +6,7 @@ import { constants } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { mcpProjectKey } from './mcp-project-preferences-store';
+import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 
 /** P5-R1 launch foundation. Only a trusted backend may supply this policy. No MCP tool is invoked here. */
 export interface MCPContainedLaunchPolicy {
@@ -145,6 +146,22 @@ const launchScript = 'set -eu; IFS= read -r bridge_token < /run/bridge-token; ex
 
 /** The host listener is owned by this session; the child sees only a private loopback namespace. */
 export async function launchContainedMCPServer(policy: MCPContainedLaunchPolicy): Promise<MCPContainedSession> {
+    let resolveReady!: (session: MCPContainedSession) => void;
+    let rejectReady!: (error: unknown) => void;
+    const ready = new Promise<MCPContainedSession>((resolve, reject) => {
+        resolveReady = resolve; rejectReady = reject;
+    });
+    void new ChangeLockAuthority().withProcessView(policy.projectRoot, async (explicit, lockSignal) => {
+        if (explicit.length) throw new MCPContainmentUnavailable('change locks deny opaque MCP effects');
+        const signal = policy.signal ? AbortSignal.any([policy.signal, lockSignal]) : lockSignal;
+        const session = await launchContainedUnchecked({ ...policy, signal });
+        resolveReady(session);
+        await session.exited;
+    }).catch(rejectReady);
+    return ready;
+}
+
+async function launchContainedUnchecked(policy: MCPContainedLaunchPolicy): Promise<MCPContainedSession> {
     const { command, masks, runtime } = await validate(policy);
     const directory = await mkdtemp(join(tmpdir(), 'dope-mcp-relay-'));
     const socketPath = join(directory, 'bridge.sock');

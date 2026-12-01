@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { RoadmapStore } from '../../packages/project-intelligence/lib/node/roadmap-store.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 import { readGateMappedDocument } from '../../packages/project-intelligence/lib/node/roadmap-gate-document.js';
 import { prepareAutoSync, publishAutoSync, writeAutoSyncJournal } from
     '../../packages/project-intelligence/lib/node/roadmap-auto-sync.js';
@@ -28,6 +29,23 @@ const fixture = async (run: (root: string, store: RoadmapStore) => Promise<void>
         await run(root, store);
     } finally { await rm(root, { recursive: true, force: true }); }
 };
+
+test('change locks deny Roadmap publication before index or destination changes', async () => fixture(async root => {
+    const locks = new ChangeLockAuthority(join(root, '..', 'lock-state'));
+    const store = new RoadmapStore((project, paths, effect) => locks.withMutation(project, paths, effect));
+    const preview = await store.previewRoadmapPublication(root, 'ROADMAP.md');
+    const before = await readFile(join(root, '.dope', 'roadmap.json'));
+    await writeFile(join(root, 'ROADMAP.md'), 'original');
+    await locks.setExplicit(root, 'ROADMAP.md', true, 0);
+    await assert.rejects(store.applyRoadmapPublication(root, preview, true), /CHANGE_LOCKED/);
+    assert.deepEqual(await readFile(join(root, '.dope', 'roadmap.json')), before);
+    assert.equal(await readFile(join(root, 'ROADMAP.md'), 'utf8'), 'original');
+    await locks.setExplicit(root, 'ROADMAP.md', false, 1);
+    await rm(join(root, 'ROADMAP.md'));
+    const fresh = await store.previewRoadmapPublication(root, 'ROADMAP.md');
+    assert.equal((await store.applyRoadmapPublication(root, fresh, true)).linkedDocument?.path, 'ROADMAP.md');
+    await rm(join(root, '..', 'lock-state'), { recursive: true, force: true });
+}));
 
 test('approved schema-2 publication round-trips and remains qualification-neutral', async () => fixture(async (root, store) => {
     const preview = await store.previewRoadmapPublication(root, 'ROADMAP.md');

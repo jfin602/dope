@@ -6,6 +6,7 @@ import { importPhaseStack } from '@dope/agent-core/lib/sequence';
 import { checkedTasksRoot, captureSequenceEvidence } from '@dope/agent-core/lib/node/sequence-reconciliation';
 import { versionCoherent } from '@dope/agent-core/lib/node/sequence-checkpoint';
 import { discoverRoadmapTaskStacks } from '@dope/agent-core/lib/node/roadmap-task-discovery';
+import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 import type { DraftStack } from '@dope/agent-core/lib/phase-stack-composer';
 import type { ChatPromptStackProposal } from '@dope/chat';
 import { capturePromptSourceEvidence, validatePromptStackProposal } from './prompt-stack-proposal';
@@ -180,6 +181,12 @@ export class PlanningStackPublication {
     }
     /** The same protected publication journal and exclusive file writer, with no Bridge owner requirement. */
     async publishNative(root: string, proposal: ChatPromptStackProposal): Promise<PublicationRecord> {
+        return new ChangeLockAuthority().withMutation(root,
+            [`docs/tasks/${proposal.folder}`, `.dope/planning-bridge-publications`,
+                `.dope/agent/bridge-publication-${proposal.folder}.lock`, ...proposal.files.map(file => file.path)],
+            () => this.publishNativeGuarded(root, proposal));
+    }
+    private async publishNativeGuarded(root: string, proposal: ChatPromptStackProposal): Promise<PublicationRecord> {
         validatePromptStackProposal(proposal);
         if (proposal.root !== root) throw new Error('Foreign prompt stack publication');
         const paths = await this.location(root, proposal.folder);
@@ -280,6 +287,15 @@ export class PlanningStackPublication {
         if (!this.pending.delete(token)) throw new Error('Unknown or consumed publication preview');
     }
     async publish(root: string, token: string, developerAction: boolean): Promise<PublicationRecord> {
+        const pending = this.pending.get(token);
+        if (!pending || !developerAction) throw new Error('Explicit developer approval required');
+        return new ChangeLockAuthority().withMutation(root,
+            [`docs/tasks/${pending.draft.folderName}`, `.dope/planning-bridge-publications`,
+                `.dope/agent/bridge-publication-${pending.draft.folderName}.lock`,
+                ...publicationFiles(pending.draft).map(file => file.path)],
+            () => this.publishGuarded(root, token, developerAction));
+    }
+    private async publishGuarded(root: string, token: string, developerAction: boolean): Promise<PublicationRecord> {
         const pending = this.pending.get(token);
         if (!pending || !developerAction) throw new Error('Explicit developer approval required');
         this.pending.delete(token);

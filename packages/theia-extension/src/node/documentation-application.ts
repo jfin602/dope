@@ -4,6 +4,7 @@ import { link, lstat, mkdir, open, readdir, realpath, rename, rm, stat } from 'n
 import { isAbsolute, join, resolve } from 'node:path';
 import type { ChatDocumentationProposal } from '@dope/chat';
 import { RoadmapStore } from '@dope/project-intelligence/lib/node/roadmap-store';
+import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 import { checkedDocumentationParent, documentationReviewApplicability, documentationDependencyConflict,
     readDocumentationBasis } from './documentation-review';
 
@@ -269,7 +270,9 @@ export async function applyDocumentationProposal(store: RoadmapStore, proposal: 
     model?: { connectionId: string; modelId: string; providerId: string; modelLabel: string }): Promise<DocumentationApplication> {
     if (hash(leaseToken) !== proposal.leaseDigest || root !== proposal.root)
         throw new Error('Documentation approval lease or project changed');
-    return withLock(root, async () => {
+    const affected = [`.dope/${BASE}`, ...proposal.targets.flatMap(target => [target.path,
+        `${target.path}.dope-${proposal.id}.stage`, `${target.path}.dope-${proposal.id}.backup`])];
+    return new ChangeLockAuthority().withMutation(root, affected, () => withLock(root, async () => {
         const existing = await readRecord(root, proposal.id);
         if (existing) {
             if (existing.proposalDigest !== proposal.digest || existing.chatId !== proposal.chatId ||
@@ -315,18 +318,22 @@ export async function applyDocumentationProposal(store: RoadmapStore, proposal: 
         record.status = 'complete';
         await saveRecord(record);
         return record;
-    });
+    }));
 }
 
 /** Explicit recovery is an owner action. History reads never call this. */
 export async function reconcileDocumentationApplication(root: string, id: string,
     expectedDigest?: string): Promise<DocumentationApplication | undefined> {
-    return withLock(root, async () => {
+    const record = await readRecord(root, id);
+    if (!record) return undefined;
+    const affected = [`.dope/${BASE}`, ...record.targets.flatMap(target => [target.path,
+        `${target.path}.dope-${id}.stage`, `${target.path}.dope-${id}.backup`])];
+    return new ChangeLockAuthority().withMutation(root, affected, () => withLock(root, async () => {
         const record = await readRecord(root, id);
         if (record && expectedDigest && record.proposalDigest !== expectedDigest)
             throw new Error('Foreign documentation application journal');
         return record && reconcileLocked(record);
-    });
+    }));
 }
 
 /** Bounded, read-only projection of durable verified effects. */

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile, mkdir, symlink } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile, mkdir, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -7,28 +7,33 @@ import test from 'node:test';
 import { parseNote } from '../../packages/contracts/src/note.ts';
 import { NoteBackend } from '../../packages/theia-extension/lib/node/note-backend.js';
 import { NoteStore } from '../../packages/theia-extension/lib/node/note-store.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 
-async function workspace(run: (uri: string, file: string) => Promise<void>): Promise<void> {
-    const root = await mkdtemp(join(tmpdir(), 'dope-p3-'));
-    try { await run(pathToFileURL(root).toString(), join(root, '.dope', 'note.json')); }
-    finally { await rm(root, { recursive: true, force: true }); }
+async function workspace(run: (uri: string, file: string, locks: ChangeLockAuthority, root: string) => Promise<void>): Promise<void> {
+    const base = await mkdtemp(join(tmpdir(), 'dope-p3-'));
+    const root = join(base, 'project');
+    try {
+        await mkdir(root);
+        await run(pathToFileURL(root).toString(), join(root, '.dope', 'note.json'),
+            new ChangeLockAuthority(join(base, 'config')), root);
+    } finally { await rm(base, { recursive: true, force: true }); }
 }
 
-test('ProjectArtifact/Note round trip and reconstruction preserve identity', async () => workspace(async (uri, file) => {
-    const first = new NoteStore();
+test('ProjectArtifact/Note round trip and reconstruction preserve identity', async () => workspace(async (uri, file, locks) => {
+    const first = new NoteStore(locks);
     assert.equal(await first.read(uri), undefined);
     const created = await first.save(uri, { title: 'A title', body: 'A body' });
     assert.deepEqual(parseNote(JSON.parse(await readFile(file, 'utf8'))), created);
-    const reconstructed = new NoteStore();
+    const reconstructed = new NoteStore(locks);
     assert.deepEqual(await reconstructed.read(uri), created);
     const updated = await reconstructed.save(uri, { title: 'Revised', body: 'New body' });
     assert.equal(updated.id, created.id);
     assert.equal(updated.provenance, 'developer');
-    assert.deepEqual(await new NoteStore().read(uri), updated);
+    assert.deepEqual(await new NoteStore(locks).read(uri), updated);
 }));
 
-test('missing state is empty; corrupt and unsupported state cannot be overwritten', async () => workspace(async (uri, file) => {
-    const store = new NoteStore();
+test('missing state is empty; corrupt and unsupported state cannot be overwritten', async () => workspace(async (uri, file, locks) => {
+    const store = new NoteStore(locks);
     assert.equal(await store.read(uri), undefined);
     await mkdir(join(file, '..'), { recursive: true });
     for (const corrupt of ['{', JSON.stringify({ schemaVersion: 2, type: 'note' }), JSON.stringify({
@@ -41,8 +46,8 @@ test('missing state is empty; corrupt and unsupported state cannot be overwritte
     }
 }));
 
-test('typed backend requests and backend events reach clients, then stop after disposal', async () => workspace(async (uri) => {
-    const store = new NoteStore();
+test('typed backend requests and backend events reach clients, then stop after disposal', async () => workspace(async (uri, _file, locks) => {
+    const store = new NoteStore(locks);
     const seen: string[] = [];
     const backend = new NoteBackend(store, { notifyNoteChanged: (changedUri, note) => seen.push(`${changedUri}:${note.id}`) });
     store.onChange(() => { throw new Error('closed connection'); });
@@ -59,8 +64,8 @@ test('typed backend requests and backend events reach clients, then stop after d
     peer.dispose();
 }));
 
-test('legacy Note cannot write once a Project Mind snapshot exists', async () => workspace(async (uri, file) => {
-    const store = new NoteStore();
+test('legacy Note cannot write once a Project Mind snapshot exists', async () => workspace(async (uri, file, locks) => {
+    const store = new NoteStore(locks);
     const original = await store.save(uri, { title: 'legacy', body: 'unchanged' });
     const bytes = await readFile(file, 'utf8');
     const lock = join(file, '..', 'project-mind.lock');
@@ -77,6 +82,21 @@ test('legacy Note cannot write once a Project Mind snapshot exists', async () =>
     await assert.rejects(store.save(uri, { title: 'new', body: 'not written' }), /read-only history/);
     assert.equal(await readFile(file, 'utf8'), bytes);
 }));
+
+test('locked Note denies save before bytes or side files change, then unlock permits save', async () =>
+    workspace(async (uri, file, locks, root) => {
+        const store = new NoteStore(locks);
+        await store.save(uri, { title: 'before', body: 'before' });
+        const before = await readFile(file, 'utf8');
+        const names = await readdir(join(root, '.dope'));
+        await locks.setExplicit(root, '.dope/note.json', true, 0);
+        await assert.rejects(store.save(uri, { title: 'blocked', body: 'blocked' }), /CHANGE_LOCKED/);
+        assert.equal(await readFile(file, 'utf8'), before);
+        assert.deepEqual(await readdir(join(root, '.dope')), names);
+        await locks.setExplicit(root, '.dope/note.json', false, 1);
+        await store.save(uri, { title: 'after', body: 'after' });
+        assert.match(await readFile(file, 'utf8'), /after/);
+    }));
 
 test('transport bindings and browser side keep filesystem access on Node', async () => {
     const root = new URL('../../', import.meta.url);

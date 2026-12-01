@@ -12,8 +12,29 @@ import { applyDocumentationProposal, readDocumentationApplications,
 import { HistoryBackend } from '../../packages/theia-extension/lib/node/history-backend.js';
 import { ChatRepository } from '../../packages/chat/lib/node/chat-repository.js';
 import { ChatBackend } from '../../packages/theia-extension/lib/node/chat-backend.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+test('mixed documentation targets deny before any file or journal effect', async () => {
+    const f = await fixture();
+    const previous = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = f.root + '-config';
+    try {
+        await writeFile(join(f.root, 'docs', 'locked.md'), 'original');
+        const proposal = await f.proposal([{ path: 'docs/free.md', after: 'free' },
+            { path: 'docs/locked.md', after: 'changed' }]);
+        await new ChangeLockAuthority().setExplicit(f.root, 'docs/locked.md', true, 0);
+        await assert.rejects(applyDocumentationProposal(f.store, proposal, f.root, f.leaseToken), /CHANGE_LOCKED/);
+        assert.equal(await readFile(join(f.root, 'docs', 'locked.md'), 'utf8'), 'original');
+        assert.deepEqual(await readdir(join(f.root, 'docs')), ['locked.md']);
+        assert.deepEqual(await readDocumentationApplications(f.root), []);
+    } finally {
+        if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
+        else process.env.XDG_CONFIG_HOME = previous;
+        await rm(f.root + '-config', { recursive: true, force: true });
+        await rm(f.root, { recursive: true, force: true });
+    }
+});
 async function fixture() {
     const root = await mkdtemp(join(tmpdir(), 'dope-doc-apply-'));
     await mkdir(join(root, 'docs'));
@@ -319,6 +340,7 @@ test('Chat backend requires a distinct exact developer approval and consumes it 
         assert.deepEqual(entry?.owner, { kind: 'chat', chatId });
         assert.match(entry?.documentation?.changes[0].diff ?? '', /\+# Decision/);
         history.dispose();
+        await backend.release(projectHandle, chatId, reclaimed.token);
     } finally { backend.dispose(); await rm(f.root, { recursive: true, force: true }); }
 });
 

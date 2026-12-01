@@ -211,6 +211,10 @@ export class ChangeLockAuthority {
             await this.assertProject(project);
             const registry = await this.current(project.key, project.identity);
             for (const input of paths) {
+                if (input === '') {
+                    if (registry.explicit.length) throw new Error('CHANGE_LOCKED: project root');
+                    continue;
+                }
                 const path = await this.path(root, input);
                 for (const lock of registry.explicit) {
                     if (within(lock, path) || within(path, lock))
@@ -223,5 +227,42 @@ export class ChangeLockAuthority {
             }
             return effect();
         });
+    }
+
+    /** Native IDE paths have no supplied project identity. Guard every possible canonical root. */
+    async withAbsoluteMutation<T>(paths: readonly string[], effect: () => Promise<T>): Promise<T> {
+        if (!paths.length || paths.some(path => !isAbsolute(path) || resolve(path) !== path || path.includes('\0')))
+            throw new Error('Unsafe native mutation path');
+        const storage = resolve(this.directory);
+        if (paths.some(path => path === storage || path.startsWith(storage + sep) || storage.startsWith(path + sep)))
+            throw new Error('Change-lock registry is not an IDE mutation target');
+        let visited = 0;
+        const rejectAliases = async (path: string): Promise<void> => {
+            const info = await lstat(path).catch(error => { if (missing(error)) return undefined; throw error; });
+            if (!info) return;
+            if (++visited > 100_000) throw new Error('Native mutation tree too large to verify safely');
+            if (info.isSymbolicLink() || info.isFile() && info.nlink !== 1)
+                throw new Error('Unsafe native mutation alias');
+            if (info.isDirectory()) for (const name of await readdir(path)) await rejectAliases(join(path, name));
+        };
+        for (const path of paths) await rejectAliases(path);
+        const candidates = new Map<string, string[]>();
+        for (const path of paths) {
+            for (let root = path; root !== dirname(root); root = dirname(root)) {
+                const info = await lstat(root).catch(error => { if (missing(error)) return undefined; throw error; });
+                if (!info) continue;
+                if (info.isSymbolicLink()) throw new Error('Unsafe native mutation alias');
+                if (!info.isDirectory()) continue;
+                if (root === storage || root.startsWith(storage + sep) || storage.startsWith(root + sep)) continue;
+                const relativePath = path === root ? '' : path.slice(root.length + 1).split(sep).join('/');
+                const affected = candidates.get(root) ?? [];
+                affected.push(relativePath);
+                candidates.set(root, affected);
+            }
+        }
+        const roots = [...candidates.keys()].sort((a, b) => a.length - b.length || a.localeCompare(b));
+        const guard = (at: number): Promise<T> => at === roots.length ? effect() :
+            this.withMutation(roots[at], candidates.get(roots[at])!, () => guard(at + 1));
+        return guard(0);
     }
 }
