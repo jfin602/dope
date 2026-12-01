@@ -1,5 +1,6 @@
 import { BaseWidget, codicon } from '@theia/core/lib/browser/widgets/widget';
 import { ApplicationShell, type StatefulWidget } from '@theia/core/lib/browser';
+import type { Message } from '@lumino/messaging';
 import { SingleTextInputDialog } from '@theia/core/lib/browser/dialogs';
 import { Emitter, type Event } from '@theia/core/lib/common';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
@@ -92,6 +93,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
     private workFolderCreateError = '';
     private workNewParent = '';
     private composerResizeObserver?: ResizeObserver;
+    private interactiveRenderPending = false;
+    private selectChangeInProgress = false;
     private toolbarState = '';
     get canCreateWorkFromToolbar(): boolean {
         return this.panel.mode === 'work' && !this.panel.work && !this.composingWork &&
@@ -440,6 +443,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         this.title.closable = this.id !== chatLauncherIds.left && this.id !== chatLauncherIds.right &&
             this.id !== workLauncherIds.left && this.id !== workLauncherIds.right;
         this.addClass('dope-chat-panel');
+        this.node.tabIndex = -1;
         this.controller = new ChatPanelController(connect, kind => {
             for (const message of this.controller.chat?.messages ?? []) {
                 if (message.role === 'assistant' && message.proposalProgress)
@@ -483,6 +487,11 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         this.status.setAttribute('role', 'status');
         this.status.setAttribute('aria-live', 'polite');
         this.node.append(this.status, this.content);
+        this.content.addEventListener('change', event => {
+            if (!(event.target instanceof HTMLSelectElement)) return;
+            this.selectChangeInProgress = true;
+            queueMicrotask(() => { this.selectChangeInProgress = false; });
+        }, true);
         document.addEventListener('keydown', this.spacePanKeyDown);
         document.addEventListener('keyup', this.spacePanKeyUp);
         window.addEventListener('blur', this.spacePanBlur);
@@ -4476,6 +4485,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         return list;
     }
     private render(): void {
+        if (this.deferInteractiveRender()) return;
         const state = this.controller;
         if (this.transcriptTouchChatId && (this.transcriptTouchChatId !== state.chatId ||
             this.panel.mode !== 'chat' || state.mode !== 'chat')) {
@@ -5678,6 +5688,48 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             if (selection && replacement instanceof HTMLTextAreaElement)
                 replacement.setSelectionRange(selection[0], selection[1]);
         }
+    }
+
+    protected override onActivateRequest(msg: Message): void {
+        super.onActivateRequest(msg);
+        if (document.activeElement !== this.node && this.node.contains(document.activeElement)) return;
+        const control = this.content.querySelector<HTMLElement>(
+            '.dope-chat-settings-overlay input, .dope-chat-settings-overlay select, ' +
+            '.dope-chat-settings-overlay button, .dope-work-prepare-composer textarea, ' +
+            '.dope-work-conversation-composer textarea, ' +
+            '.dope-work-steer-composer input, .dope-chat-composer textarea, ' +
+            '.dope-work-row, .dope-chat-select');
+        (control ?? this.node).focus({ preventScroll: true });
+    }
+
+    private deferInteractiveRender(): boolean {
+        if (this.interactiveRenderPending) return true;
+        if (this.selectChangeInProgress) return false;
+        const active = document.activeElement;
+        const popover = this.content.querySelector<HTMLElement>(':popover-open');
+        const select = !popover && active instanceof HTMLSelectElement && this.content.contains(active) ? active : undefined;
+        if (!select && !popover) return false;
+        this.interactiveRenderPending = true;
+        let finished = false;
+        const finish = () => {
+            if (finished) return;
+            finished = true;
+            select?.removeEventListener('blur', finish);
+            select?.removeEventListener('change', finish);
+            select?.removeEventListener('keydown', onKeyDown);
+            popover?.removeEventListener('toggle', onToggle);
+            window.setTimeout(() => {
+                this.interactiveRenderPending = false;
+                if (!this.isDisposed) this.render();
+            }, 0);
+        };
+        const onToggle = () => { if (!popover?.matches(':popover-open')) finish(); };
+        const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') finish(); };
+        select?.addEventListener('blur', finish, { once: true });
+        select?.addEventListener('change', finish, { once: true });
+        select?.addEventListener('keydown', onKeyDown);
+        popover?.addEventListener('toggle', onToggle);
+        return true;
     }
     override dispose(): void {
         if (this.workRefreshTimer) clearTimeout(this.workRefreshTimer);
