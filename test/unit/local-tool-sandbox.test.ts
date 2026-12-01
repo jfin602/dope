@@ -20,6 +20,43 @@ test('real Linux namespace preflight proves all denial canaries and workspace wr
     }
 });
 
+test('protected mounts resist child writes, rename, parent replacement and descendants', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'dope-protected-mount-'));
+    const root = join(parent, 'work');
+    try {
+        await mkdir(join(root, '.git'), { recursive: true });
+        await mkdir(join(root, '.dope'));
+        await mkdir(join(root, 'src'));
+        await mkdir(join(root, 'tests'));
+        await writeFile(join(root, 'src', 'test.txt'), 'original');
+        await writeFile(join(root, 'tests', 'case.txt'), 'original');
+        await symlink('src/test.txt', join(root, 'alias'));
+        const script = `import pathlib,os,subprocess\n` +
+            `w=pathlib.Path('/work')\n` +
+            `def denied(fn):\n try: fn(); raise AssertionError('mutation allowed')\n except OSError: pass\n` +
+            `denied(lambda: (w/'src/test.txt').write_text('bad'))\n` +
+            `denied(lambda: (w/'alias').write_text('bad'))\n` +
+            `denied(lambda: (w/'src/test.txt').unlink())\n` +
+            `denied(lambda: (w/'src/test.txt').rename(w/'moved'))\n` +
+            `denied(lambda: (w/'src').rename(w/'moved'))\n` +
+            `denied(lambda: (w/'tests/new.txt').write_text('bad'))\n` +
+            `denied(lambda: (w/'tests').rename(w/'moved-tests'))\n` +
+            `p=subprocess.run(['sh','-c','echo bad > /work/src/test.txt']); assert p.returncode!=0\n` +
+            `p=subprocess.run(['mount','-o','remount,rw','/work'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); assert p.returncode!=0\n` +
+            `p=subprocess.run(['unshare','--user','--map-root-user','--mount','--','sh','-c','mount -o remount,rw /work'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); assert p.returncode!=0\n` +
+            `assert (w/'src/test.txt').read_text()=='original'\n` +
+            `pathlib.Path('/tmp/output').write_text('allowed')\n` +
+            `assert pathlib.Path('/tmp/output').read_text()=='allowed'\nprint('protected')`;
+        const result = await launchLocalSandboxedTool({ workspaceRoot: root,
+            protectedPaths: ['src/test.txt', 'tests'] }, ['/usr/bin/python3', '-c', script]);
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.match(result.stdout, /protected/);
+        assert.equal(await readFile(join(root, 'src', 'test.txt'), 'utf8'), 'original');
+        assert.equal(await readFile(join(root, 'tests', 'case.txt'), 'utf8'), 'original');
+        await assert.rejects(readFile(join(root, 'output')));
+    } finally { await rm(parent, { recursive: true, force: true }); }
+});
+
 test('mask plan reuses unchanged listings and detects new private paths and replacement', async () => {
     const parent = await mkdtemp(join(tmpdir(), 'dope-mask-plan-'));
     const root = join(parent, 'work');

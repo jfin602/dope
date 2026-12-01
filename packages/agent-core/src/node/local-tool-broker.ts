@@ -15,6 +15,8 @@ import { pathToFileURL } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
 import { workToolRegistration } from '../work-tool-selection';
 import { effectiveReadLimit, READ_POLICY } from '../read-policy';
+import { ChangeLockAuthority } from './change-lock-authority';
+import { assertProtectedInputs, protectedInputs } from './protected-process-inputs';
 
 export const privatePart = (part: string): boolean => {
     const p = part.toLowerCase();
@@ -376,6 +378,7 @@ export async function brokerLocalBash(request: AgentExecutionRequest, workspace:
     let scratch: string | undefined;
     let journal: Awaited<ReturnType<typeof open>> | undefined;
     let observed: LocalSandboxResult | undefined;
+    let lockCancelled = false;
     let stdoutFd: number | undefined, stderrFd: number | undefined;
     const settle = async (outcome: LocalBashResult): Promise<LocalBashResult> => {
         if (!journal) return outcome;
@@ -403,6 +406,12 @@ export async function brokerLocalBash(request: AgentExecutionRequest, workspace:
             !checkEffect(grant, { kind: view === 'investigate' ? 'workspace-read' :
                 view === 'test' ? 'workspace-test' : 'workspace-build', scope: 'workspace', path: '.' }).allowed)
             return finish('denied', 'BASH_AUTHORITY');
+        return await new ChangeLockAuthority().withProcessView(request.projectRoot, async (explicit, lockSignal) => {
+        lockSignal.addEventListener('abort', () => { lockCancelled = true; }, { once: true });
+        const processSignal = signal ? AbortSignal.any([signal, lockSignal]) : lockSignal;
+        if (processSignal.aborted) return finish('cancelled', lockCancelled ? 'CHANGE_LOCKED' : 'CANCELLED',
+            { cancelled: true });
+        const canonicalInputs = await protectedInputs(request.projectRoot, explicit);
         await workspace.assertActiveBasis(request.projectRoot, request.executionRoot);
         const before = await workspace.fingerprint();
         // This file is outside the sandbox mount. Its exclusive name makes a repeated Pi call
@@ -422,11 +431,13 @@ export async function brokerLocalBash(request: AgentExecutionRequest, workspace:
             scratch = await mkdtemp(join(tmpdir(), 'dope-bash-'));
             root = join(scratch, 'work');
             await cp(workspace.root, root, { recursive: true, verbatimSymlinks: true });
+            assertProtectedInputs(canonicalInputs, await protectedInputs(root, explicit), false);
             if (await workspace.fingerprint() !== before || await fingerprintCandidate(root) !== before)
                 return await settle(finish('denied', 'SOURCE_DRIFT'));
             await workspace.assertActiveBasis(request.projectRoot, request.executionRoot);
         }
-        if (signal?.aborted) return await settle(finish('cancelled', 'CANCELLED', { cancelled: true }));
+        if (processSignal.aborted) return await settle(finish('cancelled', lockCancelled ? 'CHANGE_LOCKED' :
+            'CANCELLED', { cancelled: true }));
         const timeoutMs = Math.max(1, Math.min(60_000,
             Math.ceil((input.timeout ?? 30) * 1000)));
         const capturePath = join(workspace.root, '..', 'bash-journal', callId);
@@ -434,27 +445,33 @@ export async function brokerLocalBash(request: AgentExecutionRequest, workspace:
         stdoutFd = openSync(`${capturePath}.stdout`, captureFlags, 0o600);
         stderrFd = openSync(`${capturePath}.stderr`, captureFlags, 0o600);
         const sandbox = await launchLocalSandboxedTool({ workspaceRoot: root,
-            readOnlyWorkspace: view === 'investigate', requireGitControl: workspace.requiresGitControl },
-        ['/bin/sh', '-c', input.command], timeoutMs, signal, (stream, bytes) => {
+            readOnlyWorkspace: view === 'investigate', requireGitControl: workspace.requiresGitControl,
+            protectedPaths: view === 'investigate' ? [] : explicit },
+        ['/bin/sh', '-c', input.command], timeoutMs, processSignal, (stream, bytes) => {
             const fd = stream === 'stdout' ? stdoutFd! : stderrFd!;
             let offset = 0;
             while (offset < bytes.length) offset += writeSync(fd, bytes, offset, bytes.length - offset);
             fsyncSync(fd);
         });
         observed = sandbox;
+        if (view !== 'investigate')
+            assertProtectedInputs(canonicalInputs, await protectedInputs(root, explicit), false);
+        assertProtectedInputs(canonicalInputs, await protectedInputs(request.projectRoot, explicit), true);
         // A concurrent source change cannot turn output from a stale view into current evidence.
         if (await workspace.fingerprint() !== before)
             return await settle(finish('failed', 'SOURCE_DRIFT', sandbox));
         try { await workspace.assertActiveBasis(request.projectRoot, request.executionRoot); }
         catch { return await settle(finish('failed', 'SOURCE_DRIFT', sandbox)); }
-        const status = sandbox.cancelled || signal?.aborted ? 'cancelled' :
+        const status = sandbox.cancelled || processSignal.aborted ? 'cancelled' :
             sandbox.timedOut || sandbox.exitCode !== 0 ? 'failed' : 'completed';
-        return await settle(finish(status, sandbox.cancelled || signal?.aborted ? 'CANCELLED' :
+        return await settle(finish(status, lockCancelled ? 'CHANGE_LOCKED' :
+            sandbox.cancelled || processSignal.aborted ? 'CANCELLED' :
             sandbox.timedOut ? 'TIMEOUT' : sandbox.exitCode === 0 ? 'OK' : 'EXIT_NONZERO', sandbox));
+        });
     } catch {
-        const outcome = finish(signal?.aborted ? 'cancelled' : observed ? 'failed' : 'denied',
-            signal?.aborted ? 'CANCELLED' : observed ? 'POST_EXECUTION_CHECK_FAILED' :
-                'BASH_UNAVAILABLE', { ...observed, cancelled: signal?.aborted ?? false });
+        const outcome = finish(signal?.aborted || lockCancelled ? 'cancelled' : observed ? 'failed' : 'denied',
+            lockCancelled ? 'CHANGE_LOCKED' : signal?.aborted ? 'CANCELLED' : observed ? 'POST_EXECUTION_CHECK_FAILED' :
+                'BASH_UNAVAILABLE', { ...observed, cancelled: !!(signal?.aborted || lockCancelled) });
         try { return await settle(outcome); } catch { return outcome; }
     } finally {
         if (stdoutFd !== undefined) closeSync(stdoutFd);

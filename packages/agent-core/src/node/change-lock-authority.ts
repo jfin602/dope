@@ -13,6 +13,7 @@ const configDirectory = (): string => join(process.env.XDG_CONFIG_HOME && isAbso
 
 /** Backend-only authority. Mutation owners must hold withMutation through the filesystem effect. */
 export class ChangeLockAuthority {
+    private static readonly processes = new Map<string, Set<AbortController>>();
     constructor(readonly directory = configDirectory()) {}
 
     private async project(root: string): Promise<{ key: string; identity: string; root: string }> {
@@ -109,10 +110,11 @@ export class ChangeLockAuthority {
         } finally { await rm(temporary, { force: true }); }
     }
 
-    private async synchronized<T>(key: string, work: () => Promise<T>): Promise<T> {
+    private async synchronized<T>(key: string, work: () => Promise<T>, stopProcesses = false): Promise<T> {
         const { mutex } = await this.storage(key);
         let handle: Awaited<ReturnType<typeof open>> | undefined;
-        for (let i = 0; i < 100; i++) {
+        for (let i = 0; i < 300; i++) {
+            if (stopProcesses) for (const process of ChangeLockAuthority.processes.get(key) ?? []) process.abort();
             try {
                 handle = await open(mutex, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW, 0o600);
                 break;
@@ -158,7 +160,27 @@ export class ChangeLockAuthority {
             const next = { ...registry, revision: registry.revision + 1, explicit: explicit.sort() };
             await this.publish(project.key, next);
             return this.readState(next, path);
-        });
+        }, true);
+    }
+
+    /** A lock change aborts and reaps the entire process group before its registry write. */
+    async withProcessView<T>(root: string, run: (locks: readonly string[], signal: AbortSignal) => Promise<T>): Promise<T> {
+        const project = await this.project(root);
+        const controller = new AbortController();
+        const active = ChangeLockAuthority.processes.get(project.key) ?? new Set<AbortController>();
+        active.add(controller);
+        ChangeLockAuthority.processes.set(project.key, active);
+        try {
+            return await this.synchronized(project.key, async () => {
+                if (controller.signal.aborted) throw new Error('Change-lock process view cancelled');
+                await this.assertProject(project);
+                const registry = await this.current(project.key, project.identity);
+                return run(registry.explicit, controller.signal);
+            });
+        } finally {
+            active.delete(controller);
+            if (!active.size) ChangeLockAuthority.processes.delete(project.key);
+        }
     }
 
     private readState(registry: Registry, path: string): ChangeLockState {

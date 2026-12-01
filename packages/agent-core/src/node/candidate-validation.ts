@@ -6,6 +6,8 @@ import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { AGENT_SCHEMA_VERSION, ValidationResult, ValidationTarget } from '../contracts';
 import { fingerprintCandidate } from './execution-workspace';
+import { ChangeLockAuthority } from './change-lock-authority';
+import { assertProtectedInputs, protectedInputs } from './protected-process-inputs';
 
 const execute = promisify(execFile);
 const OUTPUT_LIMIT = 8192;
@@ -90,12 +92,13 @@ function processCommand(executable: string, args: string[], signal: AbortSignal,
     });
 }
 
-function sandboxArgs(work: string, installation: string, bwrapExecutable: string, command: string[]): string[] {
+function sandboxArgs(work: string, installation: string, bwrapExecutable: string, command: string[],
+    protectedPaths: readonly string[]): string[] {
     return ['--user', '--map-root-user', '--net', '--', bwrapExecutable,
-        '--unshare-user', '--unshare-pid', '--unshare-ipc', '--unshare-uts',
+        '--unshare-user', '--unshare-pid', '--unshare-ipc', '--unshare-uts', '--cap-drop', 'ALL',
         '--die-with-parent', '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin',
         '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64',
-        '--ro-bind', installation, '/node', '--bind', work, '/work',
+        '--ro-bind', installation, '/node', protectedPaths.length ? '--ro-bind' : '--bind', work, '/work',
         '--size', String(256 * 1024 * 1024), '--tmpfs', '/tmp',
         '--size', String(64 * 1024 * 1024), '--tmpfs', '/home', '--dir', '/home/validation',
         '--proc', '/proc', '--dev', '/dev', '--chdir', '/work',
@@ -105,7 +108,7 @@ function sandboxArgs(work: string, installation: string, bwrapExecutable: string
 }
 
 export interface CandidateValidationInput {
-    candidateRoot: string; candidateFingerprint: string; target: ValidationTarget;
+    projectRoot: string; candidateRoot: string; candidateFingerprint: string; target: ValidationTarget;
     signal: AbortSignal; timeoutMs?: number;
 }
 
@@ -117,37 +120,51 @@ export class CandidateValidationRunner {
         const base = { version: AGENT_SCHEMA_VERSION, kind: input.target.kind, label: input.target.label,
             command, owner: 'dope' as const, candidateFingerprint: input.candidateFingerprint };
         let parent: string | undefined;
-        let result: ValidationResult;
+        let result!: ValidationResult;
+        let lockCancelled = false;
         try {
+            await new ChangeLockAuthority().withProcessView(input.projectRoot, async (explicit, lockSignal) => {
+            lockSignal.addEventListener('abort', () => { lockCancelled = true; }, { once: true });
+            const processSignal = AbortSignal.any([input.signal, lockSignal]);
             if (input.signal.aborted) throw new Error('cancelled');
+            const canonicalInputs = await protectedInputs(input.projectRoot, explicit);
             const installation = await nodeInstallation();
             parent = await mkdtemp(join(tmpdir(), 'dope-validation-'));
             const work = join(parent, 'work');
             await cp(input.candidateRoot, work, { recursive: true, verbatimSymlinks: true });
             if (await fingerprintCandidate(work) !== input.candidateFingerprint)
                 throw new Error('Validation copy differs from frozen candidate');
-            if (input.signal.aborted) throw new Error('cancelled');
+            assertProtectedInputs(canonicalInputs, await protectedInputs(work, explicit), false);
+            if (processSignal.aborted) throw new Error('cancelled');
             const workspaceId = randomUUID();
             const probe = await processCommand('/usr/bin/unshare', sandboxArgs(work, installation, this.bwrapExecutable,
-                ['/node/bin/node', '-e', 'require("node:fs").writeFileSync("/tmp/dope-probe","ok")']),
-            input.signal, 5000);
+                ['/bin/sh', '-c', 'printf ok > /tmp/dope-probe'], explicit),
+            processSignal, 5000);
             if (probe.cancelled) throw new Error('cancelled');
             if (probe.exitCode !== 0 || probe.timedOut) throw new Error('validation namespace unavailable');
             const started = Date.now();
+            // A regular file keeps Node's async stdout/stderr writes intact in this PID namespace.
+            const collectOutput = '/bin/sh -c "$1" > /tmp/dope-stdout 2> /tmp/dope-stderr; ' +
+                'code=$?; cat /tmp/dope-stdout; cat /tmp/dope-stderr >&2; exit "$code"';
             const execution = await processCommand('/usr/bin/unshare', sandboxArgs(work, installation, this.bwrapExecutable,
-                ['/bin/sh', '-c', command]), input.signal,
+                ['/bin/sh', '-c', collectOutput, 'dope-validation', command], explicit), processSignal,
             Math.min(MAX_DURATION_MS, Math.max(1000, input.timeoutMs ?? MAX_DURATION_MS)));
+            assertProtectedInputs(canonicalInputs, await protectedInputs(work, explicit), false);
+            assertProtectedInputs(canonicalInputs, await protectedInputs(input.projectRoot, explicit), true);
             const durationMs = Math.min(86_400_000, Date.now() - started);
             result = { ...base, workspaceId, durationMs, exitCode: execution.exitCode,
                 stdout: execution.stdout, stderr: execution.stderr,
                 stdoutTruncated: execution.stdoutTruncated, stderrTruncated: execution.stderrTruncated,
-                status: execution.cancelled ? 'cancelled' : execution.exitCode === 0 && !execution.timedOut ?
+                status: execution.cancelled || processSignal.aborted ? 'cancelled' : execution.exitCode === 0 && !execution.timedOut ?
                     'passed' : 'failed',
-                ...(execution.cancelled ? { reason: 'Validation cancelled' } : execution.timedOut ?
+                ...(execution.cancelled || processSignal.aborted ? { reason: lockCancelled ?
+                    'Change lock changed during validation' : 'Validation cancelled' } : execution.timedOut ?
                     { reason: 'Validation timed out' } : {}) };
+            });
         } catch (error) {
-            result = { ...base, status: input.signal.aborted || error instanceof Error && error.message === 'cancelled' ?
+            result = { ...base, status: input.signal.aborted || lockCancelled || error instanceof Error && error.message === 'cancelled' ?
                 'cancelled' : 'not-started', reason: input.signal.aborted ? 'Validation cancelled' :
+                    lockCancelled ? 'Change lock changed during validation' :
                     error instanceof Error && error.message === 'cancelled' ? 'Validation cancelled' :
                         error instanceof Error && error.message.includes('namespace') ?
                             'Validation namespace unavailable' : 'Validation infrastructure unavailable' };

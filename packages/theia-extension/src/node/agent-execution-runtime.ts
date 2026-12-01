@@ -1465,7 +1465,8 @@ export class AgentExecutionRuntime {
                     active.validationAbort = new AbortController();
                     for (const target of task.completion.validation) {
                         if (active.stopping || active.validationAbort.signal.aborted) break;
-                        const result = await this.validationRunner.run({ candidateRoot: active.workspace.root,
+                        const result = await this.validationRunner.run({ projectRoot: active.workspace.projectRoot,
+                            candidateRoot: active.workspace.root,
                             candidateFingerprint: fingerprint, target, signal: active.validationAbort.signal },
                         async evidence => {
                             await this.serial(active, async () => {

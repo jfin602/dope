@@ -514,7 +514,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         }
                         const snapshot = await workspace.fingerprint();
                         const target = request.validationTargets![targetMatch];
-                        const evidence = await new CandidateValidationRunner().run({ candidateRoot: workspace.root,
+                        const evidence = await new CandidateValidationRunner().run({ projectRoot: request.projectRoot,
+                            candidateRoot: workspace.root,
                             candidateFingerprint: snapshot, target, signal: abort.signal,
                             timeoutMs: 60_000 }, async () => {});
                         await broker.assertActive();

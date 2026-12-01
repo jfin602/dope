@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFile } from 'node:child_process';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -11,6 +11,7 @@ import { createDefaultExecutionGrant, parseExecutionGrant } from '../../packages
 import { makeWorkToolSelection } from '../../packages/agent-core/lib/work-tool-selection.js';
 import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution-workspace.js';
 import { brokerLocalBash, recoverLocalBashCall } from '../../packages/agent-core/lib/node/local-tool-broker.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 
 const execute = promisify(execFile);
 
@@ -101,6 +102,46 @@ assert subprocess.run(["git","config","--local","x.y","z"]).returncode != 0'`, '
         assert.match(directTest.output, /stdout:\n?test/);
         assert.equal(await readFile(join(project, 'direct-denied')).then(() => true).catch(() => false), false);
         assert.equal(await readFile(join(project, 'disposable-only')).then(() => true).catch(() => false), false);
+
+        const locks = new ChangeLockAuthority();
+        await locks.setExplicit(project, 'README.md', true, 0);
+        const protectedBefore = await stat(canonical);
+        const lockedProcess = await run(`python3 - <<'PY'
+import pathlib,subprocess
+w=pathlib.Path('/work')
+def denied(fn):
+ try: fn(); raise AssertionError('protected input changed')
+ except OSError: pass
+denied(lambda: (w/'README.md').write_text('bad'))
+denied(lambda: (w/'README.md').unlink())
+denied(lambda: (w/'README.md').rename(w/'moved'))
+assert subprocess.run(['sh','-c','echo bad > /work/README.md']).returncode != 0
+assert (w/'README.md').read_bytes()
+pathlib.Path('/tmp/authorized-output').write_text('ok')
+assert pathlib.Path('/tmp/authorized-output').read_text()=='ok'
+print('lock enforced')
+PY`, 'test');
+        assert.equal(lockedProcess.status, 'completed', lockedProcess.output);
+        assert.match(lockedProcess.output, /lock enforced/);
+        assert.deepEqual(await readFile(canonical), before);
+        const protectedAfter = await stat(canonical);
+        assert.equal(protectedAfter.ino, protectedBefore.ino);
+        assert.equal(protectedAfter.mtimeMs, protectedBefore.mtimeMs);
+        assert.equal(protectedAfter.ctimeMs, protectedBefore.ctimeMs);
+        await locks.setExplicit(project, 'README.md', false, 1);
+        const pending = run('printf ready; sleep 5', 'test');
+        const marker = join(workspace.root, '..', 'bash-journal', `call-${index}.stdout`);
+        let ready = false;
+        for (let attempt = 0; attempt < 300; attempt++) {
+            if ((await readFile(marker, 'utf8').catch(() => '')).includes('ready')) { ready = true; break; }
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        assert.equal(ready, true);
+        await locks.setExplicit(project, 'README.md', true, 2);
+        const lockStopped = await pending;
+        assert.equal(lockStopped.status, 'cancelled', lockStopped.output);
+        assert.equal(lockStopped.receipt.code, 'CHANGE_LOCKED');
+        await locks.setExplicit(project, 'README.md', false, 3);
 
         const flooded = await run("python3 -c 'print(\"😀\" * 30000)'");
         assert.equal(flooded.status, 'completed', flooded.output);

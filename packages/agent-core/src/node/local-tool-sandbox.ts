@@ -16,6 +16,8 @@ export interface LocalSandboxPolicy {
     readOnlyWorkspace?: boolean;
     /** Fixed Work find scanner may read ignore rules without exposing other dotfiles. */
     allowGitignore?: boolean;
+    /** Any protected input makes the entire project snapshot read-only; /tmp stays writable. */
+    protectedPaths?: readonly string[];
 }
 
 export interface LocalSandboxResult {
@@ -179,9 +181,10 @@ export async function launchLocalSandboxedTool(policy: LocalSandboxPolicy, comma
     if (signal?.aborted) throw new LocalSandboxUnavailable('cancelled');
     const args = ['--user', '--map-root-user', '--net', '--', bwrap,
         '--unshare-user', '--unshare-pid', '--unshare-ipc', '--unshare-uts', '--die-with-parent',
+        '--cap-drop', 'ALL',
         '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin',
         '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64',
-        policy.readOnlyWorkspace ? '--ro-bind' : '--bind', root, '/work',
+        policy.readOnlyWorkspace || policy.protectedPaths?.length ? '--ro-bind' : '--bind', root, '/work',
         '--size', String(64 * 1024 * 1024), '--tmpfs', '/tmp',
         '--size', String(16 * 1024 * 1024), '--tmpfs', '/home', '--dir', '/home/local',
         '--proc', '/proc', '--dev', '/dev'];
@@ -192,6 +195,17 @@ export async function launchLocalSandboxedTool(policy: LocalSandboxPolicy, comma
         const destination = '/work/' + relative(root, mask.replace(/\/$/u, '')).split(sep).join('/');
         args.push(...(mask.endsWith('/') ? ['--tmpfs', destination, '--remount-ro', destination] :
             ['--ro-bind', '/dev/null', destination]));
+    }
+    for (const path of policy.protectedPaths ?? []) {
+        if (!path || path.split('/').some(part => !part || part === '.' || part === '..'))
+            throw new LocalSandboxUnavailable('invalid protected process path');
+        const source = join(root, path);
+        if (await realpath(source).catch(() => '') !== source)
+            throw new LocalSandboxUnavailable('protected process alias changed');
+        const info = await lstat(source);
+        if (!info.isFile() && !info.isDirectory() || info.isSymbolicLink())
+            throw new LocalSandboxUnavailable('protected process input changed');
+        // The whole /work mount is read-only; this check rejects stale or aliased inputs.
     }
     args.push('--seccomp', '3', '--new-session', '--chdir', '/work', '--clearenv');
     for (const [name, value] of Object.entries(SAFE_ENV))
