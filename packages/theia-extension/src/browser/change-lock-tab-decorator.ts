@@ -36,7 +36,7 @@ export class AgentChangeLockTabDecorator implements TabBarDecorator {
         if (!this.states.has(key) && !this.pending.has(key)) void this.load(key, root.toString(), path);
         const state = this.states.get(key);
         if (!state?.explicit && !state?.inheritedFrom) return [];
-        return [{ tailDecorations: [{ data: '🔒',
+        return [{ tailDecorations: [{ data: '\uEBE7',
             tooltip: state.inheritedFrom ?
                 `AI changes blocked by ${state.inheritedFrom}; you can still edit and save` :
                 'AI changes blocked; you can still edit and save' }] }];

@@ -2756,6 +2756,9 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                             currentSegment?.modelId ?? session.modelId, 'Work model (locked for this run)');
                         const stop = this.composerActionButton(() => void controller.stopSession(), 'stop', 'Stop Work',
                             controller.sessionBusy);
+                        const lockNotice = document.createElement('small'); lockNotice.className = 'dope-work-detail';
+                        lockNotice.textContent = 'Agent Change Locks cannot change until this Work run fully settles.';
+                        form.append(lockNotice);
                         toolbar.append(timer, modelPicker, stop); form.append(toolbar);
                         if (controller.sessionError) {
                             const error = document.createElement('p'); error.setAttribute('role', 'alert');
@@ -2842,8 +2845,19 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                                 currentSegment?.modelId ?? session.modelId, 'Previous Work model');
                             modelPicker.title = 'Choose the model during new segment review';
                             toolbar.append(modelPicker, reviewButton);
+                            if (run.status === 'interrupted' && session.status === 'recovery-required') {
+                                const recovery = document.createElement('small'); recovery.className = 'dope-work-detail';
+                                recovery.textContent = 'Interrupted Direct Work: review the run, then settle its journal to restore Agent Change Lock controls.';
+                                form.append(recovery);
+                                toolbar.append(this.composerActionButton(() => void controller.stopSession(), 'stop',
+                                    'Review journal and settle interrupted Work', controller.sessionBusy));
+                            }
                             const inputWrap = document.createElement('div'); inputWrap.className = 'dope-chat-input-wrap';
                             inputWrap.append(prompt); form.append(inputWrap, toolbar);
+                            if (controller.sessionError) {
+                                const error = document.createElement('p'); error.setAttribute('role', 'alert');
+                                error.textContent = controller.sessionError; form.append(error);
+                            }
                             resizeChatInput(prompt);
                             conversationComposer = form;
                         }

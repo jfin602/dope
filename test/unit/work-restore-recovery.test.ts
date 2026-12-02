@@ -98,12 +98,12 @@ test('restored saved run and sequence retain exact owner and read-only transcrip
     stack.dispose(); first.dispose();
 });
 
-test('attachment requires real sequence evidence and task history before reporting ready', async () => {
+test('attachment preserves saved Work when stack evidence is unavailable but requires task history', async () => {
     const h = fixture();
     h.failEvidence(true);
     await h.controller.attach(project);
-    assert.equal(h.controller.attachState, 'unavailable');
-    assert.equal(h.controller.handle, undefined);
+    assert.equal(h.controller.attachState, 'attached');
+    assert.equal(h.controller.handle, project);
     h.failEvidence(false);
     h.failHistory(true);
     await h.controller.attach(project);

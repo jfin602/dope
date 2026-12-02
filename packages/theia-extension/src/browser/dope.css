@@ -1828,6 +1828,7 @@ body.theia-light:not(.dope-dark) {
 .dope-explorer-lock-indicator { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 18px; margin-left: auto; color: var(--theia-icon-foreground, var(--theia-foreground)); }
 .dope-explorer-lock-indicator.is-inherited { color: var(--theia-descriptionForeground); }
 .dope-explorer-lock-indicator.is-error { color: var(--theia-errorForeground); }
+.lm-TabBar-tail[title^="AI changes blocked"] { font-family: codicon; font-size: 16px; }
 .dope-explorer-search-tree .theia-TreeNodeContent { min-width: 0; }
 .dope-explorer-search-tree .theia-TreeNodeSegmentGrow { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dope-explorer-search-empty { padding: 10px; color: var(--theia-descriptionForeground); }

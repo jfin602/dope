@@ -551,6 +551,8 @@ test('final deltas reach Chat before completion and tool resets replace transien
 });
 test('cancelling after a live final delta does not save a completed answer', async () => {
     const root = await folder(), repository = new ChatRepository(), events: ChatEvent[] = [];
+    let signalDelta!: () => void;
+    const deltaReady = new Promise<void>(resolve => { signalDelta = resolve; });
     const models = { list: async () => ({ connections: [{ id: 'local', label: 'Local', ready: true,
         providerId: 'local', models: [{ id: 'q4', label: 'Q4', usable: true,
             capabilities: { conversationalText: true, streaming: true, contextWindowTokens: 8192,
@@ -567,7 +569,10 @@ test('cancelling after a live final delta does not save a completed answer', asy
     } };
     const composer = { compose: async () => ({ messages: [{ role: 'user', content: 'Question' }],
         refs: [], diagnostics: [], usedTokens: 10, budgetTokens: 8192 }) };
-    const backend = new ChatBackend(repository, { notifyChatEvent: event => events.push(event) },
+    const backend = new ChatBackend(repository, { notifyChatEvent: event => {
+        events.push(event);
+        if (event.kind === 'assistant-delta') signalDelta();
+    } },
         models as never, composer as never);
     try {
         const { projectHandle } = await backend.attach(pathToFileURL(root).href), chatId = id();
@@ -578,8 +583,12 @@ test('cancelling after a live final delta does not save a completed answer', asy
         const turn = backend.runTurn({ projectHandle, chatId, leaseToken: lease.token,
             selectedModel: { connectionId: 'local', modelId: 'q4' }, content: 'Question' });
         void turn.catch(() => undefined);
-        for (let attempt = 0; !events.some(event => event.kind === 'assistant-delta') && attempt < 200; attempt++)
-            await new Promise(resolve => setTimeout(resolve, 5));
+        let deadline: ReturnType<typeof setTimeout> | undefined;
+        try {
+            await Promise.race([deltaReady, new Promise<void>((_, reject) => {
+                deadline = setTimeout(() => reject(new Error('Timed out waiting for live final delta')), 10_000);
+            })]);
+        } finally { if (deadline) clearTimeout(deadline); }
         assert.equal(events.find(event => event.kind === 'assistant-delta')?.delta, 'Visible before cancel');
         await backend.cancelTurn(projectHandle, chatId, lease.token);
         await assert.rejects(turn, /cancelled/);
@@ -1095,8 +1104,12 @@ test('ordinary Chat dispatches formatting guidance without changing its output b
         new ChatContextComposer({} as never, {} as never, {} as never, repository));
     try {
         const { projectHandle } = await backend.attach(pathToFileURL(root).href), chatId = id();
-        await backend.mutate({ projectHandle, expectedRevision: 0,
+        const created = await backend.mutate({ projectHandle, expectedRevision: 0,
             operation: { type: 'create-chat', id: chatId, folderPath: '' } });
+        // This test checks formatting. Naming its Chat avoids the unrelated automatic-title
+        // task advancing the collection revision while set-settings is being prepared.
+        await backend.mutate({ projectHandle, expectedRevision: created.revision,
+            operation: { type: 'rename-chat', chatId, title: 'Formatting guidance' } });
         const lease = await backend.claim({ projectHandle, chatId, ownerId: 'panel' });
         if (!lease.acquired) throw new Error('Lease missing');
         const preview = await backend.previewContext({ projectHandle, chatId,

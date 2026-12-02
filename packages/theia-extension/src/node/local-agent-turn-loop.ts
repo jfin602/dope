@@ -210,7 +210,10 @@ export function localWorkspaceBroker(request: AgentExecutionRequest, workspace: 
         refresh(path: string): Promise<boolean> }): LocalTurnLoopBroker {
     if (!(workspace instanceof ExecutionWorkspace)) throw fail('Local execution workspace unavailable');
     return {
-        assertActive: () => workspace.assertActiveBasis(request.projectRoot, request.executionRoot),
+        assertActive: async () => {
+            if (request.lockPolicy) await new ChangeLockAuthority().assertPolicy(request.projectRoot, request.lockPolicy);
+            await workspace.assertActiveBasis(request.projectRoot, request.executionRoot);
+        },
         executePiFileOperation: (operation, signal) =>
             brokerPiFileOperation(request, workspace, direct, operation, signal),
         execute: (call, signal) => brokerLocalRead(request, call, signal, workspace)

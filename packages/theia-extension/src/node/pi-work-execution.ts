@@ -688,12 +688,13 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     }
                     if (directEditNeedsReview) { denied = true; throw error; }
                     denied = true;
+                    const sourceDrift = error instanceof Error && error.message.startsWith('SOURCE_DRIFT:');
                     const identityCode = error instanceof Error &&
                         ['Authoritative Git basis changed', 'Authoritative project changed during execution'].includes(error.message) ?
                         'SOURCE_BASIS_CHANGED' : error instanceof Error && error.message === 'Execution workspace identity changed' ?
                         'WORKSPACE_IDENTITY_CHANGED' : undefined;
                     observe(cancelled || this.disposed ? 'cancelled' : 'denied', { stage,
-                        code: identityCode ?? (stage === 'request-parse' ? 'INVALID_OR_UNAUTHORIZED_ARGUMENTS' :
+                        code: sourceDrift ? 'SOURCE_DRIFT' : identityCode ?? (stage === 'request-parse' ? 'INVALID_OR_UNAUTHORIZED_ARGUMENTS' :
                             stage === 'model-check' ? 'MODEL_SELECTION_CHANGED' :
                             stage === 'workspace-check' || stage === 'candidate-check' ? 'WORKSPACE_AUTHORITY_UNAVAILABLE' :
                             stage === 'request-check' ? 'INVALID_TOOL_REQUEST' : 'UNEXPECTED_RUNTIME_FAILURE'),
@@ -705,7 +706,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     request.onEvent({ kind: 'provider-event', summary: `Pi Work tool stopped at ${stage}` });
                     request.onEvent({ kind: 'authority-denied',
                         summary: `Pi Work tool denied at ${stage}` });
-                    throw new Error('Pi Work tool denied');
+                    throw new Error(sourceDrift ? 'Pi Work tool denied: SOURCE_DRIFT' : 'Pi Work tool denied');
                   }
                   };
                   if (request.executionMode !== 'direct') return execute();

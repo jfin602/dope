@@ -819,6 +819,25 @@ test('provider failure after output and authority denial terminate without fallb
     assert.equal(f.adapter.cancels, 1);
 }));
 
+test('failed terminal persistence is surfaced and keeps the active owner through reconnect', async () => fixture(async f => {
+    const run = await f.backend.start(f.handle, pathToFileURL(f.root).href, 'task-1', grant(), true);
+    const update = f.store.updateRun.bind(f.store);
+    (f.store as any).updateRun = async (root: string, expected: any, next: any) => {
+        if (['completed', 'cancelled', 'failed', 'interrupted'].includes(next.status))
+            throw new Error('fixture terminal write failed');
+        return update(root, expected, next);
+    };
+    f.adapter.fail();
+    await assert.rejects(f.runtime.waitForRun(f.root, run.id), /fixture terminal write failed/u);
+    assert.equal(f.runtime.activeRunId(f.root), run.id);
+    const before = await readFile(join(f.root, '.dope/agent/runs', run.id, 'run.json'), 'utf8');
+    const second = new AgentRuntimeBackend(f.store, { notifyAgentStateChanged() {} }, f.runtime);
+    try { await second.attach(pathToFileURL(f.root).href); } finally { second.dispose(); }
+    assert.equal(await readFile(join(f.root, '.dope/agent/runs', run.id, 'run.json'), 'utf8'), before);
+    assert.equal((await f.store.readTranscript(f.root, run.id, 0, 100)).entries.filter(
+        entry => entry.kind === 'marker' && entry.code === 'run-ended').length, 0);
+}));
+
 test('adapter startup failure leaves a single failed run with selected provenance', async () => fixture(async f => {
     f.adapter.start = async (_request: any): Promise<any> => { throw new Error('private provider detail'); };
     await assert.rejects(f.backend.start(f.handle, pathToFileURL(f.root).href, 'task-1', grant(), true),

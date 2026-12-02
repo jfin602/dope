@@ -8,6 +8,9 @@ import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AgentStore } from '../../packages/agent-core/lib/node/agent-store.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
+import { DirectWorkJournal } from '../../packages/agent-core/lib/node/direct-work-journal.js';
+import { captureGitBasis } from '../../packages/agent-core/lib/node/git-evidence.js';
 import { createDefaultExecutionGrant } from '../../packages/agent-core/lib/authority.js';
 import { makeWorkToolSelection } from '../../packages/agent-core/lib/work-tool-selection.js';
 import { AgentExecutionRuntime } from '../../packages/theia-extension/lib/node/agent-execution-runtime.js';
@@ -15,10 +18,11 @@ import { AgentRuntimeBackend } from '../../packages/theia-extension/lib/node/age
 import { localWorkspaceBroker } from '../../packages/theia-extension/lib/node/local-agent-turn-loop.js';
 
 const exec = promisify(execFile);
-for (const [ownerDirty, providerFails, validationFails, stopAfterWrite] of [[false, false, false, false],
-    [true, false, false, false], [false, true, false, false], [false, false, true, false],
-    [true, false, false, true]] as const)
-test(`runtime Direct mode performs brokered canonical edits with ${ownerDirty ? 'reviewed owner source' : 'clean source'}${providerFails ? ' and a failed provider' : validationFails ? ' and failed validation' : stopAfterWrite ? ' and Stop after the write' : ''}`,
+for (const [ownerDirty, providerFails, validationFails, stopAfterWrite, sourceDrift] of [[false, false, false, false, false],
+    [true, false, false, false, false], [false, true, false, false, false], [false, false, true, false, false],
+    [true, false, false, true, false], [false, false, false, false, true]] as const)
+test(`runtime Direct mode ${sourceDrift ? 'persists protected-input SOURCE_DRIFT before a Pi effect' :
+    `performs brokered canonical edits with ${ownerDirty ? 'reviewed owner source' : 'clean source'}${providerFails ? ' and a failed provider' : validationFails ? ' and failed validation' : stopAfterWrite ? ' and Stop after the write' : ''}`}`,
     { timeout: 30_000 }, async () => {
     const root = await mkdtemp(join(tmpdir(), 'dope-direct-runtime-'));
     const store = new AgentStore();
@@ -26,11 +30,22 @@ test(`runtime Direct mode performs brokered canonical edits with ${ownerDirty ? 
     let resultStatus = '';
     let refreshedPath = '';
     let cancelWait: (() => void) | undefined;
+    let releaseDrift: (() => void) | undefined;
     const adapter = { id: 'pi-local-work', dispose() {}, async start(request: any) {
         const workspace = runtime.localWorkspace(request);
         const direct = runtime.localDirect(request);
         const broker = localWorkspaceBroker(request, workspace, direct);
         return { result: (async () => {
+            if (sourceDrift) {
+                await new Promise<void>(resolve => { releaseDrift = resolve; });
+                request.onEvent({ kind: 'work-observation', toolId: 'pi-1', toolName: 'ls', phase: 'requested' });
+                await assert.rejects(broker.assertActive(), /SOURCE_DRIFT/u);
+                request.onEvent({ kind: 'work-observation', toolId: 'pi-1', toolName: 'ls', phase: 'denied',
+                    stage: 'candidate-check', code: 'SOURCE_DRIFT', brokerInvoked: false, effectExecuted: false });
+                request.onEvent({ kind: 'authority-denied', summary: 'Pi Work tool denied at candidate-check' });
+                resultStatus = 'denied';
+                throw new Error('Pi Work tool denied: SOURCE_DRIFT');
+            }
             await broker.assertActive();
             const edit = { id: 'edit-1', kind: 'write' as const,
                 path: 'src/old.txt', content: 'direct\n' };
@@ -89,14 +104,16 @@ test(`runtime Direct mode performs brokered canonical edits with ${ownerDirty ? 
     try {
         await mkdir(join(root, 'src'));
         await writeFile(join(root, 'src', 'old.txt'), 'before\n');
+        if (sourceDrift) await writeFile(join(root, 'src', 'protected.txt'), 'protected before\n');
         await exec('git', ['init', '-q', root]);
-        await exec('git', ['add', 'src/old.txt'], { cwd: root });
+        await exec('git', ['add', 'src/old.txt', ...(sourceDrift ? ['src/protected.txt'] : [])], { cwd: root });
         await exec('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
             'commit', '-qm', 'basis'], { cwd: root });
         if (ownerDirty) {
             await writeFile(join(root, 'src', 'old.txt'), 'owner before\n');
             await writeFile(join(root, 'src', 'owner.txt'), 'untracked owner\n');
         }
+        if (sourceDrift) await new ChangeLockAuthority().setExplicit(root, 'src/protected.txt', true, 0);
         const uri = pathToFileURL(root).href;
         const handle = (await backend.attach(uri)).projectHandle;
         const taskId = 'direct-task';
@@ -113,7 +130,13 @@ test(`runtime Direct mode performs brokered canonical edits with ${ownerDirty ? 
                 executionMode: 'direct', connectionId: 'local', modelId: 'model' },
             ['write', 'edit']) });
         const accepted = ownerDirty ? (await backend.previewWorktree(handle)).fingerprint : undefined;
-        const started = await backend.start(handle, uri, taskId, grant, false, accepted);
+        const started = await (sourceDrift ? backend.startWorkSession(handle, uri, taskId, grant, false, accepted) :
+            backend.start(handle, uri, taskId, grant, false, accepted));
+        if (sourceDrift) {
+            assert.ok(releaseDrift);
+            await writeFile(join(root, 'src', 'protected.txt'), 'developer changed protected input\n');
+            releaseDrift!();
+        }
         if (stopAfterWrite) {
             for (let attempt = 0; !cancelWait && attempt < 300; attempt++)
                 await new Promise(resolve => setTimeout(resolve, 10));
@@ -124,7 +147,40 @@ test(`runtime Direct mode performs brokered canonical edits with ${ownerDirty ? 
             throw new Error(`${error instanceof Error ? error.message : String(error)}: ` +
                 JSON.stringify({ saved: await store.readRun(root, started.id), resultStatus }));
         });
-        assert.equal(resultStatus, 'completed');
+        assert.equal(resultStatus, sourceDrift ? 'denied' : 'completed');
+        if (sourceDrift) {
+            assert.equal(run.status, 'failed');
+            assert.equal(run.outcome?.code, 'authority-denied');
+            assert.match(run.outcome?.summary ?? '', /SOURCE_DRIFT/u);
+            assert.equal(run.candidateDelta, undefined);
+            assert.equal(run.authorityDecision, undefined);
+            assert.equal(run.appliedFiles, undefined);
+            assert.deepEqual(run.validationResults.map(result => result.status), ['not-started']);
+            const persisted = JSON.parse(await readFile(join(root, '.dope/agent/runs', run.id, 'run.json'), 'utf8'));
+            assert.deepEqual(persisted, run);
+            const events = (await store.readEvents(root, run.id, 0, 100)).events;
+            assert.equal(events.filter(event => event.status === 'failed').length, 1);
+            const transcript = (await store.readTranscript(root, run.id, 0, 100)).entries;
+            const runDir = join(root, '.dope/agent/runs', run.id);
+            const savedEvents = (await readFile(join(runDir, 'events.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+            const savedTranscript = (await readFile(join(runDir, 'transcript.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+            assert.deepEqual(savedEvents, events);
+            assert.deepEqual(savedTranscript, transcript);
+            assert.deepEqual(transcript.filter(entry => entry.kind === 'work' && entry.toolId === 'pi-1' &&
+                entry.phase === 'denied').map(entry => [entry.code, entry.brokerInvoked, entry.effectExecuted]),
+                [['SOURCE_DRIFT', false, false]]);
+            assert.equal(transcript.filter(entry => entry.kind === 'marker' && entry.code === 'run-ended').length, 1);
+            const journal = JSON.parse(await readFile(join(root, run.directJournal!.path), 'utf8'));
+            assert.deepEqual(journal.changes, []);
+            const attached = new AgentRuntimeBackend(store, { notifyAgentStateChanged() {} }, runtime);
+            await attached.attach(uri);
+            attached.dispose();
+            assert.equal(await readFile(join(root, '.dope/agent/runs', run.id, 'run.json'), 'utf8'),
+                JSON.stringify(persisted, null, 2) + '\n');
+            assert.equal((await store.readEvents(root, run.id, 0, 100)).events.length, events.length);
+            assert.equal((await store.readTranscript(root, run.id, 0, 100)).entries.length, transcript.length);
+            return;
+        }
         assert.equal(refreshedPath, pathToFileURL(join(root, 'src', 'old.txt')).toString());
         assert.equal(run.executionMode, 'direct');
         assert.equal(run.status, stopAfterWrite ? 'cancelled' : providerFails || validationFails ? 'failed' : 'completed', JSON.stringify({ outcome: run.outcome,
@@ -233,4 +289,87 @@ test(`restart reconciles a ${preclassified ? 'previously classified' : 'prepared
         await assert.rejects(readFile(lock), { code: 'ENOENT' });
         assert.equal((await exec('git', ['status', '--porcelain', '--untracked-files=normal'], { cwd: root })).stdout.trim(), '?? .dope/');
     } finally { await runtime.dispose(); await rm(root, { recursive: true, force: true }); }
+});
+
+for (const uncertain of [false, true]) test(`interrupted Direct Work ${uncertain ? 'keeps uncertain effects locked' :
+    'settles a verified empty journal before unlocking'}`, async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'dope-direct-lock-recovery-'));
+    const root = join(parent, 'project');
+    const priorConfig = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = join(parent, 'config');
+    const store = new AgentStore();
+    const runtime = new AgentExecutionRuntime(store, { async resolve() { throw new Error('unused'); } } as any,
+        { async inventory() { throw new Error('unused'); } } as any, new Map());
+    const backend = new AgentRuntimeBackend(store, { notifyAgentStateChanged() {} }, runtime);
+    try {
+        await mkdir(root);
+        await mkdir(join(root, 'src'));
+        await writeFile(join(root, 'src', 'old.txt'), 'original\n');
+        await exec('git', ['init', '-q', root]);
+        await exec('git', ['add', 'src/old.txt'], { cwd: root });
+        await exec('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'basis'], { cwd: root });
+        const locks = new ChangeLockAuthority();
+        await locks.setExplicit(root, 'src', true, 0);
+        assert.equal((await locks.read(root, 'src/old.txt')).inheritedFrom, 'src');
+        const basis = await captureGitBasis(root);
+        const uri = pathToFileURL(root).href;
+        const taskId = 'recovery-task', runId = 'recovery-run';
+        const createdAt = new Date(Date.now() - 1000).toISOString();
+        const grant = createDefaultExecutionGrant({ id: 'recovery-grant', revision: 0, taskId,
+            acceptedAt: createdAt, toolSelection: makeWorkToolSelection({ projectUri: uri, taskId,
+                grantRevision: 0, grantId: 'recovery-grant', executionMode: 'direct',
+                connectionId: 'local', modelId: 'model' }, ['read']) });
+        await store.createTask(root, { version: 1, id: taskId, createdAt, objective: 'Inspect source',
+            instructions: 'Inspect source', projectRoot: '.', executionMode: 'direct',
+            modelPolicy: { kind: 'exact', connectionId: 'local', modelId: 'model' }, controls: {},
+            authority: { profile: 'phase-8b-project' }, origin: { kind: 'direct' },
+            completion: { validation: [], requireValidationPass: false } } as any);
+        const journal = await DirectWorkJournal.create(root, basis.head!, taskId, runId, grant);
+        const journalPath = `.dope/agent/direct-journals/${journal.id}.json`;
+        const pending: any = { version: 1, id: runId, taskId, status: 'pending', grantId: grant.id,
+            grantRevision: grant.revision, requestedPolicy: { kind: 'exact', connectionId: 'local', modelId: 'model' },
+            projectRoot: '.', createdAt, basis, changedFiles: [], validationResults: [], executionMode: 'direct',
+            directJournal: { id: journal.id, path: journalPath }, directApplied: [] };
+        await store.createRun(root, pending);
+        await store.updateRun(root, pending, { ...pending, status: 'running', startedAt: createdAt,
+            provenance: { version: 1, connectionId: 'local', modelId: 'model', providerId: 'local',
+                runtimeKind: 'local', adapterId: 'pi-local-work', policyRevision: 1 } });
+        const session = await store.createWorkSession(root, { version: 1, id: runId, taskId, runId,
+            createdAt, grantId: grant.id, grantRevision: grant.revision, connectionId: 'local', modelId: 'model',
+            toolSelectionHash: 'a'.repeat(64), sandboxHash: 'b'.repeat(64), permissionCeiling: grant.permissions,
+            status: 'running', revision: 0, messages: [], segments: [{ runId, taskId, grantId: grant.id,
+                grantRevision: grant.revision, basisHead: basis.head!, startedAt: createdAt,
+                executionMode: 'direct', sourceKind: 'git' }] } as any);
+        if (uncertain) {
+            const path = join(root, journalPath);
+            const saved = JSON.parse(await readFile(path, 'utf8'));
+            const digest = (text: string) => createHash('sha256').update(text).digest('hex');
+            saved.changes.push({ id: 'change-1', taskId, runId, operation: 'modify', path: 'src/old.txt',
+                before: digest('original\n'), after: digest('changed\n'),
+                beforeBytes: Buffer.from('original\n').toString('base64'),
+                afterBytes: Buffer.from('changed\n').toString('base64'), at: createdAt, result: 'prepared' });
+            await writeFile(path, JSON.stringify(saved));
+        }
+        await assert.rejects(locks.setExplicit(root, 'src', false, 1), /CHANGE_LOCK_WORK_ACTIVE/);
+        await runtime.reconcile(root);
+        assert.equal((await store.readRun(root, runId))?.status, 'interrupted');
+        assert.equal((await store.readWorkSession(root, session.id))?.status, 'recovery-required');
+        const handle = (await backend.attach(uri)).projectHandle;
+        if (uncertain) {
+            await assert.rejects(backend.stop(handle, runId), /unresolved effects/);
+            await assert.rejects(locks.setExplicit(root, 'src', false, 1), /CHANGE_LOCK_WORK_ACTIVE/);
+        } else {
+            await backend.stop(handle, runId);
+            assert.equal((await store.readWorkSession(root, session.id))?.status, 'stopped');
+            await locks.setExplicit(root, 'src', false, 1);
+            assert.equal((await locks.read(root, 'src/old.txt')).inheritedFrom, undefined);
+        }
+        assert.equal(await readFile(join(root, 'src', 'old.txt'), 'utf8'), 'original\n');
+    } finally {
+        backend.dispose(); await runtime.dispose();
+        if (priorConfig === undefined) delete process.env.XDG_CONFIG_HOME;
+        else process.env.XDG_CONFIG_HOME = priorConfig;
+        await rm(parent, { recursive: true, force: true });
+    }
 });

@@ -10,7 +10,7 @@ test('restarted pending patch settles only exact approved document bytes', async
     const patch = await store.previewGateDocumentPatch(root, { kind: 'criterion', id: 'criterion-one',
         sourceHash: first.linkedDocument!.sourceHash, detail: 'one is reviewed' });
     const marker = { ...first, revision: first.revision + 1, linkedDocument: { ...first.linkedDocument!,
-        syncState: 'pending-sync', pending: { basisRevision: first.revision, beforeHash: patch.beforeHash,
+        syncState: 'pending-sync', pending: { basisRevision: first.revision, beforeHash: patch.beforeHash, origin: 'agent',
             afterHash: patch.afterHash, edit: { kind: 'criterion', id: 'criterion-one', detail: 'one is reviewed' },
             outcome: 'document-written' } } };
     await injectArchivedMarker(root, marker);
@@ -26,7 +26,7 @@ test('unknown post-crash source is retained as conflict with byte hash intact', 
     const patch = await store.previewGateDocumentPatch(root, { kind: 'gate', id: 'gate-one',
         sourceHash: first.linkedDocument!.sourceHash, detail: 'Prove approved' });
     const marker = { ...first, revision: first.revision + 1, linkedDocument: { ...first.linkedDocument!,
-        syncState: 'pending-sync', pending: { basisRevision: first.revision, beforeHash: patch.beforeHash,
+        syncState: 'pending-sync', pending: { basisRevision: first.revision, beforeHash: patch.beforeHash, origin: 'agent',
             afterHash: patch.afterHash, edit: { kind: 'gate', id: 'gate-one', detail: 'Prove approved' },
             outcome: 'prepared' } } };
     await injectArchivedMarker(root, marker);
@@ -42,7 +42,7 @@ test('verified pending backup restores a source moved by interrupted publication
     const patch = await store.previewGateDocumentPatch(root, { kind: 'gate', id: 'gate-one',
         sourceHash: first.linkedDocument!.sourceHash, detail: 'Prove approved' });
     const marker = { ...first, revision: first.revision + 1, linkedDocument: { ...first.linkedDocument!,
-        syncState: 'pending-sync', pending: { basisRevision: first.revision, beforeHash: patch.beforeHash,
+        syncState: 'pending-sync', pending: { basisRevision: first.revision, beforeHash: patch.beforeHash, origin: 'agent',
             afterHash: patch.afterHash, edit: { kind: 'gate', id: 'gate-one', detail: 'Prove approved' },
             outcome: 'prepared' } } };
     await injectArchivedMarker(root, marker);

@@ -207,7 +207,7 @@ test('one saved Chat follows current checkpoint, pins exact owner, restores and 
         assert.equal(await competitor.select(chatId), false);
         first.dispose();
         const leasePath = join(root, '.dope/chats/.leases', `${chatId}.json`);
-        await waitForLeaseRelease(leasePath);
+        await waitForLeaseRelease(leasePath, owners, workspace, chatId);
         const reopened = new ChatPanelController(connect, () => {}, owners, 'center', () => {}, selection);
         reopened.restorePlanning('pin', pin, workspace);
         await reopened.attach(workspace);
@@ -226,21 +226,24 @@ test('one saved Chat follows current checkpoint, pins exact owner, restores and 
         assert.equal(await reopened.runTurn(), true);
         assert.equal(calls.at(-1)?.[0].id, 'p1');
         reopened.dispose(); competitor.dispose();
-        await waitForLeaseRelease(leasePath);
+        await waitForLeaseRelease(leasePath, owners, workspace, chatId);
         const saved = await repository.read(root);
         assert.equal(saved.chats.length, 1);
         assert.equal(saved.chats[0].id, chatId);
     } finally { first.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }); }
 });
 
-async function waitForLeaseRelease(leasePath: string): Promise<void> {
+async function waitForLeaseRelease(leasePath: string, owners: ChatOpenOwners,
+    workspace: string, chatId: string): Promise<void> {
     const deadline = Date.now() + 10_000;
     while (Date.now() < deadline) {
+        let fileReleased = false;
         try { await access(leasePath); }
         catch (error) {
-            if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-            throw error;
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') fileReleased = true;
+            else throw error;
         }
+        if (fileReleased && !owners.focus(workspace, chatId)) return;
         await new Promise(resolve => setTimeout(resolve, 10));
     }
     assert.fail('Timed out waiting for Chat lease release');

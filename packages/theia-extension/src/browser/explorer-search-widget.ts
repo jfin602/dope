@@ -115,7 +115,7 @@ export class ExplorerSearchWidget extends FileNavigatorWidget {
             className: `dope-explorer-lock-indicator ${error ? 'is-error' : state?.inheritedFrom && !state.explicit ? 'is-inherited' : ''}`,
             title, 'aria-label': title
         }, React.createElement('span', {
-            className: `codicon codicon-${error ? 'warning' : loading ? 'loading codicon-modifier-spin' : state?.inheritedFrom && !state.explicit ? 'lock-small' : 'lock'}`,
+            className: `codicon codicon-${error ? 'warning' : loading ? 'loading codicon-modifier-spin' : 'lock-small'}`,
             'aria-hidden': true
         })) : undefined;
         return React.createElement(React.Fragment, undefined, native, icon);

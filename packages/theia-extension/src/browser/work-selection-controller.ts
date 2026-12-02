@@ -471,18 +471,24 @@ export class WorkSelectionController {
         this.steering = undefined; this.actions = []; this.mapImpact = undefined; this.steeringText = '';
         this.changed();
         if (!project) { await this.phase.attach(undefined); return; }
+        let attachTimer: ReturnType<typeof setTimeout> | undefined;
         try {
-            const attached = await this.runtime.attach(project);
+            const attached = await Promise.race([this.runtime.attach(project), new Promise<never>((_, reject) => {
+                attachTimer = setTimeout(() => reject(new Error('work-attach-timeout')), this.attachLimitMs);
+            })]);
             if (serial !== this.serial) return;
             this.handle = attached.projectHandle;
         } catch (error) {
             if (serial !== this.serial) return;
+            ++this.serial;
             this.attachState = 'unavailable';
-            this.message = error instanceof Error ? `Work could not attach: ${error.message}` :
+            this.message = error instanceof Error && error.message === 'work-attach-timeout' ?
+                'Work connection did not respond. Retry connection.' : error instanceof Error ?
+                `Work could not attach: ${error.message}` :
                 'Work could not attach to this project.';
             this.changed();
             return;
-        }
+        } finally { if (attachTimer) clearTimeout(attachTimer); }
         // Stack discovery has its own preflight. Its absence or version policy must
         // never hide saved Work or the standalone New Work composer.
         void this.phase.attach(project);
@@ -555,7 +561,9 @@ export class WorkSelectionController {
     }
     async stopSession(): Promise<void> {
         const handle = this.handle, session = this.session, run = this.selectedRun;
-        if (!handle || !session || !run || this.sessionBusy || run.status !== 'running' ||
+        const recovering = run?.status === 'interrupted' && run.executionMode === 'direct' &&
+            session?.status === 'recovery-required';
+        if (!handle || !session || !run || this.sessionBusy || run.status !== 'running' && !recovering ||
             session.segments.at(-1)?.runId !== run.id) return;
         this.sessionBusy = true; this.sessionError = ''; this.changed();
         try {

@@ -13,7 +13,7 @@ import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution
 import { DirectWorkJournal } from '../../packages/agent-core/lib/node/direct-work-journal.js';
 import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 import { PiWorkExecutionAdapter, canonicalPiListPath, parsePiFindOperation, piFileArgumentDetail, projectPathForPiFile } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
-import { brokerPiFileOperation } from '../../packages/theia-extension/lib/node/local-agent-turn-loop.js';
+import { brokerPiFileOperation, localWorkspaceBroker } from '../../packages/theia-extension/lib/node/local-agent-turn-loop.js';
 import { dispatch } from '../../packages/pi-runtime/worker.mjs';
 
 const execute = promisify(execFile);
@@ -727,11 +727,13 @@ test('Pi Work rejects a revoked callback and ignores late Pi events after cancel
     const project = join(parent, 'project');
     let workspace: ExecutionWorkspace | undefined;
     let callTool: ((call: any) => Promise<any>) | undefined;
+    let toolReady!: () => void;
+    const ready = new Promise<void>(resolve => { toolReady = resolve; });
     let stream: ((event: any) => void) | undefined;
     let rejectTurn: ((error: Error) => void) | undefined;
     let revoked = false;
     const host: any = { async start() {}, runWork(_prompt: string, tool: typeof callTool, event: typeof stream) {
-        callTool = tool; stream = event;
+        callTool = tool; stream = event; toolReady();
         return new Promise((_resolve, reject) => { rejectTurn = reject; });
     }, dispose() { rejectTurn?.(new Error('Pi session cancelled')); } };
     const factory: any = { create() { return host; }, release() { host.dispose(); } };
@@ -749,8 +751,12 @@ test('Pi Work rejects a revoked callback and ignores late Pi events after cancel
         const handle = await adapter.start({ projectRoot: project, executionRoot: workspace.root,
             grant, taskId: 'task-cancel', connectionId: 'local', registrationId: 'local',
             modelId: 'fixture-model', prompt: 'Read README', onEvent: event => events.push(event) });
-        for (let attempt = 0; !callTool && attempt < 200; attempt++)
-            await new Promise(resolveWait => setTimeout(resolveWait, 10));
+        let setupTimer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            await Promise.race([ready, handle.result.then(() => { throw new Error('Pi Work ended before tool setup'); }),
+                new Promise<never>((_, reject) => { setupTimer = setTimeout(() =>
+                    reject(new Error('Pi Work tool setup timed out')), 30_000); })]);
+        } finally { if (setupTimer) clearTimeout(setupTimer); }
         assert.ok(callTool);
         revoked = true;
         await assert.rejects(brokerCall(callTool!, { id: 1, name: 'read', arguments: { path: 'README.md' } }),
@@ -770,6 +776,64 @@ test('Pi Work rejects a revoked callback and ignores late Pi events after cancel
         assert.equal(events.length, count + 2);
         adapter.dispose();
     } finally {
+        await workspace?.dispose();
+        await rm(parent, { recursive: true, force: true });
+    }
+});
+
+test('Pi Direct Work reports a protected developer edit as source drift before any broker effect', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'dope-pi-protected-drift-'));
+    const project = join(parent, 'project');
+    const previousConfig = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = join(parent, 'config');
+    let workspace: ExecutionWorkspace | undefined;
+    try {
+        await mkdir(project);
+        await writeFile(join(project, 'acceptance.test.js'), 'original\n');
+        await writeFile(join(project, 'implementation.js'), 'unchanged\n');
+        await execute('git', ['init', '-q', project]);
+        await execute('git', ['add', '.'], { cwd: project });
+        await execute('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'basis'], { cwd: project });
+        const head = (await execute('git', ['rev-parse', 'HEAD'], { cwd: project })).stdout.trim();
+        const locks = new ChangeLockAuthority();
+        await locks.setExplicit(project, 'acceptance.test.js', true, 0);
+        const lockPolicy = await locks.withStartingPolicy(project, async policy => policy);
+        workspace = await ExecutionWorkspace.create(project);
+        const grant = selectedGrant(project, 'drift-grant', 'drift-task', 'model', ['ls', 'write'], 'direct');
+        const journal = await DirectWorkJournal.create(project, head, 'drift-task', 'drift-run', grant);
+        workspace.bindDirectBasis(journal);
+        const request: any = { projectRoot: project, executionRoot: workspace.root, grant,
+            taskId: 'drift-task', runId: 'drift-run', executionMode: 'direct', lockPolicy,
+            connectionId: 'local', modelId: 'model' };
+        await writeFile(join(project, 'implementation.js'), 'ordinary owner edit\n');
+        await assert.rejects(localWorkspaceBroker(request, workspace).assertActive(),
+            /Concurrent or dirty owner source changes/);
+        await writeFile(join(project, 'implementation.js'), 'unchanged\n');
+        const events: any[] = [];
+        const host: any = { async start() {}, async runWork(_prompt: string,
+            onTool: (call: any) => Promise<any>) {
+            await writeFile(join(project, 'acceptance.test.js'), 'developer edit\n');
+            await assert.rejects(brokerCall(onTool, { id: 1, name: 'ls', arguments: { path: '.' } }),
+                /denied: SOURCE_DRIFT/);
+            return { modelId: 'model', text: 'Stopped.' };
+        }, dispose() {} };
+        const adapter = new PiWorkExecutionAdapter({ async bind() { return { endpoint: 'http://127.0.0.1:9/v1' }; },
+            async assertWorkSelection() {} } as any,
+        { create: () => host, release() {} } as any, () => workspace!, () => [], undefined,
+        () => ({ journal, unsaved: async () => false, refresh: async () => true }));
+        const handle = await adapter.start({ ...request, registrationId: 'local', prompt: 'Inspect.',
+            onEvent: event => events.push(event) });
+        await assert.rejects(handle.result, /denied/);
+        assert.ok(events.some(event => event.kind === 'work-observation' && event.toolId === 'pi-1' &&
+            event.phase === 'denied' && event.code === 'SOURCE_DRIFT' &&
+            event.brokerInvoked === false && event.effectExecuted === false));
+        assert.deepEqual(journal.changes, []);
+        assert.equal(await readFile(join(project, 'implementation.js'), 'utf8'), 'unchanged\n');
+        adapter.dispose();
+    } finally {
+        if (previousConfig === undefined) delete process.env.XDG_CONFIG_HOME;
+        else process.env.XDG_CONFIG_HOME = previousConfig;
         await workspace?.dispose();
         await rm(parent, { recursive: true, force: true });
     }

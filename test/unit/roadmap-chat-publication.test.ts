@@ -121,6 +121,7 @@ test('Chat approval retains agent origin for a locked Roadmap publication', asyn
     const locks = new ChangeLockAuthority(registry);
     const store = new RoadmapStore((project, paths, effect) => locks.withMutation(project, paths, effect));
     let backend: ChatBackend | undefined;
+    let attached: { projectHandle: string; chatId: string; token: string } | undefined;
     try {
         await mkdir(join(root, 'docs'));
         const projectId = randomUUID(), repository = new ChatRepository();
@@ -149,6 +150,7 @@ test('Chat approval retains agent origin for a locked Roadmap publication', asyn
             operation: { type: 'create-chat', id: chatId, folderPath: '' } });
         const lease = await backend.claim({ projectHandle, chatId, ownerId: 'panel' });
         if (!lease.acquired) throw new Error('Lease unavailable');
+        attached = { projectHandle, chatId, token: lease.token };
         const proposed = await backend.runTurn({ projectHandle, chatId, leaseToken: lease.token,
             selectedModel: { connectionId: 'local', modelId: 'q4' },
             content: '/roadmap publish the accepted roadmap to docs/ROADMAP.md' });
@@ -159,8 +161,12 @@ test('Chat approval retains agent origin for a locked Roadmap publication', asyn
         await assert.rejects(readFile(join(root, 'docs', 'ROADMAP.md')), { code: 'ENOENT' });
         assert.equal((await store.read(root)).revision, 1);
     } finally {
-        backend?.dispose();
-        await rm(root, { recursive: true, force: true });
-        await rm(registry, { recursive: true, force: true });
+        try {
+            if (attached) await backend?.release(attached.projectHandle, attached.chatId, attached.token);
+        } finally {
+            backend?.dispose();
+            await rm(root, { recursive: true, force: true });
+            await rm(registry, { recursive: true, force: true });
+        }
     }
 });

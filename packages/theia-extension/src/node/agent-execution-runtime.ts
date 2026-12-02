@@ -40,6 +40,7 @@ interface Active {
     finished: Promise<void>; releaseFinished(): void;
     tail: Promise<unknown>; sequence: number; observations: number;
     stopping: boolean; denied: boolean; interruptionFailed: boolean;
+    sourceDriftDenied?: boolean; terminalError?: Error;
     toolRequested?: boolean; initialCandidateFingerprint?: string;
     validationAbort?: AbortController;
     wakeWait?: () => void;
@@ -314,6 +315,7 @@ export class AgentExecutionRuntime {
     async waitForRun(root: string, runId: string): Promise<AgentRun> {
         const active = this.active.get(root);
         if (active?.run?.id === runId) await active.finished;
+        if (active?.run?.id === runId && active.terminalError) throw active.terminalError;
         const run = await this.store.readRun(root, runId);
         if (!run || !(['completed', 'cancelled', 'failed', 'interrupted'].includes(run.status) ||
             run.status === 'blocked' && run.candidateReview?.state === 'ready'))
@@ -516,6 +518,8 @@ export class AgentExecutionRuntime {
             return;
         }
         if (observation.kind === 'authority-denied') active.denied = true;
+        if (observation.kind === 'work-observation' && observation.phase === 'denied' &&
+            observation.code === 'SOURCE_DRIFT') active.sourceDriftDenied = true;
         if (observation.kind === 'mcp-observation') {
             try {
                 const receipt = parseWorkMCPObservationReceipt(observation.receipt);
@@ -1229,10 +1233,17 @@ export class AgentExecutionRuntime {
             if (handle.recovery) await this.serial(active, () => this.update(active, run => ({ ...run, recovery: handle.recovery })));
             active.releaseReady();
             if (active.stopping || active.denied || this.disposed) void this.interrupt(active);
-            void this.settle(active, handle.result, sequence ? selected.adapter : undefined, request).catch(async () => {
+            void this.settle(active, handle.result, sequence ? selected.adapter : undefined, request).catch(async error => {
+                if (active.terminalError) {
+                    console.error('Agent run terminal persistence failed', error);
+                    return;
+                }
+                if (active.run && ['completed', 'cancelled', 'failed', 'interrupted'].includes(active.run.status)) return;
                 // A failed evidence write must not leave a live workspace or a held mutation slot.
                 await this.finish(active, 'interrupted', 'interrupted',
-                    'Agent execution could not record completion').catch(() => {});
+                    'Agent execution could not record completion').catch(fallbackError => {
+                    console.error('Agent run fallback terminal persistence failed', fallbackError);
+                });
             });
             return active.run!;
         } catch (error) {
@@ -1587,7 +1598,8 @@ export class AgentExecutionRuntime {
         const directSummary = active.directJournal ?
             `Direct Work: ${directChanges.filter(change => change.result === 'applied').length} applied file(s), ` +
             `${directChanges.filter(change => change.result === 'uncertain').length} uncertain file(s); ` +
-            (candidateChanged ? 'source changed before validation' :
+            (active.sourceDriftDenied ? 'SOURCE_DRIFT: frozen Work lock policy or protected inputs changed' :
+                candidateChanged ? 'source changed before validation' :
                 validationMissing ? 'required validation did not pass' : active.budgetExhausted ?
                     'observation budget exhausted; review applied changes and start a fresh approved segment' : promotionError ?
                     'applied-source review failed' : active.denied ? 'authority denied' :
@@ -1643,7 +1655,8 @@ export class AgentExecutionRuntime {
                         }
                     }
                 } catch (error) {
-                    finalStatus = 'failed'; finalCode = 'other'; finalSummary =
+                    finalStatus = 'failed'; finalCode = error instanceof Error &&
+                        error.message.startsWith('SOURCE_DRIFT:') ? 'authority-denied' : 'other'; finalSummary =
                         error instanceof Error ? error.message : 'Source evidence could not be captured';
                 }
                 for (const commandId of active.transcriptCommands) {
@@ -1657,12 +1670,12 @@ export class AgentExecutionRuntime {
                         detail: 'The tool did not return before the run ended; review recorded effects.' });
                     active.workCalls.set(toolId, { ...call, phase: 'interrupted' });
                 }
-                await this.transcript(active, { kind: 'marker', at: '', code: 'run-ended' });
                 const applied = active.directJournal ? directApplied(active.directJournal.changes) : undefined;
                 await this.update(active, run => ({ ...run, status: finalStatus, endedAt: new Date().toISOString(),
                     ...(applied ? { directApplied: applied,
-                        appliedFiles: [...new Set(active.directJournal!.changes.filter(change =>
-                            change.result === 'completed').map(change => change.path))].sort() } : {}),
+                        ...(run.candidateDelta && run.authorityDecision ? { appliedFiles: [...new Set(
+                            active.directJournal!.changes.filter(change => change.result === 'completed')
+                                .map(change => change.path))].sort() } : {}) } : {}),
                     ...(evidence ? { finalGit: evidence.final, changedFiles: evidence.changedFiles,
                         changeSummary: evidence.changeSummary } : run.basis?.folder ? {
                         changedFiles: [...new Set(active.directJournal?.changes.filter(change =>
@@ -1674,26 +1687,50 @@ export class AgentExecutionRuntime {
                             summary: 'Folder source effects recorded by Work; no Git diff available', truncated: false }
                     } : {}),
                     ...(finalCode ? { outcome: { code: finalCode, summary: finalSummary } } : {}) }));
+                await this.transcript(active, { kind: 'marker', at: '', code: 'run-ended' });
                 const saved = active.workSessionId ?
                     await this.store.readWorkSession(active.root, active.workSessionId) : undefined;
                 await this.settleWorkSession(active, finalStatus === 'completed' ? 'completed' :
                     finalStatus === 'cancelled' || saved && verifiedNoEffectWorkSegment(active.run!, saved) ?
                         'stopped' : 'recovery-required');
                 await this.recordMapImpact(active.root, active.run!);
-                if (this.active.get(active.root) === active) this.active.delete(active.root);
                 await this.event(active, 'status', finalSummary, { status: finalStatus });
             });
+        } catch (error) {
+            if (!active.run || !['completed', 'cancelled', 'failed', 'interrupted'].includes(active.run.status))
+                active.terminalError = error instanceof Error ? error : new Error(String(error));
+            throw error;
         } finally {
-            if (this.active.get(active.root) === active) this.active.delete(active.root);
+            if (active.run && ['completed', 'cancelled', 'failed', 'interrupted'].includes(active.run.status) &&
+                this.active.get(active.root) === active) this.active.delete(active.root);
             await active.workspace?.dispose();
-            active.releaseLockProcess?.();
+            if (this.active.get(active.root) !== active) active.releaseLockProcess?.();
             active.releaseFinished();
         }
     }
 
     async stop(root: string, runId: string): Promise<AgentRun> {
         const active = this.active.get(root);
-        if (!active || active.run?.id !== runId) throw new Error('Agent run is not active');
+        if (!active) {
+            const run = await this.store.readRun(root, runId);
+            const session = (await this.store.listWorkSessions(root)).find(item =>
+                item.segments.at(-1)?.runId === runId);
+            if (!run || run.status !== 'interrupted' || run.executionMode !== 'direct' ||
+                !run.directJournal || !run.endedAt || session?.status !== 'recovery-required' ||
+                run.candidateReview && !run.reviewDecision ||
+                session.messages.some(message => message.status === 'delivering' ||
+                    message.status === 'abandoned' && !!message.deliveryStartedAt))
+                throw new Error('Interrupted Direct Work still needs recovery review');
+            const review = await DirectWorkJournal.review(root, join(root, run.directJournal.path));
+            if (review.conflicts.length || review.changes.some(change =>
+                change.result === 'prepared' || change.result === 'uncertain') ||
+                review.reverts.some(revert => revert.result === 'prepared' || revert.result === 'uncertain'))
+                throw new Error('Direct Work journal has unresolved effects; inspect recovery before unlocking');
+            await this.store.updateWorkSession(root, session, { ...session,
+                status: 'stopped', revision: session.revision + 1 });
+            return run;
+        }
+        if (active.run?.id !== runId) throw new Error('Agent run is not active');
         let transitionFailed = false;
         if (!active.stopping) {
             active.stopping = true;
@@ -1816,5 +1853,9 @@ export class AgentExecutionRuntime {
         for (const adapter of this.adapters.values()) adapter.dispose();
         await Promise.all([...this.active.values()].map(active => active.run ?
             this.stop(active.root, active.run.id).catch(() => {}) : active.ready));
+        for (const active of this.active.values()) if (active.terminalError) {
+            active.releaseLockProcess?.();
+            this.active.delete(active.root);
+        }
     }
 }
