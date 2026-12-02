@@ -43,6 +43,13 @@ test('AGENTS routing reads root and applicable nested files once, ahead of other
         assert.match(next, /Only docs practice/);
         assert.equal(reads.at(-1), 'docs/AGENTS.md');
         assert.ok(events.some(event => /AGENTS src\/AGENTS.md: Dope brokered read; source [a-f0-9]{64}/.test(event.summary)));
+        const originalRoot = routing.verifiedSources().find(source => source.path === 'AGENTS.md')!;
+        await writeFile(join(root, 'AGENTS.md'), 'Changed root practice.\n');
+        routing.invalidate('AGENTS.md');
+        assert.match(await routing.route('.', request.prompt, new AbortController().signal), /Changed root practice/);
+        assert.notEqual(routing.verifiedSources().find(source => source.path === 'AGENTS.md')!.hash,
+            originalRoot.hash);
+        assert.equal(reads.filter(path => path === 'AGENTS.md').length, 2);
     } finally { await rm(root, { recursive: true, force: true }); }
 });
 

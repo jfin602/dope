@@ -552,6 +552,8 @@ export class AgentExecutionRuntime {
             /^Context compacted \((?:threshold|overflow|manual) trigger; estimated context \d+ → (?:\d+|unavailable) tokens; \d+ summary bytes; \d+ ms(?:; \d+ provider reported summarization tokens)?\)$/u
                 .test(observedSummary) ||
             /^Context compaction failed \((?:threshold|overflow|manual)\)$/u.test(observedSummary) ||
+            /^Pi Work rule card SHA-256 [a-f0-9]{64}$/u.test(observedSummary) ||
+            /^Pi Work rule card source [^\r\n]{1,600}:[a-f0-9]{64}$/u.test(observedSummary) ||
             /^Optional document pointers offered: [1-4]; \d{1,5} bytes; no document body read$/u.test(observedSummary)) ?
             observedSummary : undefined;
         const summary = piSummary ?? (observation.kind === 'agent-message' ? 'Agent message received' :
@@ -1212,6 +1214,7 @@ export class AgentExecutionRuntime {
                     task.origin.kind === 'phase-stack' ? phaseStackReviewScope(task.instructions)?.humanReservedPaths : undefined,
                 ...(checkedRecovery.reads.length ? { priorDocumentReads: checkedRecovery.reads } : {}),
                 recoveryContext: checkedRecovery.text,
+                acceptedTask: { objective: task.objective, instructions: task.instructions },
                 connectionId: selected.provenance.connectionId, registrationId: selected.registrationId,
                 modelId: selected.provenance.modelId,
                 ...(selected.loadedContext === undefined ? {} : {

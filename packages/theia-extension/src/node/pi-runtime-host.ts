@@ -235,11 +235,12 @@ export class PiRuntimeHost {
     }
 
     async runWork(prompt: string, onTool: NonNullable<Pending['onTool']>, onEvent?: (event: PiWorkEvent) => void,
-        recoveryContext?: string, messageId?: string):
+        recoveryContext?: string, messageId?: string,
+        ruleCard?: { text: string; sha256: string; sources: string[] }):
         Promise<{ text: string; textTruncated?: boolean; terminal: true; modelId: string; usage?: PiTokenUsage; compaction?: PiContextRecord }> {
         try {
             return await this.request({ type: 'work', prompt, ...(recoveryContext ? { recoveryContext } : {}),
-                ...(messageId ? { messageId } : {}) }, event => {
+                ...(messageId ? { messageId } : {}), ...(ruleCard ? { ruleCard } : {}) }, event => {
                 if (event.type !== 'work') throw new Error('Invalid Pi Work stream event');
                 onEvent?.(event);
             }, onTool);

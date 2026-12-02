@@ -42,6 +42,8 @@ export interface AgentExecutionRequest {
     priorDocumentReads?: readonly WorkDocumentRead[];
     /** Checked owner snapshot to retain across native Pi compaction; never a grant. */
     recoveryContext?: string;
+    /** Current accepted task fields, without prior-run recovery or conversation history. */
+    acceptedTask?: { objective: string; instructions: string };
     prompt: string; reasoningEffort?: 'off' | 'low' | 'medium' | 'high' | 'xhigh';
     /** Opt-in conversational Work. The Dope runtime owns the durable queue and state. */
     workSession?: { onTurnSettled(terminal: boolean): Promise<void>; onMessageAccepted(id: string): Promise<void> };

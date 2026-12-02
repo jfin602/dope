@@ -28,6 +28,45 @@ import { parseWorkToolSelection, WORK_TOOL_REGISTRY, WORK_TOOL_CATALOG_REVISION,
 
 const expectedTools: string[] = WORK_TOOL_REGISTRY.map(tool => tool.id);
 const nativeFileNames = new Set(['read', 'write', 'edit', 'ls']);
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+
+function exactPrefix(value: string, maxBytes: number): string {
+    let result = '';
+    let bytes = 0;
+    for (const character of value) {
+        const size = Buffer.byteLength(character, 'utf8');
+        if (bytes + size > maxBytes) break;
+        result += character;
+        bytes += size;
+    }
+    return result;
+}
+
+export function composeWorkRuleCard(task: string,
+    sources: readonly { path: string; hash: string; body: string }[],
+    targets: AgentExecutionRequest['validationTargets']): { text: string; sha256: string; sources: string[] } {
+    const targetIdentity = sha256(JSON.stringify(targets ?? []));
+    const identities = [`task:${sha256(task)}`,
+        ...sources.map(source => `${source.path}:${source.hash}`), `validation:${targetIdentity}`];
+    const sourceLines = sources.slice(0, 3).map(source =>
+        `${exactPrefix(source.path, 100)} [${source.hash}]: ${exactPrefix(source.body.trim(), 240)}${Buffer.byteLength(source.body.trim(), 'utf8') > 240 ? ' [excerpt]' : ''}`);
+    const validationLines = (targets ?? []).slice(0, 4).map((target, index) => {
+        const command = target.command?.trim();
+        return `validation-${index + 1} (${exactPrefix(target.label, 80)}): ${command ?
+            `${exactPrefix(command, 180)}${Buffer.byteLength(command, 'utf8') > 180 ? ' [excerpt]' : ''}` : 'no command approved'}`;
+    });
+    const text = [
+        'DOPE WORK RULE REMINDER (frozen at Start Work; no tool authority or success claim)',
+        `Accepted task [${sha256(task)}]: ${exactPrefix(task.trim(), 800)}${Buffer.byteLength(task.trim(), 'utf8') > 800 ? ' [excerpt]' : ''}`,
+        ...sourceLines,
+        ...(sources.length > 3 ? [`${sources.length - 3} additional verified AGENTS sources remain in the initial Work prompt.`] : []),
+        ...validationLines,
+        ...(validationLines.length ? ['These are approved targets, not passing results. Dope verifies validation independently.'] : []),
+        'Follow the full accepted task and broker-supplied applicable instructions. Nested AGENTS routing and the existing grant remain authoritative.'
+    ].join('\n');
+    if (Buffer.byteLength(text, 'utf8') > 4096) throw new Error('Pi Work rule card exceeds budget');
+    return { text, sha256: sha256(text), sources: identities };
+}
 export function piFileArgumentDetail(value: unknown): Record<string, unknown> {
     if (!value || typeof value !== 'object' || Array.isArray(value))
         return { argumentType: Array.isArray(value) ? 'array' : typeof value };
@@ -323,6 +362,13 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     /^[A-Za-z0-9_./:@=-]+$/u.test(arg)));
                 const approvedValidation = request.validationTargets?.map((target, index) =>
                     target.command?.trim() ? `validation-${index + 1}: ${target.command}` : '').filter(Boolean).join(', ');
+                const acceptedTask = request.acceptedTask ?
+                    `${request.acceptedTask.objective}\n\n${request.acceptedTask.instructions}` : request.prompt;
+                const ruleCard = composeWorkRuleCard(acceptedTask, agents.verifiedSources(), request.validationTargets);
+                request.onEvent({ kind: 'provider-event',
+                    summary: `Pi Work rule card SHA-256 ${ruleCard.sha256}` });
+                for (const source of ruleCard.sources)
+                    request.onEvent({ kind: 'provider-event', summary: `Pi Work rule card source ${source}` });
                 documents = new WorkDocumentRouting(request.prompt, instructionText, request.workingPaths,
                     path => checkEffect(grant, { kind: 'workspace-read', scope: 'workspace', path }).allowed,
                     priorReads);
@@ -747,7 +793,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                                     text: event.modelText });
                         }
                     }
-                }, request.recoveryContext, turnMessage.id);
+                }, request.recoveryContext, turnMessage.id, turnCount === 1 ? ruleCard : undefined);
                 if (turnMessage.id) {
                     if (!accepted) throw new Error('Pi Work message lacked delivery receipt');
                     await accepted;

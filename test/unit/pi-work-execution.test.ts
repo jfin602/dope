@@ -12,7 +12,7 @@ import { makeWorkToolSelection, workToolRegistration, WORK_PI_VERSION,
 import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution-workspace.js';
 import { DirectWorkJournal } from '../../packages/agent-core/lib/node/direct-work-journal.js';
 import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
-import { PiWorkExecutionAdapter, canonicalPiListPath, parsePiFindOperation, piFileArgumentDetail, projectPathForPiFile } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
+import { PiWorkExecutionAdapter, composeWorkRuleCard, canonicalPiListPath, parsePiFindOperation, piFileArgumentDetail, projectPathForPiFile } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
 import { brokerPiFileOperation, localWorkspaceBroker } from '../../packages/theia-extension/lib/node/local-agent-turn-loop.js';
 import { dispatch } from '../../packages/pi-runtime/worker.mjs';
 
@@ -30,6 +30,78 @@ const brokerCall = (tool: (call: any) => Promise<any>, call: any) => {
         revision: WORK_TOOL_CATALOG_REVISION, piVersion: WORK_PI_VERSION,
         schemaHash: registration.schemaHash } : undefined });
 };
+
+test('Pi Work freezes one checked rule card across continuation without changing grants or validation', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'dope-pi-rule-card-'));
+    let workspace: ExecutionWorkspace | undefined;
+    let handle: Awaited<ReturnType<PiWorkExecutionAdapter['start']>> | undefined;
+    try {
+        await writeFile(join(project, 'AGENTS.md'), 'Review source before edits.\n');
+        await execute('git', ['init', '-q', project]);
+        await execute('git', ['add', 'AGENTS.md'], { cwd: project });
+        await execute('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'basis'], { cwd: project });
+        workspace = await ExecutionWorkspace.create(project);
+        const grant = selectedGrant(project, 'rule-grant', 'rule-task', 'rule-model', ['read']);
+        const grantBefore = JSON.stringify(grant);
+        const validationTargets = [{ kind: 'test' as const, label: 'focused', command: 'node --test focused.test.js' }];
+        const targetsBefore = JSON.stringify(validationTargets);
+        const cards: any[] = [];
+        const prompts: string[] = [];
+        const events: any[] = [];
+        const host: any = { async start() {}, async runWork(prompt: string, _tool: unknown,
+            stream: (event: unknown) => void, _recovery: unknown, messageId: string | undefined, card: unknown) {
+            prompts.push(prompt); cards.push(card);
+            if (messageId) stream({ sequence: 1, kind: 'message_accepted', messageId });
+            return { modelId: 'rule-model', text: 'Checked.', terminal: true };
+        }, dispose() {} };
+        const adapter = new PiWorkExecutionAdapter({ async bind(_selection: unknown, _host: unknown,
+            _cwd: string, options: { workToolNames: string[] }) {
+            assert.deepEqual(options.workToolNames, ['read']);
+            return { endpoint: 'http://127.0.0.1:9/v1', registryRevision: 1 };
+        }, async assertWorkSelection() {} } as any,
+        { create: () => host, release() {} } as any, () => workspace!, () => []);
+        handle = await adapter.start({ projectRoot: project, executionRoot: workspace.root,
+            grant, taskId: 'rule-task', connectionId: 'local', registrationId: 'local',
+            modelId: 'rule-model', prompt: 'Prior run: old task.\n\nImplement the accepted task.',
+            acceptedTask: { objective: 'Current objective.', instructions: 'Implement the accepted task.' },
+            validationTargets,
+            onEvent: event => events.push(event), workSession: {
+                async onTurnSettled() {
+                    if (prompts.length === 1) handle!.submitWorkMessage!('continue-1', 'Continue.');
+                    else handle!.finishWorkSession!();
+                }, async onMessageAccepted() {}
+            } });
+        await handle.result;
+        assert.equal(cards.length, 2);
+        assert.match(cards[0].text, /Review source before edits/);
+        assert.match(cards[0].text, /Current objective/);
+        assert.doesNotMatch(cards[0].text, /Prior run|old task/);
+        assert.match(prompts[0], /Review source before edits/);
+        assert.equal(cards[1], undefined);
+        assert.match(prompts[1], /continuation/);
+        assert.equal(events.filter(event => event.kind === 'provider-event' &&
+            /AGENTS AGENTS\.md: Dope brokered read/.test(event.summary)).length, 1);
+        assert.ok(events.some(event => event.kind === 'provider-event' &&
+            event.summary === `Pi Work rule card SHA-256 ${cards[0].sha256}`));
+        assert.ok(events.some(event => event.kind === 'provider-event' &&
+            event.summary === `Pi Work rule card source ${cards[0].sources.find((source: string) => source.startsWith('AGENTS.md:'))}`));
+        assert.equal(JSON.stringify(grant), grantBefore);
+        assert.equal(JSON.stringify(validationTargets), targetsBefore);
+    } finally { handle?.terminate?.(); await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
+});
+
+test('Pi Work rule card identity changes with a verified AGENTS source', () => {
+    const source = (body: string) => [{ path: 'AGENTS.md',
+        hash: createHash('sha256').update(body).digest('hex'), body }];
+    const targets = [{ kind: 'test' as const, label: 'focused', command: 'node --test focused.test.js' }];
+    const first = composeWorkRuleCard('Implement the accepted task.', source('Check A.'), targets);
+    const changed = composeWorkRuleCard('Implement the accepted task.', source('Check B.'), targets);
+    assert.notEqual(first.sha256, changed.sha256);
+    assert.notDeepEqual(first.sources, changed.sources);
+    assert.match(changed.text, /Check B/);
+    assert.match(changed.text, /node --test focused\.test\.js/);
+});
 
 test('native Bash adapter binds selected Pi calls to one bounded broker receipt', async () => {
     const project = await mkdtemp(join(tmpdir(), 'dope-pi-bash-adapter-'));

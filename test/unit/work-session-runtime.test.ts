@@ -117,6 +117,15 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         assert.equal(seen.length, 3, 'retry did not duplicate a model turn');
         const held = await runtime.waitForRun(root, first.id);
         assert.equal(held.status, 'blocked');
+        const ruleEvents = (await store.readEvents(root, first.id, 0, 100)).events
+            .map(event => event.summary).filter(summary => summary.startsWith('Pi Work rule card '));
+        assert.ok(ruleEvents.some(summary => /^Pi Work rule card SHA-256 [a-f0-9]{64}$/u.test(summary)));
+        assert.ok(ruleEvents.some(summary => /^Pi Work rule card source task:[a-f0-9]{64}$/u.test(summary)));
+        assert.ok(ruleEvents.some(summary => /^Pi Work rule card source validation:[a-f0-9]{64}$/u.test(summary)));
+        const cardHeader = 'DOPE WORK RULE REMINDER';
+        const cardCounts = seen.map(payload => payload.messages.filter((message: any) => message.role === 'user' &&
+            message.content?.some?.((part: any) => part.text?.startsWith(cardHeader))).length);
+        assert.deepEqual(cardCounts, [1, 1, 1]);
         assert.equal(held.candidateReview?.state, 'ready');
         assert.equal(held.validationResults[0]?.status, 'passed');
         assert.equal(held.validationResults[0]?.candidateFingerprint, held.candidateFingerprint);
@@ -161,7 +170,9 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         assert.ok(followUpRequest.indexOf('DOPE SAVED WORK CONTEXT') <
             followUpRequest.lastIndexOf('CURRENT APPROVED DEVELOPER REQUEST FOR THIS SEGMENT'));
         const currentRequest = followUpRequest.slice(followUpRequest.lastIndexOf(
-            'CURRENT APPROVED DEVELOPER REQUEST FOR THIS SEGMENT'));
+            'CURRENT APPROVED DEVELOPER REQUEST FOR THIS SEGMENT'),
+        followUpRequest.indexOf('DOPE WORK RULE REMINDER', followUpRequest.lastIndexOf(
+            'CURRENT APPROVED DEVELOPER REQUEST FOR THIS SEGMENT')));
         assert.match(currentRequest, /Change only src\/main\.ts to Violet/);
         assert.doesNotMatch(currentRequest, /Coral|Historical|First follow-up|Second follow-up/);
         assert.match(followUpRequest, /Historical delivered Work message .*First follow-up/);

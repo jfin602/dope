@@ -1718,6 +1718,11 @@ test('Pi Work exposes only selected registered tools and relays a model tool cal
   const cwd = await mkdtemp(join(tmpdir(), 'dope-pi-work-'));
   const marker = join(cwd, 'extension-executed');
   const seen = [];
+  const payloads = [];
+  const cardText = 'DOPE WORK RULE REMINDER (fixture)\nKeep the accepted task and validated source.';
+  const ruleCard = { text: cardText,
+    sha256: createHash('sha256').update(cardText).digest('hex'),
+    sources: ['task:' + 'a'.repeat(64)] };
   let turn = 0;
   try {
     await mkdir(join(cwd, '.pi/extensions'), { recursive: true });
@@ -1737,6 +1742,7 @@ test('Pi Work exposes only selected registered tools and relays a model tool cal
     };
     globalThis.fetch = async (_url, options) => {
       const body = JSON.parse(options.body);
+      payloads.push(body);
       assert.deepEqual(body.tools.map(item => item.function.name).sort(),
         ['ls', 'read', 'write']);
       assert.ok(!JSON.stringify(body.messages).includes(ORDINARY_CHAT_RESPONSE_INSTRUCTION));
@@ -1758,10 +1764,26 @@ test('Pi Work exposes only selected registered tools and relays a model tool cal
     const opened = await dispatch({ type: 'open', mode: 'work', cwd, model,
       workToolNames: ['read', 'ls', 'write'] });
     assert.deepEqual(opened.tools.sort(), ['ls', 'read', 'write']);
-    const answer = await dispatch({ type: 'work', id: 7, prompt: 'Inspect src/main.ts.' });
+    const answer = await dispatch({ type: 'work', id: 7, prompt: 'Inspect src/main.ts.', ruleCard });
     assert.equal(answer.modelId, 'offline-fixture');
     assert.equal(seen.length, 1);
     assert.deepEqual(seen[0].arguments, { path: 'src/main.ts' });
+    assert.equal(payloads.length, 2);
+    for (const payload of payloads) {
+      assert.equal(payload.messages.filter(message => message.role === 'user' &&
+        message.content?.some?.(part => part.text === cardText)).length, 1);
+      assert.equal(payload.messages.at(-1).content[0].text, cardText);
+      assert.deepEqual(payload.tools.map(tool => tool.function.name).sort(), ['ls', 'read', 'write']);
+    }
+    assert.ok(payloads[1].messages.some(message => message.role === 'tool'));
+    await assert.rejects(dispatch({ type: 'work', id: 8, prompt: 'Continue.', ruleCard }),
+      /changed across turns/);
+    const continued = await dispatch({ type: 'work', id: 9, prompt: 'Continue.' });
+    assert.equal(continued.terminal, true);
+    assert.equal(payloads.length, 3);
+    assert.equal(payloads[2].messages.filter(message => message.role === 'user' &&
+      message.content?.some?.(part => part.text === cardText)).length, 1);
+    assert.equal(payloads[2].messages.at(-1).content[0].text, cardText);
     await assert.rejects(access(marker), { code: 'ENOENT' });
   } finally {
     process.stdout.write = originalWrite;

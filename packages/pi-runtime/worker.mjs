@@ -48,6 +48,7 @@ let compactionRejected = false;
 let compactionPending;
 let turnGeneratedText = false;
 let workRecoveryAnchor;
+let workRuleCard;
 const pendingTools = new Map();
 const acceptedToolIds = new Set();
 let lastToolReceipt;
@@ -262,7 +263,13 @@ function isolatedExtension() {
     sourceInfo: { path, source: 'dope', scope: 'temporary', origin: 'top-level' },
     handlers: new Map([['session_before_compact', [beforeNativeCompaction]],
       ['before_agent_start', [event => workMode && workRecoveryAnchor ?
-        { systemPrompt: `${event.systemPrompt}\n\n${workRecoveryAnchor}` } : undefined]]]),
+        { systemPrompt: `${event.systemPrompt}\n\n${workRecoveryAnchor}` } : undefined]],
+      ['context', [event => {
+        // Pi applies this only to the current provider request, never session history.
+        if (!workMode || !workRuleCard) return undefined;
+        return { messages: [...event.messages, { role: 'user',
+          content: [{ type: 'text', text: workRuleCard }], timestamp: Date.now() }] };
+      }]]]),
     tools: new Map(), messageRenderers: new Map(), commands: new Map(), flags: new Map(), shortcuts: new Map() };
 }
 // Bounded Pi-compatible adapters. Native Bash is registered only with injected
@@ -823,6 +830,7 @@ async function dispose() {
   compactionPending = undefined;
   turnGeneratedText = false;
   workRecoveryAnchor = undefined;
+  workRuleCard = undefined;
   lastToolReceipt = undefined;
   turnFailure = undefined;
   turnToolStarts = 0;
@@ -1289,6 +1297,18 @@ export async function dispatch(message) {
       if (workTurnCount && message.recoveryContext !== undefined &&
           message.recoveryContext !== workRecoveryAnchor)
         throw new Error('Pi Work recovery context changed across turns');
+      if (!workTurnCount && message.ruleCard !== undefined) {
+        if (!message.ruleCard || typeof message.ruleCard !== 'object' ||
+            typeof message.ruleCard.text !== 'string' || !message.ruleCard.text.startsWith('DOPE WORK RULE REMINDER') ||
+            Buffer.byteLength(message.ruleCard.text, 'utf8') > 4096 ||
+            !/^[a-f0-9]{64}$/.test(message.ruleCard.sha256) ||
+            hash(message.ruleCard.text) !== message.ruleCard.sha256 ||
+            !Array.isArray(message.ruleCard.sources) ||
+            message.ruleCard.sources.some(source => typeof source !== 'string' || source.length > 600))
+          throw new Error('Invalid frozen Pi Work rule card');
+        workRuleCard = message.ruleCard.text;
+      } else if (workTurnCount && message.ruleCard !== undefined)
+        throw new Error('Pi Work rule card changed across turns');
       if (!workTurnCount) workRecoveryAnchor = message.recoveryContext;
       workTurnCount++;
       workRequestId = message.id;

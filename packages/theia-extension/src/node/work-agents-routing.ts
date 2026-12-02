@@ -11,14 +11,20 @@ const MAX_INSTRUCTIONS_BYTES = 24_000;
 export class WorkAgentsRouting {
     private readonly checked = new Set<string>();
     private readonly supplied = new Set<string>();
+    private readonly sources = new Map<string, { hash: string; body: string }>();
     private bytes = 0;
 
     constructor(private readonly request: AgentExecutionRequest, private readonly broker: LocalTurnLoopBroker) {}
+
+    verifiedSources(): readonly { path: string; hash: string; body: string }[] {
+        return [...this.sources].map(([path, source]) => ({ path, ...source }));
+    }
 
     invalidate(path: string): void {
         if (path === 'AGENTS.md' || path.endsWith('/AGENTS.md')) {
             this.checked.delete(path);
             this.supplied.delete(path);
+            this.sources.delete(path);
         }
     }
 
@@ -82,6 +88,7 @@ export class WorkAgentsRouting {
             } while (true);
             this.checked.add(file);
             this.bytes += Buffer.byteLength(body, 'utf8');
+            this.sources.set(file, { hash: hash!, body });
             const alreadyPresent = body.length === 0 || context.includes(body) || this.supplied.has(file);
             this.request.onEvent({ kind: 'provider-event',
                 summary: `AGENTS ${file}: ${alreadyPresent ? 'verified already present' : 'Dope brokered read'}; source ${hash}; routing bytes ${Buffer.byteLength(body, 'utf8')}` });
