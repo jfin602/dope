@@ -14,6 +14,7 @@ import { preflightLocalToolSandbox } from '@dope/agent-core/lib/node/local-tool-
 import type { LocalSandboxPreflight } from '@dope/agent-core/lib/node/local-tool-sandbox';
 import type { LocalProcessCommand } from '@dope/agent-core/lib/node/local-tool-broker';
 import { CandidateValidationRunner } from '@dope/agent-core/lib/node/candidate-validation';
+import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 import { WORK_TOOL_CATALOG_REVISION } from '@dope/agent-core/lib/work-tool-selection';
 import { AcceptedDirtyBasis, assertDirtyBasis, captureDirtyBasis } from '@dope/agent-core/lib/node/dirty-basis';
 import type { AIInventoryController } from './ai-registry-backend';
@@ -46,6 +47,8 @@ interface Active {
     transcriptCommands: Set<string>; lastMessage?: string; transcriptAt?: string; transcriptIncomplete?: boolean;
     workCalls: Map<string, { name: string; phase: string }>;
     workSessionId?: string;
+    lockPolicy?: NonNullable<WorkSession['lockPolicy']>;
+    releaseLockProcess?: () => void;
     budgetExhausted?: boolean; reasoningObservations?: number; reasoningGap?: boolean;
     directJournal?: DirectWorkJournal;
 }
@@ -390,6 +393,9 @@ export class AgentExecutionRuntime {
             let authorityDecision: AgentRun['authorityDecision'];
             let appliedFiles: string[] | undefined;
             try {
+                const session = (await this.store.listWorkSessions(root)).find(item =>
+                    item.segments.some(segment => segment.runId === run.id));
+                if (session?.lockPolicy) await new ChangeLockAuthority().assertPolicy(root, session.lockPolicy);
                 const promoted = await workspace.promote(grant, run.candidateDelta);
                 authorityDecision = promoted.decision;
                 appliedFiles = promoted.applied;
@@ -1151,6 +1157,11 @@ export class AgentExecutionRuntime {
                     await this.store.createWorkSession(root, workSession);
                     active.workSessionId = workSession.id;
                 }
+                active.releaseLockProcess = await new ChangeLockAuthority().holdWorkProcess(root);
+                const frozen = await this.store.readWorkSession(root, active.workSessionId!);
+                if (!frozen?.lockPolicy) throw new Error('Work lock policy was not durably bound');
+                active.lockPolicy = frozen.lockPolicy;
+                await new ChangeLockAuthority().assertPolicy(root, frozen.lockPolicy);
             }
             await this.event(active, 'status', resume ? 'Resumed from verified saved candidate' : 'Agent run started', { status: 'running' });
             await this.transcript(active, { kind: 'marker', at: '', code: 'run-started' });
@@ -1187,6 +1198,7 @@ export class AgentExecutionRuntime {
             const request: AgentExecutionRequest = { projectRoot: root, executionRoot: active.workspace.root,
                 executionMode,
                 grant, taskId: task.id, runId: active.run!.id,
+                ...(active.lockPolicy ? { lockPolicy: active.lockPolicy } : {}),
                 validationTargets: task.completion.validation.map(target => ({ ...target })),
                 workingPaths: task.origin.kind === 'work-item' ? task.origin.scope.workingSet :
                     task.origin.kind === 'phase-stack' ? phaseStackReviewScope(task.instructions)?.delegablePaths : undefined,
@@ -1241,7 +1253,7 @@ export class AgentExecutionRuntime {
                     active.interruptionFailed ? 'interrupted' : 'provider-error',
                 active.stopping ? 'Agent run stopped' : 'Agent start failed');
             else { if (this.active.get(root) === active) this.active.delete(root);
-                await active.workspace?.dispose(); active.releaseFinished(); }
+                await active.workspace?.dispose(); active.releaseLockProcess?.(); active.releaseFinished(); }
             throw error;
         }
     }
@@ -1467,7 +1479,8 @@ export class AgentExecutionRuntime {
                         if (active.stopping || active.validationAbort.signal.aborted) break;
                         const result = await this.validationRunner.run({ projectRoot: active.workspace.projectRoot,
                             candidateRoot: active.workspace.root,
-                            candidateFingerprint: fingerprint, target, signal: active.validationAbort.signal },
+                            candidateFingerprint: fingerprint, target, signal: active.validationAbort.signal,
+                            ...(active.lockPolicy ? { lockPolicy: active.lockPolicy } : {}) },
                         async evidence => {
                             await this.serial(active, async () => {
                                 await this.update(active, run => ({ ...run, validationResults: [...run.validationResults, evidence] }));
@@ -1523,6 +1536,7 @@ export class AgentExecutionRuntime {
                         });
                         if (this.active.get(active.root) === active) this.active.delete(active.root);
                         await active.workspace.dispose();
+                        active.releaseLockProcess?.();
                         active.releaseFinished();
                         return;
                     }
@@ -1533,6 +1547,7 @@ export class AgentExecutionRuntime {
                             appliedFiles: delta.effects.map(effect => effect.path) })));
                         promotionSucceeded = true;
                     } else {
+                        if (active.lockPolicy) await new ChangeLockAuthority().assertPolicy(active.root, active.lockPolicy);
                         const result = await active.workspace.promote(active.grant, delta);
                         await this.serial(active, () => this.update(active, run => ({ ...run,
                             authorityDecision: result.decision, appliedFiles: result.applied })));
@@ -1612,6 +1627,7 @@ export class AgentExecutionRuntime {
                 let finalStatus = status, finalCode = code, finalSummary = summary;
                 let evidence: Awaited<ReturnType<typeof captureGitFinal>> | undefined;
                 try {
+                    if (active.lockPolicy) await new ChangeLockAuthority().assertPolicy(active.root, active.lockPolicy);
                     if (!active.run.basis) throw new Error('Missing starting source basis');
                     if (active.run.basis.folder) {
                         const current = await captureFolderEvidence(active.root);
@@ -1670,6 +1686,7 @@ export class AgentExecutionRuntime {
         } finally {
             if (this.active.get(active.root) === active) this.active.delete(active.root);
             await active.workspace?.dispose();
+            active.releaseLockProcess?.();
             active.releaseFinished();
         }
     }

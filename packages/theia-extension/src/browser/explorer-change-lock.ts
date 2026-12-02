@@ -73,12 +73,12 @@ export class ExplorerChangeLocks implements CommandContribution, MenuContributio
     }
 
     registerCommands(commands: CommandRegistry): void {
-        commands.registerCommand({ id: LOCK_CHANGES, label: 'Lock Changes' }, {
+        commands.registerCommand({ id: LOCK_CHANGES, label: 'Lock Agent Changes' }, {
             isVisible: () => this.active && !!this.target(),
             isEnabled: () => this.canChange(false),
             execute: () => this.change(true)
         });
-        commands.registerCommand({ id: UNLOCK_CHANGES, label: 'Unlock Changes' }, {
+        commands.registerCommand({ id: UNLOCK_CHANGES, label: 'Unlock Agent Changes' }, {
             isVisible: () => this.active && !!this.target(),
             isEnabled: () => this.canChange(true),
             execute: () => this.change(false)
@@ -129,8 +129,12 @@ export class ExplorerChangeLocks implements CommandContribution, MenuContributio
         } catch (error) {
             if (generation === this.generation) {
                 const message = this.message(error);
-                this.errors.set(key, message);
-                this.messages.error(`Could not ${locked ? 'lock' : 'unlock'} ${target.relativePath}: ${message}`);
+                if (message.includes('CHANGE_LOCK_WORK_ACTIVE')) {
+                    this.messages.warn('Agent Change Locks are fixed during Work. Finish, stop or recover Work before changing them.');
+                } else {
+                    this.errors.set(key, message);
+                    this.messages.error(`Could not ${locked ? 'lock' : 'unlock'} agent changes for ${target.relativePath}: ${message}`);
+                }
             }
         } finally {
             if (generation === this.generation) { this.pending.delete(key); this.changed.fire(); }

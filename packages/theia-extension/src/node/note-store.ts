@@ -5,14 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { parseNote } from '@dope/contracts/lib/note';
 import type { Note, NoteDraft } from '@dope/contracts/lib/note';
 import { ProjectMindStore } from '@dope/project-intelligence/lib/node/project-mind-store';
-import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 
 export class NoteStore {
     // ponytail: one Note per workspace is enough for the spike; use a collection when Project Mind needs multiple artifacts.
     private readonly listeners = new Set<(workspaceUri: string, note: Note) => void>();
     private readonly pending = new Map<string, Promise<unknown>>();
     private readonly projectMind = new ProjectMindStore();
-    constructor(private readonly changeLocks = new ChangeLockAuthority()) {}
 
     onChange(listener: (workspaceUri: string, note: Note) => void): () => void {
         this.listeners.add(listener);
@@ -44,8 +42,7 @@ export class NoteStore {
         const previous = this.pending.get(workspaceUri) ?? Promise.resolve();
         const work = previous.catch(() => undefined).then(async () => {
             const root = await this.projectMind.root(workspaceUri);
-            const note = await this.changeLocks.withMutation(root,
-                ['.dope/note.json', '.dope/project-mind.lock'], () => this.projectMind.withLock(root, async () => {
+            const note = await this.projectMind.withLock(root, async () => {
                     const file = await this.file(workspaceUri);
                     try {
                         await lstat(join(dirname(file), 'project-mind.json'));
@@ -62,7 +59,7 @@ export class NoteStore {
                         await rename(temporary, file);
                     } finally { await rm(temporary, { force: true }); }
                     return next;
-                }));
+                });
             for (const listener of this.listeners) {
                 try { listener(workspaceUri, note); }
                 catch { /* A disconnected view cannot turn a committed save into a failed save. */ }

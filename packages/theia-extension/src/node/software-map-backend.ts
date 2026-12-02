@@ -2,7 +2,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 import { AIRegistryStore } from './ai-registry-store';
 import { AICredentialManager } from './ai-credential-manager';
 import { canonicalLocalRoot, readArchitecture } from '@dope/code-analysis/lib/node/architecture-file';
@@ -52,8 +51,7 @@ export class SoftwareMapBackend implements SoftwareMapService {
     constructor(private readonly index: SoftwareMapIndex, private readonly client: SoftwareMapClient,
         provider?: SynthesisProvider,
         private readonly makeGemini = (apiKey: string) => new GeminiSynthesisProvider({ apiKey }),
-        private readonly registry?: AIRegistryStore, private readonly credentials?: AICredentialManager,
-        private readonly changeLocks = new ChangeLockAuthority()) {
+        private readonly registry?: AIRegistryStore, private readonly credentials?: AICredentialManager) {
         this.provider = provider;
         this.unlisten = index.onChange((root, status) => {
             if (!this.disposed && this.initialized && root === this.root) client.notifySoftwareMapChanged(status);
@@ -61,19 +59,16 @@ export class SoftwareMapBackend implements SoftwareMapService {
     }
 
     private writeRun(root: string, run: SavedSynthesisRun, stillCurrent?: () => void): Promise<void> {
-        return this.changeLocks.withMutation(root, ['.dope/smap-analysis.json'],
-            () => writeSynthesisRun(root, run, stillCurrent));
+        return writeSynthesisRun(root, run, stillCurrent);
     }
     private clearRun(root: string): Promise<void> {
-        return this.changeLocks.withMutation(root, ['.dope/smap-analysis.json'], () => clearSynthesisRun(root));
+        return clearSynthesisRun(root);
     }
     private saveDraft(root: string, reviewId: string, expectedRevision: number, draft: ArchitectureReviewNode[]): Promise<number> {
-        return this.changeLocks.withMutation(root, ['.dope/smap-analysis.json'],
-            () => saveSynthesisReviewDraft(root, reviewId, expectedRevision, draft));
+        return saveSynthesisReviewDraft(root, reviewId, expectedRevision, draft);
     }
     private acceptMap(root: string, fingerprint: string, declaration?: ArchitectureDeclaration): Promise<void> {
-        return this.changeLocks.withMutation(root, ['.dope/architecture.json', '.dope/smap.json'],
-            () => acceptInitialization(root, fingerprint, declaration));
+        return acceptInitialization(root, fingerprint, declaration);
     }
 
     async attach(folderUri: string) {
@@ -560,12 +555,10 @@ export class SoftwareMapBackend implements SoftwareMapService {
         if (!(await readInitialization(root)).initialized) throw new Error('Software Map is not initialized');
         this.active(projectHandle);
         const replacement = parseArchitecture(declaration);
-        const declarationFingerprint = await this.changeLocks.withMutation(root,
-            ['.dope/architecture.json', '.dope/smap.json'],
-            () => replaceArchitecture(root, expectedFingerprint, replacement, async () => {
+        const declarationFingerprint = await replaceArchitecture(root, expectedFingerprint, replacement, async () => {
                 if (this.active(projectHandle) !== root) throw new Error('Detached Software Map project');
                 return async () => {};
-            }));
+            });
         let status;
         try { status = await this.index.analyze(root); }
         catch (error) {

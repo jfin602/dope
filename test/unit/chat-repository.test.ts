@@ -18,20 +18,18 @@ const model = { connectionId: 'local', modelId: 'model' };
 const provenance = { schemaVersion: 1 as const, ...model, providerId: 'test', modelLabel: 'Test' };
 const emptyAnalysis = { projects: [], nodes: [], relationships: [], evidence: [], status: { completeness: 'complete' as const, errors: [] } };
 
-test('locked Chat index denies repository changes and preserves bytes', async () => {
+test('Chat persistence continues under an agent change lock', async () => {
   const parent = await folder(), root = join(parent, 'project');
   await mkdir(root);
   const locks = new ChangeLockAuthority(join(parent, 'registry'));
-  const repo = new ChatRepository(locks);
+  const repo = new ChatRepository();
   try {
     await repo.mutate(root, 0, { type: 'create-folder', path: 'First' });
     const index = join(root, '.dope/chats/index.json');
-    const before = await readFile(index);
     const state = await locks.setExplicit(root, '.dope/chats/index.json', true, 0);
-    await assert.rejects(repo.mutate(root, 1, { type: 'create-folder', path: 'Second' }), /CHANGE_LOCKED/);
-    assert.deepEqual(await readFile(index), before);
-    await locks.setExplicit(root, '.dope/chats/index.json', false, state.revision);
     assert.equal((await repo.mutate(root, 1, { type: 'create-folder', path: 'Second' })).revision, 2);
+    assert.match(await readFile(index, 'utf8'), /Second/);
+    await locks.setExplicit(root, '.dope/chats/index.json', false, state.revision);
   } finally { await rm(parent, { recursive: true, force: true }); }
 });
 

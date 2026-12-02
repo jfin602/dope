@@ -137,10 +137,10 @@ PY`, 'test');
             await new Promise(resolve => setTimeout(resolve, 50));
         }
         assert.equal(ready, true);
-        await locks.setExplicit(project, 'README.md', true, 2);
+        await assert.rejects(locks.setExplicit(project, 'README.md', true, 2), /CHANGE_LOCK_WORK_ACTIVE/);
         const lockStopped = await pending;
-        assert.equal(lockStopped.status, 'cancelled', lockStopped.output);
-        assert.equal(lockStopped.receipt.code, 'CHANGE_LOCKED');
+        assert.equal(lockStopped.status, 'completed', lockStopped.output);
+        await locks.setExplicit(project, 'README.md', true, 2);
         await locks.setExplicit(project, 'README.md', false, 3);
 
         const flooded = await run("python3 -c 'print(\"😀\" * 30000)'");

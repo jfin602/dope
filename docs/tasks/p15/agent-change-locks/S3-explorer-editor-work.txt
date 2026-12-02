@@ -1,0 +1,17 @@
+TASK: Phase 15 / S3 — Simplify Explorer, editor indicator and Work lifecycle
+
+MODEL / ROUTE
+- GPT-6 Sol High; manual T2 implementation. Require S2 actual PASS on the current source; no runner, commit, version advance or automatic S4.
+
+ENTRY
+Read the accepted Agent Change Locks ADR/AL contract, this stack, S1 audit and S2 source-bound report. Recheck HEAD, dirty/untracked files and `0.15.7`; preserve owner work and original P1–P7 evidence. If the contract is unapproved or S2 is not PASS, stop before product edits. Use disposable projects. No reset, stash, clean or old P7 recovery.
+
+SCOPE
+Keep Explorer context-menu controls, right-aligned padlocks, explicit/inherited states, persistence and project switching. Rename actions and help to **Lock Agent Changes** / **Unlock Agent Changes**. Explain that the AI is restricted and the developer may still edit. Remove the backend activation condition tied to native editor read-only protection. Keep a tab padlock only as a visual indicator; do not proxy FileResource.readOnly, block autosave/manual save or reinterpret a dirty buffer as locked. Use the smallest existing Theia title/decorator hook; remove the Phase 15 editor resource proxy if it is no longer needed. Preserve unrelated native proposal read-only behavior.
+
+Remove ChangeLockFileSystemProvider, ChangeLockUploadService, their backend rebindings and tests, and the now-unused `withAbsoluteMutation` authority method; restore Theia's ordinary provider/upload services. Remove any remaining Phase 15 global terminal, debugger, plugin-host, SCM or background-process lifecycle requirement. Do not change pre-existing sandbox, provider or filesystem safety. Agent tools must still be unable to invoke those native services as an escape; inspect the actual tool catalog and dispatch, including hosted/Codex and MCP paths, before claiming that boundary. Keep Work lock configuration fixed from Start through complete stop/recovery, with clear UI feedback when lock/unlock is unavailable during Work. A developer edit to a locked test during Work is permitted but must produce an attributable source-drift outcome, never a passing original-input claim.
+
+VERIFY / EXIT
+Build affected extension output and run focused Explorer, editor, Work lifecycle and native-functionality tests. In a disposable project, prove the same locked file is blocked to an agent yet editable/savable by the developer, its tab indicator does not imply read-only, upload and native operations work, inherited indicators update, and lock controls recover after Work actually settles. Include active and restarted Work freeze, attempted unlock, and source drift. Remove obsolete tests and explicit aggregate entries with the implementations. Record exact source, commands, positive/negative results and remaining GUI-only cases in `docs/tasks/p15/agent-change-locks/qualification/S3-ui-work.md`. PASS only on the narrowed behavior and clean removal; leave `0.15.7` uncommitted and stop.
+
+End with exactly one PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED.

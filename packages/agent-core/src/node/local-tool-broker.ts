@@ -407,6 +407,7 @@ export async function brokerLocalBash(request: AgentExecutionRequest, workspace:
                 view === 'test' ? 'workspace-test' : 'workspace-build', scope: 'workspace', path: '.' }).allowed)
             return finish('denied', 'BASH_AUTHORITY');
         return await new ChangeLockAuthority().withProcessView(request.projectRoot, async (explicit, lockSignal) => {
+        if (request.lockPolicy) await new ChangeLockAuthority().assertPolicy(request.projectRoot, request.lockPolicy);
         lockSignal.addEventListener('abort', () => { lockCancelled = true; }, { once: true });
         const processSignal = signal ? AbortSignal.any([signal, lockSignal]) : lockSignal;
         if (processSignal.aborted) return finish('cancelled', lockCancelled ? 'CHANGE_LOCKED' : 'CANCELLED',
@@ -457,6 +458,7 @@ export async function brokerLocalBash(request: AgentExecutionRequest, workspace:
         if (view !== 'investigate')
             assertProtectedInputs(canonicalInputs, await protectedInputs(root, explicit), false);
         assertProtectedInputs(canonicalInputs, await protectedInputs(request.projectRoot, explicit), true);
+        if (request.lockPolicy) await new ChangeLockAuthority().assertPolicy(request.projectRoot, request.lockPolicy);
         // A concurrent source change cannot turn output from a stale view into current evidence.
         if (await workspace.fingerprint() !== before)
             return await settle(finish('failed', 'SOURCE_DRIFT', sandbox));
@@ -468,10 +470,11 @@ export async function brokerLocalBash(request: AgentExecutionRequest, workspace:
             sandbox.cancelled || processSignal.aborted ? 'CANCELLED' :
             sandbox.timedOut ? 'TIMEOUT' : sandbox.exitCode === 0 ? 'OK' : 'EXIT_NONZERO', sandbox));
         });
-    } catch {
+    } catch (error) {
+        const drift = error instanceof Error && error.message.startsWith('SOURCE_DRIFT:');
         const outcome = finish(signal?.aborted || lockCancelled ? 'cancelled' : observed ? 'failed' : 'denied',
             lockCancelled ? 'CHANGE_LOCKED' : signal?.aborted ? 'CANCELLED' : observed ? 'POST_EXECUTION_CHECK_FAILED' :
-                'BASH_UNAVAILABLE', { ...observed, cancelled: !!(signal?.aborted || lockCancelled) });
+                drift ? 'SOURCE_DRIFT' : 'BASH_UNAVAILABLE', { ...observed, cancelled: !!(signal?.aborted || lockCancelled) });
         try { return await settle(outcome); } catch { return outcome; }
     } finally {
         if (stdoutFd !== undefined) closeSync(stdoutFd);

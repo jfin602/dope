@@ -47,10 +47,6 @@ import { AgentStore } from '@dope/agent-core/lib/node/agent-store';
 import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 import { changeLockExplorerServicePath } from '../change-lock-explorer-service';
 import { ChangeLockExplorerBackend } from './change-lock-explorer-backend';
-import { DiskFileSystemProvider } from '@theia/filesystem/lib/node/disk-file-system-provider';
-import { ChangeLockFileSystemProvider } from './change-lock-filesystem-provider';
-import { NodeFileUploadService } from '@theia/filesystem/lib/node/upload/node-file-upload-service';
-import { ChangeLockUploadService } from './change-lock-upload-service';
 import { agentRuntimeServicePath, type AgentRuntimeClient } from '@dope/contracts/lib/agent-runtime-service';
 import { AgentRuntimeBackend } from './agent-runtime-backend';
 import { AgentExecutionRuntime } from './agent-execution-runtime';
@@ -77,8 +73,6 @@ import { createRoadmapActionRuntime } from './roadmap-action-runtime';
 import { RoadmapPlanningLinks } from './roadmap-planning-links';
 
 export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
-    rebind(DiskFileSystemProvider).to(ChangeLockFileSystemProvider).inSingletonScope();
-    rebind(NodeFileUploadService).to(ChangeLockUploadService).inSingletonScope();
     bind(PiRuntimeFactory).toSelf().inSingletonScope();
     bind(PiModelBridge).toDynamicValue(context => {
         const inventory = context.container.get(AIInventoryController);
@@ -127,7 +121,8 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     bind(ConnectionHandler).toDynamicValue(context => new RpcConnectionHandler<RoadmapClient>(
         roadmapServicePath, client => {
             const { actions, dispose } = createRoadmapActionRuntime(context.container.get(RoadmapStore),
-                () => new VisualPlanningBackend(context.container.get(PlanningStore), context.container.get(SoftwareMapIndex)));
+                () => new VisualPlanningBackend(context.container.get(PlanningStore), context.container.get(SoftwareMapIndex)),
+                'developer');
             const handles = new Set<string>();
             const store = context.container.get(RoadmapStore);
             const greenfield = context.container.get(RoadmapGreenfield);
@@ -184,7 +179,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
                         projectId, revision, phaseId, operations, reviewerId),
                 applyPhaseAmendment: async (uri, review, approved, reviewerId) =>
                     store.applyPhaseAmendment(await context.container.get(PlanningStore).root(uri),
-                        review, approved, reviewerId),
+                        review, approved, reviewerId, 'developer'),
                 manageRoadmap: async (uri, revision, projectId, action) => {
                     const root = await context.container.get(PlanningStore).root(uri);
                     await greenfield.ensureRestored(root);
@@ -248,7 +243,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
                 previewRestore: async (uri, projectId, revision) => store.previewRestore(
                     await context.container.get(PlanningStore).root(uri), projectId, revision),
                 applyRestore: async (uri, preview, approved) => store.applyRestore(
-                    await context.container.get(PlanningStore).root(uri), preview, approved),
+                    await context.container.get(PlanningStore).root(uri), preview, approved, 'developer'),
                 readProjection: async (uri, presentation = {}) => {
                     const root = await context.container.get(PlanningStore).root(uri);
                     const owners = await new RoadmapOwnerLinks().list(root);
@@ -288,7 +283,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
                 previewRoadmapPublication: async (uri, path) => store.previewRoadmapPublication(
                     await context.container.get(PlanningStore).root(uri), path),
                 applyRoadmapPublication: async (uri, preview, approved) => store.applyRoadmapPublication(
-                    await context.container.get(PlanningStore).root(uri), preview, approved),
+                    await context.container.get(PlanningStore).root(uri), preview, approved, 'developer'),
                 recoverRoadmapPublication: async uri => store.recoverRoadmapPublication(
                     await context.container.get(PlanningStore).root(uri)),
                 recoverAutoSync: async uri => store.recoverAutoSync(
@@ -304,7 +299,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
                 previewGateDocumentPatch: async (uri, edit) => store.previewGateDocumentPatch(
                     await context.container.get(PlanningStore).root(uri), edit),
                 publishGateDocumentPatch: async (uri, preview, approved) => store.publishGateDocumentPatch(
-                    await context.container.get(PlanningStore).root(uri), preview, approved),
+                    await context.container.get(PlanningStore).root(uri), preview, approved, 'developer'),
                 previewGateDocumentSync: async uri => store.previewGateDocumentSync(
                     await context.container.get(PlanningStore).root(uri)),
                 applyGateDocumentSync: async (uri, preview, approved) => store.applyGateDocumentSync(

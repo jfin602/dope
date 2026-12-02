@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { previewRoadmapImport } from '../../packages/project-intelligence/lib/node/roadmap-import.js';
 import { RoadmapStore } from '../../packages/project-intelligence/lib/node/roadmap-store.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 
 const source = `# Roadmap\r\nUnrelated introduction.\r\n## Phase 1 [id: phase-one]: First\r\nObjective: Deliver first\r\n### Gate G1 [id: gate-one] [phase: phase-one]: Check first\r\nObjective: Prove first\r\n- Criterion C1 [id: criterion-one]: Result one — Expected: one is visible\r\nUnrelated **prose**.\r\n- [ ] Build task, not a Gate\r\n`;
 const sha = (value: Buffer | string): string => createHash('sha256').update(value).digest('hex');
@@ -45,6 +46,51 @@ test('approved criterion patch preserves unrelated bytes and external sync survi
     assert.equal(sha(await readFile(file)), sha(external));
     assert.equal((await new RoadmapStore().previewGateDocumentSync(root)).state, 'unchanged');
 }));
+
+for (const origin of ['agent', 'developer'] as const) {
+    test(`${origin} Gate patch checks locked source and pending recovery`, async () => fixture(async (root, file, initial) => {
+        const registry = await mkdtemp(join(tmpdir(), 'dope-gate-locks-'));
+        const locks = new ChangeLockAuthority(registry);
+        const guarded = () => new RoadmapStore((project, paths, effect) => locks.withMutation(project, paths, effect));
+        try {
+            const store = guarded();
+            const current = await initial.read(root);
+            const patch = await store.previewGateDocumentPatch(root, { kind: 'criterion', id: 'criterion-one',
+                sourceHash: current.linkedDocument!.sourceHash, detail: 'locked review' });
+            const before = await stat(file);
+            await locks.setExplicit(root, 'ROADMAP.md', true, 0);
+            const owner = store as unknown as { externalEffect: (...args: unknown[]) => Promise<unknown> };
+            if (origin === 'agent') {
+                const indexBefore = await readFile(join(root, '.dope', 'roadmap.json'));
+                await assert.rejects(store.publishGateDocumentPatch(root, patch, true, origin), /CHANGE_LOCKED/);
+                assert.deepEqual(await readFile(join(root, '.dope', 'roadmap.json')), indexBefore);
+                await locks.setExplicit(root, 'ROADMAP.md', false, 1);
+            }
+            const external = owner.externalEffect.bind(store);
+            let effects = 0;
+            owner.externalEffect = async (...args) => ++effects === 2 ?
+                Promise.reject(new Error('pause before patch')) : external(...args);
+            await assert.rejects(store.publishGateDocumentPatch(root, patch, true, origin), /pause before patch/);
+            if (origin === 'agent') await locks.setExplicit(root, 'ROADMAP.md', true, 2);
+            assert.equal((await store.read(root)).linkedDocument?.pending?.origin, origin);
+            assert.equal(await readFile(file, 'utf8'), source);
+            assert.equal((await stat(file)).mtimeMs, before.mtimeMs);
+            const backup = `${file}.dope-pending-backup`;
+            await rename(file, backup);
+            const restarted = guarded();
+            if (origin === 'agent') {
+                await assert.rejects(restarted.recoverGateDocumentPatch(root, true), /CHANGE_LOCKED/);
+                assert.equal(await readFile(backup, 'utf8'), source);
+                await assert.rejects(readFile(file), { code: 'ENOENT' });
+            } else {
+                const recovered = await restarted.recoverGateDocumentPatch(root, true);
+                assert.equal(recovered.linkedDocument?.pending, undefined);
+                assert.equal(await readFile(file, 'utf8'), source);
+                await assert.rejects(readFile(backup), { code: 'ENOENT' });
+            }
+        } finally { await rm(registry, { recursive: true, force: true }); }
+    }));
+}
 
 test('foreign, stale, conflict and rejected previews never write source', async () => fixture(async (root, file, store) => {
     const first = await store.read(root);
@@ -103,7 +149,7 @@ test('interrupted approved patch settles from exact after-hash and rejects unkno
         sourceHash: first.linkedDocument!.sourceHash, detail: 'one is reviewed' });
     const indexFile = join(root, '.dope', 'roadmap.json');
     const marker = { ...first, revision: first.revision + 1, linkedDocument: { ...first.linkedDocument!,
-        syncState: 'pending-sync', pending: { basisRevision: first.revision, beforeHash: patch.beforeHash,
+        syncState: 'pending-sync', pending: { basisRevision: first.revision, beforeHash: patch.beforeHash, origin: 'agent',
             afterHash: patch.afterHash, edit: { kind: 'criterion', id: 'criterion-one', detail: 'one is reviewed' },
             outcome: 'document-written' } } };
     const { RoadmapRevisionArchive } = await import('../../packages/project-intelligence/lib/node/roadmap-revision-archive.js');
@@ -116,7 +162,7 @@ test('interrupted approved patch settles from exact after-hash and rejects unkno
     assert.equal(settled.linkedDocument!.pending, undefined);
     assert.equal((await new RoadmapStore().previewGateDocumentSync(root)).state, 'unchanged');
     const second = { ...settled, revision: settled.revision + 1, linkedDocument: { ...settled.linkedDocument!,
-        syncState: 'pending-sync', pending: { basisRevision: settled.revision, beforeHash: patch.afterHash,
+        syncState: 'pending-sync', pending: { basisRevision: settled.revision, beforeHash: patch.afterHash, origin: 'agent',
             afterHash: 'f'.repeat(64), edit: { kind: 'criterion', id: 'criterion-one', detail: 'unknown' },
             outcome: 'prepared' } } };
     await archive.prepare(root, await readFile(indexFile), Buffer.from(JSON.stringify(second)));

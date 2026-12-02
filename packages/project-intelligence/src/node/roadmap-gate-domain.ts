@@ -242,7 +242,8 @@ export interface RoadmapGateLinkedDocument {
     sourceHash: string;
     syncState: 'synced' | 'source-changed' | 'conflict' | 'pending-sync' | 'missing' | 'syncing' | 'failed' | 'recoverable';
     /** Committed with the Roadmap revision; the side journal records only its file outcome. */
-    syncIntent?: { revision: number; indexDigest: string; path: string; expectedSourceHash: string };
+    syncIntent?: { revision: number; indexDigest: string; path: string; expectedSourceHash: string;
+        origin?: 'agent' | 'developer' };
     /** Hash of the reviewed publisher intent, for safe result replay after response loss. */
     publicationIntentHash?: string;
     sections: { sectionKey: string; kind: 'phase' | 'gate' | 'criterion' | 'correction'; id: string }[];
@@ -253,7 +254,7 @@ export interface RoadmapGateLinkedDocument {
             dependencies: string[]; criteria: string[] }[];
         corrections: { id: string; parent: { kind: 'phase' | 'gate'; id: string };
             criterionId?: string; order: number }[] } };
-    pending?: { basisRevision: number; beforeHash: string; afterHash: string; edit: { kind: 'phase' | 'gate' | 'criterion';
+    pending?: { basisRevision: number; beforeHash: string; afterHash: string; origin?: 'agent' | 'developer'; edit: { kind: 'phase' | 'gate' | 'criterion';
         id: string; title?: string; detail?: string }; outcome: 'prepared' | 'document-written' | 'conflict' };
 }
 export interface RoadmapGateIndex {
@@ -268,7 +269,7 @@ export interface RoadmapGateIndex {
     retiredBeforeRevision?: number;
     linkedDocument?: RoadmapGateLinkedDocument;
     /** Durable approved file creation intent. A pending intent is never canonical. */
-    pendingPublication?: { approvalId: string; basisRevision: number; path: string;
+    pendingPublication?: { approvalId: string; basisRevision: number; path: string; origin?: 'agent' | 'developer';
         sourceHash: string; content: string };
 }
 
@@ -561,7 +562,8 @@ export function parseRoadmapGateIndex(value: unknown, projectRoot: string, proje
     }
     if (raw.pendingPublication !== undefined) {
         const pending = raw.pendingPublication;
-        assertion(record(pending) && keys(pending, ['approvalId', 'basisRevision', 'path', 'sourceHash', 'content']) &&
+        assertion(record(pending) && keys(pending, ['approvalId', 'basisRevision', 'path', 'sourceHash', 'content'], ['origin']) &&
+            (pending.origin === undefined || member(pending.origin, ['agent', 'developer'])) &&
             identifier(pending.approvalId) && natural(pending.basisRevision) &&
             pending.basisRevision === (raw.revision as number) - 1 && path(pending.path) &&
             !String(pending.path).split('/').includes('.dope') && /\.md$/i.test(pending.path as string) &&
@@ -594,7 +596,8 @@ export function parseRoadmapGateIndex(value: unknown, projectRoot: string, proje
         const linked = doc as RoadmapGateLinkedDocument;
         if (linked.syncIntent !== undefined) {
             const intent = linked.syncIntent;
-            assertion(record(intent) && keys(intent, ['revision', 'indexDigest', 'path', 'expectedSourceHash']) &&
+            assertion(record(intent) && keys(intent, ['revision', 'indexDigest', 'path', 'expectedSourceHash'], ['origin']) &&
+                (intent.origin === undefined || member(intent.origin, ['agent', 'developer'])) &&
                 intent.revision === raw.revision && hash(intent.indexDigest) &&
                 intent.path === linked.path && intent.expectedSourceHash === linked.sourceHash &&
                 member(linked.syncState, ['pending-sync', 'syncing', 'failed', 'conflict', 'recoverable']),
@@ -632,7 +635,8 @@ export function parseRoadmapGateIndex(value: unknown, projectRoot: string, proje
         }
         if (linked.pending !== undefined) {
             const pending = linked.pending;
-            assertion(record(pending) && keys(pending, ['basisRevision', 'beforeHash', 'afterHash', 'edit', 'outcome']) &&
+            assertion(record(pending) && keys(pending, ['basisRevision', 'beforeHash', 'afterHash', 'edit', 'outcome'], ['origin']) &&
+                (pending.origin === undefined || member(pending.origin, ['agent', 'developer'])) &&
                 natural(pending.basisRevision) && hash(pending.beforeHash) && hash(pending.afterHash) &&
                 member(pending.outcome, ['prepared', 'document-written', 'conflict']) &&
                 record(pending.edit) && keys(pending.edit, ['kind', 'id'], ['title', 'detail']) &&

@@ -6,10 +6,37 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { RoadmapStore } from '../../packages/project-intelligence/lib/node/roadmap-store.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 import { RoadmapNativeStageOwner } from '../../packages/theia-extension/lib/node/roadmap-native-stage.js';
 import { roadmapProposalPreview } from '../../packages/theia-extension/lib/node/roadmap-proposal-presentation.js';
 import { parsePlanningActivity } from '../../packages/chat/lib/index.js';
 import { gateFixture, sourceBytes } from './roadmap-gate-document-fixture.ts';
+
+test('accepted native AI edit retains agent origin for locked linked Markdown', async () => gateFixture(async (root, file) => {
+    const registry = await mkdtemp(join(tmpdir(), 'dope-native-locks-'));
+    const locks = new ChangeLockAuthority(registry);
+    try {
+        const store = new RoadmapStore((project, paths, effect) => locks.withMutation(project, paths, effect));
+        (store as unknown as { scheduleAutoSync: () => void }).scheduleAutoSync = () => {};
+        const owner = new RoadmapNativeStageOwner(store), current = await store.read(root);
+        const context = { root, projectId: current.projectId, chatId: 'chat', turnId: 'turn', lease: 'lease' };
+        const stage = await owner.stage(context, { version: 1, expectedRevision: current.revision,
+            expectedSourceHash: current.linkedDocument!.sourceHash, expectedStage: 1, done: true,
+            actions: [{ type: 'phase.edit', id: current.phases[0].id,
+                title: 'Accepted AI title', objective: current.phases[0].objective }] }) as
+            { acceptedOperationIds: string[] };
+        const review = await owner.review(context, stage.acceptedOperationIds, 'apply');
+        await locks.setExplicit(root, 'ROADMAP.md', true, 0);
+        const before = await readFile(file);
+        await owner.decide(context, review.token, stage.acceptedOperationIds, 'apply');
+        const pending = await store.read(root);
+        assert.equal(pending.linkedDocument?.syncIntent?.origin, 'agent');
+        const result = await new RoadmapStore((project, paths, effect) =>
+            locks.withMutation(project, paths, effect)).recoverAutoSync(root);
+        assert.equal(result.linkedDocument?.syncState, 'failed');
+        assert.deepEqual(await readFile(file), before);
+    } finally { await rm(registry, { recursive: true, force: true }); }
+}));
 
 test('pending proposal fields revise under one generation and invalidate reviewed approval without canonical writes', async () => {
     const root = await mkdtemp(join(tmpdir(), 'dope-roadmap-revise-'));

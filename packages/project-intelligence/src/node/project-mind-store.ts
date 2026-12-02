@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { parseNote } from '@dope/contracts/lib/note';
 import type { Artifact, ProjectMind, ProjectMindOperation } from '@dope/contracts/lib/project-mind';
 import { addArtifact, archive, createProjectMind, linkArtifact, parseProjectMind, replaceArtifact, supersede, transition, unlinkArtifact } from '../index';
-import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 
 const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT';
 
@@ -19,7 +18,6 @@ async function ordinary(path: string): Promise<boolean> {
 
 export class ProjectMindStore {
     private readonly listeners = new Set<(root: string, snapshot: ProjectMind) => void>();
-    constructor(private readonly changeLocks = new ChangeLockAuthority()) {}
 
     onChange(listener: (root: string, snapshot: ProjectMind) => void): () => void {
         this.listeners.add(listener);
@@ -129,7 +127,7 @@ export class ProjectMindStore {
 
     async mutate(root: string, expectedRevision: number, operation: ProjectMindOperation, expectedProjectId?: string): Promise<ProjectMind> {
         if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || !operation || typeof operation !== 'object') throw new Error('Invalid Project Mind mutation');
-        const snapshot = await this.changeLocks.withMutation(root, ['.dope/project-mind.json', '.dope/project-mind.lock'], () => this.locked(root, async () => {
+        const snapshot = await this.locked(root, async () => {
             const current = await this.readFile(root);
             if (expectedProjectId && current?.projectId !== expectedProjectId) throw new Error('Project Mind identity changed; reattach after inspecting the snapshot');
             if ((current?.revision ?? 0) !== expectedRevision) throw new Error(`Stale Project Mind revision; expected ${expectedRevision}, current ${current?.revision ?? 0}`);
@@ -157,13 +155,13 @@ export class ProjectMindStore {
             }
             await this.replace(root, next);
             return next;
-        }));
+        });
         this.notify(root, snapshot);
         return snapshot;
     }
 
     async migrate(root: string): Promise<ProjectMind> {
-        const snapshot = await this.changeLocks.withMutation(root, ['.dope/project-mind.json', '.dope/project-mind.lock'], () => this.locked(root, async () => {
+        const snapshot = await this.locked(root, async () => {
             if (await this.readFile(root)) throw new Error('Project Mind already exists; legacy Note is retained history');
             const { legacy } = await this.paths(root);
             if (!(await ordinary(legacy))) throw new Error('No legacy Note to migrate');
@@ -178,7 +176,7 @@ export class ProjectMindStore {
             const next = createProjectMind(randomUUID(), artifact);
             await this.replace(root, next);
             return next;
-        }));
+        });
         this.notify(root, snapshot);
         return snapshot;
     }

@@ -3,6 +3,8 @@ import { constants } from 'node:fs';
 import { lstat, mkdir, open, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import type { WorkLockPolicy } from '../work-session';
+import { protectedInputs } from './protected-process-inputs';
 
 type Registry = { version: 1; project: string; revision: number; explicit: string[] };
 export type ChangeLockState = { revision: number; explicit: boolean; inheritedFrom?: string };
@@ -14,6 +16,7 @@ const configDirectory = (): string => join(process.env.XDG_CONFIG_HOME && isAbso
 /** Backend-only authority. Mutation owners must hold withMutation through the filesystem effect. */
 export class ChangeLockAuthority {
     private static readonly processes = new Map<string, Set<AbortController>>();
+    private static readonly workProcesses = new Map<string, number>();
     constructor(readonly directory = configDirectory()) {}
 
     private async project(root: string): Promise<{ key: string; identity: string; root: string }> {
@@ -110,11 +113,10 @@ export class ChangeLockAuthority {
         } finally { await rm(temporary, { force: true }); }
     }
 
-    private async synchronized<T>(key: string, work: () => Promise<T>, stopProcesses = false): Promise<T> {
+    private async synchronized<T>(key: string, work: () => Promise<T>): Promise<T> {
         const { mutex } = await this.storage(key);
         let handle: Awaited<ReturnType<typeof open>> | undefined;
         for (let i = 0; i < 300; i++) {
-            if (stopProcesses) for (const process of ChangeLockAuthority.processes.get(key) ?? []) process.abort();
             try {
                 handle = await open(mutex, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW, 0o600);
                 break;
@@ -150,6 +152,20 @@ export class ChangeLockAuthority {
         const project = await this.project(root);
         return this.synchronized(project.key, async () => {
             await this.assertProject(project);
+            if (ChangeLockAuthority.workProcesses.get(project.key) || ChangeLockAuthority.processes.get(project.key)?.size)
+                throw new Error('CHANGE_LOCK_WORK_ACTIVE: stop Work processes before changing locks');
+            const { AgentStore } = await import('./agent-store');
+            const store = new AgentStore();
+            const sessions = await store.listWorkSessions(root);
+            if (sessions.some(session => !['completed', 'stopped'].includes(session.status)))
+                throw new Error('CHANGE_LOCK_WORK_ACTIVE: finish, stop or recover Work before changing locks');
+            for (const session of sessions) {
+                const run = await store.readRun(root, session.segments.at(-1)!.runId);
+                if (!run || run.candidateReview && !run.reviewDecision)
+                    throw new Error('CHANGE_LOCK_WORK_ACTIVE: resolve candidate review before changing locks');
+            }
+            if ((await store.listRuns(root)).some(run => ['pending', 'running', 'cancelling', 'blocked'].includes(run.status)))
+                throw new Error('CHANGE_LOCK_WORK_ACTIVE: reconcile the Work run before changing locks');
             const path = await this.path(root, input, locked);
             const registry = await this.current(project.key, project.identity);
             if (registry.revision !== expectedRevision) throw new Error('Stale change-lock revision');
@@ -160,10 +176,52 @@ export class ChangeLockAuthority {
             const next = { ...registry, revision: registry.revision + 1, explicit: explicit.sort() };
             await this.publish(project.key, next);
             return this.readState(next, path);
-        }, true);
+        });
     }
 
-    /** A lock change aborts and reaps the entire process group before its registry write. */
+    private async policy(project: { key: string; identity: string; root: string }): Promise<WorkLockPolicy> {
+        const registry = await this.current(project.key, project.identity);
+        const entries = await protectedInputs(project.root, registry.explicit);
+        return { project: project.identity, revision: registry.revision, explicit: [...registry.explicit],
+            protectedInputsHash: createHash('sha256').update(JSON.stringify([...entries])).digest('hex') };
+    }
+
+    /** Freeze policy with the durable Work-session creation, without holding the mutex through Work. */
+    async withStartingPolicy<T>(root: string, start: (policy: WorkLockPolicy) => Promise<T>): Promise<T> {
+        const project = await this.project(root);
+        return this.synchronized(project.key, async () => {
+            await this.assertProject(project);
+            return start(await this.policy(project));
+        });
+    }
+
+    async assertPolicy(root: string, expected: WorkLockPolicy): Promise<void> {
+        const project = await this.project(root);
+        await this.synchronized(project.key, async () => {
+            await this.assertProject(project);
+            const current = await this.policy(project);
+            if (current.project !== expected.project || current.revision !== expected.revision ||
+                JSON.stringify(current.explicit) !== JSON.stringify(expected.explicit) ||
+                current.protectedInputsHash !== expected.protectedInputsHash)
+                throw new Error('SOURCE_DRIFT: frozen Work lock policy or protected inputs changed');
+        });
+    }
+
+    /** Main adapter lifetime, released only after the run and its process have settled. */
+    async holdWorkProcess(root: string): Promise<() => void> {
+        const project = await this.project(root);
+        ChangeLockAuthority.workProcesses.set(project.key, (ChangeLockAuthority.workProcesses.get(project.key) ?? 0) + 1);
+        let released = false;
+        return () => {
+            if (released) return;
+            released = true;
+            const count = ChangeLockAuthority.workProcesses.get(project.key) ?? 0;
+            if (count <= 1) ChangeLockAuthority.workProcesses.delete(project.key);
+            else ChangeLockAuthority.workProcesses.set(project.key, count - 1);
+        };
+    }
+
+    /** Snapshot under the short mutex; the Work session prevents policy changes during execution. */
     async withProcessView<T>(root: string, run: (locks: readonly string[], signal: AbortSignal) => Promise<T>): Promise<T> {
         const project = await this.project(root);
         const controller = new AbortController();
@@ -171,12 +229,13 @@ export class ChangeLockAuthority {
         active.add(controller);
         ChangeLockAuthority.processes.set(project.key, active);
         try {
-            return await this.synchronized(project.key, async () => {
+            const explicit = await this.synchronized(project.key, async () => {
                 if (controller.signal.aborted) throw new Error('Change-lock process view cancelled');
                 await this.assertProject(project);
                 const registry = await this.current(project.key, project.identity);
-                return run(registry.explicit, controller.signal);
+                return [...registry.explicit];
             });
+            return await run(explicit, controller.signal);
         } finally {
             active.delete(controller);
             if (!active.size) ChangeLockAuthority.processes.delete(project.key);
@@ -229,40 +288,5 @@ export class ChangeLockAuthority {
         });
     }
 
-    /** Native IDE paths have no supplied project identity. Guard every possible canonical root. */
-    async withAbsoluteMutation<T>(paths: readonly string[], effect: () => Promise<T>): Promise<T> {
-        if (!paths.length || paths.some(path => !isAbsolute(path) || resolve(path) !== path || path.includes('\0')))
-            throw new Error('Unsafe native mutation path');
-        const storage = resolve(this.directory);
-        if (paths.some(path => path === storage || path.startsWith(storage + sep) || storage.startsWith(path + sep)))
-            throw new Error('Change-lock registry is not an IDE mutation target');
-        let visited = 0;
-        const rejectAliases = async (path: string): Promise<void> => {
-            const info = await lstat(path).catch(error => { if (missing(error)) return undefined; throw error; });
-            if (!info) return;
-            if (++visited > 100_000) throw new Error('Native mutation tree too large to verify safely');
-            if (info.isSymbolicLink() || info.isFile() && info.nlink !== 1)
-                throw new Error('Unsafe native mutation alias');
-            if (info.isDirectory()) for (const name of await readdir(path)) await rejectAliases(join(path, name));
-        };
-        for (const path of paths) await rejectAliases(path);
-        const candidates = new Map<string, string[]>();
-        for (const path of paths) {
-            for (let root = path; root !== dirname(root); root = dirname(root)) {
-                const info = await lstat(root).catch(error => { if (missing(error)) return undefined; throw error; });
-                if (!info) continue;
-                if (info.isSymbolicLink()) throw new Error('Unsafe native mutation alias');
-                if (!info.isDirectory()) continue;
-                if (root === storage || root.startsWith(storage + sep) || storage.startsWith(root + sep)) continue;
-                const relativePath = path === root ? '' : path.slice(root.length + 1).split(sep).join('/');
-                const affected = candidates.get(root) ?? [];
-                affected.push(relativePath);
-                candidates.set(root, affected);
-            }
-        }
-        const roots = [...candidates.keys()].sort((a, b) => a.length - b.length || a.localeCompare(b));
-        const guard = (at: number): Promise<T> => at === roots.length ? effect() :
-            this.withMutation(roots[at], candidates.get(roots[at])!, () => guard(at + 1));
-        return guard(0);
-    }
+
 }

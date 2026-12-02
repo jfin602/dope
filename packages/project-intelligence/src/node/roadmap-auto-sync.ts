@@ -35,9 +35,12 @@ export function autoSyncIndexDigest(index: RoadmapGateIndex): string {
     return digest(JSON.stringify(copy));
 }
 
-export function withAutoSyncIntent(index: RoadmapGateIndex): RoadmapGateIndex {
+export function withAutoSyncIntent(index: RoadmapGateIndex, origin: 'agent' | 'developer'): RoadmapGateIndex {
     const linked = index.linkedDocument;
     if (!linked || linked.pending || index.pendingPublication) return index;
+    if (linked.syncIntent && linked.syncIntent.origin !== 'agent' && linked.syncIntent.origin !== 'developer')
+        throw new Error('Roadmap sync intent has no trusted origin; review pending operation');
+    if (linked.syncIntent?.origin === 'agent') origin = 'agent';
     const basis = linked.lastSynced;
     if (linked.syncState === 'synced' && basis?.structure && basis.sourceHash === linked.sourceHash &&
         JSON.stringify(basis.structure) === JSON.stringify(gateIndexStructure(index)) &&
@@ -46,7 +49,7 @@ export function withAutoSyncIntent(index: RoadmapGateIndex): RoadmapGateIndex {
         return index;
     linked.syncState = 'pending-sync';
     delete linked.syncIntent;
-    linked.syncIntent = { revision: index.revision, path: linked.path,
+    linked.syncIntent = { revision: index.revision, path: linked.path, origin,
         expectedSourceHash: linked.sourceHash, indexDigest: autoSyncIndexDigest(index) };
     return index;
 }
@@ -63,7 +66,9 @@ export async function readAutoSyncJournal(root: string): Promise<RoadmapAutoSync
         if (!opened.isFile() || opened.ino !== info.ino || opened.dev !== info.dev || opened.size > MAX_JOURNAL)
             throw new Error('Roadmap sync journal changed during read');
         const value = JSON.parse((await handle.readFile()).toString('utf8')) as RoadmapAutoSyncJournal;
-        if (value.version !== 1 || !value.intent || !Number.isSafeInteger(value.intent.revision) ||
+        if (value?.intent && value.intent.origin !== 'agent' && value.intent.origin !== 'developer')
+            throw new Error('Roadmap sync journal has no trusted origin; review pending operation');
+        if (!value || value.version !== 1 || !value.intent || !Number.isSafeInteger(value.intent.revision) ||
             !/^[a-f0-9]{64}$/.test(value.intent.indexDigest) ||
             !/^[a-f0-9]{64}$/.test(value.intent.expectedSourceHash) ||
             !['pending', 'syncing', 'synced', 'conflict', 'failed', 'recoverable'].includes(value.status) ||
@@ -222,7 +227,7 @@ export async function verifyAutoSync(root: string, index: RoadmapGateIndex,
 }
 
 export async function publishAutoSync(root: string, index: RoadmapGateIndex,
-    journal: RoadmapAutoSyncJournal): Promise<void> {
+    journal: RoadmapAutoSyncJournal, stagingId?: string): Promise<void> {
     if (!journal.content || !journal.targetHash) throw new Error('Incomplete Roadmap sync journal');
     const linked = index.linkedDocument!;
     const source = await checkedRoadmapDocumentFile(root, linked.path);
@@ -232,7 +237,7 @@ export async function publishAutoSync(root: string, index: RoadmapGateIndex,
     await publishRoadmapDocumentPatch(root, {
         path: linked.path, checkpointId: 'automatic-sync', beforeHash: actual,
         afterHash: journal.targetHash, before: source.bytes.toString('utf8'), after: journal.content,
-        changedLines: [], requiresApproval: true });
+        changedLines: [], requiresApproval: true }, stagingId);
     await verifyAutoSync(root, index, journal);
 }
 

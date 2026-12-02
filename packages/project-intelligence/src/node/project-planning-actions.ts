@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import { RoadmapStore } from './roadmap-store';
+import type { RoadmapEffectOrigin } from './roadmap-store';
 import type { RoadmapCheckpoint, RoadmapGateMutation, RoadmapIndex, RoadmapLink } from './roadmap-store';
 import type { RoadmapGateIndex } from './roadmap-gate-domain';
 import { RoadmapOwnerLinks } from './roadmap-owner-links';
@@ -84,7 +85,8 @@ export class ProjectPlanningActions {
     private readonly owners = new RoadmapOwnerLinks();
 
     constructor(private readonly store: RoadmapStore, private readonly resolveLink?: PlanningLinkResolver,
-        private readonly planningLinks?: RoadmapPlanningLinks) {}
+        private readonly planningLinks?: RoadmapPlanningLinks,
+        private readonly origin: RoadmapEffectOrigin = 'agent') {}
 
     async attach(root: string): Promise<{ projectHandle: string; snapshot: RuntimeSnapshot }> {
         if (!isAbsolute(root) || resolve(root) !== root || await realpath(root) !== root) throw new Error('Invalid planning root');
@@ -163,7 +165,8 @@ export class ProjectPlanningActions {
         if (current.projectId !== request.ownerId || current.revision !== request.expectedRevision)
             throw new Error('Stale or foreign planning owner revision');
         for (const operation of operations) this.sourceCheck(current, request, operation);
-        const next = await this.store.mutateGateIndex(root, current.revision, current.projectId, operations, true);
+        const next = await this.store.mutateGateIndex(root, current.revision, current.projectId, operations,
+            true, undefined, this.origin);
         const entities = (index: RoadmapGateIndex) => [...index.phases, ...index.gates, ...index.corrections,
             ...index.gates.flatMap(gate => gate.criteria)];
         const before = new Map(entities(current).map(item => [item.id, item]));
@@ -182,7 +185,8 @@ export class ProjectPlanningActions {
         const preview = await this.preview(request);
         if (preview.token !== token) throw new Error('Stale or foreign planning preview token');
         for (const operation of operations) this.sourceCheck(current, request, operation);
-        const next = await this.store.mutateGateIndex(root, request.expectedRevision, request.ownerId, operations);
+        const next = await this.store.mutateGateIndex(root, request.expectedRevision, request.ownerId, operations,
+            false, undefined, this.origin);
         const undoToken = randomUUID();
         this.undo.set(request.projectHandle, { ownerId: request.ownerId, revision: next.revision,
             before: current, after: next, token: undoToken });
@@ -211,7 +215,7 @@ export class ProjectPlanningActions {
         if (current.revision !== request.expectedRevision || current.revision !== entry.revision ||
             JSON.stringify(current) !== JSON.stringify(entry.after)) throw new Error('Stale Roadmap revision');
         const restored = { ...copy(entry.before), revision: current.revision + 1 };
-        const result = await this.store.saveGateIndex(root, current.revision, request.ownerId, restored);
+        const result = await this.store.saveGateIndex(root, current.revision, request.ownerId, restored, this.origin);
         this.undo.delete(request.projectHandle);
         return result as unknown as RuntimeSnapshot;
     }

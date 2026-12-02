@@ -1,6 +1,6 @@
 # Phase 15 initial milestone — Change Lock qualification
 
-**Status:** Approved requirements, not executed. All FL criteria pending. Scope limited to ADR 0061.
+**Status:** Historical FL1–FL9 contract for [ADR 0061](../../decisions/0061-file-folder-change-locks.md), superseded for forward work by [AL1–AL8](agent-change-lock-qualification-contract.md) on 2026-12-01. Original [P7 NOT GREEN](../../tasks/p15/qualification/P7-integration.md) and FL requirements remain recorded against their source; no retroactive Green.
 
 | ID | Criterion | Required evidence |
 | --- | --- | --- |

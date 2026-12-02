@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { RoadmapStore } from '../../packages/project-intelligence/lib/node/roadmap-store.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 import { readGateMappedDocument, structureDiagnostics } from '../../packages/project-intelligence/lib/node/roadmap-gate-document.js';
 import { readHistoryOwnerMetadata } from '../../packages/theia-extension/lib/node/history-owner-metadata.js';
 import { roadmapHistoryTarget } from '../../packages/theia-extension/src/browser/roadmap-history-navigation.ts';
@@ -99,6 +100,32 @@ test('linked restore reviews checked Markdown bytes and preserves unrelated pros
     assert.equal(mapped.hash, reopened.linkedDocument!.sourceHash);
     assert.equal((await restarted.listRevisions(root, original.projectId)).headRevision, restored.revision);
 }));
+
+for (const origin of ['agent', 'developer'] as const) {
+    test(`${origin} linked restore preserves origin across its external effect`, async () => linkedFixture(async (root, file, initial) => {
+        const registry = await mkdtemp(join(tmpdir(), 'dope-restore-locks-'));
+        const locks = new ChangeLockAuthority(registry);
+        try {
+            const store = new RoadmapStore((project, paths, effect) => locks.withMutation(project, paths, effect));
+            const original = await initial.read(root);
+            const changed = await store.mutateGateIndex(root, original.revision, original.projectId,
+                { type: 'gate.edit', id: 'gate-one', title: 'Changed Gate', purpose: 'Prove first' });
+            await store.recoverAutoSync(root);
+            const review = await store.previewRestore(root, original.projectId, original.revision);
+            const before = await readFile(file, 'utf8');
+            assert.equal(changed.linkedDocument?.syncIntent?.origin, 'agent');
+            await locks.setExplicit(root, 'ROADMAP.md', true, 0);
+            const restored = await store.applyRestore(root, review, true, origin);
+            if (origin === 'agent') {
+                assert.equal(restored.linkedDocument?.syncState, 'failed');
+                assert.equal(await readFile(file, 'utf8'), before);
+            } else {
+                assert.equal(restored.linkedDocument?.syncState, 'synced');
+                assert.match(await readFile(file, 'utf8'), /Check first/);
+            }
+        } finally { await rm(registry, { recursive: true, force: true }); }
+    }));
+}
 
 test('linked restore refuses an external edit before canonical publication', async () => linkedFixture(async (root, file, store) => {
     const first = await store.read(root);

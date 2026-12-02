@@ -182,8 +182,7 @@ export class PlanningStackPublication {
     /** The same protected publication journal and exclusive file writer, with no Bridge owner requirement. */
     async publishNative(root: string, proposal: ChatPromptStackProposal): Promise<PublicationRecord> {
         return new ChangeLockAuthority().withMutation(root,
-            [`docs/tasks/${proposal.folder}`, `.dope/planning-bridge-publications`,
-                `.dope/agent/bridge-publication-${proposal.folder}.lock`, ...proposal.files.map(file => file.path)],
+            proposal.files.map(file => file.path),
             () => this.publishNativeGuarded(root, proposal));
     }
     private async publishNativeGuarded(root: string, proposal: ChatPromptStackProposal): Promise<PublicationRecord> {
@@ -290,9 +289,7 @@ export class PlanningStackPublication {
         const pending = this.pending.get(token);
         if (!pending || !developerAction) throw new Error('Explicit developer approval required');
         return new ChangeLockAuthority().withMutation(root,
-            [`docs/tasks/${pending.draft.folderName}`, `.dope/planning-bridge-publications`,
-                `.dope/agent/bridge-publication-${pending.draft.folderName}.lock`,
-                ...publicationFiles(pending.draft).map(file => file.path)],
+            publicationFiles(pending.draft).map(file => file.path),
             () => this.publishGuarded(root, token, developerAction));
     }
     private async publishGuarded(root: string, token: string, developerAction: boolean): Promise<PublicationRecord> {

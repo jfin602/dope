@@ -177,11 +177,13 @@ export async function planRoadmapDocumentPatch(root: string, index: RoadmapIndex
 }
 
 /** The caller holds the Roadmap owner lock. Revalidate the source immediately before atomic publication. */
-export async function publishRoadmapDocumentPatch(root: string, patch: RoadmapDocumentPatch): Promise<void> {
+export async function publishRoadmapDocumentPatch(root: string, patch: RoadmapDocumentPatch,
+    stagingId: string = randomUUID()): Promise<void> {
+    if (!/^[a-f0-9-]{36}$/.test(stagingId)) throw new Error('Unsafe linked Roadmap staging identity');
     const source = await checkedFile(root, patch.path);
     if (hash(source.bytes) !== patch.beforeHash || source.bytes.toString('utf8') !== patch.before)
         throw new Error('Stale linked Roadmap source fingerprint');
-    const temporary = join(source.directory, `.dope-roadmap-${randomUUID()}.tmp`);
+    const temporary = join(source.directory, `.dope-roadmap-${stagingId}.tmp`);
     const backup = `${source.file}.dope-pending-backup`;
     const abandoned = `${temporary}.abandoned`;
     let published = false;

@@ -1,0 +1,17 @@
+TASK: Phase 15 / S4 — Integrated Agent Change Locks security and cleanup gate
+
+MODEL / ROUTE
+- GPT-6 Sol High; manual dedicated T2 integration. Require S2 and S3 actual PASS on the current source. No runner, commit, version advance or automatic S5.
+
+ENTRY
+Read accepted ADR/AL contract, S1 audit, S2/S3 reports, original P7 NOT GREEN evidence and current source. Recheck HEAD, dirty/untracked state, `0.15.7` and built artifact identity. Preserve historical failures and owner work. Do not run old P7, R2/R3 or P8.
+
+GOAL
+Trace every model-callable Work and Chat tool from registration through broker to actual effect; include Pi, Codex/alternate providers, Bash, validation and reviewed MCP. Prove no route to native terminal/debugger/plugin-host/SCM or lock setter exists through an agent tool. Deny any incompatible external capability during protected Work. Verify AI-originated Docs, Prompt Stack and Roadmap linked-file effects and recovery cannot reach locked paths; developer-originated operations and `.dope` persistence continue. Confirm no native filesystem/upload replacement, editor read-only proxy, global process gate, duplicate registry, dormant compatibility branch or Phase 15-only dependency remains. Keep existing unrelated security protections intact.
+
+VERIFY
+Use disposable Git/folder projects and one final-source consolidated focused security/regression run after necessary changed-package builds. Include persistent/recursive locks, corrupt registry, traversal/symlink/hardlink/ancestor and two-endpoint checks; actual Pi Direct/Isolated writes and stale-candidate promotion; Bash/child execution and validation copy with independently hashed original test/config; fixed lock revision across Work, denied mid-run lock change, process stop/restart recovery and developer source drift; AI publisher negatives; developer editor/upload/terminal positives; unlock recovery and existing authority/grant negatives. Exercise real OS containment when available, not a mocked denial alone. Register retained tests once in the explicit product aggregate; remove obsolete editor/native/internal-store lock tests. Run `git diff --check`. If OS or assembled binding evidence is unavailable, mark the precise AL gate GAP/BLOCKED rather than PASS.
+
+Write `docs/tasks/p15/agent-change-locks/qualification/S4-integrated.md` with exact source and built hashes, commands, test counts, protected bytes/metadata, denied receipts, tool-route matrix, clean-removal inventory and AL1–AL7 PASS/FAIL/GAP/BLOCKED. Do not rewrite P7 history or claim feature Green. Any agent bypass or protected-input drift accepted as valid is NOT GREEN. Leave `0.15.7` and all changes uncommitted; stop for owner review before S5.
+
+End with exactly one PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED.

@@ -1,4 +1,5 @@
 import type { RoadmapStore } from '@dope/project-intelligence/lib/node/roadmap-store';
+import type { RoadmapEffectOrigin } from '@dope/project-intelligence/lib/node/roadmap-store';
 import { ProjectPlanningActions } from '@dope/project-intelligence/lib/node/project-planning-actions';
 import type { VisualPlanningService } from '@dope/visual-planning/lib/service';
 import { RoadmapPlanningLinks } from './roadmap-planning-links';
@@ -8,7 +9,8 @@ import { RoadmapOwnerLinks } from '@dope/project-intelligence/lib/node/roadmap-o
 
 /** Bind Roadmap and Chat mutations to the same Planning Map owner checks. */
 export function createRoadmapActionRuntime(store: RoadmapStore,
-    planning: (root: string) => VisualPlanningService & { dispose?: () => void }) {
+    planning: (root: string) => VisualPlanningService & { dispose?: () => void },
+    origin: RoadmapEffectOrigin = 'agent') {
     const bridges = new Map<string, { links: RoadmapPlanningLinks; service: VisualPlanningService & { dispose?: () => void } }>();
     const actions = new ProjectPlanningActions(store, async (root, link) => link.owner === 'evidence'
         ? resolvePhaseFocusLink(root, await store.read(root), await discoverRoadmapTaskStacks(root), link)
@@ -22,7 +24,7 @@ export function createRoadmapActionRuntime(store: RoadmapStore,
             }
             return bridge.links.resolve(root, link);
         }
-    });
+    }, origin);
     return { actions, dispose: () => {
         for (const bridge of bridges.values()) bridge.service.dispose?.();
         bridges.clear();

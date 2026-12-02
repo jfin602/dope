@@ -30,6 +30,11 @@ const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_CHECKPOINTS = 4096;
 const MAX_LINKS = 128;
 const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT';
+export type RoadmapEffectOrigin = 'agent' | 'developer';
+const patchStagingPaths = (path: string, id: string): string[] => {
+    const temporary = join(dirname(path), `.dope-roadmap-${id}.tmp`);
+    return [temporary, `${temporary}.abandoned`];
+};
 const autoSyncTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const autoSyncInFlight = new Map<string, Promise<RoadmapGateIndex>>();
 const autoSyncReschedule = new Set<string>();
@@ -455,6 +460,13 @@ export function parseRetiredCheckpointIndex(value: unknown, root: string): Roadm
 
 export class RoadmapStore {
     constructor(private readonly mutationGuard?: (root: string, paths: readonly string[], effect: () => Promise<unknown>) => Promise<unknown>) {}
+    private async externalEffect<T>(root: string, path: string, origin: RoadmapEffectOrigin | undefined,
+        effect: () => Promise<T>, extraPaths: readonly string[] = []): Promise<T> {
+        if (origin !== 'agent' && origin !== 'developer')
+            throw new Error('Roadmap external effect has no trusted origin; review pending operation');
+        if (origin === 'developer' || !this.mutationGuard) return effect();
+        return this.mutationGuard(root, [path, `${path}.dope-pending-backup`, ...extraPaths], effect) as Promise<T>;
+    }
     private readonly archive = new RoadmapRevisionArchive();
     private readonly listeners = new Set<(change: RoadmapChange) => void>();
     private readonly publicationReviews = new Map<string, RoadmapPublicationPreview>();
@@ -884,7 +896,7 @@ export class RoadmapStore {
     }
 
     async applyPhaseAmendment(root: string, review: PhaseAmendmentReview, approved: boolean,
-        reviewerId: string): Promise<RoadmapGateIndex> {
+        reviewerId: string, origin: RoadmapEffectOrigin = 'agent'): Promise<RoadmapGateIndex> {
         const issued = this.amendmentReviews.get(review.approvalId);
         if (!approved || !id(reviewerId) || reviewerId !== review.reviewerId || !issued ||
             JSON.stringify(issued) !== JSON.stringify(review) || review.expiresAt < Date.now() ||
@@ -903,7 +915,7 @@ export class RoadmapStore {
                 review.operations, false, { indexHash: review.headHash,
                     operationIds: [`phase-amendment-review:${review.phaseId}`,
                         `phase-amendment-approval:${review.approvalId}`, `phase-amended-by:${reviewerId}`],
-                    amendment: { phaseId: review.phaseId, approvalId: review.approvalId } });
+                    amendment: { phaseId: review.phaseId, approvalId: review.approvalId } }, origin);
         } finally { this.amendmentReviews.delete(review.approvalId); }
     }
 
@@ -981,7 +993,7 @@ export class RoadmapStore {
         const changes = describeEditableChanges(current, result);
         let linkedDiff: RoadmapRestorePreview['linkedDiff'];
         if (result.linkedDocument) {
-            withAutoSyncIntent(result);
+            withAutoSyncIntent(result, 'agent');
             if (!result.linkedDocument.syncIntent)
                 throw new Error('Linked structural restore has no checked sync intent');
             parseRoadmapIndex(result, root);
@@ -1003,7 +1015,8 @@ export class RoadmapStore {
     }
 
     /** One-use developer approval. A repeated acknowledgement returns the exact committed head. */
-    async applyRestore(root: string, preview: RoadmapRestorePreview, approved: boolean): Promise<RoadmapGateIndex> {
+    async applyRestore(root: string, preview: RoadmapRestorePreview, approved: boolean,
+        origin: RoadmapEffectOrigin = 'agent'): Promise<RoadmapGateIndex> {
         if (!approved) { this.restoreReviews.delete(preview.approvalId); return this.read<RoadmapGateIndex>(root); }
         const issued = this.restoreReviews.get(preview.approvalId);
         this.restoreReviews.delete(preview.approvalId);
@@ -1032,7 +1045,7 @@ export class RoadmapStore {
                 createHash('sha256').update(JSON.stringify(structure)).digest('hex') !== preview.structureHash)
                 throw new Error('Reviewed Roadmap restore result changed');
             if (next.linkedDocument) {
-                withAutoSyncIntent(next);
+                withAutoSyncIntent(next, origin);
                 parseRoadmapIndex(next, root);
                 const prepared = await prepareAutoSync(root, next);
                 if (!preview.linkedDiff || next.linkedDocument.path !== preview.linkedDiff.path ||
@@ -1165,7 +1178,7 @@ export class RoadmapStore {
 
     /** Persist one reviewed schema-2 revision without changing a linked Markdown source. */
     async saveGateIndex(root: string, expectedRevision: number, expectedProjectId: string | undefined,
-        candidate: RoadmapGateIndex): Promise<RoadmapGateIndex> {
+        candidate: RoadmapGateIndex, origin: RoadmapEffectOrigin = 'agent'): Promise<RoadmapGateIndex> {
         if (!revision(expectedRevision) || !id(candidate.projectId) || candidate.projectId === 'uninitialized')
             throw new Error('Invalid Roadmap owner or revision');
         if (candidate.pendingPublication) throw new Error('Publication intent requires reviewed publisher');
@@ -1231,7 +1244,7 @@ export class RoadmapStore {
             }
             if (current.linkedDocument && JSON.stringify(candidate.linkedDocument) !== JSON.stringify(current.linkedDocument))
                 throw new Error('Linked Roadmap source requires separate reviewed synchronization');
-            if (current.linkedDocument) withAutoSyncIntent(candidate);
+            if (current.linkedDocument) withAutoSyncIntent(candidate, origin);
             parseRoadmapIndex(candidate, root);
             if (!current.linkedDocument && candidate.linkedDocument) {
                 if (candidate.linkedDocument.syncState !== 'synced')
@@ -1302,7 +1315,8 @@ export class RoadmapStore {
     async mutateGateIndex(root: string, expectedRevision: number, expectedProjectId: string,
         operation: RoadmapGateMutation | RoadmapGateMutation[], previewOnly = false,
         nativeBasis?: { indexHash: string | null; operationIds?: string[]; replace?: boolean;
-            amendment?: { phaseId: string; approvalId: string } }): Promise<RoadmapGateIndex> {
+            amendment?: { phaseId: string; approvalId: string } },
+        origin: RoadmapEffectOrigin = 'agent'): Promise<RoadmapGateIndex> {
         const operations = Array.isArray(operation) ? operation : [operation];
         if (!revision(expectedRevision) || !id(expectedProjectId) || !operations.length ||
             operations.length > (previewOnly || nativeBasis ? 48 : 3) ||
@@ -1772,7 +1786,7 @@ export class RoadmapStore {
                     newRevision: candidate.revision, oldSource: structuredClone(oldPhase.planningLock!.source),
                     ...impact };
             }
-            if (candidate.linkedDocument) withAutoSyncIntent(candidate);
+            if (candidate.linkedDocument) withAutoSyncIntent(candidate, origin);
             parseRoadmapIndex(candidate, root);
             if (!previewOnly) await this.replace(root, candidate, expectedHash, nativeBasis?.operationIds);
             return candidate;
@@ -1817,13 +1831,16 @@ export class RoadmapStore {
             const index = parseRoadmapIndex(JSON.parse(bytes.toString('utf8')), root);
             const intent = index.linkedDocument?.syncIntent;
             if (!intent) return index;
+            if (intent.origin !== 'agent' && intent.origin !== 'developer')
+                throw new Error('Roadmap sync intent has no trusted origin; review pending operation');
             if (intent.indexDigest !== autoSyncIndexDigest(index) || intent.revision !== index.revision)
                 throw new Error('Roadmap sync intent differs from canonical index');
             const existing = await readAutoSyncJournal(root);
             let journal: RoadmapAutoSyncJournal = journalMatches(index, existing) ? existing! :
                 { version: 1, projectId: index.projectId, intent, status: 'pending' };
             try {
-                await recoverAutoSyncBackup(root, index, journal.targetHash, journal.beforeHash);
+                await this.externalEffect(root, intent.path, intent.origin, () =>
+                    recoverAutoSyncBackup(root, index, journal.targetHash, journal.beforeHash));
                 if (journal.status === 'synced' && journal.targetHash && journal.sections && journal.fields) {
                     await verifyAutoSync(root, index, journal);
                     return overlayAutoSync(index, journal);
@@ -1837,7 +1854,9 @@ export class RoadmapStore {
                 // Persist the expected post-write bytes before touching the source.
                 journal.status = 'syncing';
                 await writeAutoSyncJournal(root, journal);
-                await publishAutoSync(root, index, journal);
+                const stagingId = randomUUID();
+                await this.externalEffect(root, intent.path, intent.origin,
+                    () => publishAutoSync(root, index, journal, stagingId), patchStagingPaths(intent.path, stagingId));
                 journal.status = 'synced';
                 delete journal.reason;
                 await writeAutoSyncJournal(root, journal);
@@ -2013,6 +2032,15 @@ export class RoadmapStore {
         expectedHash: string | null): Promise<RoadmapGateIndex> {
         const pending = current.pendingPublication;
         if (!pending) throw new Error('No pending Roadmap publication');
+        const temporary = join(dirname(pending.path), `.${pending.approvalId}.dope-roadmap-publish.tmp`);
+        return this.externalEffect(root, pending.path, pending.origin, () =>
+            this.settleRoadmapPublicationEffect(root, current, expectedHash), [temporary]);
+    }
+
+    private async settleRoadmapPublicationEffect(root: string, current: RoadmapGateIndex,
+        expectedHash: string | null): Promise<RoadmapGateIndex> {
+        const pending = current.pendingPublication;
+        if (!pending) throw new Error('No pending Roadmap publication');
         const destination = join(root, pending.path);
         const temporary = join(dirname(destination), `.${pending.approvalId}.dope-roadmap-publish.tmp`);
         if (!(await verifiedPublicationFile(root, pending.path, pending.sourceHash))) {
@@ -2064,7 +2092,7 @@ export class RoadmapStore {
     }
 
     async applyRoadmapPublication(root: string, preview: RoadmapPublicationPreview,
-        approved: boolean): Promise<RoadmapGateIndex> {
+        approved: boolean, origin: RoadmapEffectOrigin = 'agent'): Promise<RoadmapGateIndex> {
         if (!approved) { this.publicationReviews.delete(preview.approvalId); return this.read<RoadmapGateIndex>(root); }
         let settled = false;
         const result = await this.locked(root, async () => {
@@ -2081,6 +2109,8 @@ export class RoadmapStore {
                 current.projectId !== preview.projectId || current.projectRoot !== preview.projectRoot ||
                 current.revision !== preview.revision)
                 throw new Error('Stale or foreign Roadmap publication approval; preview again');
+            await this.externalEffect(root, preview.path, origin, async () => {},
+                [join(dirname(preview.path), `.${preview.approvalId}.dope-roadmap-publish.tmp`)]);
             await checkedPublicationDestination(root, preview.path);
             const fresh = serializeRoadmapPublication(current, preview.path);
             const { approvalId: _approvalId, ...reviewed } = preview;
@@ -2088,13 +2118,13 @@ export class RoadmapStore {
                 throw new Error('Roadmap publication preview changed; preview again');
             const marker: RoadmapGateIndex = { ...current, revision: current.revision + 1,
                 pendingPublication: { approvalId: preview.approvalId, basisRevision: current.revision,
-                    path: preview.path, sourceHash: preview.sourceHash, content: preview.content } };
+                    path: preview.path, sourceHash: preview.sourceHash, content: preview.content, origin } };
             await this.replace(root, marker, expectedHash);
             expectedHash = await this.indexHash(file);
             const next = await this.settleRoadmapPublication(root, marker, expectedHash);
             settled = true;
             return next;
-        }, [preview.path]);
+        });
         this.publicationReviews.delete(preview.approvalId);
         if (settled) this.publish({ root, projectId: result.projectId, revision: result.revision,
             changedIds: [...result.phases, ...result.gates, ...result.corrections].map(item => item.id) });
@@ -2221,7 +2251,8 @@ export class RoadmapStore {
     }
 
     /** Persist intent before the independent Markdown write, then settle the single Roadmap owner. */
-    async publishGateDocumentPatch(root: string, expected: GateDocumentPatch, approved: boolean): Promise<RoadmapGateIndex> {
+    async publishGateDocumentPatch(root: string, expected: GateDocumentPatch, approved: boolean,
+        origin: RoadmapEffectOrigin = 'agent'): Promise<RoadmapGateIndex> {
         if (!approved) return this.read<RoadmapGateIndex>(root);
         const result = await this.locked(root, async () => {
             const { file } = await this.paths(root); let expectedHash = await this.indexHash(file);
@@ -2230,14 +2261,17 @@ export class RoadmapStore {
                 throw new Error('Stale Gate patch owner or revision');
             const fresh = await planGateDocumentPatch(root, current, expected.edit);
             if (JSON.stringify(fresh) !== JSON.stringify(expected)) throw new Error('Stale Gate document patch preview');
+            const stagingId = randomUUID();
+            await this.externalEffect(root, expected.path, origin, async () => {}, patchStagingPaths(expected.path, stagingId));
             const marker: RoadmapGateIndex = { ...current, revision: current.revision + 1,
                 linkedDocument: { ...current.linkedDocument!, syncState: 'pending-sync', pending: {
-                    basisRevision: current.revision, beforeHash: expected.beforeHash, afterHash: expected.afterHash,
+                    basisRevision: current.revision, beforeHash: expected.beforeHash, afterHash: expected.afterHash, origin,
                     edit: { kind: expected.edit.kind, id: expected.edit.id,
                         ...(expected.edit.title === undefined ? {} : { title: expected.edit.title }),
                         ...(expected.edit.detail === undefined ? {} : { detail: expected.edit.detail }) }, outcome: 'prepared' } } };
             await this.replace(root, marker, expectedHash);
-            try { await publishRoadmapDocumentPatch(root, expected); }
+            try { await this.externalEffect(root, expected.path, origin,
+                () => publishRoadmapDocumentPatch(root, expected, stagingId), patchStagingPaths(expected.path, stagingId)); }
             catch (error) { throw new Error(`Linked Gate pending sync; recover before retrying: ${String(error)}`); }
             expectedHash = await this.indexHash(file);
             const mapped = await readGateMappedDocument(root, marker.linkedDocument!);
@@ -2260,6 +2294,7 @@ export class RoadmapStore {
             const current = await this.read<RoadmapGateIndex>(root);
             const linked = current.linkedDocument; const pending = linked?.pending;
             if (!linked || !pending || linked.syncState !== 'pending-sync') throw new Error('No pending Gate patch');
+            return this.externalEffect(root, linked.path, pending.origin, async () => {
             const backup = join(root, `${linked.path}.dope-pending-backup`);
             let backupPresent = false;
             let backupConflict = false;
@@ -2301,20 +2336,12 @@ export class RoadmapStore {
             await this.replace(root, next, expectedHash);
             if (backupPresent) await rm(backup);
             return next;
+            });
         });
     }
 
-    private async locked<T>(root: string, work: () => Promise<T>, additionalPaths: readonly string[] = []): Promise<T> {
-        if (!this.mutationGuard) return this.lockedEffect(root, work);
-        const current = await this.read<RoadmapIndex | RoadmapGateIndex>(root, { scheduleAutoSync: false });
-        const linked = current.linkedDocument?.path;
-        const pending = 'pendingPublication' in current ? current.pendingPublication?.path : undefined;
-        const creation = 'pendingCreation' in current ? current.pendingCreation?.path : undefined;
-        const paths = ['.dope/roadmap.json', '.dope/roadmap.lock', '.dope/roadmap-revisions',
-            '.dope/roadmap-auto-sync.json', ...[linked, pending, creation].filter((path): path is string => !!path),
-            ...additionalPaths];
-        if (linked) paths.push(`${linked}.dope-pending-backup`);
-        return this.mutationGuard(root, paths, () => this.lockedEffect(root, work)) as Promise<T>;
+    private async locked<T>(root: string, work: () => Promise<T>): Promise<T> {
+        return this.lockedEffect(root, work);
     }
 
     private async lockedEffect<T>(root: string, work: () => Promise<T>): Promise<T> {
@@ -2490,7 +2517,7 @@ export class RoadmapStore {
                     ...(topology?.length ? { topology } : {}), ...(planOrigin ? { planOrigin } : {}) } }, root);
             await this.replace(root, marker);
             return marker;
-        }, [path]);
+        });
         this.publish({ root, projectId: result.projectId, revision: result.revision, changedIds: [] });
         return this.recoverGreenfield(root);
     }

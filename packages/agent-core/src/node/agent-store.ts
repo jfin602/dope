@@ -61,10 +61,6 @@ function checked<T>(value: unknown, parse: (value: unknown) => T): T {
 export class AgentStore implements AgentTranscriptStorage {
     constructor(private readonly changeLocks = new ChangeLockAuthority()) {}
 
-    private mutation<T>(root: string, paths: readonly string[], work: () => Promise<T>): Promise<T> {
-        return this.changeLocks.withMutation(root, paths, work);
-    }
-
     private readonly transcriptCache = new Map<string, { identity: string; records: AgentTranscriptRecord[];
         entries: AgentTranscriptEntry[]; bytes: number; recorded: boolean }>();
     private readonly listeners = new Set<(root: string, change: { kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session'; id: string }) => void>();
@@ -153,7 +149,8 @@ export class AgentStore implements AgentTranscriptStorage {
     }
 
     async createWorkSession(root: string, value: WorkSession): Promise<WorkSession> {
-        return this.mutation(root, ['.dope/agent/work-sessions'], () => this.createWorkSessionGuarded(root, value));
+        return this.changeLocks.withStartingPolicy(root, policy =>
+            this.createWorkSessionGuarded(root, { ...value, lockPolicy: policy }));
     }
 
     private async createWorkSessionGuarded(root: string, value: WorkSession): Promise<WorkSession> {
@@ -201,8 +198,15 @@ export class AgentStore implements AgentTranscriptStorage {
 
     async updateWorkSession(root: string, expected: WorkSession, value: WorkSession,
         allowedNewPath?: string): Promise<WorkSession> {
-        return this.mutation(root, [`.dope/agent/work-sessions/${id(expected.id)}`],
-            () => this.updateWorkSessionGuarded(root, expected, value, allowedNewPath));
+        if (value.status === 'running' && value.segments.length > expected.segments.length) {
+            if (!expected.lockPolicy) throw new Error('Work continuation has no frozen lock policy');
+            return this.changeLocks.withStartingPolicy(root, async policy => {
+                if (JSON.stringify(policy) !== JSON.stringify(expected.lockPolicy))
+                    throw new Error('SOURCE_DRIFT: Work lock policy changed before continuation');
+                return this.updateWorkSessionGuarded(root, expected, value, allowedNewPath);
+            });
+        }
+        return this.updateWorkSessionGuarded(root, expected, value, allowedNewPath);
     }
 
     private async updateWorkSessionGuarded(root: string, expected: WorkSession, value: WorkSession,
@@ -219,7 +223,7 @@ export class AgentStore implements AgentTranscriptStorage {
                 throw new Error('Stale Work session revision');
             for (const key of ['version', 'id', 'taskId', 'runId', 'createdAt', 'grantId',
                 'grantRevision', 'connectionId', 'modelId', 'toolSelectionHash', 'sandboxHash',
-                'permissionCeiling'] as const)
+                'permissionCeiling', 'lockPolicy'] as const)
                 if (!same(current[key], next[key])) throw new Error('Sealed Work configuration changed');
             if (next.segments.length < current.segments.length ||
                 current.segments.some((segment, index) => !same(segment, next.segments[index])) ||
@@ -297,20 +301,17 @@ export class AgentStore implements AgentTranscriptStorage {
 
     /** Keep the frozen changed bytes beneath the run; a later review decision can verify them. */
     async saveReviewCandidate(root: string, runId: string, candidateRoot: string, delta: CandidateDelta): Promise<void> {
-        return this.mutation(root, [`.dope/agent/runs/${id(runId)}/review-candidate`],
-            () => this.saveCandidateBytes(root, runId, candidateRoot, delta, 'review-candidate'));
+        return this.saveCandidateBytes(root, runId, candidateRoot, delta, 'review-candidate');
     }
 
     /** Evidence only: never eligible for review or promotion without a new run. */
     async savePartialCandidate(root: string, runId: string, candidateRoot: string, delta: CandidateDelta): Promise<void> {
-        return this.mutation(root, [`.dope/agent/runs/${id(runId)}/partial-candidate`],
-            () => this.saveCandidateBytes(root, runId, candidateRoot, delta, 'partial-candidate'));
+        return this.saveCandidateBytes(root, runId, candidateRoot, delta, 'partial-candidate');
     }
 
     async saveWorkCandidateSnapshot(root: string, runId: string, candidateRoot: string,
         value: CandidateDelta, fingerprint: string, sequence: number): Promise<WorkCandidateSnapshot> {
-        return this.mutation(root, [`.dope/agent/runs/${id(runId)}/work-snapshots`],
-            () => this.saveWorkCandidateSnapshotGuarded(root, runId, candidateRoot, value, fingerprint, sequence));
+        return this.saveWorkCandidateSnapshotGuarded(root, runId, candidateRoot, value, fingerprint, sequence);
     }
 
     private async saveWorkCandidateSnapshotGuarded(root: string, runId: string, candidateRoot: string,
@@ -572,8 +573,7 @@ export class AgentStore implements AgentTranscriptStorage {
 
     async appendTranscript(root: string, runId: string, input: AgentTranscriptInput): Promise<{
         recorded: boolean; incomplete: boolean; sequence: number }> {
-        return this.mutation(root, [`.dope/agent/runs/${id(runId)}`],
-            () => this.appendTranscriptGuarded(root, runId, input));
+        return this.appendTranscriptGuarded(root, runId, input);
     }
 
     private async appendTranscriptGuarded(root: string, runId: string, input: AgentTranscriptInput): Promise<{
@@ -731,7 +731,7 @@ export class AgentStore implements AgentTranscriptStorage {
     }
 
     async createSequence(root: string, value: AgentTaskSequence): Promise<AgentTaskSequence> {
-        return this.mutation(root, ['.dope/agent/sequences'], () => this.createSequenceGuarded(root, value));
+        return this.createSequenceGuarded(root, value);
     }
 
     private async createSequenceGuarded(root: string, value: AgentTaskSequence): Promise<AgentTaskSequence> {
@@ -761,7 +761,7 @@ export class AgentStore implements AgentTranscriptStorage {
     }
 
     async updateSequence(root: string, expected: AgentTaskSequence, value: AgentTaskSequence): Promise<AgentTaskSequence> {
-        return this.mutation(root, ['.dope/agent/sequences'], () => this.updateSequenceGuarded(root, expected, value));
+        return this.updateSequenceGuarded(root, expected, value);
     }
 
     private async updateSequenceGuarded(root: string, expected: AgentTaskSequence, value: AgentTaskSequence): Promise<AgentTaskSequence> {
@@ -824,7 +824,7 @@ export class AgentStore implements AgentTranscriptStorage {
     }
 
     async createTask(root: string, value: AgentTask): Promise<AgentTask> {
-        return this.mutation(root, ['.dope/agent/tasks'], () => this.createTaskGuarded(root, value));
+        return this.createTaskGuarded(root, value);
     }
 
     private async createTaskGuarded(root: string, value: AgentTask): Promise<AgentTask> {
@@ -867,7 +867,7 @@ export class AgentStore implements AgentTranscriptStorage {
     }
 
     async createAction(root: string, value: ProposedAction): Promise<ProposedAction> {
-        return this.mutation(root, ['.dope/agent/actions'], () => this.createActionGuarded(root, value));
+        return this.createActionGuarded(root, value);
     }
 
     private async createActionGuarded(root: string, value: ProposedAction): Promise<ProposedAction> {
@@ -886,7 +886,7 @@ export class AgentStore implements AgentTranscriptStorage {
     }
 
     async decideAction(root: string, expected: ProposedAction, value: ProposedAction): Promise<ProposedAction> {
-        return this.mutation(root, ['.dope/agent/actions'], () => this.decideActionGuarded(root, expected, value));
+        return this.decideActionGuarded(root, expected, value);
     }
 
     private async decideActionGuarded(root: string, expected: ProposedAction, value: ProposedAction): Promise<ProposedAction> {
@@ -936,8 +936,7 @@ export class AgentStore implements AgentTranscriptStorage {
     }
 
     async writeMapImpact(root: string, value: AgentMapImpact): Promise<AgentMapImpact> {
-        return this.mutation(root, [`.dope/agent/runs/${id(value.runId)}`],
-            () => this.writeMapImpactGuarded(root, value));
+        return this.writeMapImpactGuarded(root, value);
     }
 
     private async writeMapImpactGuarded(root: string, value: AgentMapImpact): Promise<AgentMapImpact> {
@@ -977,8 +976,7 @@ export class AgentStore implements AgentTranscriptStorage {
     /** Persist the request and truthful unsupported acknowledgement as one revisioned write. */
     async requestSteering(root: string, taskId: string, runId: string, expectedRevision: number,
         input: AgentSteeringRequest): Promise<AgentSteeringState> {
-        return this.mutation(root, [`.dope/agent/runs/${id(runId)}`],
-            () => this.requestSteeringGuarded(root, taskId, runId, expectedRevision, input));
+        return this.requestSteeringGuarded(root, taskId, runId, expectedRevision, input);
     }
 
     private async requestSteeringGuarded(root: string, taskId: string, runId: string, expectedRevision: number,
@@ -1029,7 +1027,7 @@ export class AgentStore implements AgentTranscriptStorage {
     }
 
     async createRun(root: string, value: AgentRun): Promise<AgentRun> {
-        return this.mutation(root, ['.dope/agent/runs'], () => this.createRunGuarded(root, value));
+        return this.createRunGuarded(root, value);
     }
 
     private async createRunGuarded(root: string, value: AgentRun): Promise<AgentRun> {
@@ -1055,8 +1053,7 @@ export class AgentStore implements AgentTranscriptStorage {
     }
 
     async updateRun(root: string, expected: AgentRun, value: AgentRun): Promise<AgentRun> {
-        return this.mutation(root, [`.dope/agent/runs/${id(expected.id)}`],
-            () => this.updateRunGuarded(root, expected, value));
+        return this.updateRunGuarded(root, expected, value);
     }
 
     private async updateRunGuarded(root: string, expected: AgentRun, value: AgentRun): Promise<AgentRun> {
@@ -1136,8 +1133,7 @@ export class AgentStore implements AgentTranscriptStorage {
     }
 
     async appendEvent(root: string, value: AgentRunEvent): Promise<AgentRunEvent> {
-        return this.mutation(root, [`.dope/agent/runs/${id(value.runId)}`],
-            () => this.appendEventGuarded(root, value));
+        return this.appendEventGuarded(root, value);
     }
 
     private async appendEventGuarded(root: string, value: AgentRunEvent): Promise<AgentRunEvent> {

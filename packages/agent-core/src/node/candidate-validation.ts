@@ -110,6 +110,7 @@ function sandboxArgs(work: string, installation: string, bwrapExecutable: string
 export interface CandidateValidationInput {
     projectRoot: string; candidateRoot: string; candidateFingerprint: string; target: ValidationTarget;
     signal: AbortSignal; timeoutMs?: number;
+    lockPolicy?: import('../work-session').WorkLockPolicy;
 }
 
 /** Required validation has its own process and namespace, independent of the provider adapter. */
@@ -124,6 +125,7 @@ export class CandidateValidationRunner {
         let lockCancelled = false;
         try {
             await new ChangeLockAuthority().withProcessView(input.projectRoot, async (explicit, lockSignal) => {
+            if (input.lockPolicy) await new ChangeLockAuthority().assertPolicy(input.projectRoot, input.lockPolicy);
             lockSignal.addEventListener('abort', () => { lockCancelled = true; }, { once: true });
             const processSignal = AbortSignal.any([input.signal, lockSignal]);
             if (input.signal.aborted) throw new Error('cancelled');
@@ -151,6 +153,7 @@ export class CandidateValidationRunner {
             Math.min(MAX_DURATION_MS, Math.max(1000, input.timeoutMs ?? MAX_DURATION_MS)));
             assertProtectedInputs(canonicalInputs, await protectedInputs(work, explicit), false);
             assertProtectedInputs(canonicalInputs, await protectedInputs(input.projectRoot, explicit), true);
+            if (input.lockPolicy) await new ChangeLockAuthority().assertPolicy(input.projectRoot, input.lockPolicy);
             const durationMs = Math.min(86_400_000, Date.now() - started);
             result = { ...base, workspaceId, durationMs, exitCode: execution.exitCode,
                 stdout: execution.stdout, stderr: execution.stderr,
@@ -166,6 +169,8 @@ export class CandidateValidationRunner {
                 'cancelled' : 'not-started', reason: input.signal.aborted ? 'Validation cancelled' :
                     lockCancelled ? 'Change lock changed during validation' :
                     error instanceof Error && error.message === 'cancelled' ? 'Validation cancelled' :
+                    error instanceof Error && error.message.startsWith('SOURCE_DRIFT:') ?
+                            'Protected Work inputs changed since Start Work' :
                         error instanceof Error && error.message.includes('namespace') ?
                             'Validation namespace unavailable' : 'Validation infrastructure unavailable' };
         }

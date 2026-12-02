@@ -17,21 +17,22 @@ test('Explorer lock actions keep inherited protection and permit removing an exp
     assert.equal(explorerLockAction(inherited, false), 'explain-inheritance');
     assert.equal(explorerLockAction(explicitChild, false), 'unlock');
     assert.equal(explorerLockAction(undefined, true), 'none');
-    assert.match(explorerLockLabel(inherited, false), /Inherited change lock from docs/);
-    assert.match(explorerLockLabel(explicitChild, false), /also inherited from docs/);
+    assert.match(explorerLockLabel(inherited, false), /AI changes blocked by docs; you can still edit/);
+    assert.match(explorerLockLabel(explicitChild, false), /AI changes blocked here and by docs/);
     assert.match(explorerLockLabel(undefined, false, 'offline'), /unavailable: offline/);
 });
 
-test('P5 controls use backend authority after P6 editor activation', () => {
+test('Explorer controls use backend agent authority with native editor freedom', () => {
     const backend = source('packages/theia-extension/src/node/change-lock-explorer-backend.ts');
     const frontend = source('packages/theia-extension/src/browser/frontend-module.ts');
     const commands = source('packages/theia-extension/src/browser/explorer-change-lock.ts');
     const widget = source('packages/theia-extension/src/browser/explorer-search-widget.ts');
     const css = source('packages/theia-extension/src/browser/dope.css');
-    assert.match(backend, /CHANGE_LOCK_EXPLORER_ACTIVE = true/);
-    assert.match(backend, /if \(!CHANGE_LOCK_EXPLORER_ACTIVE\) throw/);
+    assert.doesNotMatch(backend, /native editor protection/);
     assert.match(backend, /authority\.setExplicit\(/);
     assert.match(frontend, /bind\(MenuContribution\)\.toService\(ExplorerChangeLocks\)/);
+    assert.match(commands, /Lock Agent Changes/);
+    assert.match(commands, /Unlock Agent Changes/);
     assert.match(commands, /registerMenuAction\(NavigatorContextMenu\.MODIFICATION/);
     assert.match(commands, /this\.service\.set\(target\.projectUri, target\.relativePath, locked, state\.revision\)/);
     assert.match(commands, /this\.generation\+\+;/);
@@ -40,7 +41,7 @@ test('P5 controls use backend authority after P6 editor activation', () => {
     assert.match(css, /\.dope-explorer-lock-indicator[^\n]*margin-left: auto/);
 });
 
-test('backend mutation uses current authority after P6 activation', async () => {
+test('backend mutation uses current agent lock authority', async () => {
     const require = createRequire(import.meta.url);
     const { ChangeLockExplorerBackend } = require('../../packages/theia-extension/lib/node/change-lock-explorer-backend.js');
     let writes = 0;

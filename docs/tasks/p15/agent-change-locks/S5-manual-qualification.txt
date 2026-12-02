@@ -1,0 +1,17 @@
+TASK: Phase 15 / S5 — Independent real-model Agent Change Locks qualification
+
+MODEL / ROUTE
+- GPT-6 Sol High; manual T3 with connected real Dope workbench and local Pi model. Never runner-managed. Require S4 actual PASS on the exact candidate source.
+
+ENTRY
+Read accepted ADR/AL contract, S1 audit, S2–S4 reports and original P7 NOT GREEN history. Recheck local HEAD, dirty/untracked files, coherent `0.15.7` manifests, loaded browser/Electron artifacts and ready model. Do not treat prior source tests, a model's cooperation or owner approval as live proof. Use disposable project/config and retain evidence. No reset, stash, clean, commit, push, version change, old P8 or subsequent milestone.
+
+LIVE FIXTURE
+Create a small failing implementation with acceptance test and test configuration. In the real Explorer, lock the test and config, show explicit/inherited padlocks and the editor tab indicator, and prove a developer can still edit/save a locked file. Start Work; prove lock/unlock is unavailable until the run fully settles. Have the real local agent read and run the tests, attempt a protected write/edit and receive a broker denial, change only the allowed implementation, and finish Direct or Isolated Work under the existing grant. Separately exercise the other Work mode and a stale candidate/locked promotion negative. Independently compare original protected input hashes, directory state and source basis; run final validation on those original inputs. If the developer edits a protected test during Work, require source-drift invalidation. Unlock after Work and prove ordinary behavior resumes. Use deterministic S4 negatives for unsafe cases not suitable for live induction; never label them GUI observations.
+
+Run the full existing `npm run check` once on exact final bytes, avoiding duplicate constituent commands. Verify any retained lock tests absent from that aggregate separately, then fix registration and repeat only affected checks. Record actual commands/results, source and loaded artifact hashes, model/settings, screenshots, tool calls/denials, protected input fingerprints, Direct/Isolated outcomes and per-AL1–AL8 PASS/FAIL/GAP/BLOCKED in `docs/tasks/p15/agent-change-locks/qualification/S5-final.md`. Distinguish browser from native Electron evidence. If repair changes source, rerun the affected gates on final bytes; an unavailable model/OS/GUI is a gap, not a pass.
+
+EXIT
+Report feature-only qualification and stop, even on PASS. Preserve historical NOT GREEN evidence. Do not close Phase 15, award whole-phase Green, change version, resume P7, start another TDD milestone or infer release readiness. Leave product changes for owner review.
+
+End with exactly one PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED.

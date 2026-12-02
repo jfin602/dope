@@ -21,24 +21,6 @@ async function availablePort(): Promise<number> {
 const token = 'canary-token-with-at-least-thirty-two-characters';
 const environment = { bridgeUrl: 'GODOT_MCP_BRIDGE_URL', bridgeToken: 'GODOT_MCP_BRIDGE_TOKEN',
     projectRoot: 'GODOT_MCP_PROJECT_DIR' };
-test('opaque MCP launch is denied before spawning when a project change lock exists', async () => {
-    const root = await mkdtemp(join('/tmp', 'dope-mcp-lock-'));
-    const previous = process.env.XDG_CONFIG_HOME;
-    process.env.XDG_CONFIG_HOME = root + '-config';
-    try {
-        await writeFile(join(root, 'protected.txt'), 'original');
-        await new ChangeLockAuthority().setExplicit(root, 'protected.txt', true, 0);
-        await assert.rejects(launchContainedMCPServer({ command: '/missing/command', installRoot: '/missing',
-            projectRoot: root, projectKey: '0'.repeat(64), bridgePort: 12345, bridgeToken: token,
-            environment }), /change locks deny opaque MCP effects/);
-        assert.equal(await readFile(join(root, 'protected.txt'), 'utf8'), 'original');
-    } finally {
-        if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
-        else process.env.XDG_CONFIG_HOME = previous;
-        await rm(root + '-config', { recursive: true, force: true });
-        await rm(root, { recursive: true, force: true });
-    }
-});
 const fake = `#!/usr/bin/python3
 import os, pathlib, resource, socket, sys, threading
 root=pathlib.Path('/work')
@@ -99,6 +81,7 @@ test('private bridge is authenticated, confined, bounded and revoked on project 
         await chmod(command, 0o700);
         await writeFile(hostSecret, 'host-secret');
         await writeFile(join(projectRoot, 'visible'), 'project-data');
+        await new ChangeLockAuthority(join(temporary, 'lock-registry')).setExplicit(projectRoot, 'visible', true, 0);
         await writeFile(join(projectRoot, '.env'), 'project-secret');
         await symlink(hostSecret, join(projectRoot, 'link-out'));
         const projectKey = await mcpProjectKey(projectRoot);

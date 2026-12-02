@@ -53,22 +53,6 @@ test('recursive matching, explicit child survival, creation, source/destination 
     await locks.withMutation(root, ['locked/child'], async () => writeFile(join(root, 'locked', 'child'), 'allowed'));
 }));
 
-test('native absolute paths serialize against a new project lock and reject aliases', async () => fixture(async (root, other, locks) => {
-    await writeFile(join(root, 'protected'), 'original');
-    await writeFile(join(root, 'free'), 'free');
-    await locks.setExplicit(root, 'protected', true, 0);
-    await assert.rejects(locks.withAbsoluteMutation([join(root, 'protected')], async () =>
-        writeFile(join(root, 'protected'), 'bad')), /CHANGE_LOCKED/);
-    await assert.rejects(locks.withAbsoluteMutation([join(root, 'free'), join(root, 'protected')], async () =>
-        writeFile(join(root, 'free'), 'bad')), /CHANGE_LOCKED/);
-    assert.equal(await readFile(join(root, 'free'), 'utf8'), 'free');
-    await locks.withAbsoluteMutation([join(root, 'free')], async () => writeFile(join(root, 'free'), 'allowed'));
-    await link(join(root, 'protected'), join(other, 'alias'));
-    await assert.rejects(locks.withAbsoluteMutation([join(other, 'alias')], async () =>
-        writeFile(join(other, 'alias'), 'bad')), /Unsafe native mutation alias/);
-    assert.equal(await readFile(join(root, 'protected'), 'utf8'), 'original');
-}));
-
 test('state changes serialize with effects and concurrent revisions', async () => fixture(async (root, _other, locks, config) => {
     await writeFile(join(root, 'file'), 'old');
     let started!: () => void, release!: () => void;
@@ -86,6 +70,22 @@ test('state changes serialize with effects and concurrent revisions', async () =
     assert.equal(await readFile(join(root, 'file'), 'utf8'), 'new');
     await assert.rejects(locks.setExplicit(root, 'file', false, 0), /Stale/);
     await assert.rejects(locks.withMutation(root, [], async () => writeFile(join(root, 'file'), 'bad')), /requires affected paths/);
+}));
+
+test('frozen Work inputs detect developer drift and process settlement gates lock changes', async () => fixture(async (root, _other, locks, config) => {
+    await writeFile(join(root, 'test.conf'), 'original');
+    await locks.setExplicit(root, 'test.conf', true, 0);
+    const policy = await locks.withStartingPolicy(root, async frozen => frozen);
+    await new ChangeLockAuthority(config).assertPolicy(root, policy);
+    const release = await locks.holdWorkProcess(root);
+    await assert.rejects(new ChangeLockAuthority(config).setExplicit(root, 'test.conf', false, 1),
+        /CHANGE_LOCK_WORK_ACTIVE/);
+    await writeFile(join(root, 'test.conf'), 'developer edit');
+    await assert.rejects(new ChangeLockAuthority(config).assertPolicy(root, policy), /SOURCE_DRIFT/);
+    await assert.rejects(new ChangeLockAuthority(config).setExplicit(root, 'test.conf', false, 1),
+        /CHANGE_LOCK_WORK_ACTIVE/);
+    release();
+    assert.equal((await locks.setExplicit(root, 'test.conf', false, 1)).revision, 2);
 }));
 
 test('concurrent policy writers cannot both accept one revision', async () => fixture(async (root, _other, locks, config) => {

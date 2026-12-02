@@ -6,7 +6,7 @@ export interface ExplorerLockState {
     inheritedFrom?: string;
 }
 
-/** Native developer controls only. The backend owns both state and the activation gate. */
+/** Native developer controls only. The backend owns lock state. */
 export interface ChangeLockExplorerService {
     available(): Promise<boolean>;
     read(projectUri: string, relativePath: string): Promise<ExplorerLockState>;

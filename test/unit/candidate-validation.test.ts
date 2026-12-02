@@ -42,6 +42,7 @@ test('private temp, hard-coded /tmp, loopback and candidate copy are isolated', 
         hostServer.once('error', reject);
         hostServer.once('close', () => resolve(undefined));
     });
+    assert.ok(hostPort && Number.isSafeInteger(hostPort), 'host loopback listener must be available for this negative');
     await writeFile(hostSentinel, 'private');
     await writeFile(authoritative, 'original');
     try {
@@ -56,7 +57,11 @@ test('private temp, hard-coded /tmp, loopback and candidate copy are isolated', 
             `try: server=socket.socket(); server.bind(('127.0.0.1',0)); server.listen(1)\n` +
             `except OSError: server=None\n` +
             `if server:\n` +
-            ` client=socket.create_connection(('127.0.0.1',server.getsockname()[1]),1); client.close(); server.accept()[0].close(); server.close()\n` +
+            ` try:\n` +
+            `  client=socket.create_connection(('127.0.0.1',server.getsockname()[1]),1)\n` +
+            ` except OSError: pass  # An isolated namespace may have no configured loopback.\n` +
+            ` else: client.close(); server.accept()[0].close()\n` +
+            ` server.close()\n` +
             `for address in [${hostPort === undefined ? '' : `('127.0.0.1',${hostPort}),`}('1.1.1.1',443),('192.168.1.1',80)]:\n` +
             ` try: socket.create_connection(address,1); raise AssertionError('outside connection allowed')\n` +
             ` except OSError: pass\n`;
@@ -167,16 +172,15 @@ test('validation fails closed on a hard-linked protected alias', async () => fix
     assert.equal(await readFile(join(root, 'alias.txt'), 'utf8'), 'original');
 }));
 
-test('late lock cancels a running validation process before becoming effective', async () => fixture(async root => {
+test('lock changes are rejected while a validation process is active', async () => fixture(async root => {
     await writeFile(join(root, 'protected.txt'), 'original');
     const locks = new ChangeLockAuthority();
-    const started = Date.now();
-    const pending = run(root, 'sleep 5');
+    const pending = run(root, 'sleep 1');
     await new Promise(resolve => setTimeout(resolve, 200));
-    await locks.setExplicit(root, 'protected.txt', true, 0);
+    await assert.rejects(locks.setExplicit(root, 'protected.txt', true, 0), /CHANGE_LOCK_WORK_ACTIVE/);
     const result = await pending;
-    assert.equal(result.status, 'cancelled');
-    assert.ok(Date.now() - started < 5000);
+    assert.equal(result.status, 'passed');
+    assert.equal((await locks.setExplicit(root, 'protected.txt', true, 0)).revision, 1);
     assert.equal(await readFile(join(root, 'protected.txt'), 'utf8'), 'original');
 }));
 

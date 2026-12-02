@@ -270,8 +270,8 @@ export async function applyDocumentationProposal(store: RoadmapStore, proposal: 
     model?: { connectionId: string; modelId: string; providerId: string; modelLabel: string }): Promise<DocumentationApplication> {
     if (hash(leaseToken) !== proposal.leaseDigest || root !== proposal.root)
         throw new Error('Documentation approval lease or project changed');
-    const affected = [`.dope/${BASE}`, ...proposal.targets.flatMap(target => [target.path,
-        `${target.path}.dope-${proposal.id}.stage`, `${target.path}.dope-${proposal.id}.backup`])];
+    const affected = proposal.targets.flatMap(target => [target.path,
+        `${target.path}.dope-${proposal.id}.stage`, `${target.path}.dope-${proposal.id}.backup`]);
     return new ChangeLockAuthority().withMutation(root, affected, () => withLock(root, async () => {
         const existing = await readRecord(root, proposal.id);
         if (existing) {
@@ -326,8 +326,8 @@ export async function reconcileDocumentationApplication(root: string, id: string
     expectedDigest?: string): Promise<DocumentationApplication | undefined> {
     const record = await readRecord(root, id);
     if (!record) return undefined;
-    const affected = [`.dope/${BASE}`, ...record.targets.flatMap(target => [target.path,
-        `${target.path}.dope-${id}.stage`, `${target.path}.dope-${id}.backup`])];
+    const affected = record.targets.flatMap(target => [target.path,
+        `${target.path}.dope-${id}.stage`, `${target.path}.dope-${id}.backup`]);
     return new ChangeLockAuthority().withMutation(root, affected, () => withLock(root, async () => {
         const record = await readRecord(root, id);
         if (record && expectedDigest && record.proposalDigest !== expectedDigest)

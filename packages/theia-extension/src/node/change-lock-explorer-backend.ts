@@ -3,19 +3,16 @@ import URI from '@theia/core/lib/common/uri';
 import { ChangeLockAuthority } from '@dope/agent-core/lib/node/change-lock-authority';
 import type { ChangeLockExplorerService } from '../change-lock-explorer-service';
 
-export const CHANGE_LOCK_EXPLORER_ACTIVE = true;
-
 export class ChangeLockExplorerBackend implements ChangeLockExplorerService {
     constructor(private readonly authority: ChangeLockAuthority) {}
 
-    available(): Promise<boolean> { return Promise.resolve(CHANGE_LOCK_EXPLORER_ACTIVE); }
+    available(): Promise<boolean> { return Promise.resolve(true); }
 
     read(projectUri: string, relativePath: string) {
         return this.authority.read(this.root(projectUri), relativePath);
     }
 
     set(projectUri: string, relativePath: string, locked: boolean, expectedRevision: number) {
-        if (!CHANGE_LOCK_EXPLORER_ACTIVE) throw new Error('Change locks await native editor protection');
         return this.authority.setExplicit(this.root(projectUri), relativePath, locked, expectedRevision);
     }
 

@@ -1,18 +1,18 @@
 # Phase 15 — Test-Driven Development (TDD)
 
-**Owner-approved scope, 2026-12-01. Status: OPEN; initial milestone planned, not implemented or qualified.**
+**Owner-approved forward scope, 2026-12-01. Status: OPEN; Agent Change Locks not qualified.** Original P1–P6 source exists at `0.15.7`; [P7 is NOT GREEN](../../tasks/p15/qualification/P7-integration.md) under the superseded global-lock contract. [S2](../../tasks/p15/agent-change-locks/qualification/S2-agent-authority.md) ran uncommitted and is NOT GREEN; [S2-R1](../../tasks/p15/agent-change-locks/S2-R1-roadmap-origin-recovery.txt) is the next manual repair. S3 waits for S2 PASS.
 
 The objective is dependable agent implementation against developer-approved acceptance requirements. Determine the rest of the phase through actual use after the initial milestone; do not predefine the complete TDD architecture.
 
 ## Entry and version
 
-Preserve the historical [0.15.0 baseline](baseline.md) and Phase 14 owner disposition. The inspected GitHub main at review was `981c5e376b0da45dc131cfbd0be513aa9279313b`, root version `0.15.1`, already introduced by `1a5c1586239d265734ca6e28d4067a14abfe30b9` (Explorer row alignment and inline creation), followed by Chat/tool fixes. Start locking work from the existing 0.15.1 source; never overwrite, regress or relabel that checkpoint. Verify actual local HEAD, dirty state and coherent manifests before implementation; subsequent version targets must follow current runner grammar.
+Preserve the historical [0.15.0 baseline](baseline.md), Phase 14 owner disposition and original `0.15.1` P1 entry. The current repair entry is uncommitted `0.15.7` at local `0fbc4684` plus owner dirty work; verify actual HEAD, dirty state and coherent manifests before S2-R1. Do not rewrite historical checkpoints or advance version during S2-R1–S5.
 
-## Initial milestone — File & Folder Change Locks
+## Forward milestone — Agent Change Locks
 
-Implement only [ADR 0061](../../decisions/0061-file-folder-change-locks.md), independently qualify it against [FL1–FL9](change-lock-qualification-contract.md), and stop. A developer manually locks tests, fixtures or configuration via the existing Explorer. Existing authorized read/search and test execution remain possible; agent mutation is denied through the existing Dope authority and containment boundaries. This is a general-purpose feature, not a testing subsystem.
+Implement only [ADR 0062](../../decisions/0062-agent-change-locks.md), independently qualify it against [AL1–AL8](agent-change-lock-qualification-contract.md), and stop. A developer manually locks tests, fixtures or configuration via Explorer. AI-originated mutations are denied through the existing broker, Work containment, promotion and indirect publisher boundaries; ordinary developer/IDE operations remain available. The old [ADR 0061](../../decisions/0061-file-folder-change-locks.md) / [FL1–FL9](change-lock-qualification-contract.md) remain historical P1–P7 requirements.
 
-Use a bounded dependency-ordered prompt stack, current workflow and focused checks followed by one independent manual qualification closeout. A deliberate owner Run is separate from docs and prompt authoring. No auto-run or phase advancement.
+S1 source audit is complete. Use the manual, sequential [S2-R1–S5 route](../../tasks/p15/agent-change-locks/README.md), focused checks and one independent manual qualification closeout. A deliberate Run is separate from prompt authoring. No auto-run or phase advancement.
 
 ## Mandatory stop
 

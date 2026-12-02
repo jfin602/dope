@@ -1,6 +1,6 @@
 # ADR 0061 — File & Folder Change Locks
 
-**Status:** Owner-approved design 2026-12-01; documentation applied only. **Phase:** [15 — TDD](../planning/p15/phase-15-plan.md). Extends ADR 0059/0060 and existing authority; does not implement or qualify product source.
+**Status:** Historical owner-approved design, superseded for forward work by [ADR 0062 — Agent Change Locks](0062-agent-change-locks.md) on 2026-12-01. **Phase:** [15 — TDD](../planning/p15/phase-15-plan.md). This original contract governed P1–P7 and its [P7 NOT GREEN](../tasks/p15/qualification/P7-integration.md) evidence; the text below is preserved for that history.
 
 ## Decision
 

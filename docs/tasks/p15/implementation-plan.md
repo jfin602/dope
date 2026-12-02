@@ -1,5 +1,7 @@
 # Implementation plan — Phase 15 File & Folder Change Locks
 
+**HISTORICAL ORIGINAL STACK:** P1–P7 ran against ADR 0061/FL1–FL9; [P7 is NOT GREEN](qualification/P7-integration.md). Forward work uses [ADR 0062](../../decisions/0062-agent-change-locks.md), [AL1–AL8](../../planning/p15/agent-change-lock-qualification-contract.md) and the [manual S2–S5 stack](agent-change-locks/README.md). The original plan and prompts below are retained as their authoring record, not a current Run route.
+
 **Authoring basis:** `71ce02d10587a1b617b8aa78171ef963a305f50c`, root 0.15.1. This plan covers only ADR 0061 and FL1–FL9. [Assessment](prompt-assessment.md) and [entry routing](README.md). Local source/dirty/manifest coherence not verified. No implementation or testing performed during authoring.
 
 ## Source seams and ordering

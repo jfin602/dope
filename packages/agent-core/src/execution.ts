@@ -26,6 +26,8 @@ export interface AgentExecutionRequest {
     executionMode?: 'isolated' | 'direct';
     /** Exact Dope run owning any pending one-call approval. */
     runId?: string;
+    /** Frozen by Dope at Start Work; never sourced from the model. */
+    lockPolicy?: import('./work-session').WorkLockPolicy;
     connectionId: string; registrationId: string; modelId: string;
     /** Ephemeral Local selection evidence; adapters reject a changed inventory before tool use. */
     selectedLoadedContextTokens?: number; selectedRegistryRevision?: number;

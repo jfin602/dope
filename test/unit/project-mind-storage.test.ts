@@ -27,17 +27,15 @@ async function folders(run: (first: string, second: string) => Promise<void>): P
     finally { await rm(parent, { recursive: true, force: true }); }
 }
 
-test('locked Project Mind snapshot denies mutation without changing bytes', async () => folders(async first => {
+test('Project Mind persistence continues under an agent change lock', async () => folders(async first => {
     const locks = new ChangeLockAuthority(join(first, '..', 'lock-state'));
-    const store = new ProjectMindStore(locks);
+    const store = new ProjectMindStore();
     await store.mutate(first, 0, { type: 'create', artifact: draft('note') });
     const file = join(first, '.dope/project-mind.json');
-    const before = await readFile(file);
     const state = await locks.setExplicit(first, '.dope/project-mind.json', true, 0);
-    await assert.rejects(store.mutate(first, 1, { type: 'create', artifact: draft('idea') }), /CHANGE_LOCKED/);
-    assert.deepEqual(await readFile(file), before);
-    await locks.setExplicit(first, '.dope/project-mind.json', false, state.revision);
     assert.equal((await store.mutate(first, 1, { type: 'create', artifact: draft('idea') })).revision, 2);
+    assert.match(await readFile(file, 'utf8'), /idea/);
+    await locks.setExplicit(first, '.dope/project-mind.json', false, state.revision);
 }));
 
 test('all artifact types round trip, reconstruct and reject stale revisions and wrong handles', async () => folders(async (first, second) => {

@@ -46,6 +46,10 @@ export interface WorkCandidateSnapshot {
     id: string; runId: string; sequence: number; at: string; fingerprint: string; deltaHash: string;
 }
 
+export interface WorkLockPolicy {
+    project: string; revision: number; explicit: string[]; protectedInputsHash: string;
+}
+
 /** A Work session is the durable conversation owner; an AgentRun remains immutable execution evidence. */
 export interface WorkSession {
     version: 1; id: string; taskId: string; runId: string; createdAt: string;
@@ -54,6 +58,8 @@ export interface WorkSession {
     permissionCeiling: ExecutionGrant['permissions'];
     status: WorkSessionStatus; revision: number; messages: WorkSessionMessage[];
     segments: WorkSessionSegment[]; candidateSnapshot?: WorkCandidateSnapshot;
+    /** Frozen at the first Start Work; absent only on historical sessions. */
+    lockPolicy?: WorkLockPolicy;
 }
 
 const statusTransitions: Readonly<Record<WorkSessionStatus, readonly WorkSessionStatus[]>> = {
@@ -75,7 +81,7 @@ const hash = (value: unknown): string => {
 export function parseWorkSession(value: unknown): WorkSession {
     const x = record(value, ['version', 'id', 'taskId', 'runId', 'createdAt', 'grantId',
         'grantRevision', 'connectionId', 'modelId', 'toolSelectionHash', 'sandboxHash',
-        'permissionCeiling', 'status', 'revision', 'messages', 'segments', 'candidateSnapshot']);
+        'permissionCeiling', 'status', 'revision', 'messages', 'segments', 'candidateSnapshot', 'lockPolicy']);
     if (x.version !== 1 || !Array.isArray(x.messages) || x.messages.length > 128 ||
         !Array.isArray(x.segments) || !x.segments.length || x.segments.length > 32)
         throw new Error('Invalid Work session');
@@ -146,6 +152,17 @@ export function parseWorkSession(value: unknown): WorkSession {
             messages.slice(0, index).some(previous => previous.status === 'queued')) ||
         messages.filter(message => message.status === 'delivering').length > 1)
         throw new Error('Invalid Work message order');
+    let lockPolicy: WorkLockPolicy | undefined;
+    if (x.lockPolicy !== undefined) {
+        const policy = record(x.lockPolicy, ['project', 'revision', 'explicit', 'protectedInputsHash']);
+        if (!Array.isArray(policy.explicit) || policy.explicit.length > 4096 ||
+            policy.explicit.some(path => typeof path !== 'string' || !path || path.includes('\\') ||
+                path.split('/').some(part => !part || part === '.' || part === '..')) ||
+            new Set(policy.explicit).size !== policy.explicit.length)
+            throw new Error('Invalid Work lock policy');
+        lockPolicy = { project: hash(policy.project), revision: integer(policy.revision),
+            explicit: [...policy.explicit] as string[], protectedInputsHash: hash(policy.protectedInputsHash) };
+    }
     return freeze({ version: 1 as const, id: id(x.id), taskId: id(x.taskId), runId: id(x.runId),
         createdAt: timestamp(x.createdAt), grantId: id(x.grantId),
         grantRevision: integer(x.grantRevision), connectionId: id(x.connectionId),
@@ -154,5 +171,5 @@ export function parseWorkSession(value: unknown): WorkSession {
         status: select(x.status, ['running', 'awaiting-input',
             'finishing', 'completed', 'stopped', 'recovery-required'] as const),
         revision: integer(x.revision), messages, segments,
-        ...(candidateSnapshot ? { candidateSnapshot } : {}) });
+        ...(candidateSnapshot ? { candidateSnapshot } : {}), ...(lockPolicy ? { lockPolicy } : {}) });
 }

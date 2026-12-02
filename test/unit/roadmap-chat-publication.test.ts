@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -10,6 +10,7 @@ import { ChatBackend } from '../../packages/theia-extension/lib/node/chat-backen
 import { ChatContextComposer } from '../../packages/theia-extension/lib/node/chat-context-composer.js';
 import { roadmapPublicationIntent } from '../../packages/theia-extension/lib/node/chat-skills.js';
 import { RoadmapStore } from '../../packages/project-intelligence/lib/node/roadmap-store.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 
 test('only a leading, bounded /roadmap publication command selects the protected intent', () => {
     assert.deepEqual(roadmapPublicationIntent('/roadmap publish the accepted roadmap to docs/ROADMAP.md'),
@@ -112,4 +113,54 @@ test('protected Chat publish and link share RoadmapStore, require approval and s
         }
     } finally { for (const root of roots) await rm(root, {
         recursive: true, force: true, maxRetries: 5, retryDelay: 20 }); }
+});
+
+test('Chat approval retains agent origin for a locked Roadmap publication', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dope-chat-locked-publish-'));
+    const registry = await mkdtemp(join(tmpdir(), 'dope-chat-lock-registry-'));
+    const locks = new ChangeLockAuthority(registry);
+    const store = new RoadmapStore((project, paths, effect) => locks.withMutation(project, paths, effect));
+    let backend: ChatBackend | undefined;
+    try {
+        await mkdir(join(root, 'docs'));
+        const projectId = randomUUID(), repository = new ChatRepository();
+        await store.saveGateIndex(root, 0, 'uninitialized', { schemaVersion: 2, projectId,
+            projectRoot: root, revision: 1, phases: [{ id: 'phase', projectId, title: 'Phase',
+                objective: 'Deliver', order: 0, dependencies: [], implementationStatus: 'unknown',
+                qualificationStatus: 'unknown', draftAcceptance: 'accepted', gateSetCoverage: { status: 'unreviewed' } }],
+            gates: [{ id: 'gate', projectId, parentPhaseId: 'phase', designation: 'G1', title: 'Gate',
+                purpose: 'Verify', order: 0, dependencies: [], criteria: [{ id: 'criterion', projectId,
+                    title: 'Check', expectedResult: 'Visible', order: 0, evidence: [] }],
+                implementationStatus: 'unknown', qualificationStatus: 'unknown', draftAcceptance: 'accepted' }],
+            corrections: [] });
+        const composer = new ChatContextComposer({} as never, {} as never,
+            { status: () => ({ state: 'idle', generation: 0 }), snapshot: () => undefined,
+                inputsCurrent: async () => false } as never, repository, store);
+        const models = { list: async () => ({ connections: [{ id: 'local', ready: true,
+            providerId: 'local', models: [{ id: 'q4', label: 'Q4', usable: true,
+                capabilities: { conversationalText: true, streaming: true,
+                    contextWindowTokens: 32768, maxInputTokens: 32768 } }] }] }),
+        async *generate() { throw new Error('Publication must not invoke the model'); } };
+        backend = new ChatBackend(repository, { notifyChatEvent() {} }, models as never,
+            composer, undefined, undefined, undefined, undefined, undefined, store);
+        const { projectHandle } = await backend.attach(pathToFileURL(root).href);
+        const chatId = randomUUID();
+        await backend.mutate({ projectHandle, expectedRevision: 0,
+            operation: { type: 'create-chat', id: chatId, folderPath: '' } });
+        const lease = await backend.claim({ projectHandle, chatId, ownerId: 'panel' });
+        if (!lease.acquired) throw new Error('Lease unavailable');
+        const proposed = await backend.runTurn({ projectHandle, chatId, leaseToken: lease.token,
+            selectedModel: { connectionId: 'local', modelId: 'q4' },
+            content: '/roadmap publish the accepted roadmap to docs/ROADMAP.md' });
+        assert.ok(proposed.proposal, proposed.proposalError);
+        await locks.setExplicit(root, 'docs', true, 0);
+        await assert.rejects(backend.decidePlanningProposal(projectHandle, chatId, lease.token,
+            proposed.proposal.id, true), /CHANGE_LOCKED/);
+        await assert.rejects(readFile(join(root, 'docs', 'ROADMAP.md')), { code: 'ENOENT' });
+        assert.equal((await store.read(root)).revision, 1);
+    } finally {
+        backend?.dispose();
+        await rm(root, { recursive: true, force: true });
+        await rm(registry, { recursive: true, force: true });
+    }
 });

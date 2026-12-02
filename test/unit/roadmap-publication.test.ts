@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, open, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, link, mkdir, mkdtemp, open, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -30,6 +30,13 @@ const fixture = async (run: (root: string, store: RoadmapStore) => Promise<void>
     } finally { await rm(root, { recursive: true, force: true }); }
 };
 
+const lockedStore = async (root: string, run: (store: RoadmapStore, locks: ChangeLockAuthority) => Promise<void>) => {
+    const registry = await mkdtemp(join(tmpdir(), 'dope-roadmap-locks-'));
+    const locks = new ChangeLockAuthority(registry);
+    try { await run(new RoadmapStore((project, paths, effect) => locks.withMutation(project, paths, effect)), locks); }
+    finally { await rm(registry, { recursive: true, force: true }); }
+};
+
 test('change locks deny Roadmap publication before index or destination changes', async () => fixture(async root => {
     const locks = new ChangeLockAuthority(join(root, '..', 'lock-state'));
     const store = new RoadmapStore((project, paths, effect) => locks.withMutation(project, paths, effect));
@@ -46,6 +53,179 @@ test('change locks deny Roadmap publication before index or destination changes'
     assert.equal((await store.applyRoadmapPublication(root, fresh, true)).linkedDocument?.path, 'ROADMAP.md');
     await rm(join(root, '..', 'lock-state'), { recursive: true, force: true });
 }));
+
+test('developer publication on a locked target retains the checked publisher', async () => fixture(async root =>
+    lockedStore(root, async (store, locks) => {
+        await mkdir(join(root, 'docs'));
+        await locks.setExplicit(root, 'docs', true, 0);
+        const preview = await store.previewRoadmapPublication(root, 'docs/ROADMAP.md');
+        const result = await store.applyRoadmapPublication(root, preview, true, 'developer');
+        assert.equal(result.linkedDocument?.path, 'docs/ROADMAP.md');
+        assert.equal(await readFile(join(root, preview.path), 'utf8'), preview.content);
+        assert.equal((await readGateMappedDocument(root, result.linkedDocument!)).diagnostics.length, 0);
+    })));
+
+test('routine Roadmap index persistence proceeds while its internal folder is locked', async () => fixture(async root =>
+    lockedStore(root, async (store, locks) => {
+        await locks.setExplicit(root, '.dope', true, 0);
+        const current = await store.read<import('../../packages/project-intelligence/lib/node/roadmap-gate-domain.js').RoadmapGateIndex>(root);
+        const next = await store.mutateGateIndex(root, current.revision, current.projectId,
+            { type: 'gate.edit', id: 'gate-1', title: 'Internal persistence', purpose: 'Verify result 1' });
+        assert.equal(next.revision, current.revision + 1);
+        assert.equal((await store.read<import('../../packages/project-intelligence/lib/node/roadmap-gate-domain.js').RoadmapGateIndex>(root))
+            .gates[0].title, 'Internal persistence');
+    })));
+
+for (const origin of ['agent', 'developer'] as const) {
+    test(`${origin} publication recovery checks durable origin after restart`, async () => fixture(async root =>
+        lockedStore(root, async (store, locks) => {
+            await mkdir(join(root, 'docs'));
+            const preview = await store.previewRoadmapPublication(root, 'docs/ROADMAP.md');
+            const owner = store as unknown as { settleRoadmapPublication: (...args: unknown[]) => Promise<unknown> };
+            const settle = owner.settleRoadmapPublication;
+            owner.settleRoadmapPublication = async () => { throw new Error('pause before external effect'); };
+            await assert.rejects(store.applyRoadmapPublication(root, preview, true, origin), /pause before external effect/);
+            owner.settleRoadmapPublication = settle;
+            const pending = await store.read<import('../../packages/project-intelligence/lib/node/roadmap-gate-domain.js').RoadmapGateIndex>(root);
+            assert.equal(pending.pendingPublication?.origin, origin);
+            await locks.setExplicit(root, 'docs', true, 0);
+            const restarted = new RoadmapStore((project, paths, effect) => locks.withMutation(project, paths, effect));
+            if (origin === 'agent') {
+                await assert.rejects(restarted.recoverRoadmapPublication(root), /CHANGE_LOCKED/);
+                await assert.rejects(readFile(join(root, preview.path)), { code: 'ENOENT' });
+                assert.equal((await restarted.read<import('../../packages/project-intelligence/lib/node/roadmap-gate-domain.js').RoadmapGateIndex>(root))
+                    .pendingPublication?.origin, 'agent');
+            } else {
+                const recovered = await restarted.recoverRoadmapPublication(root);
+                assert.equal(recovered.linkedDocument?.syncState, 'synced');
+                assert.equal(await readFile(join(root, preview.path), 'utf8'), preview.content);
+            }
+        })));
+}
+
+test('missing or malformed durable auto-sync origin stops before external effects', async () => fixture(async root =>
+    lockedStore(root, async (store, locks) => {
+        const preview = await store.previewRoadmapPublication(root, 'PLAN.md');
+        await store.applyRoadmapPublication(root, preview, true, 'developer');
+        (store as unknown as { scheduleAutoSync: () => void }).scheduleAutoSync = () => {};
+        const current = await store.read<import('../../packages/project-intelligence/lib/node/roadmap-gate-domain.js').RoadmapGateIndex>(root);
+        await store.mutateGateIndex(root, current.revision, current.projectId,
+            { type: 'gate.edit', id: 'gate-1', title: 'Pending title', purpose: 'Verify result 1' });
+        await locks.setExplicit(root, 'PLAN.md', true, 0);
+        const indexFile = join(root, '.dope', 'roadmap.json');
+        const saved = JSON.parse(await readFile(indexFile, 'utf8'));
+        delete saved.linkedDocument.syncIntent.origin;
+        await writeFile(indexFile, JSON.stringify(saved));
+        const restarted = new RoadmapStore((project, paths, effect) => locks.withMutation(project, paths, effect));
+        await assert.rejects(restarted.recoverAutoSync(root), /no trusted origin/);
+        assert.equal(await readFile(join(root, 'PLAN.md'), 'utf8'), preview.content);
+        saved.linkedDocument.syncIntent.origin = 'model';
+        await writeFile(indexFile, JSON.stringify(saved));
+        await assert.rejects(restarted.recoverAutoSync(root), /linked automatic sync intent|Corrupt/);
+        assert.equal(await readFile(join(root, 'PLAN.md'), 'utf8'), preview.content);
+        saved.linkedDocument.syncIntent.origin = 'agent';
+        await writeFile(indexFile, JSON.stringify(saved));
+        const prepared = await prepareAutoSync(root, saved);
+        await writeAutoSyncJournal(root, { version: 1, projectId: saved.projectId,
+            intent: { ...saved.linkedDocument.syncIntent, origin: undefined }, status: 'pending',
+            content: prepared.content, targetHash: prepared.targetHash,
+            sections: prepared.sections, fields: prepared.fields });
+        await assert.rejects(restarted.recoverAutoSync(root), /journal has no trusted origin/);
+        assert.equal(await readFile(join(root, 'PLAN.md'), 'utf8'), preview.content);
+    })));
+
+test('accepted reconciliation preserves agent origin and cannot write a locked source', async () => fixture(async root =>
+    lockedStore(root, async (store, locks) => {
+        const preview = await store.previewRoadmapPublication(root, 'PLAN.md');
+        await store.applyRoadmapPublication(root, preview, true, 'developer');
+        (store as unknown as { scheduleAutoSync: () => void }).scheduleAutoSync = () => {};
+        const current = await store.read<import('../../packages/project-intelligence/lib/node/roadmap-gate-domain.js').RoadmapGateIndex>(root);
+        await store.mutateGateIndex(root, current.revision, current.projectId,
+            { type: 'gate.edit', id: 'gate-1', title: 'Reconciled title', purpose: 'Verify result 1' });
+        const file = join(root, 'PLAN.md');
+        const authored = `${preview.content}\nIndependent author note.\n`;
+        await writeFile(file, authored);
+        const review = await store.previewAutoSyncReconciliation(root);
+        assert.equal(review.compatible, true);
+        await locks.setExplicit(root, 'PLAN.md', true, 0);
+        const result = await store.applyAutoSyncReconciliation(root, review, true);
+        assert.equal(result.linkedDocument?.syncState, 'failed');
+        assert.equal(await readFile(file, 'utf8'), authored);
+        assert.equal(JSON.parse(await readFile(join(root, '.dope', 'roadmap-auto-sync.json'), 'utf8')).intent.origin, 'agent');
+    })));
+
+test('developer revision cannot upgrade an unresolved agent sync intent', async () => fixture(async root =>
+    lockedStore(root, async (store, locks) => {
+        const preview = await store.previewRoadmapPublication(root, 'PLAN.md');
+        await store.applyRoadmapPublication(root, preview, true, 'developer');
+        (store as unknown as { scheduleAutoSync: () => void }).scheduleAutoSync = () => {};
+        await locks.setExplicit(root, 'PLAN.md', true, 0);
+        let current = await store.read<import('../../packages/project-intelligence/lib/node/roadmap-gate-domain.js').RoadmapGateIndex>(root);
+        current = await store.mutateGateIndex(root, current.revision, current.projectId,
+            { type: 'gate.edit', id: 'gate-1', title: 'Agent title', purpose: 'Verify result 1' });
+        current = await store.mutateGateIndex(root, current.revision, current.projectId,
+            { type: 'gate.edit', id: 'gate-2', title: 'Developer title', purpose: 'Verify result 2' },
+            false, undefined, 'developer');
+        assert.equal(current.linkedDocument?.syncIntent?.origin, 'agent');
+        const recovered = await new RoadmapStore((project, paths, effect) =>
+            locks.withMutation(project, paths, effect)).recoverAutoSync(root);
+        assert.equal(recovered.linkedDocument?.syncState, 'failed');
+        assert.equal(await readFile(join(root, 'PLAN.md'), 'utf8'), preview.content);
+    })));
+
+test('locked hard-link alias denies an agent automatic sync at its effect', async () => fixture(async root =>
+    lockedStore(root, async (store, locks) => {
+        const preview = await store.previewRoadmapPublication(root, 'PLAN.md');
+        await store.applyRoadmapPublication(root, preview, true, 'developer');
+        (store as unknown as { scheduleAutoSync: () => void }).scheduleAutoSync = () => {};
+        await link(join(root, 'PLAN.md'), join(root, 'locked-alias.md'));
+        await locks.setExplicit(root, 'locked-alias.md', true, 0);
+        const before = await stat(join(root, 'PLAN.md'));
+        const current = await store.read<import('../../packages/project-intelligence/lib/node/roadmap-gate-domain.js').RoadmapGateIndex>(root);
+        await store.mutateGateIndex(root, current.revision, current.projectId,
+            { type: 'gate.edit', id: 'gate-1', title: 'Alias attempted', purpose: 'Verify result 1' });
+        const recovered = await new RoadmapStore((project, paths, effect) =>
+            locks.withMutation(project, paths, effect)).recoverAutoSync(root);
+        assert.equal(recovered.linkedDocument?.syncState, 'failed');
+        assert.equal(await readFile(join(root, 'PLAN.md'), 'utf8'), preview.content);
+        assert.equal((await stat(join(root, 'PLAN.md'))).mtimeMs, before.mtimeMs);
+    })));
+
+for (const origin of ['agent', 'developer'] as const) {
+    test(`${origin} automatic sync checks locked file and backup after restart`, async () => fixture(async root =>
+        lockedStore(root, async (store, locks) => {
+            const preview = await store.previewRoadmapPublication(root, 'PLAN.md');
+            await store.applyRoadmapPublication(root, preview, true, 'developer');
+            (store as unknown as { scheduleAutoSync: () => void }).scheduleAutoSync = () => {};
+            await locks.setExplicit(root, 'PLAN.md', true, 0);
+            const file = join(root, 'PLAN.md');
+            const before = await stat(file);
+            const current = await store.read<import('../../packages/project-intelligence/lib/node/roadmap-gate-domain.js').RoadmapGateIndex>(root);
+            const applied = await store.mutateGateIndex(root, current.revision, current.projectId,
+                { type: 'gate.edit', id: 'gate-1', title: 'New checked title', purpose: 'Verify result 1' },
+                false, undefined, origin);
+            assert.equal(applied.linkedDocument?.syncIntent?.origin, origin);
+            const prepared = await prepareAutoSync(root, applied);
+            await writeAutoSyncJournal(root, { version: 1, projectId: applied.projectId,
+                intent: applied.linkedDocument!.syncIntent!, status: 'pending',
+                content: prepared.content, targetHash: prepared.targetHash,
+                sections: prepared.sections, fields: prepared.fields });
+            const restarted = new RoadmapStore((project, paths, effect) => locks.withMutation(project, paths, effect));
+            (restarted as unknown as { scheduleAutoSync: () => void }).scheduleAutoSync = () => {};
+            const result = await restarted.recoverAutoSync(root);
+            if (origin === 'agent') {
+                assert.equal(result.linkedDocument?.syncState, 'failed');
+                assert.match(JSON.parse(await readFile(join(root, '.dope', 'roadmap-auto-sync.json'), 'utf8')).reason, /CHANGE_LOCKED/);
+                assert.equal(await readFile(file, 'utf8'), preview.content);
+                assert.equal((await stat(file)).mtimeMs, before.mtimeMs);
+                assert.equal((await stat(file)).ino, before.ino);
+                await assert.rejects(readFile(`${file}.dope-pending-backup`), { code: 'ENOENT' });
+            } else {
+                assert.equal(result.linkedDocument?.syncState, 'synced');
+                assert.match(await readFile(file, 'utf8'), /New checked title/);
+            }
+        })));
+}
 
 test('approved schema-2 publication round-trips and remains qualification-neutral', async () => fixture(async (root, store) => {
     const preview = await store.previewRoadmapPublication(root, 'ROADMAP.md');

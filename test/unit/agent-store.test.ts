@@ -30,30 +30,24 @@ async function folders(work: (a: string, b: string) => Promise<void>) {
     try { await mkdir(a); await mkdir(b); await work(a, b); } finally { await rm(base, { recursive: true, force: true }); }
 }
 
-test('locked Agent task folder denies creation before directory metadata changes', async () => folders(async (root, sibling) => {
+test('internal Agent records continue under an agent change lock', async () => folders(async (root, sibling) => {
     const locks = new ChangeLockAuthority(join(sibling, 'registry'));
     const store = new AgentStore(locks);
     await store.createTask(root, task('one'));
     const dir = join(root, '.dope/agent/tasks');
     const state = await locks.setExplicit(root, '.dope/agent/tasks', true, 0);
-    const before = { entries: await readdir(dir), directory: await stat(dir), bytes: await readFile(join(dir, 'one.json')) };
-    await assert.rejects(store.createTask(root, task('two')), /CHANGE_LOCKED/);
-    const after = { entries: await readdir(dir), directory: await stat(dir), bytes: await readFile(join(dir, 'one.json')) };
-    assert.deepEqual(after.entries, before.entries);
-    assert.equal(after.directory.mtimeMs, before.directory.mtimeMs);
-    assert.deepEqual(after.bytes, before.bytes);
-    await locks.setExplicit(root, '.dope/agent/tasks', false, state.revision);
+    const original = await readFile(join(dir, 'one.json'));
     await store.createTask(root, task('two'));
+    assert.deepEqual(await readFile(join(dir, 'one.json')), original);
     assert.equal((await readdir(dir)).includes('two.json'), true);
+    await locks.setExplicit(root, '.dope/agent/tasks', false, state.revision);
     const parent = await locks.setExplicit(root, '.dope/agent', true, state.revision + 1);
-    const inheritedBefore = await readdir(dir);
-    await assert.rejects(store.createTask(root, task('three')), /CHANGE_LOCKED/);
-    assert.deepEqual(await readdir(dir), inheritedBefore);
-    await locks.setExplicit(root, '.dope/agent', false, parent.revision);
     await store.createTask(root, task('three'));
+    assert.equal((await readdir(dir)).includes('three.json'), true);
+    await locks.setExplicit(root, '.dope/agent', false, parent.revision);
 }));
 
-test('in-flight Agent record completes before a new lock becomes effective', async () => folders(async (root, sibling) => {
+test('internal Agent persistence does not hold the change-lock mutex', async () => folders(async (root, sibling) => {
     const locks = new ChangeLockAuthority(join(sibling, 'registry'));
     const store = new AgentStore(locks);
     await store.createTask(root, task('one'));
@@ -70,18 +64,21 @@ test('in-flight Agent record completes before a new lock becomes effective', asy
     const writing = store.createTask(root, task('two')).then(() => { order.push('write'); });
     await atEffect;
     const locking = locks.setExplicit(root, '.dope/agent/tasks', true, 0).then(() => { order.push('lock'); });
-    assert.equal(await Promise.race([locking.then(() => true), new Promise<boolean>(resolve => setTimeout(() => resolve(false), 20))]), false);
+    assert.equal(await Promise.race([locking.then(() => true), new Promise<boolean>(resolve => setTimeout(() => resolve(false), 100))]), true);
     resume();
     await Promise.all([writing, locking]);
-    assert.deepEqual(order, ['write', 'lock']);
+    assert.deepEqual(order, ['lock', 'write']);
     const dir = join(root, '.dope/agent/tasks');
     const before = await readdir(dir);
-    await assert.rejects(store.createTask(root, task('three')), /CHANGE_LOCKED/);
-    assert.deepEqual(await readdir(dir), before);
+    await store.createTask(root, task('three'));
+    assert.deepEqual(await readdir(dir), [...before, 'three.json'].sort());
 }));
 
 test('new Work segments seal the task/run mode; legacy reads remain unchanged', async () => folders(async a => {
-    const store = new AgentStore();
+    const locks = new ChangeLockAuthority(join(a, '..', 'policy'));
+    await writeFile(join(a, 'protected.txt'), 'original');
+    await locks.setExplicit(a, 'protected.txt', true, 0);
+    const store = new AgentStore(locks);
     for (const mode of ['direct', 'isolated']) {
         const taskId = `${mode}-task`, runId = `${mode}-run`, grantId = `${mode}-grant`;
         const chosenTask = { ...task(taskId), executionMode: mode };
@@ -112,12 +109,16 @@ test('new Work segments seal the task/run mode; legacy reads remain unchanged', 
             segments: [{ ...segment, taskId: 'forged-task' }] }), /segment order|active run/);
         await assert.rejects(store.createWorkSession(a, { ...session,
             segments: [{ ...segment, executionMode: undefined }] }), /does not match active run/);
-        await store.createWorkSession(a, session);
+        const saved = await store.createWorkSession(a, session);
+        assert.equal(saved.lockPolicy?.revision, 1);
+        assert.deepEqual(saved.lockPolicy?.explicit, ['protected.txt']);
+        await assert.rejects(new ChangeLockAuthority(join(a, '..', 'policy'))
+            .setExplicit(a, 'protected.txt', false, 1), /CHANGE_LOCK_WORK_ACTIVE/);
         assert.equal((await store.readWorkSession(a, runId))?.segments[0].executionMode, mode);
         await assert.rejects(store.updateRun(a, running, { ...running,
             executionMode: mode === 'direct' ? 'isolated' : 'direct' }),
         /Direct journal|Agent run|direct|Invalid|Immutable/);
-        await assert.rejects(store.updateWorkSession(a, session, { ...session, revision: 1,
+        await assert.rejects(store.updateWorkSession(a, saved, { ...saved, revision: 1,
             segments: [{ ...segment, executionMode: mode === 'direct' ? 'isolated' : 'direct' }] }),
         /segment transition/);
         const legacy = { ...session, segments: [{ ...segment }] };
@@ -131,9 +132,42 @@ test('new Work segments seal the task/run mode; legacy reads remain unchanged', 
     }
 }));
 
+test('restarted Work keeps lock controls frozen until session, run and process settle', async () => folders(async (root, sibling) => {
+    const registry = join(sibling, 'registry');
+    const locks = new ChangeLockAuthority(registry);
+    const store = new AgentStore(locks);
+    await writeFile(join(root, 'locked.txt'), 'input');
+    await locks.setExplicit(root, 'locked.txt', true, 0);
+    await store.createTask(root, task());
+    const pending = await store.createRun(root, { ...run(), executionMode: 'isolated' } as any);
+    const running = await store.updateRun(root, pending, { ...pending, status: 'running',
+        startedAt: later, basis: { head: 'a'.repeat(40), clean: true },
+        provenance: { version: 1, connectionId: 'local', modelId: 'fixture',
+            providerId: 'local', runtimeKind: 'local', adapterId: 'pi-local-work' },
+        executionMode: 'isolated' } as any);
+    const session = await store.createWorkSession(root, { version: 1, id: 'session-1',
+        taskId: 'task-1', runId: 'run-1', createdAt: at, grantId: 'grant-1', grantRevision: 0,
+        connectionId: 'local', modelId: 'fixture', toolSelectionHash: 'a'.repeat(64),
+        sandboxHash: 'b'.repeat(64), permissionCeiling: createDefaultExecutionGrant({
+            id: 'grant-1', revision: 0, taskId: 'task-1', acceptedAt: at }).permissions,
+        status: 'running', revision: 0, messages: [], segments: [{ runId: 'run-1',
+            taskId: 'task-1', grantId: 'grant-1', grantRevision: 0, basisHead: 'a'.repeat(40),
+            startedAt: at, executionMode: 'isolated' }] } as any);
+    const restarted = new ChangeLockAuthority(registry);
+    await assert.rejects(restarted.setExplicit(root, 'locked.txt', false, 1), /CHANGE_LOCK_WORK_ACTIVE/);
+    const release = await locks.holdWorkProcess(root);
+    const stopped = await store.updateWorkSession(root, session, { ...session, status: 'stopped', revision: 1 });
+    assert.equal(stopped.status, 'stopped');
+    await assert.rejects(restarted.setExplicit(root, 'locked.txt', false, 1), /CHANGE_LOCK_WORK_ACTIVE/);
+    await store.updateRun(root, running, { ...running, status: 'failed', endedAt: later } as any);
+    await assert.rejects(restarted.setExplicit(root, 'locked.txt', false, 1), /CHANGE_LOCK_WORK_ACTIVE/);
+    release();
+    assert.equal((await restarted.setExplicit(root, 'locked.txt', false, 1)).explicit, false);
+}));
+
 test('Work session messages survive store restart and cannot be acknowledged or replayed out of order',
     async () => folders(async a => {
-        const store = new AgentStore();
+        const store = new AgentStore(new ChangeLockAuthority(join(a, '..', 'policy')));
         await store.createTask(a, { ...task(), executionMode: 'isolated' });
         const initial = { ...run(), executionMode: 'isolated', createdAt: later };
         await store.createRun(a, initial);
@@ -150,14 +184,14 @@ test('Work session messages survive store restart and cannot be acknowledged or 
             status: 'running', revision: 0, messages: [], segments: [{ runId: 'run-1', taskId: 'task-1',
                 grantId: 'grant-1', grantRevision: 0, basisHead: 'a'.repeat(40), startedAt: later,
                 executionMode: 'isolated' }] };
-        await store.createWorkSession(a, session as any);
-        await assert.rejects(store.updateWorkSession(a, session as any, { ...session, revision: 1,
+        const saved = await store.createWorkSession(a, session as any);
+        await assert.rejects(store.updateWorkSession(a, saved, { ...saved, revision: 1,
             messages: [{ id: 'forged', text: 'Forged receipt', queuedAt: later,
                 status: 'delivered', deliveryStartedAt: later, deliveredAt: later }] } as any), /transition/);
-        const queued = { ...session, revision: 1, messages: [
+        const queued = { ...saved, revision: 1, messages: [
             { id: 'm1', text: 'First', queuedAt: later, status: 'queued' },
             { id: 'm2', text: 'Second', queuedAt: later, status: 'queued' }] };
-        await store.updateWorkSession(a, session as any, queued as any);
+        await store.updateWorkSession(a, saved, queued as any);
         assert.deepEqual((await new AgentStore().readWorkSession(a, 'run-1'))?.messages, queued.messages);
         await assert.rejects(store.updateWorkSession(a, queued as any, { ...queued, revision: 2,
             messages: [queued.messages[0], { ...queued.messages[1], status: 'delivered',

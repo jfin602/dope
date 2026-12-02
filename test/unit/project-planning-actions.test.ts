@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { ProjectPlanningActions } from '../../packages/project-intelligence/lib/node/project-planning-actions.js';
 import { RoadmapStore } from '../../packages/project-intelligence/lib/node/roadmap-store.js';
+import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
 import type { PlanningActionRequest } from '../../packages/project-intelligence/lib/node/project-planning-actions.js';
 import type { RoadmapGateIndex } from '../../packages/project-intelligence/lib/node/roadmap-gate-domain.js';
 
@@ -25,6 +26,44 @@ const request = (handle: string, revision: number, action: PlanningActionRequest
 const createGate = { type: 'gate.create' as const, id: 'gate-1', parentPhaseId: 'phase-1', designation: 'G1',
     title: 'Review', purpose: 'Confirm the result', criteria: [{ id: 'criterion-1', title: 'Visible',
         expectedResult: 'The result is visible' }] };
+
+for (const origin of ['agent', 'developer'] as const) {
+    test(`${origin} reviewed Planning action retains trusted origin on a locked linked file`, async () =>
+        fixture(async (root, initial) => {
+            const base = await initial.read<RoadmapGateIndex>(root);
+            await initial.mutateGateIndex(root, base.revision, base.projectId, createGate);
+            const publication = await initial.previewRoadmapPublication(root, 'ROADMAP.md');
+            await initial.applyRoadmapPublication(root, publication, true, 'developer');
+            const file = join(root, 'ROADMAP.md');
+            const registry = await mkdtemp(join(tmpdir(), 'dope-planning-locks-'));
+            const locks = new ChangeLockAuthority(registry);
+            try {
+                const store = new RoadmapStore((project, paths, effect) => locks.withMutation(project, paths, effect));
+                (store as unknown as { scheduleAutoSync: () => void }).scheduleAutoSync = () => {};
+                const actions = new ProjectPlanningActions(store, undefined, undefined, origin);
+                const { projectHandle, snapshot } = await actions.attach(root);
+                const linked = (snapshot as RoadmapGateIndex).linkedDocument!;
+                await locks.setExplicit(root, 'ROADMAP.md', true, 0);
+                const proposal: PlanningActionRequest = { projectHandle, ownerId: snapshot.projectId,
+                    expectedRevision: snapshot.revision, sourceHashes: { 'gate-1': linked.sourceHash },
+                    actions: [{ type: 'gate.edit', id: 'gate-1', title: 'Review',
+                        purpose: 'Prove revised' }] };
+                const preview = await actions.preview(proposal);
+                const applied = await actions.apply(proposal, preview.token, true) as RoadmapGateIndex;
+                assert.equal(applied.linkedDocument?.syncIntent?.origin, origin);
+                const before = await readFile(file, 'utf8');
+                const recovered = await new RoadmapStore((project, paths, effect) =>
+                    locks.withMutation(project, paths, effect)).recoverAutoSync(root);
+                if (origin === 'agent') {
+                    assert.equal(recovered.linkedDocument?.syncState, 'failed');
+                    assert.equal(await readFile(file, 'utf8'), before);
+                } else {
+                    assert.equal(recovered.linkedDocument?.syncState, 'synced');
+                    assert.match(await readFile(file, 'utf8'), /Prove revised/);
+                }
+            } finally { await rm(registry, { recursive: true, force: true }); }
+        }));
+}
 
 test('service-backed Gate preview, approval, edit, criterion and selected read persist', async () => fixture(async (root, store, actions) => {
     const { projectHandle, snapshot } = await actions.attach(root);
