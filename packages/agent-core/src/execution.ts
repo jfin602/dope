@@ -24,6 +24,7 @@ export type AgentExecutionEvent =
 export interface AgentExecutionRequest {
     projectRoot: string; executionRoot: string; grant: ExecutionGrant; taskId: string;
     executionMode?: 'isolated' | 'direct';
+    executionStrategy?: import('./contracts').WorkExecutionStrategy;
     /** Exact Dope run owning any pending one-call approval. */
     runId?: string;
     /** Frozen by Dope at Start Work; never sourced from the model. */
@@ -44,9 +45,12 @@ export interface AgentExecutionRequest {
     recoveryContext?: string;
     /** Current accepted task fields, without prior-run recovery or conversation history. */
     acceptedTask?: { objective: string; instructions: string };
+    stepProgress?: import('./work-session').WorkStepProgress;
     prompt: string; reasoningEffort?: 'off' | 'low' | 'medium' | 'high' | 'xhigh';
     /** Opt-in conversational Work. The Dope runtime owns the durable queue and state. */
-    workSession?: { onTurnSettled(terminal: boolean): Promise<void>; onMessageAccepted(id: string): Promise<void> };
+    workSession?: { onTurnSettled(terminal: boolean): Promise<void>; onMessageAccepted(id: string): Promise<void>;
+        onStepCard?(index: number, hash: string, sources: string[]): Promise<void>;
+        onStepReported?(index: number, stepId: string): Promise<void> };
     onEvent(event: AgentExecutionEvent): void;
 }
 

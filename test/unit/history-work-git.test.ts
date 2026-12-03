@@ -25,7 +25,8 @@ const run = (id = 'run-1', taskId = 'task-1') => ({ version: 1, id, taskId, proj
 async function git(root: string, args: string[]) { return runGit('git', args, { cwd: root, timeout: 3000 }); }
 
 test('Direct History reports applied and reverted effects without a candidate promotion decision', () => {
-    const status = historyAgentRunStatus({ ...run(), executionMode: 'direct', status: 'failed',
+    const status = historyAgentRunStatus({ ...run(), executionMode: 'direct',
+        executionStrategy: 'sequential', status: 'failed',
         directApplied: [{ path: 'src/a.ts', operation: 'modify', before: 'a'.repeat(64),
             after: 'b'.repeat(64), result: 'applied' }],
         directReverts: [{ path: 'src/a.ts', at, result: 'conflict' }],
@@ -33,6 +34,7 @@ test('Direct History reports applied and reverted effects without a candidate pr
     assert.equal(status.kind, 'agent-run');
     if (status.kind !== 'agent-run') return;
     assert.equal(status.executionMode, 'direct');
+    assert.equal(status.executionStrategy, 'sequential');
     assert.equal(status.appliedFiles, 1);
     assert.equal(status.revertConflicts, 1);
     assert.equal(status.review, 'none');

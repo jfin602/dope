@@ -914,7 +914,7 @@ body.theia-light:not(.dope-dark) {
 .dope-chat-content-work > form.dope-work-composer { flex: 1; min-height: 0; padding: 0; }
 .dope-work-composer { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 .dope-work-prepare-settings { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; padding: 10px 12px; overflow: auto; }
-.dope-work-prepare-settings :is(input:not([type="checkbox"]), select) { box-sizing: border-box; max-width: 100%; width: 100%; background: var(--theia-input-background); border: 1px solid var(--theia-widget-border); border-radius: 4px; padding: 6px 7px; color: var(--theia-input-foreground); }
+.dope-work-prepare-settings :is(input:not([type="checkbox"]), select, textarea) { box-sizing: border-box; max-width: 100%; width: 100%; background: var(--theia-input-background); border: 1px solid var(--theia-widget-border); border-radius: 4px; padding: 6px 7px; color: var(--theia-input-foreground); }
 .dope-work-prepare-readiness .dope-work-prepare-warning { margin: 0; }
 .dope-chat-panel .dope-chat-content-work .dope-work-prepare-readiness button:not(.dope-work-primary) { justify-self: start; color: white; background: var(--theia-errorForeground); border-color: var(--theia-errorForeground); font-weight: 700; }
 .dope-chat-panel .dope-chat-content-work .dope-work-prepare-readiness button:not(.dope-work-primary):hover:not(:disabled) { color: white; background: var(--theia-errorForeground); }
@@ -923,7 +923,7 @@ body.theia-light:not(.dope-dark) {
 .dope-work-composer .dope-work-grant { display: flex; align-items: flex-start; gap: 6px; line-height: 1.4; overflow-wrap: anywhere; }
 .dope-work-grant input { flex: none; margin: 2px 0 0; }
 .dope-work-composer details { overflow-wrap: anywhere; }
-.dope-work-prepare-settings :is(input, select):focus-visible { outline: 2px solid var(--theia-focusBorder); }
+.dope-work-prepare-settings :is(input, select, textarea):focus-visible { outline: 2px solid var(--theia-focusBorder); }
 .dope-work-scroll { min-width: 0; }
 .dope-chat-content-work > form.dope-work-conversation-composer { min-width: 0; padding: 8px; }
 .dope-chat-content-work > .dope-work-segment-review {

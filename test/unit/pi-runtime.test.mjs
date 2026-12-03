@@ -1793,6 +1793,89 @@ test('Pi Work exposes only selected registered tools and relays a model tool cal
   }
 });
 
+test('Pi Work Off omits cards and sequential requests replace the card without saving prior cards', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'dope-pi-step-payload-'));
+  const originalFetch = globalThis.fetch;
+  const originalWrite = process.stdout.write;
+  const payloads = [];
+  let phase = 'off';
+  const card = (index, text) => ({ text: `DOPE WORK STEP (fixture)\nTask: ${text}`,
+    sha256: createHash('sha256').update(`DOPE WORK STEP (fixture)\nTask: ${text}`).digest('hex'),
+    sources: ['task:' + 'a'.repeat(64), `step:step-${index + 1}:` + 'b'.repeat(64)],
+    stepIndex: index, stepId: `step-${index + 1}` });
+  try {
+    process.stdout.write = function (chunk, ...args) {
+      try {
+        const frame = JSON.parse(String(chunk));
+        if (frame.tool) {
+          queueMicrotask(() => { void dispatch({ type: 'tool-result', requestId: frame.id,
+            toolId: frame.tool.id, result: { status: 'completed', output: 'checked fixture' } }); });
+          return true;
+        }
+      } catch { /* ordinary output */ }
+      return originalWrite.call(this, chunk, ...args);
+    };
+    globalThis.fetch = async (_url, options) => {
+      const body = JSON.parse(options.body);
+      payloads.push(body);
+      const summarizing = JSON.stringify(body.messages).includes('context summarization assistant');
+      const choices = phase === 'sequential' && payloads.length === 1 ? [
+        { index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'step-read',
+          type: 'function', function: { name: 'read', arguments: '{"path":"file.txt"}' } }] }, finish_reason: null },
+        { index: 0, delta: {}, finish_reason: 'tool_calls' }] : [
+        { index: 0, delta: { role: 'assistant', content: summarizing ?
+          '## Goal\nComplete only the active reviewed step.\n## Progress\nEarlier tool result was checked.' :
+          'Reported done.' }, finish_reason: null },
+        { index: 0, delta: {}, finish_reason: 'stop' }];
+      const chunks = choices.map((choice, index) => `data: ${JSON.stringify({ id: `step-${index}`,
+        object: 'chat.completion.chunk', created: 1, model: 'offline-fixture', choices: [choice] })}\n\n`);
+      return new Response(chunks.join('') + 'data: [DONE]\n\n', { status: 200,
+        headers: { 'content-type': 'text/event-stream' } });
+    };
+    await dispatch({ type: 'open', mode: 'work', cwd, model, workToolNames: [] });
+    await dispatch({ type: 'work', id: 1, prompt: 'Off task.' });
+    assert.equal(payloads[0].messages.filter(message =>
+      JSON.stringify(message).includes('DOPE WORK STEP')).length, 0);
+    await dispatch({ type: 'close' });
+    payloads.length = 0;
+    phase = 'sequential';
+    await dispatch({ type: 'open', mode: 'work', cwd, model, workToolNames: ['read'] });
+    const first = card(0, 'First reviewed step.');
+    const second = card(1, 'Second reviewed step.');
+    await dispatch({ type: 'work', id: 2, prompt: 'First reviewed step.', ruleCard: first });
+    await dispatch({ type: 'work', id: 3, prompt: 'Continue.', ruleCard: second });
+    await dispatch({ type: 'work', id: 4, prompt: 'Developer continuation.', ruleCard: second });
+    assert.equal(payloads.length, 4);
+    assert.equal(payloads[0].messages.at(-1).content[0].text, first.text);
+    assert.equal(payloads[1].messages.at(-1).content[0].text, first.text);
+    assert.ok(payloads[1].messages.some(message => message.role === 'tool'));
+    assert.equal(payloads[2].messages.at(-1).content[0].text, second.text);
+    assert.equal(payloads[3].messages.at(-1).content[0].text, second.text);
+    assert.ok(!JSON.stringify(payloads[2].messages).includes(first.text));
+    assert.ok(!JSON.stringify(payloads[3].messages).includes(first.text));
+    let compacted;
+    for (let attempt = 0; attempt < 20 && !compacted; attempt++) {
+      const answer = await dispatch({ type: 'work', id: 10 + attempt,
+        prompt: `Continuation ${attempt}: ${'context '.repeat(160)}`, ruleCard: second });
+      compacted = answer.compaction;
+    }
+    assert.ok(compacted, 'native compaction occurred during retained Work context');
+    await dispatch({ type: 'work', id: 40, prompt: 'Continue after compaction.', ruleCard: second });
+    const afterCompaction = payloads.at(-1);
+    assert.equal(afterCompaction.messages.filter(message => message.role === 'user' &&
+      message.content?.some?.(part => part.text === second.text)).length, 1);
+    assert.equal(afterCompaction.messages.at(-1).content[0].text, second.text);
+    assert.ok(!JSON.stringify(afterCompaction.messages).includes(first.text));
+    await assert.rejects(dispatch({ type: 'work', id: 50, prompt: 'Stale.', ruleCard: first }),
+      /changed across turns/);
+  } finally {
+    await dispatch({ type: 'close' });
+    process.stdout.write = originalWrite;
+    globalThis.fetch = originalFetch;
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
 test('Pi Work registers pinned Pi schemas and relays only selected whole-operation calls', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'dope-pi-native-schema-'));
   const originalFetch = globalThis.fetch;

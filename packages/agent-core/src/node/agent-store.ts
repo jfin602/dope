@@ -10,7 +10,7 @@ import { AgentTaskSequence, assertUnstartedStackSupersession, canTransitionSeque
 import { ProposedAction, parseProposedAction } from '../proposed-action';
 import { AgentSteeringRequest, AgentSteeringState, parseAgentSteeringRequest, parseAgentSteeringState } from '../steering';
 import { AgentMapImpact, parseAgentMapImpact } from '../map-impact';
-import { WorkCandidateSnapshot, WorkSession, canTransitionWorkSession, parseWorkSession,
+import { WorkCandidateSnapshot, WorkSession, WorkSessionSegment, canTransitionWorkSession, parseWorkSession,
     verifiedNoEffectWorkSegment } from '../work-session';
 import { AGENT_TRANSCRIPT_BYTES_LIMIT, AGENT_TRANSCRIPT_ENTRY_LIMIT, AGENT_TRANSCRIPT_PAGE_LIMIT,
     AGENT_TRANSCRIPT_RECORD_BYTES_LIMIT, AgentTranscriptEntry, AgentTranscriptInput, AgentTranscriptRecord, AgentTranscriptStorage,
@@ -25,6 +25,42 @@ const SEQUENCE_BYTES_LIMIT = 4 * 1024 * 1024;
 const EVENTS_BYTES_LIMIT = AGENT_EVENT_LIMIT * AGENT_EVENT_BYTES_LIMIT;
 const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT';
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+function initialStepsMatchTask(segment: WorkSessionSegment, task: AgentTask): boolean {
+    const strategy = task.executionStrategy ?? 'standard';
+    if ((segment.executionStrategy ?? 'standard') !== strategy) return false;
+    if (strategy !== 'sequential') return !segment.stepProgress;
+    const texts = task.reviewedSteps?.length ? task.reviewedSteps : [`${task.objective}\n\n${task.instructions}`];
+    const progress = segment.stepProgress;
+    return !!progress && progress.activeIndex === 0 && progress.steps.length === texts.length &&
+        progress.steps.every((step, index) => step.id === `step-${index + 1}` &&
+            step.text === texts[index] && step.title ===
+                (task.reviewedSteps?.length ? texts[index].split('\n')[0] : task.objective).slice(0, 160) &&
+            step.sourceHash === createHash('sha256').update(`${task.id}\0${task.instructions}\0${step.text}`).digest('hex') &&
+            !step.cardHash && !step.cardSources && !step.reportedAt);
+}
+
+function stepProgressTransition(old: WorkSessionSegment, next: WorkSessionSegment): boolean {
+    if (!same({ ...old, stepProgress: undefined }, { ...next, stepProgress: undefined })) return false;
+    const before = old.stepProgress, after = next.stepProgress;
+    if (!before || !after || before.steps.length !== after.steps.length ||
+        after.activeIndex < before.activeIndex || after.activeIndex > before.activeIndex + 1) return false;
+    const advancing = after.activeIndex === before.activeIndex + 1;
+    if (advancing && !before.steps[before.activeIndex]?.cardHash) return false;
+    return before.steps.every((step, index) => {
+        const updated = after.steps[index];
+        if (!updated || step.id !== updated.id || step.title !== updated.title ||
+            step.text !== updated.text || step.sourceHash !== updated.sourceHash ||
+            step.cardHash && step.cardHash !== updated.cardHash ||
+            step.cardSources && !same(step.cardSources, updated.cardSources) ||
+            step.reportedAt && step.reportedAt !== updated.reportedAt) return false;
+        if (index !== before.activeIndex) return same(step, updated);
+        if (advancing) return !!updated.reportedAt && updated.cardHash === step.cardHash &&
+            same(updated.cardSources, step.cardSources);
+        return !updated.reportedAt && (!step.cardHash ?
+            !!updated.cardHash && !!updated.cardSources : same(step, updated));
+    });
+}
 
 const workScriptsPath = /\/tmp\/dope-execution-[A-Za-z0-9]+\/work\/scripts\/(?=$|[\s`"'(),;])/gu;
 
@@ -166,6 +202,8 @@ export class AgentStore implements AgentTranscriptStorage {
             !task || !run.executionMode ||
             segment.executionMode !== run.executionMode ||
             segment.executionMode !== (task.executionMode ?? 'isolated') ||
+            !initialStepsMatchTask(segment, task) ||
+            (run.executionStrategy ?? 'standard') !== (task.executionStrategy ?? 'standard') ||
             run.createdAt !== segment.startedAt)
             throw new Error('Work session does not match active run');
         const parent = await this.collection(root, 'work-sessions', true);
@@ -226,7 +264,9 @@ export class AgentStore implements AgentTranscriptStorage {
                 'permissionCeiling', 'lockPolicy'] as const)
                 if (!same(current[key], next[key])) throw new Error('Sealed Work configuration changed');
             if (next.segments.length < current.segments.length ||
-                current.segments.some((segment, index) => !same(segment, next.segments[index])) ||
+                current.segments.some((segment, index) => !same(segment, next.segments[index]) &&
+                    !(next.segments.length === current.segments.length && index === current.segments.length - 1 &&
+                        stepProgressTransition(segment, next.segments[index]))) ||
                 next.segments.length > current.segments.length + 1)
                 throw new Error('Invalid Work segment transition');
             if (next.candidateSnapshot && !same(current.candidateSnapshot, next.candidateSnapshot)) {
@@ -257,6 +297,8 @@ export class AgentStore implements AgentTranscriptStorage {
                     !run.executionMode || !task ||
                     newSegment.executionMode !== run.executionMode ||
                     newSegment.executionMode !== (task.executionMode ?? 'isolated') ||
+                    !initialStepsMatchTask(newSegment, task) ||
+                    (run.executionStrategy ?? 'standard') !== (task.executionStrategy ?? 'standard') ||
                     run.provenance?.connectionId !== newSegment.connectionId ||
                     run.provenance?.modelId !== newSegment.modelId ||
                     !run.toolSelection || !newSegment.toolSelectionHash || !newSegment.sandboxHash ||

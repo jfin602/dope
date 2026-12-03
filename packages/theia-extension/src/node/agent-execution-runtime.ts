@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AGENT_SCHEMA_VERSION, checkEffect, createBlockedProposedAction, isModelCapacityFailure, parseAgentTask, parseExecutionGrant, parseWorkMCPObservationReceipt, projectPath, sourceBasisId, verifiedNoEffectWorkSegment } from '@dope/agent-core';
 import type { AgentExecutionAdapter, AgentExecutionEvent, AgentExecutionHandle, AgentModelPolicy, AgentRun,
     AgentRunEvent, AgentTask, ExecutionGrant, ExecutionProvenance, AgentExecutionRequest, AgentTranscriptInput,
-    WorkDocumentRead, WorkSession, FolderBasis } from '@dope/agent-core';
+    WorkDocumentRead, WorkSession, WorkStepProgress, FolderBasis } from '@dope/agent-core';
 import { AgentStore } from '@dope/agent-core/lib/node/agent-store';
 import { captureGitBasis, captureGitFinal, captureGitPathStats } from '@dope/agent-core/lib/node/git-evidence';
 import { assertSourceBasis, captureSourceBasis } from '@dope/agent-core/lib/node/source-evidence';
@@ -1040,6 +1040,20 @@ export class AgentExecutionRuntime {
                 grant.acceptedAt < sourceRun!.endedAt!))
                 throw new Error('Work segment requires fresh accepted tool and permission review');
             const selected = await this.select(task.modelPolicy, hostedAuthorized);
+            const executionStrategy = task.executionStrategy ?? 'standard';
+            if (executionStrategy !== 'standard' && (!persistentWork || selected.adapter.id !== 'pi-local-work'))
+                throw new Error('Experimental Execution Strategy requires local Pi Prepare Work');
+            const stepTexts = task.reviewedSteps?.length ? task.reviewedSteps :
+                [`${task.objective}\n\n${task.instructions}`];
+            if (executionStrategy === 'sequential' && (stepTexts.length > 16 ||
+                stepTexts.some(text => Buffer.byteLength(text, 'utf8') >
+                    (task.reviewedSteps?.length ? 2000 : 22000))))
+                throw new Error('Sequential Work exceeds the reviewed step budget');
+            const stepProgress: WorkStepProgress | undefined = executionStrategy === 'sequential' ? {
+                activeIndex: 0, steps: stepTexts.map((text, index) => ({ id: `step-${index + 1}`,
+                    title: (task.reviewedSteps?.length ? text.split('\n')[0] : task.objective).slice(0, 160),
+                    text, sourceHash: createHash('sha256').update(`${task.id}\0${task.instructions}\0${text}`).digest('hex') }))
+            } : undefined;
             if (persistentWork && (selected.adapter.id !== 'pi-local-work' || sequence || resume))
                 throw new Error('Persistent Work requires an embedded local Pi session');
             if (executionMode === 'direct' && selected.adapter.id !== 'pi-local-work')
@@ -1117,6 +1131,7 @@ export class AgentExecutionRuntime {
             const pending: AgentRun = { version: AGENT_SCHEMA_VERSION, id: runId, taskId: task.id,
                 status: 'pending', grantId: grant.id, grantRevision: grant.revision,
                 executionMode,
+                ...(selected.adapter.id === 'pi-local-work' ? { executionStrategy } : {}),
                 ...(active.directJournal ? { directJournal: { id: active.directJournal.id,
                     path: `.dope/agent/direct-journals/${active.directJournal.id}.json` }, directApplied: [] } : {}),
                 ...(grant.toolSelection ? { toolSelection: grant.toolSelection } : {}),
@@ -1136,6 +1151,8 @@ export class AgentExecutionRuntime {
                     grantRevision: grant.revision, basisHead: sourceId,
                     sourceKind: basis.folder ? 'folder' as const : 'git' as const,
                     startedAt: now, executionMode,
+                    executionStrategy,
+                    ...(stepProgress ? { stepProgress } : {}),
                     connectionId: selected.provenance.connectionId, modelId: selected.provenance.modelId,
                     toolSelectionHash: digest(grant.toolSelection ?? null),
                     sandboxHash: digest({ adapter: selected.adapter.id, sandbox: 'local-tool-sandbox', executionMode }),
@@ -1203,6 +1220,7 @@ export class AgentExecutionRuntime {
                 `under this run's grant, required validation, and human review.` : '';
             const request: AgentExecutionRequest = { projectRoot: root, executionRoot: active.workspace.root,
                 executionMode,
+                executionStrategy,
                 grant, taskId: task.id, runId: active.run!.id,
                 ...(active.lockPolicy ? { lockPolicy: active.lockPolicy } : {}),
                 validationTargets: task.completion.validation.map(target => ({ ...target })),
@@ -1227,8 +1245,13 @@ export class AgentExecutionRuntime {
                     `${task.objective}\n\n${task.instructions}\n\n${checkedRecovery.text}`,
                 ...(persistentWork ? { workSession: {
                     onTurnSettled: terminal => this.workTurnSettled(active, terminal),
-                    onMessageAccepted: (id: string) => this.workMessageAccepted(active, id)
+                    onMessageAccepted: (id: string) => this.workMessageAccepted(active, id),
+                    onStepCard: (index: number, hash: string, sources: string[]) =>
+                        this.workStepCard(active, index, hash, sources),
+                    onStepReported: (index: number, stepId: string) =>
+                        this.workStepReported(active, index, stepId)
                 } } : {}),
+                ...(stepProgress ? { stepProgress } : {}),
                 ...(task.controls.reasoningEffort ? { reasoningEffort: task.controls.reasoningEffort } : {}),
                 onEvent: observation => this.observed(active, observation) };
             const handle = await selected.adapter.start(request);
@@ -1272,6 +1295,44 @@ export class AgentExecutionRuntime {
         }
     }
 
+    private async workStepCard(active: Active, index: number, cardHash: string, cardSources: string[]): Promise<void> {
+        await this.serial(active, async () => {
+            const current = active.workSessionId ? await this.store.readWorkSession(active.root, active.workSessionId) : undefined;
+            const segment = current?.segments.at(-1);
+            const progress = segment?.stepProgress;
+            if (!current || !segment || segment.runId !== active.run?.id || !progress ||
+                progress.activeIndex !== index || progress.steps[index]?.cardHash &&
+                progress.steps[index].cardHash !== cardHash || !/^[a-f0-9]{64}$/u.test(cardHash))
+                throw new Error('Work step card identity changed');
+            await active.workspace?.assertActiveBasis(active.root, active.workspace.root);
+            const steps = progress.steps.map((step, position) => position === index ?
+                { ...step, cardHash, cardSources } : step);
+            await this.store.updateWorkSession(active.root, current, { ...current, revision: current.revision + 1,
+                segments: current.segments.map(item => item.runId === segment.runId ?
+                    { ...item, stepProgress: { activeIndex: index, steps } } : item) });
+        });
+    }
+
+    private async workStepReported(active: Active, index: number, stepId: string): Promise<void> {
+        await this.serial(active, async () => {
+            const current = active.workSessionId ? await this.store.readWorkSession(active.root, active.workSessionId) : undefined;
+            const segment = current?.segments.at(-1);
+            const progress = segment?.stepProgress;
+            const step = progress?.steps[index];
+            if (!current || !segment || segment.runId !== active.run?.id || !step ||
+                progress!.activeIndex !== index || step.id !== stepId || !step.cardHash ||
+                step.sourceHash !== createHash('sha256').update(`${active.task?.id}\0${active.task?.instructions}\0${step.text}`).digest('hex'))
+                throw new Error('Work step settlement identity changed');
+            await active.workspace?.assertActiveBasis(active.root, active.workspace.root);
+            const steps = progress!.steps.map((item, position) => position === index ?
+                { ...item, reportedAt: new Date().toISOString() } : item);
+            await this.store.updateWorkSession(active.root, current, { ...current, revision: current.revision + 1,
+                segments: current.segments.map(item => item.runId === segment.runId ?
+                    { ...item, stepProgress: { activeIndex: index + 1, steps } } : item) });
+            await this.event(active, 'message', `Step ${index + 1}/${steps.length} reported done: ${step.title}`);
+        });
+    }
+
     private async workTurnSettled(active: Active, terminal: boolean): Promise<void> {
         if (!active.workSessionId || active.stopping || active.denied) return;
         await this.serial(active, async () => {
@@ -1286,7 +1347,10 @@ export class AgentExecutionRuntime {
             const candidateSnapshot = await this.store.saveWorkCandidateSnapshot(active.root,
                 active.run.id, active.workspace.root, delta, fingerprint, sequence);
             const pending = current.messages.some(message => message.status === 'queued' || message.status === 'delivering');
-            const status = current.status === 'finishing' || terminal && !pending ? 'finishing' : 'awaiting-input';
+            const progress = current.segments?.at(-1)?.stepProgress;
+            const moreSteps = progress && progress.activeIndex < progress.steps.length;
+            const status = current.status === 'finishing' || terminal && !pending && !moreSteps ? 'finishing' :
+                moreSteps && !pending && terminal ? 'running' : 'awaiting-input';
             await this.store.updateWorkSession(active.root, current,
                 { ...current, status, candidateSnapshot, revision: current.revision + 1 });
             if (status === 'finishing' && current.status !== 'finishing') active.handle?.finishWorkSession?.();
@@ -1393,6 +1457,9 @@ export class AgentExecutionRuntime {
             const current = await this.store.readWorkSession(root, sessionId);
             if (current?.status === 'finishing') return current;
             if (!current || !['running', 'awaiting-input'].includes(current.status) ||
+                current.segments?.at(-1)?.stepProgress &&
+                    current.segments.at(-1)!.stepProgress!.activeIndex <
+                    current.segments.at(-1)!.stepProgress!.steps.length ||
                 current.messages.some(message => message.status === 'queued' || message.status === 'delivering'))
                 throw new Error('Work session has pending messages or cannot finish');
             const finishing = await this.store.updateWorkSession(root, current,

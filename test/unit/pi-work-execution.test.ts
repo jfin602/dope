@@ -103,6 +103,99 @@ test('Pi Work rule card identity changes with a verified AGENTS source', () => {
     assert.match(changed.text, /node --test focused\.test\.js/);
 });
 
+test('Off has no Work card and sequential Work replaces only the active card after settlement', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'dope-pi-steps-'));
+    let workspace: ExecutionWorkspace | undefined;
+    let handle: Awaited<ReturnType<PiWorkExecutionAdapter['start']>> | undefined;
+    try {
+        await execute('git', ['init', '-q', project]);
+        await writeFile(join(project, 'file.txt'), 'basis\n');
+        await writeFile(join(project, 'AGENTS.md'), 'Review source before edits.\n');
+        await execute('git', ['add', 'file.txt', 'AGENTS.md'], { cwd: project });
+        await execute('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'basis'], { cwd: project });
+        workspace = await ExecutionWorkspace.create(project);
+        const grant = selectedGrant(project, 'step-grant', 'step-task', 'step-model', ['read']);
+        const requests: { prompt: string; card: any }[] = [];
+        const reports: string[] = [];
+        const settlements: boolean[] = [];
+        const events: any[] = [];
+        let blockOnce = true;
+        const host: any = { async start() {}, async runWork(prompt: string, tool: any,
+            stream: (event: unknown) => void, _recovery: unknown, messageId: string | undefined, card: any) {
+            requests.push({ prompt, card });
+            if (messageId) stream({ sequence: 1, kind: 'message_accepted', messageId });
+            if (blockOnce && card?.stepIndex === 0 && requests.length === 2) {
+                const failed = await brokerCall(tool, { id: 1, name: 'read',
+                    arguments: { path: '.git/private-secret' } });
+                assert.notEqual(failed.status, 'completed');
+            }
+            return { modelId: 'step-model', text: blockOnce && card?.stepIndex === 0 && requests.length === 1 ?
+                'STEP_BLOCKED' : 'Reported done.', terminal: true };
+        }, dispose() {} };
+        const adapter = new PiWorkExecutionAdapter({ async bind() {
+            return { endpoint: 'http://127.0.0.1:9/v1', registryRevision: 1 };
+        }, async assertWorkSelection() {} } as any,
+        { create: () => host, release() {} } as any, () => workspace!, () => []);
+        handle = await adapter.start({ projectRoot: project, executionRoot: workspace.root,
+            grant, taskId: 'step-task', connectionId: 'local', registrationId: 'local',
+            modelId: 'step-model', executionStrategy: 'off', prompt: 'Original accepted task.',
+            onEvent: event => events.push(event) });
+        await handle.result;
+        assert.equal(requests.length, 1);
+        assert.equal(requests[0].card, undefined);
+        requests.length = 0;
+        const instructions = 'Original requirements retained in Dope.';
+        const texts = ['Implement first change.', 'Implement second change.'];
+        const steps = texts.map((text, index) => ({ id: `step-${index + 1}`, title: text, text,
+            sourceHash: createHash('sha256').update(`step-task\0${instructions}\0${text}`).digest('hex') }));
+        handle = await adapter.start({ projectRoot: project, executionRoot: workspace.root,
+            grant, taskId: 'step-task', connectionId: 'local', registrationId: 'local',
+            modelId: 'step-model', executionStrategy: 'sequential',
+            prompt: `First.\nFuture hidden.`, acceptedTask: { objective: 'Original task', instructions },
+            stepProgress: { activeIndex: 0, steps }, onEvent: event => events.push(event), workSession: {
+                async onStepCard(index, hash, sources) { assert.equal(hash.length, 64);
+                    assert.ok(sources.some(source => source.startsWith(`step:step-${index + 1}:`))); },
+                async onStepReported(index, id) { reports.push(`${index}:${id}`); },
+                async onTurnSettled(terminal) {
+                    settlements.push(terminal);
+                    if (!terminal) handle!.submitWorkMessage!(`continue-step-${requests.length}`, 'Blocker resolved.');
+                    if (reports.length === 2) handle!.finishWorkSession!();
+                },
+                async onMessageAccepted() {}
+            } });
+        await handle.result;
+        assert.deepEqual(reports, ['0:step-1', '1:step-2']);
+        assert.deepEqual(settlements, [false, false, true, true]);
+        assert.equal(requests.length, 4);
+        assert.equal(requests[0].card.stepIndex, 0);
+        assert.equal(requests[1].card.stepIndex, 0);
+        assert.equal(requests[1].card.sha256, requests[0].card.sha256);
+        assert.equal(requests[2].card.stepIndex, 0);
+        assert.equal(requests[3].card.stepIndex, 1);
+        assert.doesNotMatch(requests[0].prompt, /Future hidden|second change/);
+        assert.doesNotMatch(requests[0].card.text, /second change/);
+        assert.doesNotMatch(requests[3].card.text, /first change/);
+        assert.equal(events.filter(event => event.kind === 'provider-event' &&
+            /AGENTS AGENTS\.md: Dope brokered read/.test(event.summary)).length, 2,
+        'one checked AGENTS load per Work run, never once per model request');
+        await workspace.dispose();
+        workspace = await ExecutionWorkspace.create(project);
+        requests.length = 0; reports.length = 0; blockOnce = false;
+        handle = await adapter.start({ projectRoot: project, executionRoot: workspace.root,
+            grant, taskId: 'step-task', connectionId: 'local', registrationId: 'local',
+            modelId: 'step-model', executionStrategy: 'sequential', prompt: 'First reviewed step.',
+            acceptedTask: { objective: 'Original task', instructions },
+            stepProgress: { activeIndex: 0, steps }, onEvent() {}, workSession: {
+                async onStepCard() {}, async onStepReported(index, id) { reports.push(`${index}:${id}`);
+                    if (index === 0) await writeFile(join(workspace!.root, 'AGENTS.md'), 'Changed rules.\n'); },
+                async onTurnSettled() {}, async onMessageAccepted() {}
+            } });
+        await assert.rejects(handle.result, /SOURCE_DRIFT: Work instructions changed/);
+        assert.deepEqual(reports, ['0:step-1']);
+    } finally { handle?.terminate?.(); await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
+});
+
 test('native Bash adapter binds selected Pi calls to one bounded broker receipt', async () => {
     const project = await mkdtemp(join(tmpdir(), 'dope-pi-bash-adapter-'));
     let workspace: ExecutionWorkspace | undefined;

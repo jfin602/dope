@@ -1,5 +1,6 @@
 import { AGENT_SCHEMA_VERSION, createDefaultExecutionGrant, createMCPObservationExecutionGrant, parseAgentTask } from '@dope/agent-core';
-import type { AgentModelPolicy, AgentRun, AgentRunEvent, AgentTask, AgentTaskSequence } from '@dope/agent-core';
+import type { AgentModelPolicy, AgentRun, AgentRunEvent, AgentTask, AgentTaskSequence,
+    WorkExecutionStrategy } from '@dope/agent-core';
 import type { WorkMCPObservationScope } from '@dope/agent-core/lib/authority';
 import { findEligibleModels, futureFeatureRoleRequest, resolveAIRole } from '@dope/ai';
 import type { AIInventoryState } from '@dope/contracts/lib/ai-registry-service';
@@ -35,6 +36,8 @@ export class AgentRunController {
     forkedFromRunId?: string;
     validationCommand = '';
     executionMode: 'isolated' | 'direct' = 'direct';
+    executionStrategy: WorkExecutionStrategy = 'standard';
+    reviewedSteps = '';
     reasoningLevel: PiReasoningLevel = 'off';
     worktreeReview?: WorktreeReview;
     commitMessage = 'Checkpoint before Work';
@@ -53,6 +56,7 @@ export class AgentRunController {
         this.task = undefined; this.events = []; this.sequence = 0; this.accepted = false; this.hostedProjectDataAuthorized = false;
         this.mcpOffer = undefined; this.mcpAccepted = false; this.pendingMCP = [];
         this.objective = ''; this.instructions = ''; this.validationCommand = ''; this.executionMode = 'direct';
+        this.executionStrategy = 'standard'; this.reviewedSteps = '';
         this.reasoningLevel = 'off';
         this.worktreeReview = undefined;
         this.forkedFromRunId = undefined;
@@ -156,6 +160,7 @@ export class AgentRunController {
     prepareNewWork(): void {
         this.objective = ''; this.instructions = ''; this.validationCommand = '';
         this.executionMode = 'direct'; this.reasoningLevel = 'off'; this.policy = { kind: 'follow-coding-agent' };
+        this.executionStrategy = 'standard'; this.reviewedSteps = '';
         this.forkedFromRunId = undefined; this.worktreeReview = undefined;
         this.commitMessage = 'Checkpoint before Work'; this.message = '';
         this.accepted = false; this.hostedProjectDataAuthorized = false; this.mcpAccepted = false;
@@ -168,6 +173,10 @@ export class AgentRunController {
     setExecutionMode(mode: 'isolated' | 'direct'): void {
         this.executionMode = mode; this.worktreeReview = undefined; this.changed();
     }
+    setExecutionStrategy(strategy: WorkExecutionStrategy): void {
+        this.executionStrategy = strategy; this.worktreeReview = undefined; this.changed();
+    }
+    setReviewedSteps(value: string): void { this.reviewedSteps = value; this.worktreeReview = undefined; this.changed(); }
     setReasoningLevel(level: PiReasoningLevel): void {
         if (!piReasoningLevels.includes(level)) return;
         this.reasoningLevel = level; this.worktreeReview = undefined; this.changed();
@@ -203,13 +212,15 @@ export class AgentRunController {
             !this.tools.resolve(this.project ?? '', 'direct', hasApprovedWorkCommand(this.validationCommand),
                 this.mcpAccepted, !!this.validationCommand.trim()).unavailable.length) &&
         (this.resolved?.locality !== 'local' || this.resolved.reasoningLevels.includes(this.reasoningLevel)) &&
+        (this.resolved?.locality === 'local' || this.executionStrategy === 'standard') &&
+        (this.executionStrategy !== 'sequential' || this.reviewedSteps.trim().split('\n').filter(Boolean).length <= 16) &&
         this.objective.trim() && this.instructions.trim() && !this.busy && !this.runs.some(run =>
             ['pending', 'running', 'blocked', 'cancelling'].includes(run.status))); }
     async start(continueDirty = false): Promise<AgentRun | undefined> {
         if (!this.canStart || !this.handle || !this.project) return;
         const toolChoice = this.tools && JSON.stringify(this.tools.choice(this.project, 'direct'));
         const approvedDraft = JSON.stringify([this.objective, this.instructions, this.validationCommand,
-            this.policy, this.executionMode, this.reasoningLevel]);
+            this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy, this.reviewedSteps]);
         this.busy = true; this.message = ''; this.changed();
         try {
             const review = await this.runtime.previewWorktree(this.handle);
@@ -232,7 +243,7 @@ export class AgentRunController {
             if (this.tools && toolChoice !== JSON.stringify(this.tools.choice(this.project, 'direct')))
                 throw new Error('Work tool selection changed. Review the tools and start again.');
             if (approvedDraft !== JSON.stringify([this.objective, this.instructions, this.validationCommand,
-                this.policy, this.executionMode, this.reasoningLevel]))
+                this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy, this.reviewedSteps]))
                 throw new Error('Work task changed. Review the task and start again.');
             let mcpScope: WorkMCPObservationScope | undefined;
             if (this.mcpAccepted && this.tools?.resolve(this.project, 'direct',
@@ -254,12 +265,18 @@ export class AgentRunController {
                 modelPolicy: this.policy, controls: fresh.locality === 'local' ?
                     { reasoningEffort: this.reasoningLevel } : {}, authority: { profile: 'phase-8b-project' },
                 executionMode: this.executionMode,
+                ...(fresh.locality === 'local' ? { executionStrategy: this.executionStrategy,
+                    ...(this.executionStrategy === 'sequential' && this.reviewedSteps.trim() ?
+                        { reviewedSteps: this.reviewedSteps.split('\n').map(step => step.trim()).filter(Boolean) } : {}) } : {}),
                 completion: { validation: this.validationCommand.trim() ?
                     [{ kind: 'test', label: 'Required validation', command: this.validationCommand.trim() }] : [],
                     requireValidationPass: !!this.validationCommand.trim() }, origin: { kind: 'direct' },
                 ...(this.forkedFromRunId ? { forkedFromRunId: this.forkedFromRunId } : {}),
                 reviewPolicy: { kind: 'required' as const } });
             this.task = await this.runtime.createTask(this.handle, task);
+            if (approvedDraft !== JSON.stringify([this.objective, this.instructions, this.validationCommand,
+                this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy, this.reviewedSteps]))
+                throw new Error('Work task or strategy changed. Review the setup and start again.');
             if (this.tools && toolChoice !== JSON.stringify(this.tools.choice(this.project, 'direct')))
                 throw new Error('Work tool selection changed. Review the tools and start again.');
             const grantId = crypto.randomUUID();

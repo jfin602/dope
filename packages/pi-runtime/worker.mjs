@@ -49,6 +49,9 @@ let compactionPending;
 let turnGeneratedText = false;
 let workRecoveryAnchor;
 let workRuleCard;
+let workRuleCardIndex;
+let workRuleCardHash;
+let workRuleCardSources;
 const pendingTools = new Map();
 const acceptedToolIds = new Set();
 let lastToolReceipt;
@@ -831,6 +834,9 @@ async function dispose() {
   turnGeneratedText = false;
   workRecoveryAnchor = undefined;
   workRuleCard = undefined;
+  workRuleCardIndex = undefined;
+  workRuleCardHash = undefined;
+  workRuleCardSources = undefined;
   lastToolReceipt = undefined;
   turnFailure = undefined;
   turnToolStarts = 0;
@@ -1297,18 +1303,41 @@ export async function dispatch(message) {
       if (workTurnCount && message.recoveryContext !== undefined &&
           message.recoveryContext !== workRecoveryAnchor)
         throw new Error('Pi Work recovery context changed across turns');
-      if (!workTurnCount && message.ruleCard !== undefined) {
+      if (message.ruleCard !== undefined) {
         if (!message.ruleCard || typeof message.ruleCard !== 'object' ||
-            typeof message.ruleCard.text !== 'string' || !message.ruleCard.text.startsWith('DOPE WORK RULE REMINDER') ||
-            Buffer.byteLength(message.ruleCard.text, 'utf8') > 4096 ||
+            typeof message.ruleCard.text !== 'string' ||
+            !/^(DOPE WORK RULE REMINDER|DOPE WORK STEP)/.test(message.ruleCard.text) ||
+            Buffer.byteLength(message.ruleCard.text, 'utf8') >
+              (message.ruleCard.text.startsWith('DOPE WORK STEP') ? 32_000 : 4096) ||
             !/^[a-f0-9]{64}$/.test(message.ruleCard.sha256) ||
             hash(message.ruleCard.text) !== message.ruleCard.sha256 ||
             !Array.isArray(message.ruleCard.sources) ||
             message.ruleCard.sources.some(source => typeof source !== 'string' || source.length > 600))
           throw new Error('Invalid frozen Pi Work rule card');
+        const stepCard = message.ruleCard.text.startsWith('DOPE WORK STEP');
+        if (stepCard && (!Number.isSafeInteger(message.ruleCard.stepIndex) ||
+            message.ruleCard.stepIndex < 0 || message.ruleCard.stepIndex > 15 ||
+            !/^step-[1-9][0-9]*$/.test(message.ruleCard.stepId) ||
+            message.ruleCard.stepId !== `step-${message.ruleCard.stepIndex + 1}`) ||
+            !stepCard && (message.ruleCard.stepIndex !== undefined || message.ruleCard.stepId !== undefined))
+          throw new Error('Invalid Pi Work step card identity');
+        if (workTurnCount && (workRuleCardIndex === undefined || !stepCard ||
+            message.ruleCard.stepIndex < workRuleCardIndex ||
+            message.ruleCard.stepIndex > workRuleCardIndex + 1 ||
+            message.ruleCard.stepIndex === workRuleCardIndex &&
+                (message.ruleCard.sha256 !== workRuleCardHash ||
+                  JSON.stringify(message.ruleCard.sources) !== JSON.stringify(workRuleCardSources)) ||
+            message.ruleCard.stepIndex === workRuleCardIndex + 1 &&
+                message.ruleCard.sources[0] !== workRuleCardSources[0]))
+          throw new Error('Pi Work rule card changed across turns');
+        if (!workTurnCount && stepCard && message.ruleCard.stepIndex !== 0)
+          throw new Error('Pi Work step card must start at the first step');
         workRuleCard = message.ruleCard.text;
-      } else if (workTurnCount && message.ruleCard !== undefined)
-        throw new Error('Pi Work rule card changed across turns');
+        workRuleCardIndex = stepCard ? message.ruleCard.stepIndex : undefined;
+        workRuleCardHash = message.ruleCard.sha256;
+        workRuleCardSources = message.ruleCard.sources;
+      } else if (workTurnCount && workRuleCardIndex !== undefined)
+        throw new Error('Pi Work step card missing');
       if (!workTurnCount) workRecoveryAnchor = message.recoveryContext;
       workTurnCount++;
       workRequestId = message.id;

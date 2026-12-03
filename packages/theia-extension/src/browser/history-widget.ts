@@ -203,7 +203,9 @@ export class HistoryWidget extends BaseWidget {
                             `validation ${entry.status.validation}` :
                             `${entry.status.executionMode === 'isolated' ? 'Isolated Work' : 'Run'}: ${entry.status.state} · ` +
                             `validation ${entry.status.validation} · promotion ${entry.status.promotion}`;
-                meta.textContent = `${historyTimeLabel(entry)} · ${sourceNames[entry.source]} · ${status} · ${entry.availability}`;
+                meta.textContent = `${historyTimeLabel(entry)} · ${sourceNames[entry.source]} · ${status}` +
+                    `${entry.status.kind === 'agent-run' && entry.status.executionStrategy ?
+                        ` · strategy ${entry.status.executionStrategy}` : ''} · ${entry.availability}`;
                 const pick = document.createElement('input'); pick.type = 'checkbox';
                 pick.setAttribute('aria-label', `Select ${entry.source} ${entry.sourceId} for evidence preview`);
                 pick.onchange = () => {

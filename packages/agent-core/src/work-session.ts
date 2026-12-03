@@ -1,6 +1,6 @@
-import { bounded, freeze, id, integer, record, select, timestamp } from './contracts';
+import { array, bounded, freeze, id, integer, record, select, timestamp } from './contracts';
 import { EFFECT_KINDS, WORK_PERMISSION_MAXIMUM, type EffectKind, type ExecutionGrant } from './authority';
-import type { AgentRun, ExecutionMode } from './contracts';
+import type { AgentRun, ExecutionMode, WorkExecutionStrategy } from './contracts';
 
 export type WorkSessionStatus = 'running' | 'awaiting-input' | 'finishing' |
     'completed' | 'stopped' | 'recovery-required';
@@ -37,10 +37,17 @@ export interface WorkSessionSegment {
     sourceKind?: 'git' | 'folder';
     /** Required for new segments. Absence on saved segments is preserved as legacy evidence. */
     executionMode?: ExecutionMode;
+    executionStrategy?: WorkExecutionStrategy;
+    stepProgress?: WorkStepProgress;
     /** Present for new segments; older saved segments retain their original run/task evidence. */
     connectionId?: string; modelId?: string; toolSelectionHash?: string; sandboxHash?: string;
     permissions?: ExecutionGrant['permissions'];
     prompt?: string;
+}
+export interface WorkStepProgress {
+    activeIndex: number;
+    steps: { id: string; title: string; text: string; sourceHash: string;
+        cardHash?: string; cardSources?: string[]; reportedAt?: string }[];
 }
 export interface WorkCandidateSnapshot {
     id: string; runId: string; sequence: number; at: string; fingerprint: string; deltaHash: string;
@@ -87,7 +94,7 @@ export function parseWorkSession(value: unknown): WorkSession {
         throw new Error('Invalid Work session');
     const segments = x.segments.map(raw => {
         const s = record(raw, ['runId', 'taskId', 'grantId', 'grantRevision', 'basisHead', 'startedAt',
-            'connectionId', 'modelId', 'toolSelectionHash', 'sandboxHash', 'permissions', 'prompt', 'executionMode', 'sourceKind']);
+            'connectionId', 'modelId', 'toolSelectionHash', 'sandboxHash', 'permissions', 'prompt', 'executionMode', 'executionStrategy', 'stepProgress', 'sourceKind']);
         if (typeof s.basisHead !== 'string' || (s.sourceKind === 'folder' ?
             !/^[a-f0-9]{64}$/u.test(s.basisHead) : !/^[a-f0-9]{40}$/u.test(s.basisHead)))
             throw new Error('Invalid Work segment basis');
@@ -95,10 +102,33 @@ export function parseWorkSession(value: unknown): WorkSession {
         if (permissions && EFFECT_KINDS.some(kind => typeof permissions[kind] !== 'boolean' ||
             permissions[kind] && !WORK_PERMISSION_MAXIMUM[kind]))
             throw new Error('Invalid Work segment permissions');
+        let stepProgress: WorkStepProgress | undefined;
+        if (s.stepProgress !== undefined) {
+            const progress = record(s.stepProgress, ['activeIndex', 'steps']);
+            const steps = array(progress.steps, 16, rawStep => {
+                const step = record(rawStep, ['id', 'title', 'text', 'sourceHash', 'cardHash', 'cardSources', 'reportedAt']);
+                return { id: id(step.id), title: bounded(step.title, 160), text: bounded(step.text, 22000),
+                    sourceHash: hash(step.sourceHash),
+                    ...(step.cardHash === undefined ? {} : { cardHash: hash(step.cardHash) }),
+                    ...(step.cardSources === undefined ? {} : { cardSources: array(step.cardSources, 32,
+                        value => bounded(value, 600)) }),
+                    ...(step.reportedAt === undefined ? {} : { reportedAt: timestamp(step.reportedAt) }) };
+            });
+            const activeIndex = integer(progress.activeIndex, steps.length);
+            if (!steps.length || s.executionStrategy !== 'sequential' ||
+                steps.some((step, index) => Boolean(step.reportedAt) !== (index < activeIndex)) ||
+                steps.some(step => Boolean(step.cardHash) !== Boolean(step.cardSources)) ||
+                new Set(steps.map(step => step.id)).size !== steps.length)
+                throw new Error('Invalid Work step progress');
+            stepProgress = { activeIndex, steps };
+        }
         return { runId: id(s.runId), taskId: id(s.taskId), grantId: id(s.grantId),
             grantRevision: integer(s.grantRevision), basisHead: s.basisHead, startedAt: timestamp(s.startedAt),
             ...(s.sourceKind === undefined ? {} : { sourceKind: select(s.sourceKind, ['git', 'folder'] as const) }),
             ...(s.executionMode === undefined ? {} : { executionMode: select(s.executionMode, ['direct', 'isolated'] as const) }),
+            ...(s.executionStrategy === undefined ? {} : { executionStrategy: select(s.executionStrategy,
+                ['off', 'standard', 'sequential'] as const) }),
+            ...(stepProgress ? { stepProgress } : {}),
             ...(s.connectionId === undefined ? {} : { connectionId: id(s.connectionId) }),
             ...(s.modelId === undefined ? {} : { modelId: bounded(s.modelId, 200, 'model') }),
             ...(s.toolSelectionHash === undefined ? {} : { toolSelectionHash: hash(s.toolSelectionHash) }),

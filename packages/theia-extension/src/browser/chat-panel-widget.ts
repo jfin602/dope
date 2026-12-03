@@ -1718,6 +1718,30 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         mode.value = controller.executionMode;
         const modeLabel = document.createElement('label'); modeLabel.className = 'dope-work-validation-label';
         modeLabel.append('Execution mode', mode);
+        const strategy = document.createElement('select');
+        strategy.setAttribute('aria-label', 'Experimental Execution Strategy');
+        strategy.append(new Option('Off — No Work Card', 'off'),
+            new Option('A — Standard Work Card (default)', 'standard'),
+            new Option('B — Sequential Steps', 'sequential'));
+        const isolatedSteps = new Option('C — Isolated Steps (unavailable until M2)', 'isolated-steps');
+        isolatedSteps.disabled = true; strategy.append(isolatedSteps);
+        strategy.value = controller.executionStrategy;
+        strategy.disabled = controller.resolved?.locality === 'hosted';
+        const strategyLabel = document.createElement('label'); strategyLabel.className = 'dope-work-validation-label';
+        strategyLabel.append('Experimental Execution Strategy', strategy);
+        const steps = document.createElement('textarea'); steps.rows = 3; steps.maxLength = 20000;
+        steps.setAttribute('aria-label', 'Reviewed Work steps, one step per line');
+        steps.placeholder = 'Optional: one reviewed step per line. Empty uses the full task as one step.';
+        steps.value = controller.reviewedSteps;
+        const stepsLabel = document.createElement('label'); stepsLabel.className = 'dope-work-validation-label';
+        stepsLabel.append('Reviewed steps (optional)', steps);
+        stepsLabel.hidden = controller.executionStrategy !== 'sequential';
+        steps.oninput = () => { controller.setReviewedSteps(steps.value); syncStart(); };
+        strategy.onchange = () => {
+            if (!['off', 'standard', 'sequential'].includes(strategy.value)) { strategy.value = controller.executionStrategy; return; }
+            controller.setExecutionStrategy(strategy.value as typeof controller.executionStrategy);
+            stepsLabel.hidden = controller.executionStrategy !== 'sequential'; syncStart();
+        };
         const reasoning = document.createElement('select'); reasoning.setAttribute('aria-label', 'Pi reasoning level');
         for (const level of ['off', 'low', 'medium', 'high'] as const) {
             const option = new Option(level[0].toUpperCase() + level.slice(1), level);
@@ -1831,7 +1855,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             dirtyPanel.append(title, detail, paths, ...(dirty.sourceKind === 'folder' ? [] : [commit]), actions);
         }
         form.onsubmit = event => { event.preventDefault(); void submit(); };
-        settings.append(...(unavailable ? [readiness] : []), modeLabel, reasoningLabel, modeDetail,
+        settings.append(...(unavailable ? [readiness] : []), modeLabel, strategyLabel, stepsLabel,
+            reasoningLabel, modeDetail,
             directUnavailable, toolSection, validationLabel,
             ...(controller.mcpOffer ? [mcpLabel] : []),
             ...(controller.resolved?.locality === 'hosted' ? [hostedMode, hostedLabel] : []),
@@ -2701,6 +2726,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                         `${currentSegment?.modelId ?? session.modelId} · ` +
                         `Tools: ${run.toolSelection?.tools.map(tool => tool.id).join(', ') ?? 'selection unavailable'} · ` +
                         `Mode: ${sealedMode.mode ?? 'unavailable/unknown'} · ${sealedMode.description} · ` +
+                        `Strategy: ${currentSegment?.executionStrategy ?? run.executionStrategy ?? 'standard'} · ` +
                         `Sandbox binding: ${(currentSegment?.sandboxHash ?? session.sandboxHash).slice(0, 12)} · ` +
                         `Grant: ${currentSegment?.grantId ?? session.grantId} revision ` +
                         `${currentSegment?.grantRevision ?? session.grantRevision}`;
@@ -2956,6 +2982,21 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                         'Recorded turns from other segments remain visible; missing turns cannot be reconstructed.' :
                         'Saved transcript is incomplete. Missing turns cannot be reconstructed.';
                     scroll.append(gap);
+                }
+                const progress = session?.segments.find(segment => segment.runId === run.id)?.stepProgress;
+                if (progress) {
+                    const section = document.createElement('section'); section.className = 'dope-work-detail';
+                    section.setAttribute('aria-label', 'Work step progress');
+                    const heading = document.createElement('strong');
+                    heading.textContent = `Sequential steps · ${Math.min(progress.activeIndex + 1, progress.steps.length)}/${progress.steps.length}`;
+                    const list = document.createElement('ol');
+                    for (const [index, step] of progress.steps.entries()) {
+                        const item = document.createElement('li');
+                        item.textContent = `${step.title} · ${step.reportedAt ? 'model reported done' :
+                            index === progress.activeIndex ? 'active' : 'pending'}`;
+                        list.append(item);
+                    }
+                    section.append(heading, list); scroll.append(section);
                 }
                 const conversation = renderWorkConversation(this.markdown, controller.transcript,
                     session?.segments.some(segment => segment.runId === run.id) ? session : undefined,

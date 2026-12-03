@@ -304,6 +304,56 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         assert.equal(afterSession.segments.at(-1)?.runId, afterDenial.id);
         assert.equal((await backend.readRun(restartedHandle, deniedPending.id))?.status, 'failed');
         await backend.stop(restartedHandle, afterDenial.id);
+        await runtime.waitForRun(root, afterDenial.id);
+
+        const stepTask = { ...task('task-steps', 'Sequential fixture', new Date().toISOString(),
+            'Keep the original accepted requirements.'), executionStrategy: 'sequential',
+            reviewedSteps: ['Inspect the fixture.', 'Report the result.'] };
+        await backend.createTask(restartedHandle, stepTask as any);
+        const stepped = await backend.startWorkSession(restartedHandle, uri, 'task-steps',
+            grant('grant-steps', 'task-steps', []), false);
+        for (let n = 0; n < 300 && (await backend.readWorkSession(restartedHandle, stepped.id))?.status !== 'completed'; n++)
+            await tick();
+        const steppedSession = (await backend.readWorkSession(restartedHandle, stepped.id))!;
+        const steppedRun = await runtime.waitForRun(root, stepped.id);
+        assert.equal(steppedRun.executionStrategy, 'sequential');
+        assert.equal(steppedRun.status, 'blocked', JSON.stringify({ outcome: steppedRun.outcome,
+            events: await backend.readEvents(restartedHandle, stepped.id, 0, 100) }));
+        assert.equal(steppedRun.validationResults.filter(result => result.owner === 'dope').length, 1);
+        assert.equal(steppedRun.validationResults[0].status, 'passed');
+        assert.equal(steppedSession.segments[0].stepProgress?.activeIndex, 2);
+        assert.equal(steppedSession.segments[0].stepProgress?.steps.filter(step => step.reportedAt).length, 2);
+        await assert.rejects(restartedStore.updateWorkSession(root, steppedSession, { ...steppedSession,
+            revision: steppedSession.revision + 1, segments: [{ ...steppedSession.segments[0],
+                executionStrategy: 'off' }] }), /Invalid Work (step progress|segment transition)/);
+        await assert.rejects(restartedStore.updateWorkSession(root, steppedSession, { ...steppedSession,
+            revision: steppedSession.revision + 1, segments: [{ ...steppedSession.segments[0],
+                stepProgress: { ...steppedSession.segments[0].stepProgress!,
+                    steps: steppedSession.segments[0].stepProgress!.steps.map((step, index) => index ?
+                        { ...step, text: 'Mutated after Start.' } : step) } }] }), /Invalid Work segment transition/);
+        const [firstStepPayload, secondStepPayload] = seen.slice(-2).map(payload => JSON.stringify(payload));
+        assert.match(firstStepPayload, /Inspect the fixture/);
+        assert.doesNotMatch(firstStepPayload, /Report the result/);
+        assert.match(secondStepPayload, /Report the result/);
+        assert.doesNotMatch(secondStepPayload, /DOPE WORK STEP[^]*Inspect the fixture/);
+        await backend.decideCandidate(restartedHandle, stepped.id, 0,
+            steppedRun.candidateReview!.candidateFingerprint, 'reject');
+
+        const failingTask = { ...task('task-step-fail', 'Failed final check', new Date().toISOString(),
+            'Keep the accepted task.'), executionStrategy: 'sequential',
+            completion: { validation: [{ kind: 'test', label: 'missing target', command: 'test -f MISSING.md' }],
+                requireValidationPass: true } };
+        await backend.createTask(restartedHandle, failingTask as any);
+        const failing = await backend.startWorkSession(restartedHandle, uri, 'task-step-fail',
+            grant('grant-step-fail', 'task-step-fail', []), false);
+        const failedRun = await runtime.waitForRun(root, failing.id);
+        const failedSession = await backend.readWorkSession(restartedHandle, failing.id);
+        assert.equal(failedRun.status, 'failed');
+        assert.deepEqual(failedRun.validationResults.filter(result => result.owner === 'dope')
+            .map(result => result.status), ['failed']);
+        assert.notEqual(failedSession?.status, 'completed');
+        assert.equal(failedSession?.segments[0].stepProgress?.activeIndex, 1,
+            'model-reported progress remains distinct from failed Dope validation');
     } finally {
         await runtime.dispose();
         backend.dispose();

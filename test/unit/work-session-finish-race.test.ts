@@ -1,6 +1,58 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AgentExecutionRuntime } from '../../packages/theia-extension/lib/node/agent-execution-runtime.js';
+import { createHash } from 'node:crypto';
+import { parseAgentTask } from '../../packages/agent-core/lib/contracts.js';
+
+test('sequential settlement advances once and enters Finish only after the final reported step', async () => {
+    const instructions = 'Accepted requirements.';
+    const texts = ['First reviewed step.', 'Second reviewed step.'];
+    const steps = texts.map((text, index) => ({ id: `step-${index + 1}`, title: text, text,
+        sourceHash: createHash('sha256').update(`task\0${instructions}\0${text}`).digest('hex') }));
+    let session: any = { id: 'session', status: 'running', revision: 0, messages: [],
+        segments: [{ runId: 'run', executionStrategy: 'sequential',
+            stepProgress: { activeIndex: 0, steps } }] };
+    const events: any[] = [];
+    const store: any = { async readWorkSession() { return session; },
+        async updateWorkSession(_root: string, _prior: any, next: any) { session = next; return next; },
+        async saveWorkCandidateSnapshot() { return { id: 'snapshot', runId: 'run', sequence: 1 }; },
+        async appendEvent(_root: string, event: any) { events.push(event); } };
+    const runtime: any = new AgentExecutionRuntime(store, {} as any, {} as any, new Map());
+    let finishes = 0;
+    const active: any = { root: '/fixture', workSessionId: 'session', run: { id: 'run' },
+        task: { id: 'task', instructions }, sequence: 0, tail: Promise.resolve(),
+        stopping: false, denied: false, workspace: { root: '/candidate',
+            async assertActiveBasis() {}, async delta() { return { effects: [] }; },
+            async fingerprint() { return 'f'.repeat(64); } },
+        handle: { finishWorkSession() { finishes++; } } };
+    runtime.active.set('/fixture', active);
+    await runtime.workStepCard(active, 0, 'a'.repeat(64), ['task:' + 'b'.repeat(64)]);
+    await runtime.workStepReported(active, 0, 'step-1');
+    await assert.rejects(runtime.workStepReported(active, 0, 'step-1'), /identity changed/);
+    await runtime.workTurnSettled(active, true);
+    assert.equal(session.status, 'running');
+    assert.equal(session.segments[0].stepProgress.activeIndex, 1);
+    assert.equal(finishes, 0);
+    await assert.rejects(runtime.finishWorkSession('/fixture', 'session'), /pending messages or cannot finish/);
+    await runtime.workStepCard(active, 1, 'c'.repeat(64), ['task:' + 'b'.repeat(64)]);
+    await runtime.workStepReported(active, 1, 'step-2');
+    await runtime.workTurnSettled(active, true);
+    assert.equal(session.status, 'finishing');
+    assert.equal(finishes, 1);
+    assert.equal(events.filter(event => /reported done/.test(event.summary)).length, 2);
+});
+
+test('unsupported isolated-step strategy is refused at the task contract', () => {
+    const task: any = { version: 1, id: 'task', createdAt: new Date().toISOString(),
+        objective: 'Task', instructions: 'Instructions', projectRoot: '.',
+        modelPolicy: { kind: 'follow-coding-agent' }, controls: {},
+        authority: { profile: 'phase-8b-project' }, origin: { kind: 'direct' },
+        reviewPolicy: { kind: 'required' }, completion: { validation: [], requireValidationPass: false } };
+    assert.equal(parseAgentTask({ ...task, executionStrategy: 'standard' }).executionStrategy, 'standard');
+    assert.throws(() => parseAgentTask({ ...task, executionStrategy: 'isolated-steps' }));
+    assert.throws(() => parseAgentTask({ ...task, executionStrategy: 'sequential',
+        reviewedSteps: [''] }));
+});
 
 for (const order of ['before', 'during'] as const) for (const mode of ['direct', 'isolated'] as const)
 test(`Terminal ${order} settlement retains ${mode} snapshot and signals once`, async () => {

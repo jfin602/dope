@@ -57,6 +57,7 @@ function dopeValidation(results: readonly ValidationResult[]): Extract<HistoryEn
 export function historyAgentRunStatus(run: AgentRun): HistoryEntry['status'] {
     return { kind: 'agent-run', state: run.status, validation: dopeValidation(run.validationResults),
         ...(run.executionMode ? { executionMode: run.executionMode } : {}),
+        ...(run.executionStrategy ? { executionStrategy: run.executionStrategy } : {}),
         ...(run.executionMode === 'direct' ? { appliedFiles: run.directApplied?.filter(item => item.result === 'applied').length ??
                 run.appliedFiles?.length ?? 0,
             revertedFiles: run.directReverts?.filter(item => item.result === 'reverted').length ?? 0,

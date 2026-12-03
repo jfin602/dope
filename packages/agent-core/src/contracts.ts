@@ -25,6 +25,7 @@ export interface ExecutionControls { reasoningEffort?: ReasoningEffort }
 export interface ValidationTarget { kind: 'test' | 'build' | 'typecheck'; label: string; command?: string }
 export interface CompletionPolicy { validation: ValidationTarget[]; requireValidationPass: boolean }
 export type ExecutionMode = 'isolated' | 'direct';
+export type WorkExecutionStrategy = 'off' | 'standard' | 'sequential';
 export interface AgentTask {
     version: typeof AGENT_SCHEMA_VERSION; id: string; createdAt: string;
     objective: string; instructions: string; projectRoot: '.';
@@ -32,6 +33,10 @@ export interface AgentTask {
     authority: { profile: 'phase-8b-project' }; completion: CompletionPolicy;
     /** Frozen with the task. Missing historical fields are isolated. */
     executionMode?: ExecutionMode;
+    /** Local Pi only. Missing historical fields use the standard Work card. */
+    executionStrategy?: WorkExecutionStrategy;
+    /** Exact developer-reviewed step text; absent means one step containing the accepted task. */
+    reviewedSteps?: string[];
     origin: AgentOrigin; planningMapId?: string; reviewPolicy?: { kind: 'required' };
     /** A new, separately reviewed direct task; no grant or candidate is inherited. */
     forkedFromRunId?: string;
@@ -90,6 +95,7 @@ export interface AgentRun {
     grantId: string; grantRevision: number; requestedPolicy: AgentModelPolicy;
     /** Frozen with the run. Missing historical fields are isolated. */
     executionMode?: ExecutionMode;
+    executionStrategy?: WorkExecutionStrategy;
     toolSelection?: WorkToolSelection;
     projectRoot: '.'; projectId?: string; createdAt: string; startedAt?: string; endedAt?: string;
     executionWorkspace?: { id: string; basisHead: string };
@@ -219,7 +225,7 @@ export function parseAgentModelPolicy(value: unknown): AgentModelPolicy {
 export function parseAgentTask(value: unknown): AgentTask {
     const x = record(value, ['version', 'id', 'createdAt', 'objective', 'instructions', 'projectRoot',
         'projectId', 'modelPolicy', 'controls', 'authority', 'completion', 'origin', 'planningMapId',
-        'phaseStack', 'reviewPolicy', 'forkedFromRunId', 'executionMode']);
+        'phaseStack', 'reviewPolicy', 'forkedFromRunId', 'executionMode', 'executionStrategy', 'reviewedSteps']);
     const controls = record(x.controls, ['reasoningEffort']);
     const authority = record(x.authority, ['profile']);
     const completion = record(x.completion, ['validation', 'requireValidationPass']);
@@ -244,6 +250,8 @@ export function parseAgentTask(value: unknown): AgentTask {
         x.planningMapId !== parsedOrigin.planningMapId))
         throw new Error('WorkItem origin identity mismatch');
     if (kind === 'phase-stack' !== (x.phaseStack !== undefined)) throw new Error('Phase-stack snapshot required only for phase-stack tasks');
+    if (x.reviewedSteps !== undefined && x.executionStrategy !== 'sequential')
+        throw new Error('Reviewed Work steps require sequential strategy');
     const phaseStack = x.phaseStack === undefined ? undefined : record(x.phaseStack,
         ['stackFingerprint', 'recommendedModel', 'versionPolicy']);
     const versionPolicy = phaseStack ? record(phaseStack.versionPolicy, ['kind', 'version']) : undefined;
@@ -265,6 +273,10 @@ export function parseAgentTask(value: unknown): AgentTask {
             { reasoningEffort: select(controls.reasoningEffort, ['off', 'low', 'medium', 'high', 'xhigh'] as const) }) },
         authority: { profile: 'phase-8b-project' },
         ...(x.executionMode === undefined ? {} : { executionMode: select(x.executionMode, ['isolated', 'direct'] as const) }),
+        ...(x.executionStrategy === undefined ? {} : { executionStrategy: select(x.executionStrategy,
+            ['off', 'standard', 'sequential'] as const) }),
+        ...(x.reviewedSteps === undefined ? {} : { reviewedSteps: array(x.reviewedSteps, 16,
+            value => bounded(value, 2000, 'reviewed Work step')) }),
         completion: { validation, requireValidationPass: bool(completion.requireValidationPass) },
         origin: parsedOrigin, ...(x.planningMapId === undefined ? {} : { planningMapId: id(x.planningMapId) }),
         ...(reviewPolicy ? { reviewPolicy: { kind: 'required' as const } } : {}),
@@ -446,7 +458,7 @@ export function parseAgentRun(value: unknown): AgentRun {
     const x = record(value, ['version', 'id', 'taskId', 'status', 'grantId', 'grantRevision', 'requestedPolicy',
         'projectRoot', 'projectId', 'toolSelection', 'createdAt', 'startedAt', 'endedAt', 'provenance', 'basis', 'acceptedDirty',
         'changedFiles', 'validationResults', 'changeSummary', 'finalGit', 'commandEvidence', 'recovery', 'outcome',
-        'validationBasis', 'candidateDelta', 'candidateFingerprint', 'resumedFrom', 'candidateReview', 'reviewDecision', 'authorityDecision', 'appliedFiles', 'executionWorkspace', 'capacityRetries', 'taskContract', 'documentReads', 'mcpObservations', 'contextCompactions', 'executionMode', 'directJournal', 'directApplied', 'directReverts']);
+        'validationBasis', 'candidateDelta', 'candidateFingerprint', 'resumedFrom', 'candidateReview', 'reviewDecision', 'authorityDecision', 'appliedFiles', 'executionWorkspace', 'capacityRetries', 'taskContract', 'documentReads', 'mcpObservations', 'contextCompactions', 'executionMode', 'executionStrategy', 'directJournal', 'directApplied', 'directReverts']);
     if (projectPath(x.projectRoot, true) !== '.') throw new Error('Invalid project root');
     const status = parseAgentRunStatus(x.status);
     const basis = x.basis === undefined ? undefined : record(x.basis, ['head', 'clean', 'metadataChanged', 'folder']);
@@ -574,6 +586,8 @@ export function parseAgentRun(value: unknown): AgentRun {
     return freeze({ version: version(x.version), id: id(x.id), taskId: id(x.taskId), status,
         grantId: id(x.grantId), grantRevision: integer(x.grantRevision),
         ...(x.executionMode === undefined ? {} : { executionMode: select(x.executionMode, ['isolated', 'direct'] as const) }),
+        ...(x.executionStrategy === undefined ? {} : { executionStrategy: select(x.executionStrategy,
+            ['off', 'standard', 'sequential'] as const) }),
         requestedPolicy: parseAgentModelPolicy(x.requestedPolicy), projectRoot: '.',
         ...(x.projectId === undefined ? {} : { projectId: id(x.projectId) }),
         ...(toolSelection === undefined ? {} : { toolSelection }),
