@@ -4,13 +4,14 @@ import { AgentExecutionRuntime } from '../../packages/theia-extension/lib/node/a
 import { createHash } from 'node:crypto';
 import { parseAgentTask } from '../../packages/agent-core/lib/contracts.js';
 
-test('sequential settlement advances once and enters Finish only after the final reported step', async () => {
+for (const strategy of ['sequential', 'isolated-steps'] as const)
+test(`${strategy} settlement advances once and enters Finish only after the final reported step`, async () => {
     const instructions = 'Accepted requirements.';
     const texts = ['First reviewed step.', 'Second reviewed step.'];
     const steps = texts.map((text, index) => ({ id: `step-${index + 1}`, title: text, text,
         sourceHash: createHash('sha256').update(`task\0${instructions}\0${text}`).digest('hex') }));
     let session: any = { id: 'session', status: 'running', revision: 0, messages: [],
-        segments: [{ runId: 'run', executionStrategy: 'sequential',
+        segments: [{ runId: 'run', executionStrategy: strategy,
             stepProgress: { activeIndex: 0, steps } }] };
     const events: any[] = [];
     const store: any = { async readWorkSession() { return session; },
@@ -42,14 +43,15 @@ test('sequential settlement advances once and enters Finish only after the final
     assert.equal(events.filter(event => /reported done/.test(event.summary)).length, 2);
 });
 
-test('unsupported isolated-step strategy is refused at the task contract', () => {
+test('isolated-step strategy is accepted with the same reviewed-step contract', () => {
     const task: any = { version: 1, id: 'task', createdAt: new Date().toISOString(),
         objective: 'Task', instructions: 'Instructions', projectRoot: '.',
         modelPolicy: { kind: 'follow-coding-agent' }, controls: {},
         authority: { profile: 'phase-8b-project' }, origin: { kind: 'direct' },
         reviewPolicy: { kind: 'required' }, completion: { validation: [], requireValidationPass: false } };
     assert.equal(parseAgentTask({ ...task, executionStrategy: 'standard' }).executionStrategy, 'standard');
-    assert.throws(() => parseAgentTask({ ...task, executionStrategy: 'isolated-steps' }));
+    assert.equal(parseAgentTask({ ...task, executionStrategy: 'isolated-steps' }).executionStrategy,
+        'isolated-steps');
     assert.throws(() => parseAgentTask({ ...task, executionStrategy: 'sequential',
         reviewedSteps: [''] }));
 });

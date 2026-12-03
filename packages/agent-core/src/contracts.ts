@@ -25,7 +25,7 @@ export interface ExecutionControls { reasoningEffort?: ReasoningEffort }
 export interface ValidationTarget { kind: 'test' | 'build' | 'typecheck'; label: string; command?: string }
 export interface CompletionPolicy { validation: ValidationTarget[]; requireValidationPass: boolean }
 export type ExecutionMode = 'isolated' | 'direct';
-export type WorkExecutionStrategy = 'off' | 'standard' | 'sequential';
+export type WorkExecutionStrategy = 'off' | 'standard' | 'sequential' | 'isolated-steps';
 export interface AgentTask {
     version: typeof AGENT_SCHEMA_VERSION; id: string; createdAt: string;
     objective: string; instructions: string; projectRoot: '.';
@@ -250,7 +250,7 @@ export function parseAgentTask(value: unknown): AgentTask {
         x.planningMapId !== parsedOrigin.planningMapId))
         throw new Error('WorkItem origin identity mismatch');
     if (kind === 'phase-stack' !== (x.phaseStack !== undefined)) throw new Error('Phase-stack snapshot required only for phase-stack tasks');
-    if (x.reviewedSteps !== undefined && x.executionStrategy !== 'sequential')
+    if (x.reviewedSteps !== undefined && !['sequential', 'isolated-steps'].includes(String(x.executionStrategy)))
         throw new Error('Reviewed Work steps require sequential strategy');
     const phaseStack = x.phaseStack === undefined ? undefined : record(x.phaseStack,
         ['stackFingerprint', 'recommendedModel', 'versionPolicy']);
@@ -274,7 +274,7 @@ export function parseAgentTask(value: unknown): AgentTask {
         authority: { profile: 'phase-8b-project' },
         ...(x.executionMode === undefined ? {} : { executionMode: select(x.executionMode, ['isolated', 'direct'] as const) }),
         ...(x.executionStrategy === undefined ? {} : { executionStrategy: select(x.executionStrategy,
-            ['off', 'standard', 'sequential'] as const) }),
+            ['off', 'standard', 'sequential', 'isolated-steps'] as const) }),
         ...(x.reviewedSteps === undefined ? {} : { reviewedSteps: array(x.reviewedSteps, 16,
             value => bounded(value, 2000, 'reviewed Work step')) }),
         completion: { validation, requireValidationPass: bool(completion.requireValidationPass) },
@@ -587,7 +587,7 @@ export function parseAgentRun(value: unknown): AgentRun {
         grantId: id(x.grantId), grantRevision: integer(x.grantRevision),
         ...(x.executionMode === undefined ? {} : { executionMode: select(x.executionMode, ['isolated', 'direct'] as const) }),
         ...(x.executionStrategy === undefined ? {} : { executionStrategy: select(x.executionStrategy,
-            ['off', 'standard', 'sequential'] as const) }),
+            ['off', 'standard', 'sequential', 'isolated-steps'] as const) }),
         requestedPolicy: parseAgentModelPolicy(x.requestedPolicy), projectRoot: '.',
         ...(x.projectId === undefined ? {} : { projectId: id(x.projectId) }),
         ...(toolSelection === undefined ? {} : { toolSelection }),

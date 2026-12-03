@@ -74,8 +74,7 @@ test('Prepare Work shows the Direct default and both mode consequences immediate
     assert.match(source, /The agent edits your open project as it works\. Changes appear in the editor immediately\. You can review changes and safely revert agent-owned edits\./);
     assert.match(source, /The agent edits a separate copy\. Your project stays unchanged until you review and accept the candidate\./);
     assert.match(source, /modeLabel, strategyLabel, stepsLabel/);
-    assert.match(source, /C — Isolated Steps \(unavailable until M2\)/);
-    assert.match(source, /isolatedSteps\.disabled = true/);
+    assert.match(source, /new Option\('C — Isolated Steps', 'isolated-steps'\)/);
     assert.match(source, /Pi reasoning: /);
 });
 

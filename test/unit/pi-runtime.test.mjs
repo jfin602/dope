@@ -2103,6 +2103,90 @@ test('Pi Work retains one embedded session across sequential model turns', async
   }
 });
 
+test('Pi Work reset uses a new SDK context while preserving tools and same-step repair history', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'dope-pi-context-reset-'));
+  const originalFetch = globalThis.fetch;
+  const originalWrite = process.stdout.write;
+  const requests = [];
+  let phase = 'B';
+  let calls = 0;
+  const card = (index, text) => ({ text: `DOPE WORK STEP (fixture)\nTask: ${text}`,
+    sha256: createHash('sha256').update(`DOPE WORK STEP (fixture)\nTask: ${text}`).digest('hex'),
+    sources: ['task:' + 'a'.repeat(64), `step:step-${index + 1}:` + 'b'.repeat(64)],
+    stepIndex: index, stepId: `step-${index + 1}` });
+  const first = card(0, 'Create artifact; REQUIRED_CARRIED_FACT is file.txt.');
+  const second = card(1, 'Use file.txt; FUTURE_STEP_MARKER.');
+  try {
+    process.stdout.write = function (chunk, ...args) {
+      try {
+        const frame = JSON.parse(String(chunk));
+        if (frame.tool) {
+          queueMicrotask(() => { void dispatch({ type: 'tool-result', requestId: frame.id,
+            toolId: frame.tool.id, result: { status: 'completed', output: 'PRIOR_TOOL_MARKER' } }); });
+          return true;
+        }
+      } catch { /* ordinary output */ }
+      return originalWrite.call(this, chunk, ...args);
+    };
+    globalThis.fetch = async (_url, options) => {
+      const body = JSON.parse(options.body);
+      requests.push({ phase, body });
+      const ordinal = calls++;
+      const choices = ordinal === 0 ? [
+        { index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'read-first',
+          type: 'function', function: { name: 'read', arguments: '{"path":"file.txt"}' } }] }, finish_reason: null },
+        { index: 0, delta: {}, finish_reason: 'tool_calls' }] : [
+        { index: 0, delta: { role: 'assistant', content: ordinal === 1 && phase === 'C' ?
+          'STEP_BLOCKED' : 'PRIOR_ANSWER_MARKER' }, finish_reason: null },
+        { index: 0, delta: {}, finish_reason: 'stop' }];
+      return new Response(choices.map((choice, index) => `data: ${JSON.stringify({
+        id: `context-${index}`, object: 'chat.completion.chunk', created: 1,
+        model: 'offline-fixture', choices: [choice] })}\n\n`).join('') + 'data: [DONE]\n\n',
+      { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    };
+    const openedB = await dispatch({ type: 'open', mode: 'work', cwd, model, workToolNames: ['read'] });
+    await dispatch({ type: 'work', id: 100, prompt: 'PRIOR_CHAT_MARKER', ruleCard: first });
+    await dispatch({ type: 'work', id: 101, prompt: 'Continue.', ruleCard: second });
+    const bNext = JSON.stringify(requests.at(-1).body.messages);
+    assert.match(bNext, /PRIOR_CHAT_MARKER/);
+    assert.match(bNext, /PRIOR_TOOL_MARKER/);
+    assert.equal(requests.at(-1).body.model, model.id);
+    assert.deepEqual(requests.at(-1).body.tools, requests[0].body.tools);
+    await dispatch({ type: 'close' });
+    phase = 'C'; calls = 0; requests.length = 0;
+    const openedC = await dispatch({ type: 'open', mode: 'work', cwd, model, workToolNames: ['read'] });
+    assert.notEqual(openedC.contextId, openedB.contextId);
+    await dispatch({ type: 'work', id: 102, prompt: 'PRIOR_CHAT_MARKER', ruleCard: first });
+    await dispatch({ type: 'work', id: 103, prompt: 'Repair after STEP_BLOCKED.', ruleCard: first });
+    assert.match(JSON.stringify(requests.at(-1).body.messages), /PRIOR_CHAT_MARKER|PRIOR_TOOL_MARKER/);
+    await assert.rejects(dispatch({ type: 'reset-work-context', expectedContextId: 'stale', nextStepIndex: 1 }),
+      /unavailable or stale/);
+    const reset = await dispatch({ type: 'reset-work-context',
+      expectedContextId: openedC.contextId, nextStepIndex: 1 });
+    assert.notEqual(reset.contextId, openedC.contextId);
+    await assert.rejects(dispatch({ type: 'reset-work-context',
+      expectedContextId: openedC.contextId, nextStepIndex: 1 }), /unavailable or stale/);
+    await assert.rejects(dispatch({ type: 'work', id: 106, prompt: 'Forged task.',
+      ruleCard: { ...second, sources: ['task:' + 'c'.repeat(64), second.sources[1]] } }),
+    /reset step identity changed/);
+    await dispatch({ type: 'work', id: 104,
+      prompt: 'Verified artifact file.txt; prior step model-reported done.', ruleCard: second });
+    const cNext = JSON.stringify(requests.at(-1).body.messages);
+    assert.match(cNext, /FUTURE_STEP_MARKER|file.txt/);
+    assert.doesNotMatch(cNext, /PRIOR_CHAT_MARKER|PRIOR_TOOL_MARKER|PRIOR_ANSWER_MARKER|STEP_BLOCKED/);
+    assert.equal(requests.at(-1).body.model, model.id);
+    assert.deepEqual(requests.at(-1).body.tools, requests[0].body.tools);
+    await dispatch({ type: 'work', id: 105, prompt: 'Same-step continuation.', ruleCard: second });
+    assert.match(JSON.stringify(requests.at(-1).body.messages), /Verified artifact file.txt/);
+    assert.equal(requests.at(-1).body.messages.at(-1).content[0].text, second.text);
+  } finally {
+    process.stdout.write = originalWrite;
+    globalThis.fetch = originalFetch;
+    await dispatch({ type: 'close' });
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
 test('Pi Work without approved process commands offers only selected file tools', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'dope-pi-work-no-process-'));
   try {

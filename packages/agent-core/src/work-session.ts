@@ -115,7 +115,7 @@ export function parseWorkSession(value: unknown): WorkSession {
                     ...(step.reportedAt === undefined ? {} : { reportedAt: timestamp(step.reportedAt) }) };
             });
             const activeIndex = integer(progress.activeIndex, steps.length);
-            if (!steps.length || s.executionStrategy !== 'sequential' ||
+            if (!steps.length || !['sequential', 'isolated-steps'].includes(String(s.executionStrategy)) ||
                 steps.some((step, index) => Boolean(step.reportedAt) !== (index < activeIndex)) ||
                 steps.some(step => Boolean(step.cardHash) !== Boolean(step.cardSources)) ||
                 new Set(steps.map(step => step.id)).size !== steps.length)
@@ -127,7 +127,7 @@ export function parseWorkSession(value: unknown): WorkSession {
             ...(s.sourceKind === undefined ? {} : { sourceKind: select(s.sourceKind, ['git', 'folder'] as const) }),
             ...(s.executionMode === undefined ? {} : { executionMode: select(s.executionMode, ['direct', 'isolated'] as const) }),
             ...(s.executionStrategy === undefined ? {} : { executionStrategy: select(s.executionStrategy,
-                ['off', 'standard', 'sequential'] as const) }),
+                ['off', 'standard', 'sequential', 'isolated-steps'] as const) }),
             ...(stepProgress ? { stepProgress } : {}),
             ...(s.connectionId === undefined ? {} : { connectionId: id(s.connectionId) }),
             ...(s.modelId === undefined ? {} : { modelId: bounded(s.modelId, 200, 'model') }),

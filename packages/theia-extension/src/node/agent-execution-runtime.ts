@@ -554,6 +554,7 @@ export class AgentExecutionRuntime {
             /^Context compaction failed \((?:threshold|overflow|manual)\)$/u.test(observedSummary) ||
             /^Pi Work rule card SHA-256 [a-f0-9]{64}$/u.test(observedSummary) ||
             /^Pi Work rule card source [^\r\n]{1,600}:[a-f0-9]{64}$/u.test(observedSummary) ||
+            /^Pi context [a-f0-9-]{36} for Work run [a-f0-9-]{36}, step (?:[1-9]|1[0-6])$/u.test(observedSummary) ||
             /^Optional document pointers offered: [1-4]; \d{1,5} bytes; no document body read$/u.test(observedSummary)) ?
             observedSummary : undefined;
         const summary = piSummary ?? (observation.kind === 'agent-message' ? 'Agent message received' :
@@ -1045,11 +1046,11 @@ export class AgentExecutionRuntime {
                 throw new Error('Experimental Execution Strategy requires local Pi Prepare Work');
             const stepTexts = task.reviewedSteps?.length ? task.reviewedSteps :
                 [`${task.objective}\n\n${task.instructions}`];
-            if (executionStrategy === 'sequential' && (stepTexts.length > 16 ||
+            if (['sequential', 'isolated-steps'].includes(executionStrategy) && (stepTexts.length > 16 ||
                 stepTexts.some(text => Buffer.byteLength(text, 'utf8') >
                     (task.reviewedSteps?.length ? 2000 : 22000))))
                 throw new Error('Sequential Work exceeds the reviewed step budget');
-            const stepProgress: WorkStepProgress | undefined = executionStrategy === 'sequential' ? {
+            const stepProgress: WorkStepProgress | undefined = ['sequential', 'isolated-steps'].includes(executionStrategy) ? {
                 activeIndex: 0, steps: stepTexts.map((text, index) => ({ id: `step-${index + 1}`,
                     title: (task.reviewedSteps?.length ? text.split('\n')[0] : task.objective).slice(0, 160),
                     text, sourceHash: createHash('sha256').update(`${task.id}\0${task.instructions}\0${text}`).digest('hex') }))
@@ -1249,7 +1250,8 @@ export class AgentExecutionRuntime {
                     onStepCard: (index: number, hash: string, sources: string[]) =>
                         this.workStepCard(active, index, hash, sources),
                     onStepReported: (index: number, stepId: string) =>
-                        this.workStepReported(active, index, stepId)
+                        this.workStepReported(active, index, stepId),
+                    assertStepBoundary: (nextIndex: number) => this.assertWorkStepBoundary(active, nextIndex)
                 } } : {}),
                 ...(stepProgress ? { stepProgress } : {}),
                 ...(task.controls.reasoningEffort ? { reasoningEffort: task.controls.reasoningEffort } : {}),
@@ -1330,6 +1332,26 @@ export class AgentExecutionRuntime {
                 segments: current.segments.map(item => item.runId === segment.runId ?
                     { ...item, stepProgress: { activeIndex: index + 1, steps } } : item) });
             await this.event(active, 'message', `Step ${index + 1}/${steps.length} reported done: ${step.title}`);
+        });
+    }
+
+    private async assertWorkStepBoundary(active: Active, nextIndex: number): Promise<void> {
+        if (active.stopping || active.denied || this.disposed || !active.workSessionId ||
+            !active.run || !active.workspace || !active.lockPolicy)
+            throw new Error('Work step boundary authority unavailable');
+        await this.serial(active, async () => {
+            const current = await this.store.readWorkSession(active.root, active.workSessionId!);
+            const segment = current?.segments.at(-1);
+            if (!current || !segment || !['running', 'awaiting-input'].includes(current.status) || segment.runId !== active.run?.id ||
+                segment.taskId !== active.task?.id || segment.grantId !== active.grant?.id ||
+                segment.grantRevision !== active.grant?.revision ||
+                segment.executionStrategy !== 'isolated-steps' ||
+                segment.stepProgress?.activeIndex !== nextIndex ||
+                !segment.stepProgress.steps[nextIndex - 1]?.reportedAt ||
+                JSON.stringify(current.lockPolicy) !== JSON.stringify(active.lockPolicy))
+                throw new Error('Work step boundary identity changed');
+            await active.workspace!.assertActiveBasis(active.root, active.workspace!.root);
+            await new ChangeLockAuthority().assertPolicy(active.root, active.lockPolicy!);
         });
     }
 

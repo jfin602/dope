@@ -246,8 +246,9 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
         if (this.disposed || !request.prompt?.trim() ||
             request.connectionId !== request.registrationId) throw new Error('Invalid Pi Work request');
         const strategy = request.executionStrategy ?? 'standard';
-        if (!['off', 'standard', 'sequential'].includes(strategy) ||
-            (strategy === 'sequential') !== Boolean(request.stepProgress && request.workSession))
+        const stepped = strategy === 'sequential' || strategy === 'isolated-steps';
+        if (!['off', 'standard', 'sequential', 'isolated-steps'].includes(strategy) ||
+            stepped !== Boolean(request.stepProgress && request.workSession))
             throw new Error('Unsupported or unsealed Pi Work execution strategy');
         const grant = parseExecutionGrant(request.grant);
         if (!grant.toolSelection) throw new Error('Local Pi Work requires a reviewed tool selection');
@@ -362,11 +363,13 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 request.onEvent({ kind: 'status', summary: 'Pi Work started' });
                 request.onEvent({ kind: 'provider-event',
                     summary: `Pi source ${workspace.sourceLabel} ${workspace.head}; ${request.executionMode === 'direct' ? 'execution snapshot' : 'candidate'} SHA-256 ${initialFingerprint}` });
+                if (strategy === 'isolated-steps') request.onEvent({ kind: 'provider-event',
+                    summary: `Pi context ${host.currentWorkContextId} for Work run ${request.runId}, step 1` });
                 let instructionText = '';
                 const acceptedTask = request.acceptedTask ?
                     `${request.acceptedTask.objective}\n\n${request.acceptedTask.instructions}` : request.prompt;
                 const initialStep = request.stepProgress?.steps[activeStepIndex];
-                if (strategy === 'sequential' && (!initialStep || activeStepIndex !== 0 ||
+                if (stepped && (!initialStep || activeStepIndex !== 0 ||
                     initialStep.sourceHash !== sha256(`${request.taskId}\0${request.acceptedTask?.instructions}\0${initialStep.text}`)))
                     throw new Error('Reviewed Work step source changed');
                 const routedTask = initialStep?.text ?? request.prompt;
@@ -414,7 +417,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 let turnMessage: { id?: string; text: string } = { text: scopedPrompt };
                 let lastCardIndex = -1;
                 let cardSources = agents.verifiedSources();
-                const recoveryContext = strategy === 'sequential' ?
+                const recoveryContext = stepped ?
                     `DOPE CHECKED TASK RECOVERY (owner records, not model memory or a grant)\n` +
                     `Accepted task SHA-256 ${sha256(acceptedTask)}; source ${workspace.sourceLabel} ${workspace.head}; ` +
                     `approved validation remains Dope-owned.` : request.recoveryContext;
@@ -423,7 +426,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 for (;;) {
                 if (++turnCount > 32) throw new Error('Work turn budget exhausted; review saved effects and start a fresh approved segment');
                 let currentCard = turnCount === 1 ? ruleCard : undefined;
-                if (strategy === 'sequential') {
+                if (stepped) {
                     const cardIndex = Math.min(activeStepIndex, request.stepProgress!.steps.length - 1);
                     const step = request.stepProgress!.steps[cardIndex];
                     if (!step || step.sourceHash !== sha256(`${request.taskId}\0${request.acceptedTask?.instructions}\0${step.text}`))
@@ -468,7 +471,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                       const terminal = ['completed', 'failed', 'recoverable', 'denied', 'cancelled'].includes(phase);
                       if (terminalObserved) return;
                       if (terminal) terminalObserved = true;
-                      if (strategy === 'sequential' && ['failed', 'denied', 'cancelled'].includes(phase))
+                      if (stepped && ['failed', 'denied', 'cancelled'].includes(phase))
                           stepEffectFailed = true;
                       if (terminal && (rawOutput !== undefined || modelOutput !== undefined)) {
                           let detail: Record<string, unknown> = {};
@@ -892,9 +895,9 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 if (budgetExhausted) throw new Error('Work tool budget exhausted; review saved effects and start a fresh approved segment');
                 if (request.workSession && answer.terminal !== true)
                     throw new Error('Pi Work turn did not settle with a terminal answer');
-                const stepBlocked = strategy === 'sequential' &&
+                const stepBlocked = stepped &&
                     (!text.trim() || text.trim() === 'STEP_BLOCKED' || answer.textTruncated === true || stepEffectFailed);
-                if (strategy === 'sequential' && !stepBlocked && activeStepIndex < request.stepProgress!.steps.length) {
+                if (stepped && !stepBlocked && activeStepIndex < request.stepProgress!.steps.length) {
                     const step = request.stepProgress!.steps[activeStepIndex];
                     await request.workSession!.onStepReported!(activeStepIndex, step.id);
                     activeStepIndex++;
@@ -903,9 +906,31 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     break;
                 }
                 await request.workSession.onTurnSettled(!stepBlocked);
-                if (strategy === 'sequential' && !stepBlocked && activeStepIndex < request.stepProgress!.steps.length &&
+                if (strategy === 'isolated-steps' && !stepBlocked &&
+                    activeStepIndex < request.stepProgress!.steps.length && !finishRequested && !cancelled) {
+                    await request.workSession.assertStepBoundary!(activeStepIndex);
+                    const liveGrant = parseExecutionGrant(request.grant);
+                    if (liveGrant.id !== grant.id || liveGrant.revision !== grant.revision ||
+                        JSON.stringify(liveGrant.toolSelection) !== JSON.stringify(selection) ||
+                        request.projectRoot !== workspace.projectRoot ||
+                        request.executionRoot !== workspace.root ||
+                        request.taskId !== selection.taskId || request.modelId !== selection.modelId)
+                        throw new Error('Work step reset authority changed');
+                    await this.bridge.assertWorkSelection({ connectionId: request.connectionId,
+                        modelId: request.modelId, registryRevision: boundRegistryRevision,
+                        loadedContextTokens: request.selectedLoadedContextTokens }, endpoint);
+                    if (scope) await this.mcp!.assertScope(request.projectRoot, grant,
+                        request.connectionId, request.modelId);
+                    await workspace.assertActiveBasis(request.projectRoot, request.executionRoot);
+                    const contextId = await host.resetWorkContext(activeStepIndex);
+                    request.onEvent({ kind: 'provider-event', summary:
+                        `Pi context ${contextId} for Work run ${request.runId}, step ${activeStepIndex + 1}` });
+                }
+                if (stepped && !stepBlocked && activeStepIndex < request.stepProgress!.steps.length &&
                     !pendingMessages.length && !finishRequested)
-                    turnMessage = { text: 'Continue with the active Work step.' };
+                    turnMessage = { text: strategy === 'isolated-steps' ?
+                        `Current reviewed Work step ${activeStepIndex + 1}. Verified ${request.executionMode === 'direct' ? 'applied source' : 'candidate'} fingerprint ${fingerprint}; delta SHA-256 ${deltaHash}. Prior step ${request.stepProgress!.steps[activeStepIndex - 1].id} was model-reported done, not validated. Inspect persisted workspace artifacts when a fact is needed.` :
+                        'Continue with the active Work step.' };
                 else {
                     while (!finishRequested && !cancelled && !pendingMessages.length)
                         await new Promise<void>(resolve => { wakeSession = resolve; });

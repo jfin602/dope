@@ -4,7 +4,8 @@ import { AgentExecutionRuntime } from '../../packages/theia-extension/lib/node/a
 
 test('linked continuation uses only recorded turns and labels unavailable legacy evidence', async () => {
     const store: any = {
-        async readTask() { return { objective: 'Accepted objective' }; },
+        async readTask() { return { objective: 'Accepted objective', instructions: 'Accepted instructions' }; },
+        async readRun() { return undefined; },
         async readTranscript(_root: string, runId: string) { return runId === 'legacy' ?
             { state: 'not-recorded', entries: [], hasMore: false, incomplete: false } :
             { state: 'recorded', entries: [{ kind: 'message', at: '2026-11-24T00:00:02Z',

@@ -196,6 +196,62 @@ test('Off has no Work card and sequential Work replaces only the active card aft
     } finally { handle?.terminate?.(); await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
 });
 
+test('C keeps blocked repair in one context and fails closed when the settled reset fails', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'dope-pi-reset-failure-'));
+    let workspace: ExecutionWorkspace | undefined;
+    let handle: Awaited<ReturnType<PiWorkExecutionAdapter['start']>> | undefined;
+    try {
+        await writeFile(join(project, 'README.md'), 'basis\n');
+        await execute('git', ['init', '-q', project]);
+        await execute('git', ['add', 'README.md'], { cwd: project });
+        await execute('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'basis'], { cwd: project });
+        workspace = await ExecutionWorkspace.create(project);
+        const instructions = 'Accepted requirements.';
+        const texts = ['First reviewed step.', 'Second reviewed step.'];
+        const steps = texts.map((text, index) => ({ id: `step-${index + 1}`, title: text, text,
+            sourceHash: createHash('sha256').update(`reset-task\0${instructions}\0${text}`).digest('hex') }));
+        const calls: { prompt: string; step: number }[] = [];
+        const reported: number[] = [];
+        const settled: boolean[] = [];
+        let boundaries = 0;
+        let resets = 0;
+        const host: any = { currentWorkContextId: 'context-0001', async start() {},
+            async runWork(prompt: string, _tool: unknown, stream: (event: unknown) => void,
+                _recovery: unknown, messageId: string | undefined, card: any) {
+                calls.push({ prompt, step: card.stepIndex });
+                if (messageId) stream({ sequence: 1, kind: 'message_accepted', messageId });
+                return { modelId: 'reset-model', text: calls.length === 1 ? 'STEP_BLOCKED' : 'Reported done.',
+                    terminal: true };
+            },
+            async resetWorkContext(index: number) { resets++; assert.equal(index, 1);
+                throw new Error('reset failed'); }, dispose() {} };
+        const adapter = new PiWorkExecutionAdapter({ async bind() {
+            return { endpoint: 'http://127.0.0.1:9/v1', registryRevision: 1 };
+        }, async assertWorkSelection() {} } as any,
+        { create: () => host, release() {} } as any, () => workspace!, () => []);
+        const events: any[] = [];
+        handle = await adapter.start({ projectRoot: project, executionRoot: workspace.root,
+            grant: selectedGrant(project, 'reset-grant', 'reset-task', 'reset-model', []),
+            taskId: 'reset-task', runId: 'reset-run', connectionId: 'local', registrationId: 'local',
+            modelId: 'reset-model', executionStrategy: 'isolated-steps', prompt: 'First reviewed step.',
+            acceptedTask: { objective: 'Accepted task', instructions },
+            stepProgress: { activeIndex: 0, steps }, onEvent: event => events.push(event), workSession: {
+                async onStepCard() {}, async onStepReported(index) { reported.push(index); },
+                async onTurnSettled(terminal) { settled.push(terminal);
+                    if (!terminal) handle!.submitWorkMessage!('repair-1', 'Repair this step.'); },
+                async onMessageAccepted() {}, async assertStepBoundary() { boundaries++; }
+            } });
+        await assert.rejects(handle.result, /reset failed/);
+        assert.deepEqual(calls.map(call => call.step), [0, 0]);
+        assert.deepEqual(reported, [0]);
+        assert.deepEqual(settled, [false, true]);
+        assert.equal(boundaries, 1);
+        assert.equal(resets, 1);
+        assert.ok(events.some(event => event.kind === 'agent-message' && event.text === 'STEP_BLOCKED'));
+    } finally { handle?.terminate?.(); await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
+});
+
 test('native Bash adapter binds selected Pi calls to one bounded broker receipt', async () => {
     const project = await mkdtemp(join(tmpdir(), 'dope-pi-bash-adapter-'));
     let workspace: ExecutionWorkspace | undefined;

@@ -1722,9 +1722,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         strategy.setAttribute('aria-label', 'Experimental Execution Strategy');
         strategy.append(new Option('Off — No Work Card', 'off'),
             new Option('A — Standard Work Card (default)', 'standard'),
-            new Option('B — Sequential Steps', 'sequential'));
-        const isolatedSteps = new Option('C — Isolated Steps (unavailable until M2)', 'isolated-steps');
-        isolatedSteps.disabled = true; strategy.append(isolatedSteps);
+            new Option('B — Sequential Steps', 'sequential'),
+            new Option('C — Isolated Steps', 'isolated-steps'));
         strategy.value = controller.executionStrategy;
         strategy.disabled = controller.resolved?.locality === 'hosted';
         const strategyLabel = document.createElement('label'); strategyLabel.className = 'dope-work-validation-label';
@@ -1735,12 +1734,12 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         steps.value = controller.reviewedSteps;
         const stepsLabel = document.createElement('label'); stepsLabel.className = 'dope-work-validation-label';
         stepsLabel.append('Reviewed steps (optional)', steps);
-        stepsLabel.hidden = controller.executionStrategy !== 'sequential';
+        stepsLabel.hidden = !['sequential', 'isolated-steps'].includes(controller.executionStrategy);
         steps.oninput = () => { controller.setReviewedSteps(steps.value); syncStart(); };
         strategy.onchange = () => {
-            if (!['off', 'standard', 'sequential'].includes(strategy.value)) { strategy.value = controller.executionStrategy; return; }
+            if (!['off', 'standard', 'sequential', 'isolated-steps'].includes(strategy.value)) { strategy.value = controller.executionStrategy; return; }
             controller.setExecutionStrategy(strategy.value as typeof controller.executionStrategy);
-            stepsLabel.hidden = controller.executionStrategy !== 'sequential'; syncStart();
+            stepsLabel.hidden = !['sequential', 'isolated-steps'].includes(controller.executionStrategy); syncStart();
         };
         const reasoning = document.createElement('select'); reasoning.setAttribute('aria-label', 'Pi reasoning level');
         for (const level of ['off', 'low', 'medium', 'high'] as const) {

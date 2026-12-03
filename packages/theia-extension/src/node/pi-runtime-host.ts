@@ -132,6 +132,7 @@ export function resolvePiWorkerPath(runtimeDir = __dirname, resourcesPath = proc
 }
 
 export class PiRuntimeHost {
+    private workContextId?: string;
     private child?: ChildProcessWithoutNullStreams;
     private nextId = 0;
     private stdout = '';
@@ -208,10 +209,31 @@ export class PiRuntimeHost {
             workToolNames.some(name => !Object.hasOwn(piWorkSchemaHashes, name))))
             return Promise.reject(new Error('Invalid selected Pi Work tools'));
         this.workSessionTools = new Set(workToolNames ?? []);
-        return this.request({ type: 'open', mode: 'work', model, cwd,
+        return this.request<{ version: string; tools: string[]; resources: string;
+            workCatalogRevision: number; contextId: string }>({ type: 'open', mode: 'work', model, cwd,
             ...(credential ? { credential } : {}), thinkingLevel,
             ...(workToolNames ? { workToolNames } : {}),
-            ...(mcpTools.length ? { mcpTools } : {}) });
+            ...(mcpTools.length ? { mcpTools } : {}) }).then(result => {
+                if (!/^[A-Za-z0-9-]{8,80}$/u.test(result.contextId))
+                    throw new PiWorkerFailure('worker_protocol');
+                this.workContextId = result.contextId;
+                return result;
+            });
+    }
+
+    get currentWorkContextId(): string | undefined { return this.workContextId; }
+
+    async resetWorkContext(nextStepIndex: number): Promise<string> {
+        const previous = this.workContextId;
+        if (!previous || this.activeTools.size || this.workToolDeliveries.size)
+            throw new Error('Pi Work context has unsettled effects');
+        const result = await this.request<{ contextId: string; previousContextId: string;
+            nextStepIndex: number }>({ type: 'reset-work-context', expectedContextId: previous, nextStepIndex });
+        if (!result || result.previousContextId !== previous || result.nextStepIndex !== nextStepIndex ||
+            !/^[A-Za-z0-9-]{8,80}$/u.test(result.contextId) || result.contextId === previous)
+            throw new PiWorkerFailure('worker_protocol');
+        this.workContextId = result.contextId;
+        return result.contextId;
     }
 
     openChatToolsSession(model: { baseUrl: string; [key: string]: unknown }, cwd: string, credential?: string,

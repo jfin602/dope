@@ -15,6 +15,9 @@ import {
 const version = JSON.parse(readFileSync(new URL('./node_modules/@earendil-works/pi-coding-agent/package.json', import.meta.url), 'utf8')).version;
 if (version !== '1.4.0') throw new Error('Bundled Pi version mismatch');
 let session;
+let workSessionOptions;
+let workExpectedStepIndex;
+let workExpectedTaskSource;
 let isolatedDir;
 let workMode = false;
 let selectedWorkToolNames;
@@ -821,6 +824,9 @@ async function dispose() {
   pendingTools.clear();
   session?.dispose();
   session = undefined;
+  workSessionOptions = undefined;
+  workExpectedStepIndex = undefined;
+  workExpectedTaskSource = undefined;
   sessionConsumed = false;
   pausedChatTurn = undefined;
   resumeInProgress = false;
@@ -926,7 +932,7 @@ export async function dispatch(message) {
           proposalToolsMode ? PROPOSAL_TOOLS :
           assessmentToolsMode ? ASSESSMENT_TOOLS : planToolsMode ? PLAN_TOOLS : CHAT_TOOLS)
           .concat(mcpChatTools.map(tool => tool.name));
-        const result = await createAgentSession({
+        const options = {
           cwd: message.cwd, agentDir: isolatedDir, model: message.model, modelRuntime,
           thinkingLevel,
           sessionManager: SessionManager.inMemory(message.cwd),
@@ -938,14 +944,17 @@ export async function dispatch(message) {
             chatToolsMode ? chatToolNames : [],
           noTools: 'all', customTools: workMode ? workTools() : chatToolsMode ? chatTools() : [],
           scopedModels: [{ model: message.model }]
-        });
+        };
+        const result = await createAgentSession(options);
         session = result.session;
+        if (workMode) workSessionOptions = options;
         sessionConsumed = false;
         const tools = session.getActiveToolNames();
         if (JSON.stringify(tools.slice().sort()) !== JSON.stringify((workMode ? selectedWorkToolNames.concat(mcpChatTools.map(tool => tool.name)) :
           chatToolsMode ? chatToolNames : []).sort()))
           throw new Error('Pi opened with unexpected tools');
-        return { version, tools, resources: 'isolated', ...(workMode ? { workCatalogRevision: WORK_CATALOG_REVISION } : {}) };
+        return { version, tools, resources: 'isolated', ...(workMode ? {
+          workCatalogRevision: WORK_CATALOG_REVISION, contextId: session.sessionId } : {}) };
       } catch (error) {
         await dispose();
         throw error;
@@ -954,6 +963,31 @@ export async function dispatch(message) {
     case 'close':
       await dispose();
       return { closed: true };
+    case 'reset-work-context': {
+      if (!workMode || !session || !workSessionOptions || !session.isIdle || pendingTools.size ||
+          message.expectedContextId !== session.sessionId ||
+          !Number.isSafeInteger(message.nextStepIndex) || message.nextStepIndex < 1 ||
+          message.nextStepIndex > 15 || message.nextStepIndex !== workRuleCardIndex + 1 ||
+          workExpectedStepIndex !== undefined)
+        throw new Error('Pi Work context reset unavailable or stale');
+      const next = await createAgentSession({ ...workSessionOptions,
+        sessionManager: SessionManager.inMemory(workSessionOptions.cwd) });
+      const offered = next.session.getActiveToolNames();
+      if (JSON.stringify(offered) !== JSON.stringify(session.getActiveToolNames())) {
+        next.session.dispose();
+        throw new Error('Pi Work context tools changed');
+      }
+      const previous = session;
+      session = next.session;
+      workExpectedStepIndex = message.nextStepIndex;
+      workExpectedTaskSource = workRuleCardSources?.[0];
+      workRuleCard = undefined; workRuleCardIndex = undefined;
+      workRuleCardHash = undefined; workRuleCardSources = undefined;
+      compactionRecord = undefined; compactionRejected = false; compactionPending = undefined;
+      previous.dispose();
+      return { contextId: session.sessionId, previousContextId: message.expectedContextId,
+        nextStepIndex: message.nextStepIndex };
+    }
     case 'stop': {
       if (!pausedChatTurn || !session || pausedChatTurn.session !== session ||
           message.id !== pausedChatTurn.id || message.segmentIndex !== pausedChatTurn.segmentIndex)
@@ -1321,7 +1355,11 @@ export async function dispatch(message) {
             message.ruleCard.stepId !== `step-${message.ruleCard.stepIndex + 1}`) ||
             !stepCard && (message.ruleCard.stepIndex !== undefined || message.ruleCard.stepId !== undefined))
           throw new Error('Invalid Pi Work step card identity');
-        if (workTurnCount && (workRuleCardIndex === undefined || !stepCard ||
+        if (workExpectedStepIndex !== undefined && (!stepCard ||
+            message.ruleCard.stepIndex !== workExpectedStepIndex ||
+            message.ruleCard.sources[0] !== workExpectedTaskSource))
+          throw new Error('Pi Work reset step identity changed');
+        if (workTurnCount && workExpectedStepIndex === undefined && (workRuleCardIndex === undefined || !stepCard ||
             message.ruleCard.stepIndex < workRuleCardIndex ||
             message.ruleCard.stepIndex > workRuleCardIndex + 1 ||
             message.ruleCard.stepIndex === workRuleCardIndex &&
@@ -1332,6 +1370,8 @@ export async function dispatch(message) {
           throw new Error('Pi Work rule card changed across turns');
         if (!workTurnCount && stepCard && message.ruleCard.stepIndex !== 0)
           throw new Error('Pi Work step card must start at the first step');
+        workExpectedStepIndex = undefined;
+        workExpectedTaskSource = undefined;
         workRuleCard = message.ruleCard.text;
         workRuleCardIndex = stepCard ? message.ruleCard.stepIndex : undefined;
         workRuleCardHash = message.ruleCard.sha256;

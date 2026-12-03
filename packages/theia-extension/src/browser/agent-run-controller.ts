@@ -213,7 +213,7 @@ export class AgentRunController {
                 this.mcpAccepted, !!this.validationCommand.trim()).unavailable.length) &&
         (this.resolved?.locality !== 'local' || this.resolved.reasoningLevels.includes(this.reasoningLevel)) &&
         (this.resolved?.locality === 'local' || this.executionStrategy === 'standard') &&
-        (this.executionStrategy !== 'sequential' || this.reviewedSteps.trim().split('\n').filter(Boolean).length <= 16) &&
+        (!['sequential', 'isolated-steps'].includes(this.executionStrategy) || this.reviewedSteps.trim().split('\n').filter(Boolean).length <= 16) &&
         this.objective.trim() && this.instructions.trim() && !this.busy && !this.runs.some(run =>
             ['pending', 'running', 'blocked', 'cancelling'].includes(run.status))); }
     async start(continueDirty = false): Promise<AgentRun | undefined> {
@@ -266,7 +266,7 @@ export class AgentRunController {
                     { reasoningEffort: this.reasoningLevel } : {}, authority: { profile: 'phase-8b-project' },
                 executionMode: this.executionMode,
                 ...(fresh.locality === 'local' ? { executionStrategy: this.executionStrategy,
-                    ...(this.executionStrategy === 'sequential' && this.reviewedSteps.trim() ?
+                    ...(['sequential', 'isolated-steps'].includes(this.executionStrategy) && this.reviewedSteps.trim() ?
                         { reviewedSteps: this.reviewedSteps.split('\n').map(step => step.trim()).filter(Boolean) } : {}) } : {}),
                 completion: { validation: this.validationCommand.trim() ?
                     [{ kind: 'test', label: 'Required validation', command: this.validationCommand.trim() }] : [],

@@ -29,7 +29,7 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 function initialStepsMatchTask(segment: WorkSessionSegment, task: AgentTask): boolean {
     const strategy = task.executionStrategy ?? 'standard';
     if ((segment.executionStrategy ?? 'standard') !== strategy) return false;
-    if (strategy !== 'sequential') return !segment.stepProgress;
+    if (strategy !== 'sequential' && strategy !== 'isolated-steps') return !segment.stepProgress;
     const texts = task.reviewedSteps?.length ? task.reviewedSteps : [`${task.objective}\n\n${task.instructions}`];
     const progress = segment.stepProgress;
     return !!progress && progress.activeIndex === 0 && progress.steps.length === texts.length &&

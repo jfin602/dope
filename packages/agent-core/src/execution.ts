@@ -50,7 +50,8 @@ export interface AgentExecutionRequest {
     /** Opt-in conversational Work. The Dope runtime owns the durable queue and state. */
     workSession?: { onTurnSettled(terminal: boolean): Promise<void>; onMessageAccepted(id: string): Promise<void>;
         onStepCard?(index: number, hash: string, sources: string[]): Promise<void>;
-        onStepReported?(index: number, stepId: string): Promise<void> };
+        onStepReported?(index: number, stepId: string): Promise<void>;
+        assertStepBoundary?(nextIndex: number): Promise<void> };
     onEvent(event: AgentExecutionEvent): void;
 }
 

@@ -25,6 +25,7 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
     const root = await mkdtemp(join(tmpdir(), 'dope-work-session-runtime-'));
     const store = new AgentStore();
     const seen: any[] = [];
+    let repairToolIssued = false;
     let releaseFirst!: () => void;
     const firstResponseHeld = new Promise<void>(resolve => { releaseFirst = resolve; });
     const provider = createServer(async (request, response) => {
@@ -35,8 +36,14 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         const base = { id: `reply-${seen.length}`, object: 'chat.completion.chunk', created: 1,
             model: 'offline-work' };
         response.writeHead(200, { 'content-type': 'text/event-stream' });
+        const repair = body.includes('Create MISSING.md for the approved final check.') && !repairToolIssued;
+        if (repair) repairToolIssued = true;
         response.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0,
-            delta: { role: 'assistant', content: `Answer ${seen.length}.` }, finish_reason: 'stop' }] })}\n\n`);
+            delta: repair ? { role: 'assistant', tool_calls: [{ index: 0, id: 'repair-write',
+                type: 'function', function: { name: 'write',
+                    arguments: '{"path":"MISSING.md","content":"repaired\\n"}' } }] } :
+                { role: 'assistant', content: `Answer ${seen.length}.` },
+            finish_reason: repair ? 'tool_calls' : 'stop' }] })}\n\n`);
         response.end('data: [DONE]\n\n');
     });
     provider.listen(0, '127.0.0.1');
@@ -339,8 +346,42 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         await backend.decideCandidate(restartedHandle, stepped.id, 0,
             steppedRun.candidateReview!.candidateFingerprint, 'reject');
 
+        const isolatedTask = { ...task('task-isolated-steps', 'Isolated fixture', new Date().toISOString(),
+            'Keep the original accepted requirements.'), executionStrategy: 'isolated-steps',
+            reviewedSteps: ['Inspect README.md and retain REQUIRED_CARRIED_FACT.',
+                'Use README.md and FUTURE_STEP_MARKER.'] };
+        await backend.createTask(restartedHandle, isolatedTask as any);
+        const beforeIsolated = seen.length;
+        const isolated = await backend.startWorkSession(restartedHandle, uri, isolatedTask.id,
+            grant('grant-isolated-steps', isolatedTask.id, []), false);
+        const isolatedRun = await runtime.waitForRun(root, isolated.id);
+        const isolatedSession = (await backend.readWorkSession(restartedHandle, isolated.id))!;
+        const isolatedPayloads = seen.slice(beforeIsolated).map(payload => JSON.stringify(payload));
+        assert.equal(isolatedRun.executionStrategy, 'isolated-steps');
+        assert.equal(isolatedSession.segments[0].stepProgress?.activeIndex, 2,
+            JSON.stringify({ outcome: isolatedRun.outcome, status: isolatedRun.status,
+                sessionStatus: isolatedSession.status, events: (await store.readEvents(root,
+                    isolated.id, 0, 100)).events.map(event => event.summary) }));
+        assert.equal(isolatedRun.validationResults.filter(result => result.owner === 'dope').length, 1);
+        assert.equal(isolatedPayloads.length, 2);
+        assert.match(isolatedPayloads[0], /REQUIRED_CARRIED_FACT/);
+        assert.doesNotMatch(isolatedPayloads[0], /FUTURE_STEP_MARKER/);
+        assert.match(isolatedPayloads[1], /FUTURE_STEP_MARKER|REQUIRED_CARRIED_FACT/);
+        assert.doesNotMatch(isolatedPayloads[1], /Answer .*\./);
+        assert.deepEqual(seen.slice(beforeIsolated).map(payload => payload.tools), [undefined, undefined]);
+        const contexts = (await store.readEvents(root, isolated.id, 0, 100)).events
+            .map(event => event.summary).filter(summary => summary.startsWith('Pi context '));
+        assert.equal(contexts.length, 2);
+        assert.notEqual(contexts[0].split(' ')[2], contexts[1].split(' ')[2]);
+        assert.ok(contexts.every(summary => summary.includes(`Work run ${isolated.id}`)));
+        const isolatedTranscript = await store.readTranscript(root, isolated.id, 0, 100);
+        assert.equal(isolatedTranscript.state, 'recorded');
+        assert.equal(isolatedTranscript.entries.filter(entry => entry.kind === 'message').length, 2);
+        await backend.decideCandidate(restartedHandle, isolated.id, 0,
+            isolatedRun.candidateReview!.candidateFingerprint, 'reject');
+
         const failingTask = { ...task('task-step-fail', 'Failed final check', new Date().toISOString(),
-            'Keep the accepted task.'), executionStrategy: 'sequential',
+            'Keep the accepted task.'), executionStrategy: 'isolated-steps',
             completion: { validation: [{ kind: 'test', label: 'missing target', command: 'test -f MISSING.md' }],
                 requireValidationPass: true } };
         await backend.createTask(restartedHandle, failingTask as any);
@@ -354,6 +395,19 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         assert.notEqual(failedSession?.status, 'completed');
         assert.equal(failedSession?.segments[0].stepProgress?.activeIndex, 1,
             'model-reported progress remains distinct from failed Dope validation');
+        const repairTask = { ...task('task-step-repair', 'Failed final check',
+            new Date().toISOString(), 'Create MISSING.md for the approved final check.'),
+            executionStrategy: 'isolated-steps', completion: failingTask.completion };
+        await backend.createTask(restartedHandle, repairTask as any);
+        const repaired = await backend.continueWorkSession(restartedHandle, uri, failing.id,
+            failing.id, repairTask.id, grant('grant-step-repair', repairTask.id, ['write']),
+            false, head, true);
+        const repairedRun = await runtime.waitForRun(root, repaired.id);
+        assert.equal(repairedRun.executionStrategy, 'isolated-steps');
+        assert.equal(repairedRun.validationResults.filter(result => result.owner === 'dope').length, 1);
+        assert.equal(repairedRun.validationResults[0].status, 'passed');
+        assert.equal((await backend.readWorkSession(restartedHandle, failing.id))?.segments.length, 2);
+        assert.equal(repairToolIssued, true);
     } finally {
         await runtime.dispose();
         backend.dispose();
