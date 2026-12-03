@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { AgentStore } from '../../packages/agent-core/lib/node/agent-store.js';
+import { compileWorkStep } from '../../packages/agent-core/lib/work-step-draft.js';
 import { createDefaultExecutionGrant, parseExecutionGrant } from '../../packages/agent-core/lib/authority.js';
 import { makeWorkToolSelection } from '../../packages/agent-core/lib/work-tool-selection.js';
 import { AgentExecutionRuntime } from '../../packages/theia-extension/lib/node/agent-execution-runtime.js';
@@ -69,7 +70,9 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         request => runtime.localWorkspace(request), request => runtime.localCommands(request));
     runtime = new AgentExecutionRuntime(store, { async resolve() { throw new Error('Exact model required'); } } as any,
         { async inventory() { return inventory; } } as any, new Map([['local', adapter]]));
-    let backend = new AgentRuntimeBackend(store, { notifyAgentStateChanged() {} }, runtime);
+    let backend = new AgentRuntimeBackend(store, { notifyAgentStateChanged() {} }, runtime,
+        undefined, undefined, undefined, undefined, undefined,
+        { async inventory() { return inventory; } } as any);
     try {
         await writeFile(join(root, 'README.md'), 'baseline\n');
         await execute('git', ['init', '-q', root]);
@@ -91,6 +94,22 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
             createDefaultExecutionGrant({ id, revision: 0, taskId, acceptedAt: new Date().toISOString(),
                 toolSelection: makeWorkToolSelection({ projectUri: uri, taskId, grantRevision: 0,
                     grantId: id, executionMode: 'isolated', connectionId: 'local', modelId: model.id }, tools) });
+        const prepared = async (base: any, texts: string[], currentHandle: string) => {
+            const steps = texts.map((text, index) => ({ title: `Step ${index + 1}`, task: text,
+                context: '', rules: '', completion: 'Report completion.', provenance: ['accepted task'] }));
+            const draftId = `draft-${base.id}`;
+            const source = await backend.previewWorktree(currentHandle);
+            await store.createWorkStepDraft(root, { id: draftId, revision: 0, status: 'draft',
+                projectKey: createHash('sha256').update(JSON.stringify([root, ''])).digest('hex'),
+                createdAt: new Date().toISOString(), objective: base.objective, taskText: base.instructions,
+                taskHash: createHash('sha256').update(JSON.stringify([base.objective, base.instructions])).digest('hex'),
+                sourceFingerprint: source.fingerprint, sourceKind: source.sourceKind,
+                connectionId: 'local', modelId: model.id, request: 'Mock drafting request',
+                response: JSON.stringify({ steps }), sources: [],
+                usage: { measurement: 'unavailable' }, durationMs: 1, steps });
+            await store.reviewWorkStepDraft(root, draftId, 0, 'accepted', steps);
+            return { ...base, stepDraftId: draftId, reviewedSteps: steps.map(compileWorkStep) };
+        };
         const coralObjective = 'Set the fixture headline to Coral.';
         await backend.createTask(handle, task('task-one', coralObjective,
             new Date(Date.now() - 2000).toISOString(), 'Change only src/main.ts to Coral.') as any);
@@ -229,7 +248,9 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         runtime = new AgentExecutionRuntime(restartedStore,
             { async resolve() { throw new Error('Exact model required'); } } as any,
             { async inventory() { return inventory; } } as any, new Map([['local', adapter]]));
-        backend = new AgentRuntimeBackend(restartedStore, { notifyAgentStateChanged() {} }, runtime);
+        backend = new AgentRuntimeBackend(restartedStore, { notifyAgentStateChanged() {} }, runtime,
+            undefined, undefined, undefined, undefined, undefined,
+            { async inventory() { return inventory; } } as any);
         const restartedHandle = (await backend.attach(uri)).projectHandle;
         assert.equal((await backend.readWorkSession(restartedHandle, first.id))?.status, 'recovery-required');
         assert.equal((await backend.readWorkSession(restartedHandle, first.id))?.candidateSnapshot?.runId, second.id);
@@ -313,9 +334,9 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         await backend.stop(restartedHandle, afterDenial.id);
         await runtime.waitForRun(root, afterDenial.id);
 
-        const stepTask = { ...task('task-steps', 'Sequential fixture', new Date().toISOString(),
-            'Keep the original accepted requirements.'), executionStrategy: 'sequential',
-            reviewedSteps: ['Inspect the fixture.', 'Report the result.'] };
+        const stepTask = await prepared({ ...task('task-steps', 'Sequential fixture', new Date().toISOString(),
+            'Keep the original accepted requirements.'), executionStrategy: 'sequential' },
+            ['Inspect the fixture.', 'Report the result.'], restartedHandle);
         await backend.createTask(restartedHandle, stepTask as any);
         const stepped = await backend.startWorkSession(restartedHandle, uri, 'task-steps',
             grant('grant-steps', 'task-steps', []), false);
@@ -346,10 +367,10 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         await backend.decideCandidate(restartedHandle, stepped.id, 0,
             steppedRun.candidateReview!.candidateFingerprint, 'reject');
 
-        const isolatedTask = { ...task('task-isolated-steps', 'Isolated fixture', new Date().toISOString(),
-            'Keep the original accepted requirements.'), executionStrategy: 'isolated-steps',
-            reviewedSteps: ['Inspect README.md and retain REQUIRED_CARRIED_FACT.',
-                'Use README.md and FUTURE_STEP_MARKER.'] };
+        const isolatedTask = await prepared({ ...task('task-isolated-steps', 'Isolated fixture', new Date().toISOString(),
+            'Keep the original accepted requirements.'), executionStrategy: 'isolated-steps' },
+            ['Inspect README.md and retain REQUIRED_CARRIED_FACT.',
+                'Use README.md and FUTURE_STEP_MARKER.'], restartedHandle);
         await backend.createTask(restartedHandle, isolatedTask as any);
         const beforeIsolated = seen.length;
         const isolated = await backend.startWorkSession(restartedHandle, uri, isolatedTask.id,
@@ -380,10 +401,10 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         await backend.decideCandidate(restartedHandle, isolated.id, 0,
             isolatedRun.candidateReview!.candidateFingerprint, 'reject');
 
-        const failingTask = { ...task('task-step-fail', 'Failed final check', new Date().toISOString(),
+        const failingTask = await prepared({ ...task('task-step-fail', 'Failed final check', new Date().toISOString(),
             'Keep the accepted task.'), executionStrategy: 'isolated-steps',
             completion: { validation: [{ kind: 'test', label: 'missing target', command: 'test -f MISSING.md' }],
-                requireValidationPass: true } };
+                requireValidationPass: true } }, ['Keep the accepted task.'], restartedHandle);
         await backend.createTask(restartedHandle, failingTask as any);
         const failing = await backend.startWorkSession(restartedHandle, uri, 'task-step-fail',
             grant('grant-step-fail', 'task-step-fail', []), false);
@@ -395,9 +416,10 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         assert.notEqual(failedSession?.status, 'completed');
         assert.equal(failedSession?.segments[0].stepProgress?.activeIndex, 1,
             'model-reported progress remains distinct from failed Dope validation');
-        const repairTask = { ...task('task-step-repair', 'Failed final check',
+        const repairTask = await prepared({ ...task('task-step-repair', 'Failed final check',
             new Date().toISOString(), 'Create MISSING.md for the approved final check.'),
-            executionStrategy: 'isolated-steps', completion: failingTask.completion };
+            executionStrategy: 'isolated-steps', completion: failingTask.completion },
+            ['Create MISSING.md for the approved final check.'], restartedHandle);
         await backend.createTask(restartedHandle, repairTask as any);
         const repaired = await backend.continueWorkSession(restartedHandle, uri, failing.id,
             failing.id, repairTask.id, grant('grant-step-repair', repairTask.id, ['write']),

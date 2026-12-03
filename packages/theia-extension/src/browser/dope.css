@@ -924,6 +924,11 @@ body.theia-light:not(.dope-dark) {
 .dope-work-grant input { flex: none; margin: 2px 0 0; }
 .dope-work-composer details { overflow-wrap: anywhere; }
 .dope-work-prepare-settings :is(input, select, textarea):focus-visible { outline: 2px solid var(--theia-focusBorder); }
+.dope-work-step-draft { border: 1px solid var(--theia-widget-border); padding: 10px; min-width: 0; }
+.dope-work-step-draft h3 { margin: 0 0 8px; font-size: 1em; }
+.dope-work-step-edit-list { padding-left: 24px; }
+.dope-work-step-edit-list li { margin: 10px 0; padding: 8px; border: 1px solid var(--theia-widget-border); }
+.dope-work-step-edit-list label { display: block; margin: 6px 0; }
 .dope-work-scroll { min-width: 0; }
 .dope-chat-content-work > form.dope-work-conversation-composer { min-width: 0; padding: 8px; }
 .dope-chat-content-work > .dope-work-segment-review {

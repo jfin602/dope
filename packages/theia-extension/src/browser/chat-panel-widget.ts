@@ -77,6 +77,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         if (event.key === WORK_TOOL_PREFERENCES_KEY && this.panel.mode === 'work') this.render();
     };
     private composingWork = false;
+    get isPreparingWork(): boolean { return this.panel.mode === 'work' && this.composingWork && !this.panel.work; }
     private workStartingPrompt?: string;
     private workStartAttempt = 0;
     private workMessageDraft = '';
@@ -1693,6 +1694,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             icon.className = codicon(start.disabled ? 'circle-slash' : 'arrow-up');
         };
         const edit = () => { controller.edit(prompt.value.trim().split('\n')[0].slice(0, 1000), prompt.value);
+            draftAction.disabled = controller.draftBusy || !controller.resolved ||
+                controller.resolved.locality !== 'local' || !controller.instructions.trim();
             syncStart(); resizeChatInput(prompt); };
         prompt.oninput = edit;
         prompt.onkeydown = event => { if (shouldSendChatInput(event)) { event.preventDefault(); void submit(); } };
@@ -1728,18 +1731,61 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         strategy.disabled = controller.resolved?.locality === 'hosted';
         const strategyLabel = document.createElement('label'); strategyLabel.className = 'dope-work-validation-label';
         strategyLabel.append('Experimental Execution Strategy', strategy);
-        const steps = document.createElement('textarea'); steps.rows = 3; steps.maxLength = 20000;
-        steps.setAttribute('aria-label', 'Reviewed Work steps, one step per line');
-        steps.placeholder = 'Optional: one reviewed step per line. Empty uses the full task as one step.';
-        steps.value = controller.reviewedSteps;
-        const stepsLabel = document.createElement('label'); stepsLabel.className = 'dope-work-validation-label';
-        stepsLabel.append('Reviewed steps (optional)', steps);
-        stepsLabel.hidden = !['sequential', 'isolated-steps'].includes(controller.executionStrategy);
-        steps.oninput = () => { controller.setReviewedSteps(steps.value); syncStart(); };
+        const stepSection = document.createElement('section');
+        stepSection.className = 'dope-work-step-draft';
+        stepSection.hidden = !['sequential', 'isolated-steps'].includes(controller.executionStrategy);
+        const stepTitle = document.createElement('h3'); stepTitle.textContent = 'Work Steps';
+        const stepState = document.createElement('p'); stepState.setAttribute('role', 'status');
+        stepState.textContent = controller.draftBusy ? 'Drafting Work Steps…' : !controller.stepDraft ?
+            controller.draftError || 'Draft Work Steps with the selected local model before Start Work.' :
+            !controller.draftCurrent ? 'Stale draft · task or model changed. Redraft before Start Work.' :
+            `${controller.stepDraft.status === 'unavailable' ? 'Unavailable' :
+                controller.stepDraft.status === 'accepted' ? 'Accepted' :
+                    controller.stepDraft.status === 'rejected' ? 'Rejected' : 'Draft'} · ` +
+            `${controller.stepDraft.modelId} · preparation ${controller.stepDraft.durationMs} ms · ` +
+            `input ${controller.stepDraft.usage.inputTokens ?? 'unknown'} / output ${
+                controller.stepDraft.usage.outputTokens ?? 'unknown'} tokens`;
+        const draftAction = this.button(controller.stepDraft ? 'Redraft Work Steps' : 'Draft Work Steps',
+            () => void controller.draftWorkSteps(), controller.draftBusy || !controller.resolved ||
+                controller.resolved.locality !== 'local' || !controller.instructions.trim());
+        stepSection.append(stepTitle, stepState, draftAction);
+        if (controller.stepDraft?.status === 'draft' && controller.draftCurrent) {
+            const list = document.createElement('ol'); list.className = 'dope-work-step-edit-list';
+            for (const [index, step] of controller.draftSteps.entries()) {
+                const item = document.createElement('li');
+                for (const field of ['title', 'task', 'context', 'rules', 'completion'] as const) {
+                    const label = document.createElement('label'); label.className = 'dope-work-validation-label';
+                    const input = document.createElement(field === 'title' ? 'input' : 'textarea') as HTMLInputElement | HTMLTextAreaElement;
+                    input.value = step[field]; input.maxLength = field === 'title' ? 120 : field === 'task' ? 1000 :
+                        field === 'completion' ? 400 : 600;
+                    if (input instanceof HTMLTextAreaElement) input.rows = 2;
+                    input.setAttribute('aria-label', `Step ${index + 1} ${field}`);
+                    input.onchange = () => controller.setDraftStep(index, field, input.value);
+                    label.append(field[0].toUpperCase() + field.slice(1), input); item.append(label);
+                }
+                const source = document.createElement('p');
+                source.textContent = `Provenance: ${step.provenance.join(', ')}`;
+                item.append(source); list.append(item);
+            }
+            const actions = document.createElement('div'); actions.className = 'dope-work-dirty-actions';
+            actions.append(this.button('Accept Work Steps', () => void controller.reviewDraft('accepted'), controller.draftBusy),
+                this.button('Reject', () => void controller.reviewDraft('rejected'), controller.draftBusy));
+            stepSection.append(list, actions);
+        } else if (controller.stepDraft?.status === 'accepted' && controller.draftCurrent) {
+            const list = document.createElement('ol');
+            for (const step of controller.stepDraft.steps) {
+                const item = document.createElement('li'); item.textContent = step.title;
+                list.append(item);
+            }
+            stepSection.append(list);
+        }
+        if (controller.draftError) { const error = document.createElement('p');
+            error.className = 'dope-work-prepare-warning'; error.textContent = controller.draftError;
+            stepSection.append(error); }
         strategy.onchange = () => {
             if (!['off', 'standard', 'sequential', 'isolated-steps'].includes(strategy.value)) { strategy.value = controller.executionStrategy; return; }
             controller.setExecutionStrategy(strategy.value as typeof controller.executionStrategy);
-            stepsLabel.hidden = !['sequential', 'isolated-steps'].includes(controller.executionStrategy); syncStart();
+            stepSection.hidden = !['sequential', 'isolated-steps'].includes(controller.executionStrategy); syncStart();
         };
         const reasoning = document.createElement('select'); reasoning.setAttribute('aria-label', 'Pi reasoning level');
         for (const level of ['off', 'low', 'medium', 'high'] as const) {
@@ -1854,7 +1900,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             dirtyPanel.append(title, detail, paths, ...(dirty.sourceKind === 'folder' ? [] : [commit]), actions);
         }
         form.onsubmit = event => { event.preventDefault(); void submit(); };
-        settings.append(...(unavailable ? [readiness] : []), modeLabel, strategyLabel, stepsLabel,
+        settings.append(...(unavailable ? [readiness] : []), modeLabel, strategyLabel, stepSection,
             reasoningLabel, modeDetail,
             directUnavailable, toolSection, validationLabel,
             ...(controller.mcpOffer ? [mcpLabel] : []),

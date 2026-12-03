@@ -35,8 +35,10 @@ export interface AgentTask {
     executionMode?: ExecutionMode;
     /** Local Pi only. Missing historical fields use the standard Work card. */
     executionStrategy?: WorkExecutionStrategy;
-    /** Exact developer-reviewed step text; absent means one step containing the accepted task. */
+    /** Exact accepted step prompts for local Pi B/C. */
     reviewedSteps?: string[];
+    /** Accepted preparation record bound to this direct Work task. */
+    stepDraftId?: string;
     origin: AgentOrigin; planningMapId?: string; reviewPolicy?: { kind: 'required' };
     /** A new, separately reviewed direct task; no grant or candidate is inherited. */
     forkedFromRunId?: string;
@@ -225,7 +227,7 @@ export function parseAgentModelPolicy(value: unknown): AgentModelPolicy {
 export function parseAgentTask(value: unknown): AgentTask {
     const x = record(value, ['version', 'id', 'createdAt', 'objective', 'instructions', 'projectRoot',
         'projectId', 'modelPolicy', 'controls', 'authority', 'completion', 'origin', 'planningMapId',
-        'phaseStack', 'reviewPolicy', 'forkedFromRunId', 'executionMode', 'executionStrategy', 'reviewedSteps']);
+        'phaseStack', 'reviewPolicy', 'forkedFromRunId', 'executionMode', 'executionStrategy', 'reviewedSteps', 'stepDraftId']);
     const controls = record(x.controls, ['reasoningEffort']);
     const authority = record(x.authority, ['profile']);
     const completion = record(x.completion, ['validation', 'requireValidationPass']);
@@ -252,6 +254,9 @@ export function parseAgentTask(value: unknown): AgentTask {
     if (kind === 'phase-stack' !== (x.phaseStack !== undefined)) throw new Error('Phase-stack snapshot required only for phase-stack tasks');
     if (x.reviewedSteps !== undefined && !['sequential', 'isolated-steps'].includes(String(x.executionStrategy)))
         throw new Error('Reviewed Work steps require sequential strategy');
+    if (x.stepDraftId !== undefined && (kind !== 'direct' ||
+        !['sequential', 'isolated-steps'].includes(String(x.executionStrategy))))
+        throw new Error('Work step draft requires direct sequential Work');
     const phaseStack = x.phaseStack === undefined ? undefined : record(x.phaseStack,
         ['stackFingerprint', 'recommendedModel', 'versionPolicy']);
     const versionPolicy = phaseStack ? record(phaseStack.versionPolicy, ['kind', 'version']) : undefined;
@@ -277,6 +282,7 @@ export function parseAgentTask(value: unknown): AgentTask {
             ['off', 'standard', 'sequential', 'isolated-steps'] as const) }),
         ...(x.reviewedSteps === undefined ? {} : { reviewedSteps: array(x.reviewedSteps, 16,
             value => bounded(value, 2000, 'reviewed Work step')) }),
+        ...(x.stepDraftId === undefined ? {} : { stepDraftId: id(x.stepDraftId) }),
         completion: { validation, requireValidationPass: bool(completion.requireValidationPass) },
         origin: parsedOrigin, ...(x.planningMapId === undefined ? {} : { planningMapId: id(x.planningMapId) }),
         ...(reviewPolicy ? { reviewPolicy: { kind: 'required' as const } } : {}),

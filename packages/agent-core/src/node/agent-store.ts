@@ -12,6 +12,7 @@ import { AgentSteeringRequest, AgentSteeringState, parseAgentSteeringRequest, pa
 import { AgentMapImpact, parseAgentMapImpact } from '../map-impact';
 import { WorkCandidateSnapshot, WorkSession, WorkSessionSegment, canTransitionWorkSession, parseWorkSession,
     verifiedNoEffectWorkSegment } from '../work-session';
+import { WorkStepDraft, WorkStepDraftStep, parseWorkStepDraft } from '../work-step-draft';
 import { AGENT_TRANSCRIPT_BYTES_LIMIT, AGENT_TRANSCRIPT_ENTRY_LIMIT, AGENT_TRANSCRIPT_PAGE_LIMIT,
     AGENT_TRANSCRIPT_RECORD_BYTES_LIMIT, AgentTranscriptEntry, AgentTranscriptInput, AgentTranscriptRecord, AgentTranscriptStorage,
     parseAgentTranscriptRecord, prepareAgentTranscriptRecord } from '../transcript';
@@ -30,12 +31,12 @@ function initialStepsMatchTask(segment: WorkSessionSegment, task: AgentTask): bo
     const strategy = task.executionStrategy ?? 'standard';
     if ((segment.executionStrategy ?? 'standard') !== strategy) return false;
     if (strategy !== 'sequential' && strategy !== 'isolated-steps') return !segment.stepProgress;
-    const texts = task.reviewedSteps?.length ? task.reviewedSteps : [`${task.objective}\n\n${task.instructions}`];
+    const texts = task.reviewedSteps ?? [];
     const progress = segment.stepProgress;
     return !!progress && progress.activeIndex === 0 && progress.steps.length === texts.length &&
         progress.steps.every((step, index) => step.id === `step-${index + 1}` &&
             step.text === texts[index] && step.title ===
-                (task.reviewedSteps?.length ? texts[index].split('\n')[0] : task.objective).slice(0, 160) &&
+                texts[index].split('\n')[0].slice(0, 160) &&
             step.sourceHash === createHash('sha256').update(`${task.id}\0${task.instructions}\0${step.text}`).digest('hex') &&
             !step.cardHash && !step.cardSources && !step.reportedAt);
 }
@@ -99,14 +100,14 @@ export class AgentStore implements AgentTranscriptStorage {
 
     private readonly transcriptCache = new Map<string, { identity: string; records: AgentTranscriptRecord[];
         entries: AgentTranscriptEntry[]; bytes: number; recorded: boolean }>();
-    private readonly listeners = new Set<(root: string, change: { kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session'; id: string }) => void>();
+    private readonly listeners = new Set<(root: string, change: { kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session' | 'work-step-draft'; id: string }) => void>();
 
-    onChange(listener: (root: string, change: { kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session'; id: string }) => void): () => void {
+    onChange(listener: (root: string, change: { kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session' | 'work-step-draft'; id: string }) => void): () => void {
         this.listeners.add(listener);
         return () => this.listeners.delete(listener);
     }
 
-    private notify(root: string, kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session', id: string): void {
+    private notify(root: string, kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session' | 'work-step-draft', id: string): void {
         for (const listener of this.listeners) try { listener(root, { kind, id }); } catch { /* Committed writes stay committed. */ }
     }
 
@@ -163,7 +164,7 @@ export class AgentStore implements AgentTranscriptStorage {
         return path;
     }
 
-    private async collection(root: string, name: 'tasks' | 'runs' | 'sequences' | 'actions' | 'work-sessions', create: boolean): Promise<string | undefined> {
+    private async collection(root: string, name: 'tasks' | 'runs' | 'sequences' | 'actions' | 'work-sessions' | 'work-step-drafts', create: boolean): Promise<string | undefined> {
         const base = await this.base(root, create);
         if (!base) return undefined;
         const path = join(base, name);
@@ -867,6 +868,42 @@ export class AgentStore implements AgentTranscriptStorage {
 
     async createTask(root: string, value: AgentTask): Promise<AgentTask> {
         return this.createTaskGuarded(root, value);
+    }
+
+    async readWorkStepDraft(root: string, draftId: string): Promise<WorkStepDraft | undefined> {
+        const dir = await this.collection(root, 'work-step-drafts', false);
+        const draft = dir ? await this.json(join(dir, `${id(draftId)}.json`), parseWorkStepDraft) : undefined;
+        if (draft && draft.id !== draftId) throw new Error('Work draft identity changed');
+        return draft;
+    }
+
+    async createWorkStepDraft(root: string, value: WorkStepDraft): Promise<WorkStepDraft> {
+        const draft = checked(value, parseWorkStepDraft);
+        if (draft.revision !== 0 || !['draft', 'unavailable'].includes(draft.status))
+            throw new Error('New Work draft must be unreviewed');
+        const dir = (await this.collection(root, 'work-step-drafts', true))!;
+        await this.locked(dir, async () => {
+            if (await this.readWorkStepDraft(root, draft.id)) throw new Error('Work draft already exists');
+            await this.atomic(join(dir, `${draft.id}.json`), draft);
+        });
+        this.notify(root, 'work-step-draft', draft.id);
+        return draft;
+    }
+
+    async reviewWorkStepDraft(root: string, draftId: string, revision: number,
+        decision: 'accepted' | 'rejected', steps: WorkStepDraftStep[]): Promise<WorkStepDraft> {
+        const dir = await this.collection(root, 'work-step-drafts', false);
+        if (!dir) throw new Error('Work draft unavailable');
+        let next!: WorkStepDraft;
+        await this.locked(dir, async () => {
+            const before = await this.readWorkStepDraft(root, draftId);
+            if (!before || before.revision !== revision || before.status !== 'draft')
+                throw new Error('Work draft changed; review the current draft');
+            next = checked({ ...before, revision: revision + 1, status: decision, steps }, parseWorkStepDraft);
+            await this.atomic(join(dir, `${id(draftId)}.json`), next);
+        });
+        this.notify(root, 'work-step-draft', draftId);
+        return next;
     }
 
     private async createTaskGuarded(root: string, value: AgentTask): Promise<AgentTask> {

@@ -66,7 +66,7 @@ test('Inspector binding keeps exact project, handle and run through focus change
   const source = await readFile(new URL('../../packages/theia-extension/src/browser/work-inspector-widget.ts', import.meta.url), 'utf8');
   const module = await readFile(new URL('../../packages/theia-extension/src/browser/frontend-module.ts', import.meta.url), 'utf8');
   const css = await readFile(new URL('../../packages/theia-extension/src/browser/work-inspector.css', import.meta.url), 'utf8');
-  assert.match(source, /async initializeLayout\(\): Promise<void> \{ await this\.openView\(\{ activate: false \}\); \}/);
+  assert.match(source, /async initializeLayout\(\): Promise<void> \{ await this\.openView\(\{ activate: false, reveal: true \}\); \}/);
   assert.doesNotMatch(source, /onDidInitializeLayout/);
   assert.match(source, /onActivateRequest/);
   assert.match(source, /aria-current/);

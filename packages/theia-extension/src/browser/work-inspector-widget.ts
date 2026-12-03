@@ -4,27 +4,46 @@ import { injectable, inject } from '@theia/core/shared/inversify';
 import type { AgentRuntimeService } from '@dope/contracts/lib/agent-runtime-service';
 import type { AgentRun, AgentRunEvent, AgentTranscriptEntry, WorkSession } from '@dope/agent-core';
 import type { WorkContextObservation } from '@dope/agent-core/lib/transcript';
+import type { WorkStepDraft, WorkStepDraftStep } from '@dope/agent-core/lib/work-step-draft';
 import { ChatPanelWidget } from './chat-panel-widget';
 import { CHAT_PANEL_ID, chatLauncherIds, workLauncherIds } from './chat-panel-presentation';
 import { chooseWorkInspectorBinding, type WorkInspectorBinding } from './work-inspector-binding';
 
 export const WORK_INSPECTOR_ID = 'dope-work-inspector';
-type Binding = WorkInspectorBinding;
+type Binding = ({ kind: 'run' } & WorkInspectorBinding) | { kind: 'draft'; workspace: string;
+    handle: string; panelId: string; draftId?: string; revision: number;
+    strategy: 'off' | 'standard' | 'sequential' | 'isolated-steps' };
 type Request = { at: string; observation: WorkContextObservation;
     measurement: 'pending' | 'provider-reported' | 'unavailable'; inputTokens?: number; outputTokens?: number };
 
-function selectedBinding(widgets: WidgetManager, shell: ApplicationShell, previous?: Binding): Binding | undefined {
-    const panels = [...new Set([...widgets.getWidgets(CHAT_PANEL_ID),
+function workPanels(widgets: WidgetManager): ChatPanelWidget[] {
+    return [...new Set([...widgets.getWidgets(CHAT_PANEL_ID),
         ...(['left', 'right'] as const).flatMap(side => [widgets.tryGetWidget(chatLauncherIds[side]),
             widgets.tryGetWidget(workLauncherIds[side])])].filter(Boolean))]
         .filter((item): item is ChatPanelWidget => item instanceof ChatPanelWidget);
+}
+
+function selectedBinding(widgets: WidgetManager, shell: ApplicationShell, previous?: Binding): Binding | undefined {
+    const panels = workPanels(widgets);
+    const preparing = panels.filter(panel => panel.isPreparingWork && !!panel.panel.workspace &&
+        !!panel.directController?.handle);
+    const activePreparation = preparing.find(panel => shell.activeWidget === panel);
+    if (activePreparation || preparing.length === 1 && !panels.some(panel => shell.activeWidget === panel &&
+        panel.panel.work)) {
+        const panel = activePreparation ?? preparing[0], controller = panel.directController!;
+        const stepped = ['sequential', 'isolated-steps'].includes(controller.executionStrategy);
+        return { kind: 'draft', workspace: panel.panel.workspace!, handle: controller.handle!,
+            panelId: panel.id, draftId: stepped ? controller.stepDraft?.id : undefined,
+            revision: controller.draftRevision, strategy: controller.executionStrategy };
+    }
     const selected = panels.filter(panel => panel.panel.mode === 'work' && !!panel.panel.workspace &&
         !!panel.workController?.handle && !!panel.workController.selectedRun &&
         (panel.panel.work?.kind === 'run' && panel.panel.work.id === panel.workController.selectedRun.id ||
             panel.panel.work?.kind === 'task' && panel.panel.work.id === panel.workController.selectedRun.taskId));
-    return chooseWorkInspectorBinding(selected.map(panel => ({ workspace: panel.panel.workspace!,
+    const run = chooseWorkInspectorBinding(selected.map(panel => ({ workspace: panel.panel.workspace!,
         handle: panel.workController!.handle!, runId: panel.workController!.selectedRun!.id,
-        active: shell.activeWidget === panel })), previous);
+        active: shell.activeWidget === panel })), previous?.kind === 'run' ? previous : undefined);
+    return run && { kind: 'run', ...run };
 }
 
 const el = (tag: string, className: string, text?: string): HTMLElement => {
@@ -40,6 +59,10 @@ export class WorkInspectorWidget extends BaseWidget {
     private binding?: Binding;
     private run?: AgentRun;
     private session?: WorkSession;
+    private draft?: WorkStepDraft;
+    private runDraft?: WorkStepDraft;
+    private draftSteps: WorkStepDraftStep[] = [];
+    private draftStale = false;
     private entries: AgentTranscriptEntry[] = [];
     private events: AgentRunEvent[] = [];
     private transcriptCursor = 0;
@@ -86,14 +109,33 @@ export class WorkInspectorWidget extends BaseWidget {
         if (JSON.stringify(next) !== JSON.stringify(this.binding)) {
             this.binding = next;
             this.generation++;
-            this.run = undefined; this.session = undefined; this.entries = []; this.events = [];
+            this.run = undefined; this.session = undefined; this.draft = undefined; this.runDraft = undefined;
+            this.draftSteps = []; this.draftStale = false; this.entries = []; this.events = [];
             this.transcriptCursor = 0; this.eventCursor = 0; this.selectedIndex = undefined;
             this.error = ''; this.omitted = false; this.capped = false; this.dirty = true; this.render();
         }
+        if (next?.kind === 'draft') this.dirty = true;
         if (!next || this.busy || !this.dirty) return;
         this.busy = true; this.dirty = false;
         const generation = this.generation;
         try {
+            if (next.kind === 'draft') {
+                const panel = workPanels(this.widgets).find(item => item.id === next.panelId);
+                const controller = panel?.directController;
+                if (!panel?.isPreparingWork || panel.panel.workspace !== next.workspace ||
+                    controller?.handle !== next.handle || controller.draftRevision !== next.revision ||
+                    controller.stepDraft?.id !== next.draftId) return;
+                const [draft, source] = await Promise.all([next.draftId ?
+                    this.runtime.readWorkStepDraft(next.handle, next.draftId) : Promise.resolve(undefined),
+                    next.draftId ? this.runtime.previewWorktree(next.handle) : Promise.resolve(undefined)]);
+                if (generation !== this.generation || controller.draftRevision !== next.revision ||
+                    panel.panel.workspace !== next.workspace || controller.handle !== next.handle) return;
+                this.draft = draft; this.draftSteps = controller.draftSteps.map(step => ({ ...step }));
+                this.draftStale = !!draft && (source?.fingerprint !== draft.sourceFingerprint ||
+                    source?.sourceKind !== draft.sourceKind || !controller.draftCurrent);
+                this.error = '';
+                return;
+            }
             const [run, session] = await Promise.all([this.runtime.readRun(next.handle, next.runId),
                 this.runtime.readWorkSessionForRun(next.handle, next.runId)]);
             if (generation !== this.generation || !run || !session ||
@@ -102,6 +144,10 @@ export class WorkInspectorWidget extends BaseWidget {
                 return;
             }
             this.run = run; this.session = session;
+            const task = await this.runtime.readTask(next.handle, run.taskId);
+            if (generation !== this.generation) return;
+            this.runDraft = task?.stepDraftId ? await this.runtime.readWorkStepDraft(next.handle, task.stepDraftId) : undefined;
+            if (generation !== this.generation) return;
             for (let page = 0; page < 20; page++) {
                 const result = await this.runtime.readTranscript(next.handle, next.runId, this.transcriptCursor, 100);
                 if (generation !== this.generation) return;
@@ -145,6 +191,34 @@ export class WorkInspectorWidget extends BaseWidget {
         if (!this.binding) { this.content.append(el('p', 'dope-work-inspector-empty',
             'Select a Work run to inspect its context.')); return; }
         if (this.error) { this.content.append(el('p', 'dope-work-inspector-empty', this.error)); return; }
+        if (this.binding.kind === 'draft') {
+            const draft = this.draft;
+            this.content.append(el('h2', '', 'Work Step preparation'));
+            if (this.binding.strategy === 'off' || this.binding.strategy === 'standard') {
+                this.content.append(el('p', 'dope-work-inspector-empty',
+                    `${this.binding.strategy === 'off' ? 'Off' : 'A'} · no drafted Work Steps required. No Work run has started.`));
+                return;
+            }
+            if (!draft) { this.content.append(el('p', 'dope-work-inspector-empty',
+                'Unavailable · Draft Work Steps in Prepare Work. No Work run has started.')); return; }
+            const state = this.draftStale ? 'Stale' : draft.status === 'accepted' ? 'Accepted' :
+                draft.status === 'draft' ? 'Draft' : draft.status === 'rejected' ? 'Rejected' : 'Unavailable';
+            this.content.append(el('p', '', `${state} · revision ${draft.revision} · ${draft.modelId} · ` +
+                `preparation ${draft.durationMs} ms · input ${text(draft.usage.inputTokens, ' tokens')} · ` +
+                `output ${text(draft.usage.outputTokens, ' tokens')} (${draft.usage.measurement})`));
+            if (draft.error) this.content.append(el('p', '', draft.error));
+            this.content.append(el('p', '', 'Preparation only · no Work request or execution telemetry. Edit and review in Prepare Work.'));
+            const list = el('ol', 'dope-work-inspector-steps');
+            for (const [index, step] of this.draftSteps.entries()) {
+                const item = el('li', '', `${index + 1}. ${step.title}`);
+                item.append(el('pre', 'dope-work-inspector-card', [
+                    `Task: ${step.task}`, `Context: ${step.context}`, `Rules: ${step.rules}`,
+                    `Completion: ${step.completion}`, `Provenance: ${step.provenance.join(', ')}`].join('\n')));
+                list.append(item);
+            }
+            this.content.append(list);
+            return;
+        }
         const run = this.run, session = this.session;
         if (!run || !session) { this.content.append(el('p', 'dope-work-inspector-empty', 'Loading Work context…')); return; }
         const requests = this.requests();
@@ -154,6 +228,11 @@ export class WorkInspectorWidget extends BaseWidget {
         head.append(el('h2', '', 'Context composition'), el('p', '',
             `Run ${run.id} · ${run.executionStrategy ?? 'standard'} · ${run.status}`));
         this.content.append(head);
+        if (this.runDraft) this.content.append(el('p', '',
+            `Work Step preparation · ${this.runDraft.modelId} · ${this.runDraft.durationMs} ms · ` +
+            `input ${text(this.runDraft.usage.inputTokens, ' tokens')} · ` +
+            `output ${text(this.runDraft.usage.outputTokens, ' tokens')} (${this.runDraft.usage.measurement}); ` +
+            'separate from provider requests below.'));
         const layout = el('div', 'dope-work-inspector-layout');
         const sequence = el('section', 'dope-work-inspector-sequence');
         sequence.setAttribute('aria-label', 'Reviewed Work sequence and current card');
@@ -166,7 +245,9 @@ export class WorkInspectorWidget extends BaseWidget {
             for (const [index, step] of progress.steps.entries()) {
                 const state = step.reportedAt ? 'model reported done' : index === progress.activeIndex ?
                     'active' : 'pending';
-                list.append(el('li', '', `${index + 1}. ${step.title} · ${state}`));
+                const item = el('li', '', `${index + 1}. ${step.title} · ${state}`);
+                item.append(el('pre', 'dope-work-inspector-card', step.text));
+                list.append(item);
             }
             sequence.append(list);
         }
@@ -277,5 +358,5 @@ export class WorkInspectorWidget extends BaseWidget {
 export class WorkInspectorContribution extends AbstractViewContribution<WorkInspectorWidget> implements FrontendApplicationContribution {
     constructor() { super({ widgetId: WORK_INSPECTOR_ID, widgetName: 'Work Inspector',
         defaultWidgetOptions: { area: 'bottom', rank: 250 }, toggleCommandId: 'dope.workInspector.open' }); }
-    async initializeLayout(): Promise<void> { await this.openView({ activate: false }); }
+    async initializeLayout(): Promise<void> { await this.openView({ activate: false, reveal: true }); }
 }

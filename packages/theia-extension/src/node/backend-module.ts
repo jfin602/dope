@@ -476,7 +476,9 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     bind(ConnectionHandler).toDynamicValue(context => new RpcConnectionHandler<AgentRuntimeClient>(agentRuntimeServicePath, client => {
         const backend = new AgentRuntimeBackend(context.container.get(AgentStore), client,
             context.container.get(AgentExecutionRuntime), context.container.get(PlanningStore),
-            context.container.get(WorkMCPObservationAuthority));
+            context.container.get(WorkMCPObservationAuthority), context.container.get(ChatProjectGrounder),
+            context.container.get(PiModelBridge), context.container.get(PiRuntimeFactory),
+            context.container.get(AIInventoryController));
         client.onDidCloseConnection(() => backend.dispose());
         return backend;
     })).inSingletonScope();

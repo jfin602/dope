@@ -1060,15 +1060,13 @@ export class AgentExecutionRuntime {
             const executionStrategy = task.executionStrategy ?? 'standard';
             if (executionStrategy !== 'standard' && (!persistentWork || selected.adapter.id !== 'pi-local-work'))
                 throw new Error('Experimental Execution Strategy requires local Pi Prepare Work');
-            const stepTexts = task.reviewedSteps?.length ? task.reviewedSteps :
-                [`${task.objective}\n\n${task.instructions}`];
-            if (['sequential', 'isolated-steps'].includes(executionStrategy) && (stepTexts.length > 16 ||
-                stepTexts.some(text => Buffer.byteLength(text, 'utf8') >
-                    (task.reviewedSteps?.length ? 2000 : 22000))))
+            const stepTexts = task.reviewedSteps ?? [];
+            if (['sequential', 'isolated-steps'].includes(executionStrategy) && (!stepTexts.length ||
+                stepTexts.length > 16 || stepTexts.some(text => Buffer.byteLength(text, 'utf8') > 2000)))
                 throw new Error('Sequential Work exceeds the reviewed step budget');
             const stepProgress: WorkStepProgress | undefined = ['sequential', 'isolated-steps'].includes(executionStrategy) ? {
                 activeIndex: 0, steps: stepTexts.map((text, index) => ({ id: `step-${index + 1}`,
-                    title: (task.reviewedSteps?.length ? text.split('\n')[0] : task.objective).slice(0, 160),
+                    title: text.split('\n')[0].slice(0, 160),
                     text, sourceHash: createHash('sha256').update(`${task.id}\0${task.instructions}\0${text}`).digest('hex') }))
             } : undefined;
             if (persistentWork && (selected.adapter.id !== 'pi-local-work' || sequence || resume))
