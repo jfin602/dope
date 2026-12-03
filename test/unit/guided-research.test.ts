@@ -11,7 +11,9 @@ import { AgentStore } from '../../packages/agent-core/lib/node/agent-store.js';
 import { createDefaultExecutionGrant } from '../../packages/agent-core/lib/authority.js';
 import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution-workspace.js';
 import { makeWorkToolSelection, workToolRegistration, WORK_PI_VERSION,
-    WORK_TOOL_CATALOG_REVISION, GUIDED_RESEARCH_SUBMIT_SCHEMA_HASH } from '../../packages/agent-core/lib/work-tool-selection.js';
+    WORK_TOOL_CATALOG_REVISION, GUIDED_RESEARCH_SUBMIT_SCHEMA_HASH,
+    GUIDED_PLAN_SUBMIT_SCHEMA_HASH } from '../../packages/agent-core/lib/work-tool-selection.js';
+import { checkedGuidedPlan } from '../../packages/theia-extension/lib/node/guided-plan.js';
 import { PiWorkExecutionAdapter } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
 import { PiRuntimeFactory } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
 
@@ -23,7 +25,8 @@ const call = (tool: (value: any) => Promise<any>, id: number, name: string, args
     const registration = workToolRegistration(name);
     return tool({ id, name, arguments: args, contract: registration ? {
         revision: WORK_TOOL_CATALOG_REVISION, piVersion: WORK_PI_VERSION,
-        schemaHash: registration.schemaHash } : submitContract });
+        schemaHash: registration.schemaHash } : name === 'plan_submit' ? {
+        ...submitContract, schemaHash: GUIDED_PLAN_SUBMIT_SCHEMA_HASH } : submitContract });
 };
 
 test('mock provider reaches the real Pi host, broker and durable Research archive',
@@ -39,7 +42,7 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
             const body = JSON.parse(json);
             requests.push(body);
             assert.deepEqual(body.tools.map((tool: any) => tool.function.name).sort(),
-                ['read', 'research_submit']);
+                ['plan_submit', 'read', 'research_submit']);
             const turn = requests.length;
             const delta = turn === 1 ? { role: 'assistant', tool_calls: [{ index: 0,
                 id: 'research-read', type: 'function', function: { name: 'read',
@@ -48,8 +51,18 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
                     type: 'function', function: { name: 'research_submit',
                         arguments: JSON.stringify({ findings: [{ observationId: 'research-tool-1',
                             quote: 'stable source', summary: 'README.md establishes the source baseline.' }] }) } }] } :
-                { role: 'assistant', content: 'Research settled.' };
-            const choice = { index: 0, delta, finish_reason: turn < 3 ? 'tool_calls' : 'stop' };
+                turn === 4 ? { role: 'assistant', tool_calls: [{ index: 0, id: 'plan-submit',
+                    type: 'function', function: { name: 'plan_submit', arguments: JSON.stringify({
+                        steps: [{ id: 'inspect-source', position: 1, task: 'Report README baseline',
+                            context: 'The brokered README read says stable source.',
+                            evidenceRefs: ['research-finding-1'],
+                            rules: [{ path: 'AGENTS.md', hash:
+                                /broker source ([a-f0-9]{64})/u.exec(JSON.stringify(requests[0].messages))![1] }],
+                            completion: 'Report the observed baseline.',
+                            requirementRefs: ['objective', 'instruction-1'],
+                            files: [{ path: 'README.md', status: 'observed' }] }] }) } }] } :
+                { role: 'assistant', content: turn === 3 ? 'Research settled.' : 'Planning settled.' };
+            const choice = { index: 0, delta, finish_reason: [1, 2, 4].includes(turn) ? 'tool_calls' : 'stop' };
             response.writeHead(200, { 'content-type': 'text/event-stream' });
             response.end('data: ' + JSON.stringify({ id: 'research-' + turn,
                 object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
@@ -98,7 +111,7 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
             cwd: string, options: { workToolNames: string[] }) {
             const opened = await host.openWorkSession(model, cwd, undefined, undefined, [],
                 options.workToolNames);
-            assert.deepEqual(opened.tools.sort(), ['read', 'research_submit']);
+            assert.deepEqual(opened.tools.sort(), ['plan_submit', 'read', 'research_submit']);
             return { endpoint, registryRevision: 1 };
         }, async assertWorkSelection() {} } as any, new PiRuntimeFactory(), () => workspace!, () => []);
         const handle = await adapter.startGuidedResearch({ projectRoot: project,
@@ -110,13 +123,20 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
         await handle.result;
         planning = await handle.planningContext;
         assert.equal(planning.contextId, planning.host.currentWorkContextId);
-        assert.equal(requests.length, 3);
+        const sealed = await (planning as any).capturePlan();
+        assert.match(sealed.hash, /^[a-f0-9]{64}$/);
+        assert.equal(planning.contextId, planning.host.currentWorkContextId);
+        assert.equal(requests.length, 5);
         assert.match(JSON.stringify(requests[0].messages), /Read README.md before concluding/);
         assert.match(JSON.stringify(requests[0].messages), /Report its source baseline/);
         assert.doesNotMatch(JSON.stringify(requests[0].messages), /Unrelated prior text/);
         assert.match(JSON.stringify(requests[1].messages), /stable source/);
+        assert.match(JSON.stringify(requests[3].messages), /Research settled/);
+        assert.match(JSON.stringify(requests[3].messages), /stable source/);
         const records = (await new AgentStore().readPhaseArchive(project, 'provider-run')).records;
-        assert.deepEqual(records.map(record => record.kind), ['tool-result', 'finding']);
+        assert.deepEqual(records.map(record => record.kind), ['tool-result', 'finding', 'plan']);
+        assert.equal(records[2].recordId, sealed.recordId);
+        assert.equal(JSON.parse(records[2].excerpt!).hash, sealed.hash);
         assert.equal(records[1].effectId, records[0].recordId);
         assert.match(records[0].sourceHash ?? '', /^[a-f0-9]{64}$/);
         assert.ok(events.some(event => event.kind === 'work-observation' &&
@@ -167,6 +187,20 @@ test('internal Guided Research archives a broker read and preserves the settled 
         const host: any = { currentWorkContextId: 'research-context-1', async start() {},
             async runWork(prompt: string, tool: (value: any) => Promise<any>) {
                 prompts.push(prompt);
+                if (prompt.includes('Guided Planning')) {
+                    const submitted = await call(tool, 3, 'plan_submit', { steps: [{
+                        id: 'report-baseline', position: 1, task: 'Report the project purpose',
+                        context: 'README.md describes safe research.',
+                        evidenceRefs: ['research-finding-1'],
+                        rules: [{ path: 'AGENTS.md',
+                            hash: /broker source ([a-f0-9]{64})/u.exec(prompts[0])![1] }],
+                        completion: 'State the source-grounded purpose.',
+                        requirementRefs: ['objective', 'instruction-1'],
+                        files: [{ path: 'README.md', status: 'observed' }]
+                    }] });
+                    assert.equal(submitted.status, 'completed');
+                    return { modelId: 'fixture-model', text: 'Planning complete.', terminal: true };
+                }
                 const read = await call(tool, 1, 'read', { path: 'README.md', limit: 4 });
                 assert.equal(read.status, 'completed');
                 const submitted = await call(tool, 2, 'research_submit', { findings: [{
@@ -193,7 +227,7 @@ test('internal Guided Research archives a broker read and preserves the settled 
         assert.equal(planning.host, host);
         assert.equal(planning.contextId, 'research-context-1');
         assert.equal(releases, 0);
-        assert.deepEqual(offered, [['read', 'find', 'research_submit']]);
+        assert.deepEqual(offered, [['read', 'find', 'research_submit', 'plan_submit']]);
         assert.match(prompts[0], /Inspect README\.md/);
         assert.match(prompts[0], /Find the project purpose in README\.md/);
         assert.match(prompts[0], /Read README\.md before making claims/);
@@ -202,10 +236,153 @@ test('internal Guided Research archives a broker read and preserves the settled 
         assert.deepEqual(records.map(record => record.kind), ['tool-result', 'finding']);
         assert.equal(records[1].effectId, records[0].recordId);
         assert.equal(records[0].path, 'README.md');
-        planning.release();
+        const sealed = await planning.capturePlan();
+        assert.equal(planning.contextId, host.currentWorkContextId);
+        assert.match(prompts[1], /Guided Planning/);
+        const archived = (await new AgentStore().readPhaseArchive(project, 'research-run')).records;
+        assert.deepEqual(archived.map(record => record.kind), ['tool-result', 'finding', 'plan']);
+        assert.equal(archived[2].recordId, sealed.recordId);
+        assert.equal(JSON.parse(archived[2].excerpt!).hash, sealed.hash);
+        await assert.rejects(planning.capturePlan(), /already claimed|unavailable/);
+        const valid = JSON.parse(archived[2].excerpt!).steps;
+        const input = { task: { objective: 'Inspect README.md',
+            instructions: 'Find the project purpose in README.md.' }, records: archived,
+            rules: valid[0].rules, executionRoot: workspace.root, grant };
+        const rechecked = await checkedGuidedPlan({ steps: valid }, input);
+        assert.equal(rechecked.hash, sealed.hash);
+        assert.equal(rechecked.recordId, sealed.recordId);
+        assert.deepEqual(JSON.parse(archived[2].excerpt!).requirements, rechecked.requirements);
+        const reject = async (steps: any[], pattern: RegExp) =>
+            assert.rejects(checkedGuidedPlan({ steps }, input), pattern);
+        await reject([{ ...valid[0], evidenceRefs: ['foreign-finding'] }], /evidence/);
+        await reject([{ ...valid[0], evidenceRefs: ['research-finding-1', 'research-finding-1'] }], /partial/);
+        await reject([{ ...valid[0], requirementRefs: ['objective'] }], /requirements/);
+        await reject([{ ...valid[0], requirementRefs: ['objective', 'foreign-requirement'] }], /requirement/);
+        await reject([{ ...valid[0], rules: [] }], /partial|rules/);
+        await reject([{ ...valid[0], rules: [{ path: 'AGENTS.md', hash: 'f'.repeat(64) }] }], /rule/);
+        await reject([{ ...valid[0], unexpected: 'field' }], /partial/);
+        await reject([{ ...valid[0], position: 2 }], /partial/);
+        await reject([valid[0], { ...valid[0], position: 2 }], /duplicate/);
+        await reject([{ ...valid[0], context: 'x'.repeat(9000) }], /limit/);
+        await reject([{ ...valid[0], files: [{ path: 'missing.md', status: 'observed' }] }], /source/);
+        await reject([{ ...valid[0], files: [{ path: 'README.md', status: 'proposed' }] }], /source/);
+        await assert.rejects(checkedGuidedPlan({ steps: valid }, { ...input,
+            records: archived.map(record => record.kind === 'tool-result' ?
+                { ...record, sourceHash: 'f'.repeat(64) } : record) }), /evidence/);
+        assert.equal((await new AgentStore().readPhaseArchive(project, 'research-run')).records.length, 3);
         assert.equal(releases, 1);
-        assert.ok((await readFile(join(project, 'README.md'), 'utf8')).length);
+        assert.equal(await readFile(join(project, 'README.md'), 'utf8'),
+            'This project demonstrates safe research.\n');
+        assert.equal(await readFile(join(workspace.root, 'README.md'), 'utf8'),
+            'This project demonstrates safe research.\n');
     } finally { await workspace?.dispose(); await rm(base, { recursive: true, force: true }); }
+});
+
+test('Planning refuses unsettled, denied, stale and uncommitted plan seals', async () => {
+    for (const scenario of ['archive-failure', 'cancelled', 'source-drift', 'denied-write',
+        'denied-bash', 'denied-validation', 'invalid-plan', 'duplicate-submit',
+        'partial-turn', 'truncated-turn'] as const) {
+        const base = await mkdtemp(join(tmpdir(), `dope-guided-plan-${scenario}-`));
+        const project = join(base, 'project');
+        let workspace: ExecutionWorkspace | undefined;
+        try {
+            await mkdir(project);
+            await writeFile(join(project, 'README.md'), 'stable source\n');
+            await writeFile(join(project, 'AGENTS.md'), 'Read README.md before concluding.\n');
+            await execute('git', ['init', '-q', project]);
+            await execute('git', ['add', 'README.md', 'AGENTS.md'], { cwd: project });
+            await execute('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                'commit', '-qm', 'fixture'], { cwd: project });
+            workspace = await ExecutionWorkspace.create(project);
+            const store = new AgentStore();
+            await store.createTask(project, { version: 1, id: 'plan-task', createdAt: at,
+                objective: 'Inspect README.md', instructions: 'Report the source baseline.',
+                projectRoot: '.', executionStrategy: 'guided', modelPolicy: { kind: 'follow-coding-agent' },
+                controls: {}, authority: { profile: 'phase-8b-project' },
+                completion: { validation: [], requireValidationPass: false }, origin: { kind: 'direct' } });
+            await store.createRun(project, { version: 1, id: 'plan-run', taskId: 'plan-task',
+                status: 'pending', executionStrategy: 'guided', grantId: 'plan-grant', grantRevision: 0,
+                requestedPolicy: { kind: 'follow-coding-agent' }, projectRoot: '.', createdAt: at,
+                changedFiles: [], validationResults: [] });
+            const grant = createDefaultExecutionGrant({ id: 'plan-grant', revision: 0,
+                taskId: 'plan-task', acceptedAt: new Date().toISOString(),
+                toolSelection: makeWorkToolSelection({ projectUri: 'file://' + project,
+                    taskId: 'plan-task', grantRevision: 0, connectionId: 'local',
+                    modelId: 'fixture-model', grantId: 'plan-grant', executionMode: 'isolated' },
+                ['read', 'write', 'bash', 'run_validation']) });
+            if (scenario === 'archive-failure') {
+                const append = store.appendPhaseArchive.bind(store);
+                store.appendPhaseArchive = async (root, runId, input) => {
+                    if (input.kind === 'plan') throw new Error('injected plan archive failure');
+                    return append(root, runId, input);
+                };
+            }
+            let firstPrompt = '';
+            let planningReady!: () => void;
+            const planningSubmitted = new Promise<void>(resolve => { planningReady = resolve; });
+            let rejectPlanning: ((error: Error) => void) | undefined;
+            let released = false;
+            const host: any = { currentWorkContextId: 'shared-context', async start() {},
+                async runWork(prompt: string, tool: (value: any) => Promise<any>) {
+                    if (!prompt.includes('Guided Planning')) {
+                        firstPrompt = prompt;
+                        assert.equal((await call(tool, 1, 'read', { path: 'README.md' })).status, 'completed');
+                        assert.equal((await call(tool, 2, 'research_submit', { findings: [{
+                            observationId: 'research-tool-1', quote: 'stable source',
+                            summary: 'README.md establishes the source baseline.' }] })).status, 'completed');
+                        return { modelId: 'fixture-model', text: 'Research settled.', terminal: true };
+                    }
+                    const denied = { 'denied-write': ['write', { path: 'README.md', content: 'changed\n' }],
+                        'denied-bash': ['bash', { command: 'echo changed > README.md' }],
+                        'denied-validation': ['run_validation', { targetId: 'validation-1' }] } as const;
+                    if (scenario in denied) {
+                        const [name, args] = denied[scenario as keyof typeof denied];
+                        await assert.rejects(call(tool, 3, name, args), /read only|permits selected read/i);
+                    }
+                    const steps = [{ id: 'report-source', position: 1, task: 'Report README baseline',
+                        context: 'README.md says stable source.', evidenceRefs: ['research-finding-1'],
+                        rules: [{ path: 'AGENTS.md',
+                            hash: /broker source ([a-f0-9]{64})/u.exec(firstPrompt)![1] }],
+                        completion: 'Report the observed baseline.',
+                        requirementRefs: scenario === 'invalid-plan' ? ['objective'] :
+                            ['objective', 'instruction-1'],
+                        files: [{ path: 'README.md', status: 'observed' }] }];
+                    assert.equal((await call(tool, 4, 'plan_submit', { steps })).status, 'completed');
+                    if (scenario === 'duplicate-submit')
+                        await assert.rejects(call(tool, 5, 'plan_submit', { steps }), /duplicate/);
+                    if (scenario === 'source-drift')
+                        await writeFile(join(workspace!.root, 'README.md'), 'external drift\n');
+                    if (scenario === 'cancelled') {
+                        planningReady();
+                        return new Promise((_resolve, reject) => { rejectPlanning = reject; });
+                    }
+                    return { modelId: 'fixture-model', text: 'Planning settled.',
+                        terminal: scenario !== 'partial-turn', textTruncated: scenario === 'truncated-turn' };
+                }, dispose() { released = true; rejectPlanning?.(new Error('planning cancelled')); } };
+            const adapter = new PiWorkExecutionAdapter({ async bind() {
+                return { endpoint: 'http://127.0.0.1:9/v1', registryRevision: 1 };
+            }, async assertWorkSelection() {} } as any,
+            { create: () => host, release(value: any) { value.dispose(); } } as any,
+            () => workspace!, () => []);
+            const handle = await adapter.startGuidedResearch({ projectRoot: project,
+                executionRoot: workspace.root, grant, taskId: 'plan-task', runId: 'plan-run',
+                executionStrategy: 'guided', executionMode: 'isolated', connectionId: 'local',
+                registrationId: 'local', modelId: 'fixture-model', prompt: 'Prior text',
+                acceptedTask: { objective: 'Inspect README.md', instructions: 'Report the source baseline.' },
+                onEvent() {} }, store);
+            await handle.result;
+            const planning = await handle.planningContext;
+            const pending = planning.capturePlan();
+            if (scenario === 'cancelled') { await planningSubmitted; await handle.cancel(); }
+            await assert.rejects(pending, undefined, scenario);
+            assert.equal(released, true, scenario);
+            assert.equal((await new AgentStore().readPhaseArchive(project, 'plan-run')).records
+                .some(record => record.kind === 'plan'), false, scenario);
+            assert.equal(await readFile(join(project, 'README.md'), 'utf8'), 'stable source\n');
+            assert.equal(await readFile(join(workspace.root, 'README.md'), 'utf8'),
+                scenario === 'source-drift' ? 'external drift\n' : 'stable source\n');
+        } finally { await workspace?.dispose(); await rm(base, { recursive: true, force: true }); }
+    }
 });
 
 test('Research denies mutations and rejects unsupported findings without advancing', async () => {

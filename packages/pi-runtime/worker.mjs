@@ -312,7 +312,14 @@ function isolatedExtension() {
 const WORK_TOOLS = {
   run_validation: { targetId: Type.String() },
   research_submit: { findings: Type.Array(Type.Object({ observationId: Type.String(),
-    quote: Type.String(), summary: Type.String() }, { additionalProperties: false })) }
+    quote: Type.String(), summary: Type.String() }, { additionalProperties: false })) },
+  plan_submit: { steps: Type.Array(Type.Object({ id: Type.String(), position: Type.Number(),
+    task: Type.String(), context: Type.String(), evidenceRefs: Type.Array(Type.String()),
+    rules: Type.Array(Type.Object({ path: Type.String(), hash: Type.String() }, { additionalProperties: false })),
+    completion: Type.String(), requirementRefs: Type.Array(Type.String()),
+    files: Type.Array(Type.Object({ path: Type.String(), status: Type.Union([
+      Type.Literal('observed'), Type.Literal('proposed')]) }, { additionalProperties: false }))
+  }, { additionalProperties: false })) }
 };
 const WORK_CATALOG_REVISION = 10;
 const PI_WORK_SCHEMA_HASHES = Object.freeze({
@@ -325,7 +332,8 @@ const PI_WORK_SCHEMA_HASHES = Object.freeze({
 });
 const WORK_ADAPTER_SCHEMA_HASHES = Object.freeze({
   run_validation: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884',
-  research_submit: 'bb5466ad5b7b9cb4856f0578974fc9e6b28736763486471694b8a0cd2e93f914'
+  research_submit: 'bb5466ad5b7b9cb4856f0578974fc9e6b28736763486471694b8a0cd2e93f914',
+  plan_submit: '0c53ab84f0113059b72f74c80d201d523eb1a3fb548520c8a3310f58c40621cf'
 });
 const WORK_REGISTRATION_HASHES = Object.freeze({ ...PI_WORK_SCHEMA_HASHES, ...WORK_ADAPTER_SCHEMA_HASHES });
 const PI_WORK_DEFINITIONS = Object.freeze(Object.fromEntries([

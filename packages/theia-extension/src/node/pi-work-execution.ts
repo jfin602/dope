@@ -20,12 +20,14 @@ import { WorkAgentsRouting } from './work-agents-routing';
 import { WorkDocumentRouting } from './work-document-routing';
 import { verifyRecoveryReads } from './work-recovery';
 import type { AgentStore } from '@dope/agent-core/lib/node/agent-store';
+import { checkedGuidedPlan, guidedRequirements } from './guided-plan';
 import type { DocumentRead } from './work-document-routing';
 import { lstat } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseWorkToolSelection, WORK_TOOL_REGISTRY, WORK_TOOL_CATALOG_REVISION,
-    WORK_PI_VERSION, GUIDED_RESEARCH_SUBMIT_SCHEMA_HASH, workToolRegistration } from '@dope/agent-core/lib/work-tool-selection';
+    WORK_PI_VERSION, GUIDED_RESEARCH_SUBMIT_SCHEMA_HASH, GUIDED_PLAN_SUBMIT_SCHEMA_HASH,
+    workToolRegistration } from '@dope/agent-core/lib/work-tool-selection';
 
 const expectedTools: string[] = WORK_TOOL_REGISTRY.map(tool => tool.id);
 const nativeFileNames = new Set(['read', 'write', 'edit', 'ls']);
@@ -231,7 +233,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
 
     /** Internal P3 seam. Ordinary Start still rejects Guided until P8. */
     async startGuidedResearch(request: AgentExecutionRequest, store: AgentStore): Promise<AgentExecutionHandle & {
-        planningContext: Promise<{ host: PiRuntimeHost; contextId: string; release(): void }> }> {
+        planningContext: Promise<{ host: PiRuntimeHost; contextId: string; release(): void;
+            capturePlan(): Promise<{ hash: string; recordId: string }> }> }> {
         if (request.executionStrategy !== 'guided' || !request.runId || !request.acceptedTask || request.stepProgress)
             throw new Error('Guided Research requires a sealed accepted task and run');
         const run = await store.readRun(request.projectRoot, request.runId);
@@ -244,7 +247,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
             task.instructions !== request.acceptedTask.instructions)
             throw new Error('Guided Research accepted task or run owner changed');
         return this.startInternal(request, store) as Promise<AgentExecutionHandle & {
-            planningContext: Promise<{ host: PiRuntimeHost; contextId: string; release(): void }> }>;
+            planningContext: Promise<{ host: PiRuntimeHost; contextId: string; release(): void;
+                capturePlan(): Promise<{ hash: string; recordId: string }> }> }>;
     }
 
     private async startInternal(request: AgentExecutionRequest, researchStore?: AgentStore): Promise<AgentExecutionHandle> {
@@ -271,7 +275,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
             (!researchStore || ['read', 'ls', 'find'].includes(name)));
         if (researchStore && !selectedBuiltins.includes('read'))
             throw new Error('Guided Research blocked: selected tools cannot establish source evidence');
-        if (researchStore) selectedBuiltins.push('research_submit');
+        if (researchStore) selectedBuiltins.push('research_submit', 'plan_submit');
         if (grant.mcpObservation &&
             !selectedTools.includes(reviewedMCPObservation(grant.mcpObservation.serverId,
                 grant.mcpObservation.toolName) ?? ''))
@@ -1052,8 +1056,132 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
             abort.abort(); void mcpObservation?.close().catch(() => undefined);
             unregisterMCP?.(); this.factory.release(host); this.active.delete(host);
         };
+        let planningClaimed = false;
+        const capturePlan = async (): Promise<{ hash: string; recordId: string }> => {
+            if (!researchStore || !preserveResearch || researchReleased || planningClaimed || cancelled)
+                throw new Error('Guided Planning context unavailable or already claimed');
+            planningClaimed = true;
+            const contextId = host.currentWorkContextId;
+            if (!contextId) throw new Error('Guided Planning lost Research context');
+            const requirements = guidedRequirements(request.acceptedTask!);
+            let submission: unknown;
+            let submitted = false;
+            let planningDenied = false;
+            const plannedTools = new Set<number>();
+            try {
+                const prior = (await researchStore.readPhaseArchive(request.projectRoot, request.runId!,
+                    { limit: 50 })).records;
+                if (prior.some(record => record.kind === 'plan')) throw new Error('Guided plan already sealed');
+                const rules = agents.verifiedSources().map(source => ({ path: source.path, hash: source.hash }));
+                await workspace.assertActiveBasis(request.projectRoot, request.executionRoot);
+                if (await workspace.fingerprint() !== initialFingerprint)
+                    throw new Error('SOURCE_DRIFT: Guided Planning source changed');
+                const answer = await host.runWork(
+                    `Continue Dope Guided Planning in this same Research context ${contextId}. ` +
+                    `The original exact requirements are ${JSON.stringify(requirements)}. ` +
+                    `Use actual archived Research finding IDs as evidenceRefs. Each step needs a stable id, ` +
+                    `one-based position, task, source-grounded context, evidenceRefs, applicable rules ` +
+                    `(path and hash), completion, requirementRefs, and files marked observed or proposed. ` +
+                    `Submit the complete bounded plan once with plan_submit. Coverage is structural only. ` +
+                    `Read-only tools remain the only effects; do not implement or call research_submit.`,
+                    async raw => {
+                        try {
+                            if (researchReleased || cancelled || abort.signal.aborted ||
+                                !Number.isSafeInteger(raw.id) || raw.id < 1 || plannedTools.has(raw.id) ||
+                                plannedTools.size >= 32) throw new Error('Guided Planning tool event invalid');
+                            plannedTools.add(raw.id);
+                            const liveGrant = parseExecutionGrant(request.grant);
+                            if (JSON.stringify(liveGrant) !== JSON.stringify(grant) ||
+                                request.projectRoot !== workspace.projectRoot ||
+                                request.executionRoot !== workspace.root ||
+                                host.currentWorkContextId !== contextId)
+                                throw new Error('Guided Planning authority or context changed');
+                            await this.bridge.assertWorkSelection({ connectionId: request.connectionId,
+                                modelId: request.modelId, registryRevision: boundRegistryRevision,
+                                loadedContextTokens: request.selectedLoadedContextTokens }, endpoint);
+                            await workspace.assertActiveBasis(request.projectRoot, request.executionRoot);
+                            if (await workspace.fingerprint() !== initialFingerprint)
+                                throw new Error('SOURCE_DRIFT: Guided Planning source changed');
+                            if (raw.name === 'plan_submit') {
+                                if (submitted || raw.argumentError || raw.contract?.revision !== WORK_TOOL_CATALOG_REVISION ||
+                                    raw.contract.piVersion !== WORK_PI_VERSION ||
+                                    raw.contract.schemaHash !== GUIDED_PLAN_SUBMIT_SCHEMA_HASH)
+                                    throw new Error('Invalid or duplicate Guided plan submission');
+                                submission = raw.arguments;
+                                submitted = true;
+                                return { status: 'completed' as const,
+                                    output: 'Plan received pending settled turn and durable source checks' };
+                            }
+                            if (submitted || raw.name !== 'read' || !selectedTools.includes('read') ||
+                                raw.argumentError || raw.contract?.revision !== WORK_TOOL_CATALOG_REVISION ||
+                                raw.contract.piVersion !== WORK_PI_VERSION ||
+                                raw.contract.schemaHash !== workToolRegistration('read')?.schemaHash)
+                                throw new Error('Guided Planning permits selected read only');
+                            const operation = parsePiFileOperation(raw.id, 'read', raw.arguments, workspace);
+                            const response = await broker.executePiFileOperation(operation, abort.signal);
+                            request.onEvent({ kind: 'work-observation', toolId: `pi-${raw.id}`,
+                                toolName: 'read', phase: response.status === 'completed' ? 'completed' : 'denied',
+                                brokerInvoked: true, effectExecuted: false });
+                            if (response.status !== 'completed') {
+                                planningDenied = true;
+                                throw new Error('Guided Planning read denied');
+                            }
+                            const sourceHash = (JSON.parse(response.output) as { sourceHash?: unknown }).sourceHash;
+                            if (typeof sourceHash !== 'string' || !/^[a-f0-9]{64}$/u.test(sourceHash))
+                                throw new Error('Guided Planning read lacked verified source identity');
+                            await researchStore.appendPhaseArchive(request.projectRoot, request.runId!, {
+                                recordId: `planning-tool-${raw.id}`, eventId: `pi-${raw.id}`,
+                                phase: 'planning', contextId, kind: 'tool-result', provenance: 'broker',
+                                path: operation.path, sourceHash, effectId: `pi-${raw.id}`,
+                                excerpt: response.output, essential: false, at: new Date().toISOString()
+                            });
+                            return { status: 'completed' as const, output: response.output };
+                        } catch (error) {
+                            planningDenied = true;
+                            throw error;
+                        }
+                    });
+                if (researchReleased || cancelled || abort.signal.aborted || planningDenied ||
+                    answer.terminal !== true || answer.textTruncated || !answer.text.trim() || !submitted ||
+                    answer.modelId !== request.modelId || host.currentWorkContextId !== contextId)
+                    throw new Error('Guided Planning did not settle with a complete typed plan');
+                await this.bridge.assertWorkSelection({ connectionId: request.connectionId,
+                    modelId: request.modelId, registryRevision: boundRegistryRevision,
+                    loadedContextTokens: request.selectedLoadedContextTokens }, endpoint);
+                await workspace.assertActiveBasis(request.projectRoot, request.executionRoot);
+                if (await workspace.fingerprint() !== initialFingerprint)
+                    throw new Error('SOURCE_DRIFT: Guided Planning source changed');
+                const records = (await researchStore.readPhaseArchive(request.projectRoot, request.runId!,
+                    { limit: 50 })).records;
+                if (records.some(record => record.kind === 'plan')) throw new Error('Guided plan already sealed');
+                const plan = await checkedGuidedPlan(submission, { task: request.acceptedTask!, records,
+                    rules, executionRoot: workspace.root, grant });
+                for (const ref of new Set(plan.steps.flatMap(step => step.evidenceRefs))) {
+                    const finding = records.find(record => record.recordId === ref)!;
+                    const source = records.find(record => record.recordId === finding.effectId)!;
+                    const check = await broker.execute({ id: `plan-check-${ref}`, name: 'read',
+                        arguments: { path: source.path!, maxBytes: 1, offset: 0,
+                            expectedSourceHash: source.sourceHash! } }, abort.signal);
+                    if (check.status !== 'completed') throw new Error('SOURCE_DRIFT: Guided evidence changed');
+                }
+                if (researchReleased || cancelled || abort.signal.aborted ||
+                    await workspace.fingerprint() !== initialFingerprint)
+                    throw new Error('SOURCE_DRIFT: Guided Planning changed before seal');
+                const saved = await researchStore.appendPhaseArchive(request.projectRoot, request.runId!, {
+                    recordId: plan.recordId, eventId: `plan-submit-${plan.hash.slice(0, 24)}`,
+                    phase: 'planning', contextId, kind: 'plan', provenance: 'model-visible',
+                    ...(workspace.head ? { sourceRevision: workspace.head } : {}),
+                    sourceHash: initialFingerprint,
+                    excerpt: JSON.stringify({ hash: plan.hash, requirements: plan.requirements,
+                        steps: plan.steps }), essential: true, at: new Date().toISOString()
+                });
+                if (saved.duplicate) throw new Error('Guided plan was already sealed');
+                return { hash: plan.hash, recordId: plan.recordId };
+            } finally { releaseResearch(); }
+        };
         const planningContext = researchStore ? result.then(() => ({ host,
-            contextId: host.currentWorkContextId!, release: releaseResearch })) : undefined;
+            contextId: host.currentWorkContextId!, release: releaseResearch,
+            capturePlan })) : undefined;
         planningContext?.catch(() => {});
         return { result,
             ...(planningContext ? { planningContext } : {}),

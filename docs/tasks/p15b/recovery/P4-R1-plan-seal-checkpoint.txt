@@ -1,0 +1,25 @@
+TASK: Phase 15B / P4-R1 — Recover and checkpoint the Guided Work Plan seal
+
+Use GPT-6 Sol High. This is a manual recovery of P4's failed runner attempt. The owner authorizes one `0.15.11` checkpoint commit after an actual P4 PASS. This is the specific exception to the original P4 instruction reserving commits for the runner. Do not run this recovery through `codex:phase`, start P5, or enable Guided Start.
+
+PREFLIGHT
+
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0064, GA3 and the archive/authority sections of the Guided Agent contract, the original P4 prompt, its NOT GREEN report, and the P1–P3 scoped PASS receipts. Inspect HEAD and every modified and untracked path before editing. Expected basis: HEAD `5c4570f643b1ce94f32cb846192afc32c9291c3e`, uncommitted P4 source, and coherent working-tree version `0.15.11`. If the basis or ownership differs, investigate before proceeding. Preserve owner files, original prompts, historical verdicts and evidence. Do not reset, stash, clean, widen product permissions, create a second Work owner, create a root package-lock.json, or bump the version again.
+
+RECOVER P4
+
+1. Run the focused Guided test in an execution environment that permits its disposable `127.0.0.1` mock-provider listener. Establish whether the provider → Pi worker → retained host → Work broker → archive path actually passes. Capture the provider requests and prove Research and Planning use the same SDK context, an actual brokered source read precedes the typed `plan_submit`, Planning retains the Research evidence, and exactly one plan is durably sealed after the turn settles. If localhost remains unavailable, record that blocker; do not substitute the direct host fixture for provider-payload evidence or claim PASS.
+2. Add the missing P4-specific boundary fixtures. Inject planning archive failure, cancellation before settlement, and live source drift before seal. Cover malformed, duplicate, forged, foreign, stale, oversized and partial plan submissions; missing original requirements; unsupported evidence or rule references; observed-file claims without a verified source; and attempted write, Bash, validation or other unselected effects during Planning. None may seal a plan, advance the phase, or alter project or candidate bytes. Verify the sealed record's ID, hash, requirement mapping and source basis after restart. Keep structural coverage distinct from semantic proof.
+3. Recheck `pi-work-execution.test.ts` and `pi-runtime.test.mjs` with output that identifies individual failing cases. If failures recur, diagnose the shared worker, broker, fixture or environment boundary and make only a causal repair. If they pass, record the original failures as nonreproducing and unattributed. Do not relax grants, sandbox rules, source checks, validation, or test assertions to obtain a green result.
+
+VERIFY AND RECORD
+
+Build changed outputs in dependency order. Run the Guided provider and negative fixtures, archive/store and worker checks, plus the affected Pi Work and runtime regressions on the final source. Run `git diff --check` and `npm run codex:phase:validate -- p15b`. Verify all 14 manifests, pinned internal references and both Pi lock root fields remain at `0.15.11`, with no root package-lock.json. Record exact commands, case counts, source basis, results and remaining limits.
+
+Preserve the original NOT GREEN section of `docs/tasks/p15b/qualification/P4-informed-plan-capture.md`. Append a dated P4-R1 section and add a clearly labeled current status: **P4-R1 PASS; original runner attempt NOT GREEN** only if every P4 acceptance requirement passes. Update the p15b README checkpoint route accordingly. Save this recovery prompt under `docs/tasks/p15b/recovery/P4-R1-plan-seal-checkpoint.txt`. A scoped P4 PASS must not be described as live-model, native UI, integrated Guided, Phase 15, or product Gate qualification.
+
+CHECKPOINT AFTER PASS ONLY
+
+Confirm HEAD is still the expected parent and inspect the complete staged diff. Stage only the inspected P4 implementation, tests, `0.15.11` version files, amended P4 report, recovery prompt and README update. Stop if unrelated owner changes appeared. Create one commit with exact subject `0.15.11` and a body summarizing the source-bound P4 PASS evidence, ending with `PHASE_VERDICT: PASS`. Use the runner's no-GPG-sign, verbatim-message convention. Verify the commit parent, subject, body receipt, version, absence of a root lockfile, and clean working tree. Do not amend or create a second marker. This checkpoint should let the runner discover P1–P4 as complete and select P5 on a later deliberate run.
+
+If any material check fails or remains unavailable, leave P4 non-PASS and uncommitted. End with the actual commit SHA and exactly one final `PHASE_VERDICT: PASS` line only after the PASS checks and checkpoint verification succeed. Otherwise end with a truthful non-PASS receipt.
