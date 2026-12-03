@@ -135,7 +135,7 @@ Apply [the alpha clean-removal principle](PRINCIPLES.md) to all new implementati
 
 The present `/docs-review` approval authorizes documentation application only; prompt-stack publication, runner implementation and T3 qualification remain distinct. A documentation-only commit is not a product qualification, version bump or Roadmap award.
 
-**Sequential local Pi Work, forward design (2026-12-02):** [ADR 0063](decisions/0063-sequential-local-pi-work-steps.md) evolves the existing request-local Work card into one active reviewed step at a time. A settled model answer advances reported progress; the approved final suite remains the validation gate. This docs decision does not implement the feature, require tests for every step, Run Work or change Phase 15's current milestone.
+**Experimental local Pi Work execution strategies, forward design (2026-12-02):** [ADR 0063](decisions/0063-sequential-local-pi-work-steps.md) defines four temporary Prepare Work strategies: Off (pre-card behavior), A (original Work Card, default), B (sequential Work Steps with continuous context) and C (sequential Work Steps with isolated contexts). Preserve existing execution authority and final validation; step progress is model-reported. Compare all four on equivalent local-model tasks, then separately approve selection and clean removal of losing strategies. Three manual prompts are the proposed assessment target, not authored or run. This docs decision does not implement the feature, require tests for every step, Run Work, change version or change Phase 15's current milestone.
 
 ## Issue and feature registry workflow
 
