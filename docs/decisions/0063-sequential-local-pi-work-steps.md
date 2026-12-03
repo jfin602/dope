@@ -1,5 +1,7 @@
 # ADR 0063 — Experimental local Pi Work execution strategies
 
+> **SUPERSEDED FOR FORWARD EXECUTION (2026-12-03):** [ADR 0064](0064-guided-agent-execution.md) replaces the four-strategy experiment with Standard/Guided Agent, evidence-grounded planning, phase archives and recall. The decision below is retained as historical design/evidence basis, not active implementation or Run authority. Preserve its recorded prompts, results and owner data; current implementation remains until separately replaced.
+
 **Status:** Owner-approved forward design, 2026-12-02; documentation only. This amends the sequential-step decision to authorize a temporary four-strategy experiment for embedded local Pi, including a no-card control. It evolves the existing request-local Work rule card. It does not implement source, start Work, qualify a model, change the version, or advance Phase 15. Phase 15's [Agent Change Locks milestone](../planning/p15/phase-15-plan.md) remains separate.
 
 ## Decision
