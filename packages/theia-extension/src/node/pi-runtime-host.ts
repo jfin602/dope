@@ -196,6 +196,7 @@ export class PiRuntimeHost {
     private paused?: { id: number; segmentIndex: number; maxOutputTokens: number; text: string };
     private mcpToolNames = new Set<string>();
     private workSessionTools?: Set<string>;
+    private registeredWorkSessionTools?: Set<string>;
 
     constructor(private readonly workerPath = resolvePiWorkerPath(),
         private readonly executable = process.execPath) {}
@@ -244,6 +245,7 @@ export class PiRuntimeHost {
         thinkingLevel?: string):
         Promise<{ version: string; tools: string[]; resources: string }> {
         this.workSessionTools = undefined;
+        this.registeredWorkSessionTools = undefined;
         return this.request({ type: 'open', model, cwd, ...(credential ? { credential } : {}), thinkingLevel });
     }
 
@@ -262,6 +264,8 @@ export class PiRuntimeHost {
         if (!Number.isSafeInteger(initialStepIndex) || initialStepIndex < 0 || initialStepIndex > 15)
             return Promise.reject(new Error('Invalid initial Pi Work step'));
         this.workSessionTools = new Set(workToolNames ?? []);
+        this.registeredWorkSessionTools = new Set([...(workToolNames ?? []),
+            ...mcpTools.map(tool => tool.name)]);
         return this.request<{ version: string; tools: string[]; resources: string;
             workCatalogRevision: number; contextId: string }>({ type: 'open', mode: 'work', model, cwd,
             ...(credential ? { credential } : {}), thinkingLevel,
@@ -275,6 +279,21 @@ export class PiRuntimeHost {
     }
 
     get currentWorkContextId(): string | undefined { return this.workContextId; }
+
+    async setActiveWorkTools(toolNames: readonly string[]): Promise<void> {
+        const contextId = this.workContextId;
+        if (!contextId || this.activeTools.size || this.workToolDeliveries.size ||
+            !this.workSessionTools || !this.registeredWorkSessionTools || !toolNames.length ||
+            new Set(toolNames).size !== toolNames.length ||
+            toolNames.some(name => !this.registeredWorkSessionTools!.has(name)))
+            throw new Error('Pi Work tool transition unavailable or stale');
+        const result = await this.request<{ contextId: string; tools: string[] }>({
+            type: 'set-work-tools', expectedContextId: contextId, toolNames });
+        if (result.contextId !== contextId ||
+            JSON.stringify(result.tools.slice().sort()) !== JSON.stringify([...toolNames].sort()))
+            throw new PiWorkerFailure('worker_protocol');
+        this.workSessionTools = new Set(toolNames);
+    }
 
     async resetWorkContext(nextStepIndex: number): Promise<string> {
         const previous = this.workContextId;
@@ -296,6 +315,7 @@ export class PiRuntimeHost {
         mcpTools: NonNullable<NonNullable<ConversationRequest['projectTools']>['mcpTools']> = []):
         Promise<{ version: string; tools: string[]; resources: string }> {
         this.workSessionTools = undefined;
+        this.registeredWorkSessionTools = undefined;
         if (mcpTools.length > 8 || mcpTools.some(tool => !/^mcp_[a-z][a-z0-9_]{0,79}$/u.test(tool.name) ||
             offeredToolNames.has(tool.name) || tool.description.length > 300 ||
             JSON.stringify(tool.parameters) !== JSON.stringify({ type: 'object', properties: {}, additionalProperties: false })) ||

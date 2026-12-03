@@ -1030,6 +1030,25 @@ export async function dispatch(message) {
     case 'close':
       await dispose();
       return { closed: true };
+    case 'set-work-tools': {
+      if (!workMode || !session || !session.isIdle || pendingTools.size ||
+          message.expectedContextId !== session.sessionId ||
+          !Array.isArray(message.toolNames) || !message.toolNames.length ||
+          new Set(message.toolNames).size !== message.toolNames.length ||
+          message.toolNames.some(name => !selectedWorkToolNames.includes(name) &&
+            !mcpChatTools.some(tool => tool.name === name)))
+        throw new Error('Pi Work tool transition unavailable or stale');
+      for (const name of message.toolNames.filter(name => selectedWorkToolNames.includes(name))) {
+        if (Object.hasOwn(PI_WORK_SCHEMA_HASHES, name)) attestPiWorkDefinition(name);
+        else if (hash(JSON.stringify(Type.Object(WORK_TOOLS[name], { additionalProperties: false }))) !==
+            WORK_ADAPTER_SCHEMA_HASHES[name]) throw new Error('Dope Work adapter schema changed');
+      }
+      session.setActiveToolsByName(message.toolNames);
+      const tools = session.getActiveToolNames();
+      if (JSON.stringify(tools.slice().sort()) !== JSON.stringify(message.toolNames.slice().sort()))
+        throw new Error('Pi Work active tools changed');
+      return { contextId: session.sessionId, tools };
+    }
     case 'reset-work-context': {
       if (!workMode || !session || !workSessionOptions || !session.isIdle || pendingTools.size ||
           message.expectedContextId !== session.sessionId ||

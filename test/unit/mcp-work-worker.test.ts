@@ -70,7 +70,7 @@ test('Pi Work worker rejects malformed and multiple MCP manifests', async () => 
     await dispatch({ type: 'close' }).catch(() => {});
 });
 
-test('mock provider sees only Research reads and the typed settled submission tool', async () => {
+test('one Pi context switches provider-visible tools from Research to Planning', async () => {
     const originalFetch = globalThis.fetch;
     const originalWrite = process.stdout.write;
     const seen: string[] = [];
@@ -79,7 +79,7 @@ test('mock provider sees only Research reads and the typed settled submission to
         globalThis.fetch = async (_url, options) => {
             const body = JSON.parse(String(options?.body));
             assert.deepEqual(body.tools.map((item: any) => item.function.name).sort(),
-                ['read', 'research_submit']);
+                turn < 3 ? ['read', 'research_submit'] : ['plan_submit', 'read']);
             turn++;
             if (turn > 1) assert.match(JSON.stringify(body.messages), /stable source|Research findings/);
             const name = turn === 1 ? 'read' : 'research_submit';
@@ -92,7 +92,8 @@ test('mock provider sees only Research reads and the typed settled submission to
                     function: { name, arguments: JSON.stringify(args) } }] }, finish_reason: null },
                 { index: 0, delta: {}, finish_reason: 'tool_calls' }
             ] : [
-                { index: 0, delta: { role: 'assistant', content: 'Research settled.' }, finish_reason: null },
+                { index: 0, delta: { role: 'assistant', content:
+                    turn === 3 ? 'Research settled.' : 'Planning settled.' }, finish_reason: null },
                 { index: 0, delta: {}, finish_reason: 'stop' }
             ];
             return new Response(choices.map((choice, index) => `data: ${JSON.stringify({
@@ -114,10 +115,21 @@ test('mock provider sees only Research reads and the typed settled submission to
             return originalWrite.call(this, chunk, ...args);
         } as typeof process.stdout.write;
         const opened = await dispatch({ type: 'open', mode: 'work', cwd: process.cwd(), model,
-            workToolNames: ['read', 'research_submit'] });
-        assert.deepEqual(opened.tools.sort(), ['read', 'research_submit']);
+            workToolNames: ['read', 'research_submit', 'plan_submit'] });
+        assert.deepEqual(opened.tools.sort(), ['plan_submit', 'read', 'research_submit']);
+        await assert.rejects(dispatch({ type: 'set-work-tools',
+            expectedContextId: opened.contextId, toolNames: ['write'] }));
+        assert.deepEqual((await dispatch({ type: 'set-work-tools',
+            expectedContextId: opened.contextId,
+            toolNames: ['read', 'research_submit'] })).tools.sort(), ['read', 'research_submit']);
         const answer = await dispatch({ type: 'work', id: 72, prompt: 'Inspect README.md.' });
         assert.equal(answer.text, 'Research settled.');
+        const planning = await dispatch({ type: 'set-work-tools',
+            expectedContextId: opened.contextId, toolNames: ['read', 'plan_submit'] });
+        assert.equal(planning.contextId, opened.contextId);
+        assert.deepEqual(planning.tools.sort(), ['plan_submit', 'read']);
+        assert.equal((await dispatch({ type: 'work', id: 73, prompt: 'Plan now.' })).text,
+            'Planning settled.');
         assert.deepEqual(seen, ['read', 'research_submit']);
     } finally {
         globalThis.fetch = originalFetch; process.stdout.write = originalWrite;

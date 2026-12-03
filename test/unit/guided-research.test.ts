@@ -34,6 +34,7 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
     { timeout: 30_000 }, async () => {
     const base = await mkdtemp(join(tmpdir(), 'dope-guided-provider-'));
     const project = join(base, 'project');
+    const acceptedInstructions = 'Report its source baseline. Later edit game/game.js and run validation-1.';
     const requests: any[] = [];
     const providerErrors: unknown[] = [];
     const provider = createServer(async (request, response) => {
@@ -44,8 +45,19 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
             requests.push(body);
             const turn = requests.length;
             assert.deepEqual(body.tools.map((tool: any) => tool.function.name).sort(),
-                turn <= 5 ? ['plan_submit', 'read', 'research_submit'] :
+                turn <= 3 ? ['read', 'research_submit'] : turn <= 5 ? ['plan_submit', 'read'] :
                     ['archive_recall', 'read', 'write']);
+            if (turn === 1) {
+                const prompt = JSON.stringify(body.messages);
+                assert.ok(prompt.indexOf('Current phase: Research only') <
+                    prompt.indexOf('ACCEPTED TASK — requirements for later phases'));
+                assert.match(prompt, /Start with paths named in the accepted task/);
+                assert.doesNotMatch(prompt, /list the project root for orientation/);
+                assert.match(prompt, /Read README\.md before concluding/);
+                assert.ok(prompt.includes(acceptedInstructions));
+                assert.ok(prompt.indexOf('Current phase: Research only') <
+                    prompt.indexOf(acceptedInstructions));
+            }
             if (turn === 2) assert.match(JSON.stringify(body.messages), /Research observation ID: research-tool-1/);
             const delta = turn === 1 ? { role: 'assistant', tool_calls: [{ index: 0,
                 id: 'research-read', type: 'function', function: { name: 'read',
@@ -102,7 +114,7 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
         workspace = await ExecutionWorkspace.create(project);
         const store = new AgentStore();
         await store.createTask(project, { version: 1, id: 'provider-task', createdAt: at,
-            objective: 'Inspect README.md', instructions: 'Report its source baseline.',
+            objective: 'Inspect README.md', instructions: acceptedInstructions,
             projectRoot: '.', executionStrategy: 'guided', modelPolicy: { kind: 'follow-coding-agent' },
             controls: {}, authority: { profile: 'phase-8b-project' },
             completion: { validation: [], requireValidationPass: false }, origin: { kind: 'direct' } });
@@ -133,7 +145,7 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
             executionRoot: workspace.root, grant, taskId: 'provider-task', runId: 'provider-run',
             executionStrategy: 'guided', executionMode: 'isolated', connectionId: 'local',
             registrationId: 'local', modelId: 'fixture-model', prompt: 'Unrelated prior text',
-            acceptedTask: { objective: 'Inspect README.md', instructions: 'Report its source baseline.' },
+            acceptedTask: { objective: 'Inspect README.md', instructions: acceptedInstructions },
             onEvent: event => events.push(event) }, store);
         await handle.result;
         planning = await handle.planningContext;
@@ -156,6 +168,8 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
         assert.match(records[0].sourceHash ?? '', /^[a-f0-9]{64}$/);
         assert.ok(events.some(event => event.kind === 'work-observation' &&
             event.toolName === 'read' && event.phase === 'completed' && event.brokerInvoked));
+        assert.ok(events.some(event => event.kind === 'work-observation' &&
+            event.toolName === 'research_submit' && event.phase === 'completed'));
         let implementation: Awaited<ReturnType<typeof adapter.startGuidedImplementation>> | undefined;
         const reported: string[] = [];
         implementation = await adapter.startGuidedImplementation({ projectRoot: project,
@@ -163,7 +177,7 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
             executionStrategy: 'guided', executionMode: 'isolated', connectionId: 'local',
             registrationId: 'local', modelId: 'fixture-model', prompt: 'Unrelated prior text',
             guidedRecallRunIds: ['provider-run'],
-            acceptedTask: { objective: 'Inspect README.md', instructions: 'Report its source baseline.' },
+            acceptedTask: { objective: 'Inspect README.md', instructions: acceptedInstructions },
             workSession: { async onTurnSettled() {
                     if (reported.length === 2) implementation?.finishWorkSession?.();
                 },
@@ -242,7 +256,9 @@ test('internal Guided Research archives a broker read and preserves the settled 
         const offered: string[][] = [];
         const prompts: string[] = [];
         let releases = 0;
+        const active: string[][] = [];
         const host: any = { currentWorkContextId: 'research-context-1', async start() {},
+            async setActiveWorkTools(names: string[]) { active.push(names); },
             async runWork(prompt: string, tool: (value: any) => Promise<any>) {
                 prompts.push(prompt);
                 if (prompt.includes('Guided Planning')) {
@@ -293,10 +309,13 @@ test('internal Guided Research archives a broker read and preserves the settled 
         assert.equal(planning.contextId, 'research-context-1');
         assert.equal(releases, 0);
         assert.deepEqual(offered, [['read', 'ls', 'find', 'research_submit', 'plan_submit']]);
+        assert.deepEqual(active, [['read', 'ls', 'find', 'research_submit']]);
         assert.match(prompts[0], /Inspect README\.md/);
         assert.match(prompts[0], /Find the project purpose in README\.md/);
         assert.match(prompts[0], /Read README\.md before making claims/);
-        assert.match(prompts[0], /short single-line substring from the read result's text value/);
+        assert.match(prompts[0], /short exact quotes from their retained text/);
+        assert.ok(prompts[0].indexOf('Current phase: Research only') <
+            prompts[0].indexOf('ACCEPTED TASK — requirements for later phases'));
         assert.doesNotMatch(prompts[0], /Prior segment text/);
         assert.match(prompts[1], /Research continuation/);
         const records = (await new AgentStore().readPhaseArchive(project, 'research-run')).records;
@@ -305,6 +324,7 @@ test('internal Guided Research archives a broker read and preserves the settled 
         assert.equal(records[2].effectId, records[1].recordId);
         assert.equal(records[1].path, 'README.md');
         const sealed = await planning.capturePlan();
+        assert.deepEqual(active, [['read', 'ls', 'find', 'research_submit'], ['read', 'plan_submit']]);
         assert.equal(planning.contextId, host.currentWorkContextId);
         assert.match(prompts[2], /Guided Planning/);
         const archived = (await new AgentStore().readPhaseArchive(project, 'research-run')).records;
@@ -391,6 +411,7 @@ test('Planning refuses unsettled, denied, stale and uncommitted plan seals', asy
             let rejectPlanning: ((error: Error) => void) | undefined;
             let released = false;
             const host: any = { currentWorkContextId: 'shared-context', async start() {},
+                async setActiveWorkTools() {},
                 async runWork(prompt: string, tool: (value: any) => Promise<any>) {
                     if (!prompt.includes('Guided Planning')) {
                         firstPrompt = prompt;
@@ -476,6 +497,7 @@ test('Research denies mutations and rejects unsupported findings without advanci
             { name: 'indirect Bash write', tool: 'bash', args: { command: 'echo changed > README.md' } },
             { name: 'indirect validation', tool: 'run_validation', args: { targetId: 'validation-1' } },
             { name: 'unselected edit', tool: 'edit', args: { path: 'README.md', edits: [{ oldText: 'stable', newText: 'changed' }] } },
+            { name: 'premature plan submission', tool: 'plan_submit', args: { steps: [] } },
             { name: 'stale finding', tool: 'research_submit', args: { findings: [
                 { observationId: 'research-tool-999', quote: 'stable source', summary: 'Unsupported claim.' }] } },
             { name: 'empty findings', tool: 'research_submit', args: { findings: [] } },
@@ -507,7 +529,8 @@ test('Research denies mutations and rejects unsupported findings without advanci
                 ['read', 'write', 'bash', 'run_validation', 'find']) });
             let released = false;
             const host: any = { currentWorkContextId: `research-context-${index + 1}`,
-                async start() {}, async runWork(_prompt: string, tool: (value: any) => Promise<any>) {
+                async start() {}, async setActiveWorkTools() {},
+                async runWork(_prompt: string, tool: (value: any) => Promise<any>) {
                     if (scenario.readFirst) assert.equal((await call(tool, 1, 'read',
                         { path: 'README.md' })).status, 'completed');
                     try { await call(tool, scenario.readFirst ? 2 : 1,
@@ -585,6 +608,7 @@ test('cancelled Research and a failed finding archive cannot settle or retain Pi
         let rejectWork: ((error: Error) => void) | undefined;
         let cancelledHostReleased = false;
         const cancellingHost: any = { currentWorkContextId: 'cancel-context-1', async start() {},
+            async setActiveWorkTools() {},
             async runWork(_prompt: string, tool: (value: any) => Promise<any>) {
                 assert.equal((await call(tool, 1, 'read', { path: 'README.md' })).status, 'completed');
                 return new Promise((_resolve, reject) => { rejectWork = reject; ready(); });
@@ -606,6 +630,7 @@ test('cancelled Research and a failed finding archive cannot settle or retain Pi
         };
         let failedHostReleased = false;
         const failingHost: any = { currentWorkContextId: 'archive-context-1', async start() {},
+            async setActiveWorkTools() {},
             async runWork(_prompt: string, tool: (value: any) => Promise<any>) {
                 assert.equal((await call(tool, 1, 'read', { path: 'README.md' })).status, 'completed');
                 assert.equal((await call(tool, 2, 'research_submit', { findings: [{
