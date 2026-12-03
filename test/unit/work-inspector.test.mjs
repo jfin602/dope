@@ -5,10 +5,12 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 import { observeWorkRequest } from '../../packages/pi-runtime/request-observation.mjs';
 import { PiRuntimeHost } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
 import { prepareAgentTranscriptRecord } from '../../packages/agent-core/lib/transcript.js';
-import { chooseWorkInspectorBinding } from '../../packages/theia-extension/lib/browser/work-inspector-binding.js';
+import { archiveBelongsToSegment, chooseWorkInspectorBinding, projectInspectorArchive } from '../../packages/theia-extension/lib/browser/work-inspector-binding.js';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const card = (index, secret = '') => {
@@ -73,9 +75,197 @@ test('Inspector binding keeps exact project, handle and run through focus change
   assert.match(source, /Return to live/);
   assert.match(css, /@container \(max-width: 720px\)/);
   assert.match(css, /--theia-focusBorder/);
+  assert.match(css, /dope-work-inspector-recall/);
+  assert.match(css, /dope-work-inspector-archive/);
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b/iu);
   assert.match(module, /bindViewContribution\(bind, WorkInspectorContribution\)/);
   assert.match(module, /WORK_INSPECTOR_ID\)\?\.scheduleRefresh\(\)/);
+  assert.match(source, /projectInspectorArchive\(this\.archives, guided\.planId\)/);
+  assert.match(source, /readPhaseArchive\(next\.handle, segment\.runId, cursor\)/);
+  assert.match(source, /generation !== this\.generation/);
+  assert.match(source, /const live = document\.createElement\('button'\)/);
+  assert.match(source, /item\.append\(el\('pre', 'dope-work-inspector-card', record\.excerpt\)\)/);
+  assert.doesNotMatch(source, /innerHTML|\.start\(|\.stop\(|submitWorkMessage\(/);
+});
+
+test('Guided archive projection binds plan, four phases and recall without adding provider input', () => {
+  const segment = { runId: 'run-1', taskId: 'task-1' };
+  const owner = { ...segment, projectId: 'project-1' };
+  assert.equal(archiveBelongsToSegment(owner, segment, 'project-1'), true);
+  assert.equal(archiveBelongsToSegment({ ...owner, runId: 'late-run' }, segment, 'project-1'), false);
+  assert.equal(archiveBelongsToSegment({ ...owner, projectId: 'other' }, segment, 'project-1'), false);
+  const receipt = { category: 'recall', results: [{ recordId: 'research-read', provenance: 'broker',
+    freshness: 'stale', path: 'README.md', excerpt: undefined }] };
+  const records = [
+    { phase: 'research', kind: 'tool-result', recordId: 'research-read', at: '2026-12-03T00:00:00Z', excerpt: 'safe read' },
+    { phase: 'planning', kind: 'plan', recordId: 'plan-1', at: '2026-12-03T00:01:00Z', excerpt: 'sealed plan' },
+    { phase: 'implementation', kind: 'tool-result', recordId: 'recall-1', at: '2026-12-03T00:03:00Z', excerpt: JSON.stringify(receipt) },
+    { phase: 'implementation', kind: 'status', recordId: 'step-1', at: '2026-12-03T00:04:00Z', excerpt: 'reported done' },
+    { phase: 'verification', kind: 'validation', recordId: 'validation-1', at: '2026-12-03T00:05:00Z', excerpt: 'passed' }
+  ];
+  const result = projectInspectorArchive(records, 'plan-1');
+  assert.deepEqual(result.groups.map(group => [group.phase, group.records.length]), [
+    ['research', 1], ['planning', 1], ['implementation', 2], ['verification', 1]]);
+  assert.equal(result.plan.recordId, 'plan-1');
+  assert.equal(result.uniqueExcerptBytes,
+    records.reduce((total, record) => total + Buffer.byteLength(record.excerpt), 0));
+  assert.ok(result.markers.some(marker => marker.summary.includes('recall-1')));
+  assert.deepEqual(result.markers.map(marker => marker.at),
+    [...result.markers.map(marker => marker.at)].sort());
+  assert.deepEqual(projectInspectorArchive([], undefined).groups.map(group => group.records.length), [0, 0, 0, 0]);
+});
+
+test('recalled tool result has its own exact byte category with unknown component tokens', () => {
+  const receipt = 'status: completed\n' + JSON.stringify({ category: 'recall', receiptId: 'recall-1',
+    results: [{ recordId: 'research-read', freshness: 'current', excerpt: 'safe result' }] });
+  const body = { messages: [{ role: 'system', content: 'Work rules' }, { role: 'tool', content: receipt }] };
+  const observed = observeWorkRequest(body, JSON.stringify(body), 'context-1', 1,
+    undefined, undefined, undefined, undefined, 4096);
+  assert.equal(observed.counts.recall, Buffer.byteLength(JSON.stringify(body.messages[1])));
+  assert.equal(observed.counts.card, 0);
+  assert.equal(Object.values(observed.counts).reduce((sum, value) => sum + value, 0), observed.requestBytes);
+  assert.equal(observed.inputTokens, undefined);
+});
+
+test('Inspector renders selected Guided run from read-only service and keeps keyboard/live selection', async () => {
+  class Element {
+    constructor(tag) { this.tagName = tag; this.children = []; this.attributes = {}; this.dataset = {}; this.style = {}; this._text = ''; }
+    set textContent(value) { this._text = String(value); this.children = []; }
+    get textContent() { return this._text + this.children.map(child => child.textContent).join(''); }
+    append(...items) { this.children.push(...items); }
+    replaceChildren(...items) { this._text = ''; this.children = [...items]; }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    get childElementCount() { return this.children.length; }
+    focus() { this.focused = true; }
+    querySelector(query) {
+      const nodes = [this, ...this.children.flatMap(child => child.all())];
+      if (query.includes('aria-current')) return nodes.find(node => node.attributes['aria-current'] === 'true');
+      const index = query.match(/data-request-index="(\d+)"/)?.[1];
+      return nodes.find(node => node.dataset.requestIndex === index);
+    }
+    all() { return [this, ...this.children.flatMap(child => child.all())]; }
+  }
+  class BaseWidget { constructor() { this.node = new Element('widget'); this.title = {}; } addClass() {} }
+  class ChatPanelWidget {}
+  const source = await readFile(new URL('../../packages/theia-extension/src/browser/work-inspector-widget.ts', import.meta.url), 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS,
+    target: ts.ScriptTarget.ES2022, experimentalDecorators: true } }).outputText;
+  const output = { exports: {} };
+  const modules = {
+    '@theia/core/lib/browser': { AbstractViewContribution: class {}, ApplicationShell: class {}, WidgetManager: class {} },
+    '@theia/core/lib/browser/widgets/widget': { BaseWidget, codicon: () => '' },
+    '@theia/core/shared/inversify': { injectable: () => target => target, inject: () => () => {} },
+    './chat-panel-widget': { ChatPanelWidget },
+    './chat-panel-presentation': { CHAT_PANEL_ID: 'chat', chatLauncherIds: { left: 'left', right: 'right' },
+      workLauncherIds: { left: 'work-left', right: 'work-right' } },
+    './work-inspector-binding': { archiveBelongsToSegment, chooseWorkInspectorBinding, projectInspectorArchive }
+  };
+  runInNewContext(code, { module: output, exports: output.exports, require: name => modules[name],
+    document: { createElement: tag => new Element(tag) }, TextEncoder, setInterval, clearInterval });
+  const panel = new ChatPanelWidget();
+  panel.panel = { mode: 'work', workspace: 'file:///project', work: { kind: 'run', id: 'run-1' } };
+  panel.workController = { handle: 'handle-1', selectedRun: { id: 'run-1', taskId: 'task-1' } };
+  const calls = [];
+  let run = { id: 'run-1', taskId: 'task-1', projectId: 'project-1', executionStrategy: 'guided', status: 'running' };
+  let session = { segments: [{ runId: 'run-1', taskId: 'task-1', guided: { phase: 'implementation', status: 'active',
+    contextIndex: 2, planId: 'plan-1' }, stepProgress: { activeIndex: 0,
+    steps: [{ id: 'step-1', title: 'Build', text: 'Safe step card' }] } }] };
+  let archive = [
+    { ...run, runId: 'run-1', phase: 'research', kind: 'finding', recordId: 'finding-1',
+      at: '2026-12-03T00:00:00Z', excerpt: 'safe finding', provenance: 'model-visible', freshness: 'unknown' },
+    { ...run, runId: 'run-1', phase: 'planning', kind: 'plan', recordId: 'plan-1',
+      at: '2026-12-03T00:01:00Z', excerpt: 'sealed plan', provenance: 'model-visible', freshness: 'unknown' },
+    { ...run, runId: 'run-1', phase: 'implementation', kind: 'tool-result', recordId: 'recall-1',
+      at: '2026-12-03T00:03:00Z', excerpt: JSON.stringify({ category: 'recall', results: [{ recordId: 'finding-1',
+        provenance: 'model-visible', freshness: 'stale', path: 'README.md' }] }), provenance: 'work', freshness: 'unknown' },
+    { ...run, runId: 'run-1', phase: 'verification', kind: 'validation', recordId: 'validation-1',
+      at: '2026-12-03T00:04:00Z', excerpt: 'pending validation', provenance: 'validator', freshness: 'unknown' }
+  ];
+  let observation = { requestIndex: 1, contextId: 'context-1', requestBytes: 100,
+    counts: { instructions: 20, tools: 10, history: 20, knowledge: 0, card: 20, other: 30, recall: 0 },
+    cardBytes: 10, cardText: 'Safe card', cardHash: 'a'.repeat(64), contextWindow: 4096, overheadMs: 1 };
+  let providerTokens = true;
+  const runtime = {
+    async readRun(...args) { calls.push(['readRun', ...args]); return run; },
+    async readWorkSessionForRun(...args) { calls.push(['readWorkSessionForRun', ...args]); return session; },
+    async readPhaseArchive(...args) { calls.push(['readPhaseArchive', ...args]); return { records: archive,
+      nextSequence: archive.length, hasMore: false }; },
+    async readTranscript(...args) { calls.push(['readTranscript', ...args]); return { entries: [
+      { runId: run.id, kind: 'context', at: '2026-12-03T00:02:00Z', observation },
+      { runId: run.id, kind: 'context-usage', requestIndex: 1,
+        measurement: providerTokens ? 'provider-reported' : 'unavailable',
+        ...(providerTokens ? { inputTokens: 42 } : {}) },
+      { runId: 'foreign', kind: 'context', at: '2026-12-03T00:02:00Z', observation: { ...observation, requestIndex: 2 } }
+    ], nextSequence: 3, hasMore: false, incomplete: false }; },
+    async readEvents(...args) { calls.push(['readEvents', ...args]); return { events: [
+      { runId: run.id, at: '2026-12-03T00:02:30Z', summary: 'Pi context reset' },
+      { runId: 'foreign', at: '2026-12-03T00:02:31Z', summary: 'FOREIGN EVENT' }
+    ], nextSequence: 2, hasMore: false }; }
+  };
+  const widget = new output.exports.WorkInspectorWidget(runtime,
+    { getWidgets: () => [panel], tryGetWidget: () => undefined }, { activeWidget: panel });
+  await widget.refresh();
+  const visible = widget.node.textContent;
+  assert.match(visible, /Guided implementation · active/);
+  assert.match(visible, /sealed plan/);
+  assert.match(visible, /Recalled finding-1.*stale/);
+  assert.match(visible, /Active input 42 tokens/);
+  assert.match(visible, /Unique retained archive excerpts/);
+  assert.doesNotMatch(visible, /FOREIGN EVENT|Request 2/);
+  const request = widget.node.all().find(node => node.dataset.requestIndex === '1');
+  request.onclick();
+  assert.equal(widget.node.querySelector('[aria-current="true"]').focused, true);
+  const live = widget.node.all().find(node => node.tagName === 'button' && node.textContent === 'Return to live');
+  assert.equal(live.disabled, false);
+  live.onclick();
+  assert.equal(widget.node.all().find(node => node.textContent === 'Return to live').disabled, true);
+  assert.ok(calls.every(call => call[0].startsWith('read')));
+  panel.panel.work.id = 'run-standard';
+  panel.workController.selectedRun.id = 'run-standard';
+  run = { ...run, id: 'run-standard', executionStrategy: 'standard' };
+  session = { segments: [{ runId: 'run-standard', taskId: 'task-1' }] };
+  archive = [];
+  providerTokens = false;
+  observation = { ...observation, cardBytes: 0, cardText: undefined, cardHash: undefined,
+    counts: { ...observation.counts, card: 0, other: 50 } };
+  await widget.refresh();
+  assert.match(widget.node.textContent, /Standard Agent · no injected card or artificial steps/);
+  assert.match(widget.node.textContent, /No card in this provider request/);
+  assert.match(widget.node.textContent, /Active input unavailable/);
+  assert.match(widget.node.textContent, /Active request 100 bytes measured/);
+  assert.doesNotMatch(widget.node.textContent, /Guided implementation|sealed plan|Recalled finding/);
+  assert.equal(widget.node.all().filter(node => node.dataset.requestIndex === '1').length, 1);
+  assert.ok(calls.some(call => call[0] === 'readRun' && call[2] === 'run-standard'));
+  widget.selectedIndex = 99;
+  widget.render();
+  assert.match(widget.node.textContent, /Request 99 detail is unavailable or evicted/);
+  panel.panel.work.id = 'run-foreign';
+  panel.workController.selectedRun.id = 'run-foreign';
+  run = { ...run, id: 'run-foreign', executionStrategy: 'guided' };
+  session = { segments: [{ runId: 'run-foreign', taskId: 'task-1', guided: {
+    phase: 'research', status: 'active', contextIndex: 0 } }] };
+  archive = [{ ...archive[0], runId: 'other-run', taskId: 'task-1', projectId: 'project-1' }];
+  await widget.refresh();
+  assert.match(widget.node.textContent, /Archive owner mismatch/);
+  assert.doesNotMatch(widget.node.textContent, /safe finding/);
+  let releaseLate;
+  runtime.readRun = async (_handle, runId) => runId === 'run-late' ?
+    new Promise(resolve => { releaseLate = () => resolve({ ...run, id: 'run-late' }); }) : run;
+  panel.panel.work.id = 'run-late';
+  panel.workController.selectedRun.id = 'run-late';
+  session = { segments: [{ runId: 'run-late', taskId: 'task-1' }] };
+  const late = widget.refresh();
+  panel.panel.work.id = 'run-final';
+  panel.workController.selectedRun.id = 'run-final';
+  run = { ...run, id: 'run-final', executionStrategy: 'standard' };
+  session = { segments: [{ runId: 'run-final', taskId: 'task-1' }] };
+  archive = [];
+  await widget.refresh();
+  releaseLate();
+  await late;
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.match(widget.node.textContent, /Run run-final · standard/);
+  assert.doesNotMatch(widget.node.textContent, /Run run-late/);
 });
 
 test('Standard mock-provider Work request has zero card and continuous context', async () => {

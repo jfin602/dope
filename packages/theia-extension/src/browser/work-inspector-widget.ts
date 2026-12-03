@@ -4,15 +4,17 @@ import { injectable, inject } from '@theia/core/shared/inversify';
 import type { AgentRuntimeService } from '@dope/contracts/lib/agent-runtime-service';
 import type { AgentRun, AgentRunEvent, AgentTranscriptEntry, WorkSession } from '@dope/agent-core';
 import type { WorkContextObservation } from '@dope/agent-core/lib/transcript';
+import type { PhaseArchiveRecord } from '@dope/agent-core/lib/transcript';
 import { ChatPanelWidget } from './chat-panel-widget';
 import { CHAT_PANEL_ID, chatLauncherIds, workLauncherIds } from './chat-panel-presentation';
-import { chooseWorkInspectorBinding, type WorkInspectorBinding } from './work-inspector-binding';
+import { archiveBelongsToSegment, chooseWorkInspectorBinding, projectInspectorArchive, type WorkInspectorBinding } from './work-inspector-binding';
 
 export const WORK_INSPECTOR_ID = 'dope-work-inspector';
 type Binding = ({ kind: 'run' } & WorkInspectorBinding) | { kind: 'draft'; workspace: string;
     handle: string; panelId: string; strategy: 'standard' | 'guided' };
 type Request = { at: string; observation: WorkContextObservation;
     measurement: 'pending' | 'provider-reported' | 'unavailable'; inputTokens?: number; outputTokens?: number };
+type Archive = PhaseArchiveRecord & { freshness: 'current' | 'stale' | 'unknown' };
 
 function workPanels(widgets: WidgetManager): ChatPanelWidget[] {
     return [...new Set([...widgets.getWidgets(CHAT_PANEL_ID),
@@ -57,6 +59,8 @@ export class WorkInspectorWidget extends BaseWidget {
     private session?: WorkSession;
     private entries: AgentTranscriptEntry[] = [];
     private events: AgentRunEvent[] = [];
+    private archives: Archive[] = [];
+    private readonly archiveCursors = new Map<string, number>();
     private transcriptCursor = 0;
     private eventCursor = 0;
     private selectedIndex?: number;
@@ -101,7 +105,8 @@ export class WorkInspectorWidget extends BaseWidget {
         if (JSON.stringify(next) !== JSON.stringify(this.binding)) {
             this.binding = next;
             this.generation++;
-            this.run = undefined; this.session = undefined; this.entries = []; this.events = [];
+            this.run = undefined; this.session = undefined; this.entries = []; this.events = []; this.archives = [];
+            this.archiveCursors.clear();
             this.transcriptCursor = 0; this.eventCursor = 0; this.selectedIndex = undefined;
             this.error = ''; this.omitted = false; this.capped = false; this.dirty = true; this.render();
         }
@@ -119,10 +124,26 @@ export class WorkInspectorWidget extends BaseWidget {
                 return;
             }
             this.run = run; this.session = session;
+            const selectedSegment = session.segments.findIndex(segment => segment.runId === run.id);
+            for (const segment of session.segments.slice(0, selectedSegment + 1)) {
+                let cursor = this.archiveCursors.get(segment.runId) ?? 0;
+                for (let page = 0; page < 11; page++) {
+                    const result = await this.runtime.readPhaseArchive(next.handle, segment.runId, cursor);
+                    if (generation !== this.generation) return;
+                    const records = result.records.filter(record => archiveBelongsToSegment(record,
+                        segment, run.projectId));
+                    if (records.length !== result.records.length) { this.error = 'Archive owner mismatch.'; return; }
+                    this.archives.push(...records);
+                    cursor = result.nextSequence;
+                    this.archiveCursors.set(segment.runId, cursor);
+                    if (!result.hasMore) break;
+                    if (page === 10) this.omitted = true;
+                }
+            }
             for (let page = 0; page < 20; page++) {
                 const result = await this.runtime.readTranscript(next.handle, next.runId, this.transcriptCursor, 100);
                 if (generation !== this.generation) return;
-                this.entries.push(...result.entries);
+                this.entries.push(...result.entries.filter(entry => entry.runId === run.id));
                 this.transcriptCursor = result.nextSequence;
                 this.omitted ||= result.incomplete;
                 if (!result.hasMore) break;
@@ -131,7 +152,7 @@ export class WorkInspectorWidget extends BaseWidget {
             for (let page = 0; page < 100; page++) {
                 const result = await this.runtime.readEvents(next.handle, next.runId, this.eventCursor, 100);
                 if (generation !== this.generation) return;
-                this.events.push(...result.events);
+                this.events.push(...result.events.filter(event => event.runId === run.id));
                 this.eventCursor = result.nextSequence;
                 if (!result.hasMore) break;
                 if (page === 99) this.omitted = true;
@@ -147,6 +168,7 @@ export class WorkInspectorWidget extends BaseWidget {
     private requests(): Request[] {
         const requests = new Map<number, Request>();
         for (const entry of this.entries) {
+            if (entry.runId !== this.run?.id) continue;
             if (entry.kind === 'context') requests.set(entry.observation.requestIndex,
                 { at: entry.at, observation: entry.observation, measurement: 'pending' });
             if (entry.kind === 'context-usage') {
@@ -173,6 +195,8 @@ export class WorkInspectorWidget extends BaseWidget {
         const requests = this.requests();
         const selected = this.selectedIndex === undefined ? requests.at(-1) :
             requests.find(request => request.observation.requestIndex === this.selectedIndex);
+        if (this.selectedIndex !== undefined && !selected) this.content.append(el('p', '',
+            `Request ${this.selectedIndex} detail is unavailable or evicted; return to live for retained requests.`));
         const head = el('header', 'dope-work-inspector-head');
         head.append(el('h2', '', 'Context composition'), el('p', '',
             `Run ${run.id} · ${run.executionStrategy ?? 'standard'} · ${run.status}`));
@@ -182,7 +206,11 @@ export class WorkInspectorWidget extends BaseWidget {
         sequence.setAttribute('aria-label', 'Work sequence and current card');
         sequence.append(el('h3', '', 'Work sequence'));
         const progress = session.segments.find(segment => segment.runId === run.id)?.stepProgress;
-        if (!progress) sequence.append(el('p', '', 'Standard Agent · no injected card or artificial steps.'));
+        const guided = session.segments.find(segment => segment.runId === run.id)?.guided;
+        if (guided) sequence.append(el('p', '', `Guided ${guided.phase} · ${guided.status} · context ${guided.contextIndex + 1}`));
+        if (!progress) sequence.append(el('p', '', guided ?
+            'Guided steps unavailable until the plan is sealed.' :
+            'Standard Agent · no injected card or artificial steps.'));
         else {
             const list = el('ol', 'dope-work-inspector-steps');
             for (const [index, step] of progress.steps.entries()) {
@@ -209,6 +237,40 @@ export class WorkInspectorWidget extends BaseWidget {
         sequence.append(el('p', '', selected?.observation.knowledgeText ?? 'No carried knowledge observed in this request.'));
         if (selected?.observation.knowledgeText) sequence.append(el('p', '',
             'Workspace fingerprint and delta are verified receipts; prior step completion is model reported.'));
+        if (guided) {
+            const projection = projectInspectorArchive(this.archives, guided.planId);
+            const plan = projection.plan;
+            sequence.append(el('h3', '', 'Sealed plan'));
+            sequence.append(el('p', '', plan ?
+                `${plan.recordId} · ${plan.provenance} · source ${plan.sourceHash ?? plan.sourceRevision ?? 'unknown'} · freshness ${plan.freshness}` :
+                guided.planId ? `Plan ${guided.planId} · record unavailable` : 'Plan not sealed.'));
+            if (plan?.excerpt) sequence.append(el('pre', 'dope-work-inspector-card', plan.excerpt));
+            sequence.append(el('h3', '', 'Phase archives'));
+            sequence.append(el('p', '', `Unique retained archive excerpts ${projection.uniqueExcerptBytes.toLocaleString()} bytes (measured); separate from provider input totals.`));
+            for (const { phase, records } of projection.groups) {
+                const section = el('details', 'dope-work-inspector-archive');
+                section.append(el('summary', '', `${phase} · ${records.length} records`));
+                const list = el('ol', '');
+                for (const record of records) {
+                    const item = el('li', '', `${record.at} · ${record.kind} · ${record.provenance} · ${record.stepId ?? 'phase'} · ${record.recordId} · source ${record.sourceHash ?? record.sourceRevision ?? 'unknown'} · freshness ${record.freshness}`);
+                    if (record.excerpt && record.recordId !== plan?.recordId)
+                        item.append(el('pre', 'dope-work-inspector-card', record.excerpt));
+                    if (record.recordId.startsWith('recall-') && record.excerpt) {
+                        try {
+                            const receipt = JSON.parse(record.excerpt) as { category?: string; results?: {
+                                recordId: string; path?: string; freshness: string; provenance: string }[] };
+                            if (receipt.category === 'recall' && Array.isArray(receipt.results))
+                                for (const result of receipt.results.slice(0, 3)) item.append(el('p', '',
+                                    `Recalled ${result.recordId} · ${result.provenance} · ${result.path ?? 'no path'} · ${result.freshness}`));
+                        } catch { /* The retained excerpt remains available as evidence. */ }
+                    }
+                    if (record.omitted) item.append(el('p', '', `Excerpt ${record.omitted}.`));
+                    list.append(item);
+                }
+                if (!list.childElementCount) list.append(el('li', '', 'No retained records.'));
+                section.append(list); sequence.append(section);
+            }
+        }
         layout.append(sequence);
         const composition = el('section', 'dope-work-inspector-composition');
         composition.setAttribute('aria-label', 'Provider request composition');
@@ -219,9 +281,11 @@ export class WorkInspectorWidget extends BaseWidget {
         const peak = known.length ? Math.max(...known.map(request => request.inputTokens!)) : undefined;
         const cumulative = known.length ? known.reduce((sum, request) => sum + request.inputTokens!, 0) : undefined;
         composition.append(el('p', 'dope-work-inspector-totals',
-            `Current input ${text(this.capped ? undefined : latest?.inputTokens, ' tokens')} · peak known ${text(peak, ' tokens')} · cumulative known ${text(cumulative, ' tokens')}${known.length < requests.length ? ` · ${requests.length - known.length} pending/unavailable` : ''}`));
+            `Active input ${text(this.capped ? undefined : latest?.inputTokens, ' tokens')} · peak measured ${text(peak, ' tokens')} · cumulative measured ${text(cumulative, ' tokens')}${known.length < requests.length ? ` · ${requests.length - known.length} pending/unavailable` : ''}`));
         if (latest) composition.append(el('p', '',
-            `Configured context window ${text(latest.observation.contextWindow, ' tokens')} · current utilization ${this.capped || latest.inputTokens === undefined ?
+            `Active request ${text(latest.observation.requestBytes, ' bytes')} measured · peak request ${text(Math.max(...requests.map(request => request.observation.requestBytes)), ' bytes')} measured · cumulative request ${text(requests.reduce((sum, request) => sum + request.observation.requestBytes, 0), ' bytes')} measured${this.capped ? ' · retention capped' : ''}`));
+        if (latest) composition.append(el('p', '',
+            `Configured context window ${text(latest.observation.contextWindow, ' tokens')} · current utilization ${this.capped || latest.inputTokens === undefined || !latest.observation.contextWindow ?
                 'unavailable' : `${Math.round(100 * latest.inputTokens / latest.observation.contextWindow)}%`} · effective window unavailable`));
         const live = document.createElement('button'); live.type = 'button'; live.textContent = 'Return to live';
         live.disabled = this.selectedIndex === undefined;
@@ -229,7 +293,10 @@ export class WorkInspectorWidget extends BaseWidget {
         composition.append(live);
         const graph = el('div', 'dope-work-inspector-graph');
         graph.setAttribute('role', 'list');
-        const markers = this.events.filter(event => /^(?:Step \d+\/\d+ reported done|Pi context |Context compacted|Context compaction failed)/u.test(event.summary));
+        const markers = this.events.filter(event => /^(?:Step \d+\/\d+ reported done|Pi context |Context compacted|Context compaction failed|Guided )/u.test(event.summary))
+            .map(event => ({ at: event.at, summary: event.summary }));
+        if (guided) markers.push(...projectInspectorArchive(this.archives, guided.planId).markers);
+        markers.sort((a, b) => a.at.localeCompare(b.at));
         let markerIndex = 0;
         for (const request of requests) {
             while (markerIndex < markers.length && markers[markerIndex].at <= request.at) {
@@ -270,6 +337,7 @@ export class WorkInspectorWidget extends BaseWidget {
             const source = { instructions: 'provider system messages and initial Dope prompt',
                 tools: 'provider tool definitions', history: 'ordinary messages and tool results',
                 knowledge: 'bounded carried context', card: 'request-local injected card',
+                recall: 'recalled archive tool result',
                 other: 'request JSON framing and unattributed fields' };
             for (const [category, value] of Object.entries(o.counts)) {
                 detail.append(el('dt', '', `${category} · ${source[category as keyof typeof source]}`),

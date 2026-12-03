@@ -2,6 +2,7 @@ import type { AgentModelPolicy, AgentMapImpact, AgentRun, AgentRunEvent, AgentTa
     AgentSteeringRequest, AgentSteeringState,
     CompletionPolicy, ExecutionControls, ExecutionGrant, StackMode, SequenceStatus } from '@dope/agent-core';
 import type { WorkMCPObservationScope } from '@dope/agent-core/lib/authority';
+import type { PhaseArchiveRecord } from '@dope/agent-core/lib/transcript';
 
 export const agentRuntimeServicePath = '/services/dope/agent-runtime';
 export const AgentRuntimeService = Symbol('AgentRuntimeService');
@@ -66,6 +67,10 @@ export interface AgentRuntimeService {
     readRun(projectHandle: string, runId: string): Promise<AgentRun | undefined>;
     readWorkSession(projectHandle: string, sessionId: string): Promise<WorkSession | undefined>;
     readWorkSessionForRun(projectHandle: string, runId: string): Promise<WorkSession | undefined>;
+    readPhaseArchive(projectHandle: string, runId: string, afterSequence: number): Promise<{
+        records: (PhaseArchiveRecord & { freshness: 'current' | 'stale' | 'unknown' })[];
+        nextSequence: number; hasMore: boolean;
+    }>;
     submitWorkMessage(projectHandle: string, sessionId: string, messageId: string, text: string): Promise<WorkSession>;
     finishWorkSession(projectHandle: string, sessionId: string): Promise<WorkSession>;
     previewCandidateResume(projectHandle: string, runId: string): Promise<CandidateResumePreview>;

@@ -22,6 +22,10 @@
 .dope-work-inspector-card { background-color: var(--theia-editor-background); }
 .dope-work-inspector-bar .dope-work-inspector-card { background: var(--theia-charts-red); }
 .dope-work-inspector-other { background: var(--theia-disabledForeground); }
+.dope-work-inspector-recall { background: var(--theia-charts-yellow); }
+.dope-work-inspector-archive { margin: 6px 0; border: 1px solid var(--theia-widget-border); padding: 6px; }
+.dope-work-inspector-archive summary { cursor: pointer; }
+.dope-work-inspector-archive ol { max-height: 240px; overflow: auto; padding-left: 22px; }
 .dope-work-inspector-categories { display: grid; grid-template-columns: minmax(130px, 1fr) 1fr; gap: 4px 12px; }
 .dope-work-inspector-categories dt { text-transform: capitalize; }
 .dope-work-inspector-categories dd { margin: 0; }

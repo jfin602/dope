@@ -266,6 +266,9 @@ export class AgentRuntimeBackend implements AgentRuntimeService {
         return (await this.store.listWorkSessions(root)).find(session =>
             session.segments.some(segment => segment.runId === runId));
     }
+    readPhaseArchive(handle: string, runId: string, afterSequence: number) {
+        return this.store.readPhaseArchive(this.active(handle), runId, { afterSequence, limit: 50 });
+    }
     submitWorkMessage(handle: string, sessionId: string, messageId: string, text: string) {
         if (!this.execution) throw new Error('Agent execution unavailable');
         return this.execution.submitWorkMessage(this.active(handle), sessionId, messageId, text);
