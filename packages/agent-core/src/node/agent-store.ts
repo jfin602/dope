@@ -15,6 +15,9 @@ import { WorkCandidateSnapshot, WorkSession, WorkSessionSegment, canTransitionGu
 import { AGENT_TRANSCRIPT_BYTES_LIMIT, AGENT_TRANSCRIPT_ENTRY_LIMIT, AGENT_TRANSCRIPT_PAGE_LIMIT,
     AGENT_TRANSCRIPT_RECORD_BYTES_LIMIT, AgentTranscriptEntry, AgentTranscriptInput, AgentTranscriptRecord, AgentTranscriptStorage,
     parseAgentTranscriptRecord, prepareAgentTranscriptRecord } from '../transcript';
+import { PHASE_ARCHIVE_BYTES_LIMIT, PHASE_ARCHIVE_QUERY_LIMIT, PHASE_ARCHIVE_RECORD_BYTES_LIMIT,
+    PHASE_ARCHIVE_RECORD_LIMIT, PhaseArchiveInput, PhaseArchiveRecord, PhaseArchivePhase, PhaseArchiveKind,
+    parsePhaseArchiveRecord, preparePhaseArchiveRecord } from '../transcript';
 import { ChangeLockAuthority } from './change-lock-authority';
 
 export const AGENT_EVENT_LIMIT = 10_000;
@@ -509,6 +512,93 @@ export class AgentStore implements AgentTranscriptStorage {
         } catch (error) {
             if (writing) throw new Error('Agent transcript write outcome uncertain; re-read before retrying');
             throw error;
+        }
+    }
+
+    private async phaseArchive(root: string, runId: string): Promise<{ dir: string; records: PhaseArchiveRecord[] }> {
+        const dir = await this.runDir(root, runId, false);
+        const run = dir && await this.readRun(root, runId);
+        if (!dir || !run) throw new Error('Agent run missing');
+        const file = join(dir, 'phase-archive.jsonl');
+        const raw = await this.bytes(file, PHASE_ARCHIVE_BYTES_LIMIT, true);
+        if (raw === undefined) return { dir, records: [] };
+        try {
+            if (raw && !raw.endsWith('\n')) throw new Error('Torn phase archive');
+            const lines = raw ? raw.slice(0, -1).split('\n') : [];
+            if (lines.length > PHASE_ARCHIVE_RECORD_LIMIT) throw new Error('Phase archive record limit');
+            const rootHash = createHash('sha256').update(root).digest('hex');
+            const seen = new Set<string>();
+            const records = lines.map((line, index) => {
+                if (Buffer.byteLength(`${line}\n`) > PHASE_ARCHIVE_RECORD_BYTES_LIMIT) throw new Error('Oversized phase archive record');
+                const entry = parsePhaseArchiveRecord(JSON.parse(line));
+                if (entry.runId !== runId || entry.taskId !== run.taskId || entry.projectId !== run.projectId ||
+                    entry.rootHash !== rootHash || entry.sequence !== index + 1 || seen.has(entry.recordId))
+                    throw new Error('Phase archive owner or order mismatch');
+                seen.add(entry.recordId);
+                return entry;
+            });
+            return { dir, records };
+        } catch { throw new Error('Corrupt or unsupported phase archive'); }
+    }
+
+    async readPhaseArchive(root: string, runId: string, query: { afterSequence?: number; limit?: number;
+        phase?: PhaseArchivePhase; stepId?: string; contextId?: string; kind?: PhaseArchiveKind; path?: string;
+        currentSourceRevision?: string } = {}):
+        Promise<{ records: (PhaseArchiveRecord & { freshness: 'current' | 'stale' | 'unknown' })[];
+            nextSequence: number; hasMore: boolean }> {
+        const after = integer(query.afterSequence ?? 0, PHASE_ARCHIVE_RECORD_LIMIT);
+        const limit = integer(query.limit ?? PHASE_ARCHIVE_QUERY_LIMIT, PHASE_ARCHIVE_QUERY_LIMIT);
+        if (!limit) throw new Error('Invalid phase archive query limit');
+        if (query.stepId) id(query.stepId);
+        if (query.contextId) id(query.contextId);
+        if (query.path) projectPath(query.path);
+        if (query.currentSourceRevision) id(query.currentSourceRevision);
+        const { records } = await this.phaseArchive(root, runId);
+        if (after > records.length) throw new Error('Phase archive cursor exceeds log');
+        const matching = records.filter(entry => entry.sequence > after &&
+            (!query.phase || entry.phase === query.phase || query.phase === 'planning' && entry.sharedWithPlanning) &&
+            (!query.stepId || entry.stepId === query.stepId) &&
+            (!query.contextId || entry.contextId === query.contextId) &&
+            (!query.kind || entry.kind === query.kind) && (!query.path || entry.path === query.path));
+        const page = matching.slice(0, limit);
+        return { records: page.map(entry => ({ ...entry, freshness: !query.currentSourceRevision || !entry.sourceRevision ?
+            'unknown' as const : entry.sourceRevision === query.currentSourceRevision ? 'current' as const : 'stale' as const })),
+            nextSequence: page.at(-1)?.sequence ?? after, hasMore: matching.length > page.length };
+    }
+
+    /** A resolved append is durable; callers must await it before retiring a Pi context. */
+    async appendPhaseArchive(root: string, runId: string, input: PhaseArchiveInput):
+        Promise<{ record: PhaseArchiveRecord; committed: true; duplicate: boolean }> {
+        const dir = await this.runDir(root, runId, false);
+        if (!dir) throw new Error('Agent run missing');
+        const write = async () => this.locked(dir, async () => {
+            const run = await this.readRun(root, runId);
+            if (!run) throw new Error('Agent run missing');
+            const { records } = await this.phaseArchive(root, runId);
+            const owner = { runId, taskId: run.taskId, projectId: run.projectId,
+                rootHash: createHash('sha256').update(root).digest('hex') };
+            const previous = records.find(entry => entry.recordId === input.recordId);
+            const record = preparePhaseArchiveRecord(owner, previous?.sequence ?? records.length + 1, input);
+            if (previous) {
+                if (!same(previous, record)) throw new Error('Conflicting phase archive record identity');
+                return { record: previous, committed: true as const, duplicate: true };
+            }
+            if (records.length >= PHASE_ARCHIVE_RECORD_LIMIT) throw new Error('Essential phase archive capacity exhausted');
+            const line = `${JSON.stringify(record)}\n`;
+            const file = join(dir, 'phase-archive.jsonl');
+            if (Buffer.byteLength(line) > PHASE_ARCHIVE_RECORD_BYTES_LIMIT) throw new Error('Phase archive record exceeds size limit');
+            const size = (await this.file(file)) ? (await stat(file)).size : 0;
+            if (size + Buffer.byteLength(line) > PHASE_ARCHIVE_BYTES_LIMIT)
+                throw new Error('Essential phase archive bytes exhausted');
+            await this.appendTranscriptLine(file, line);
+            return { record, committed: true as const, duplicate: false };
+        });
+        for (let attempt = 0; ; attempt++) {
+            try { return await write(); }
+            catch (error) {
+                if (attempt >= 20 || !(error instanceof Error) || !error.message.includes('locked by another writer')) throw error;
+                await new Promise(resolve => setTimeout(resolve, 10));
+            }
         }
     }
 

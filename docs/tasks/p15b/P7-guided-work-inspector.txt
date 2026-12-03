@@ -17,6 +17,8 @@ Read ADR 0016/0037 and Work UI contract. Extend existing work-inspector-widget.t
 
 VERIFY: Extend work-inspector.test.mjs and actual UI/binding tests with safe captured Guided and Standard evidence, archive/recall/plan display, actual identity and marker ordering, token unknown/byte accounting, stale/late/foreign events, evicted detail, read-only/focus/layout/narrow/keyboard. Build touched compiled outputs only. Leave connected GUI smoke for P9.
 
+P7 PASS BOUNDARY: Prove source-bound Inspector projection and interaction in focused UI/binding fixtures, including no execution side effects. P8 owns normal Guided enablement and integrated runtime qualification; P9 owns the independent connected browser smoke. Do not label fixture behavior as connected GUI evidence.
+
 EFFICIENCY / EXIT
 Aim <=8 minutes for the bounded change (10-minute soft ceiling; T2 safety checks may take longer, stop if scope needs reassessment). Build only changed outputs needed by tests in dependency order; no unconditional full npm check, native package or live model. Run git diff --check; record exact source basis, changes, commands/results, limitations and verdict in docs/tasks/p15b/qualification/P7-guided-work-inspector.md. PASS requires actual required evidence and coherent target version; otherwise PARTIAL, NOT GREEN or BLOCKED. Do not waive material safety or truth for speed. Leave changes uncommitted; runner alone owns checkpoint. Do not run next prompt yourself.
 End response with exactly one final PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED. No text after receipt.

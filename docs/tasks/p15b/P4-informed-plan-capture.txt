@@ -17,6 +17,8 @@ Inspect existing typed planning tools in worker.mjs and relevant Chat plan handl
 
 VERIFY: Mock provider payload demonstrates Research and Planning share same SDK identity and real reads; valid typed plan accepted once, invalid/forged/duplicate/stale/oversize/partial/cancelled submissions never seal or cause writes. Assert actual read-only effect boundary remains enforced. Test persistence failure, source drift and plan hash/id consistency with focused archive/store/worker/adapter tests.
 
+P4 PASS BOUNDARY: Prove same-context Planning, actual typed submission, checked evidence references, and one durable plan seal in an internal Guided fixture. P5 owns reset and implementation/verification transitions; P8 owns normal Guided enablement and the integrated gate.
+
 EFFICIENCY / EXIT
 Aim <=8 minutes for the bounded change (10-minute soft ceiling; T2 safety checks may take longer, stop if scope needs reassessment). Build only changed outputs needed by tests in dependency order; no unconditional full npm check, native package or live model. Run git diff --check; record exact source basis, changes, commands/results, limitations and verdict in docs/tasks/p15b/qualification/P4-informed-plan-capture.md. PASS requires actual required evidence and coherent target version; otherwise PARTIAL, NOT GREEN or BLOCKED. Do not waive material safety or truth for speed. Leave changes uncommitted; runner alone owns checkpoint. Do not run next prompt yourself.
 End response with exactly one final PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED. No text after receipt.

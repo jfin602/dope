@@ -17,6 +17,8 @@ Connect P4 durable sealed plan to existing M2 checked context reset, using pi-wo
 
 VERIFY: Multi-step actual mock provider capture: new SDK context after plan and each settled step, no old/future leakage, exactly one card including tool loops/compaction, same model/workspace/authority, archive before reset, failure/blocked/duplicate/stale/cancel/queue/reset crash handling, final validation once and failure/repair truth. Focus pi-runtime, pi-work-execution, work-session-finish-race, direct-work-runtime and candidate-validation at changed seams. No live inference campaign.
 
+P5 PASS BOUNDARY: Prove sealed-plan execution, archive-before-reset, isolated step progression, and final validation receipts in an internal Guided fixture. P6 owns on-request recall, P7 owns Inspector projection, and P8 owns normal Guided enablement and integrated qualification.
+
 EFFICIENCY / EXIT
 Aim <=8 minutes for the bounded change (10-minute soft ceiling; T2 safety checks may take longer, stop if scope needs reassessment). Build only changed outputs needed by tests in dependency order; no unconditional full npm check, native package or live model. Run git diff --check; record exact source basis, changes, commands/results, limitations and verdict in docs/tasks/p15b/qualification/P5-isolated-implementation-verification.md. PASS requires actual required evidence and coherent target version; otherwise PARTIAL, NOT GREEN or BLOCKED. Do not waive material safety or truth for speed. Leave changes uncommitted; runner alone owns checkpoint. Do not run next prompt yourself.
 End response with exactly one final PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED. No text after receipt.

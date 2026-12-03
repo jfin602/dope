@@ -17,6 +17,8 @@ Use existing Pi Work dispatcher, worker and broker (pi-work-execution.ts, worker
 
 VERIFY: Actual mock provider plus broker fixture: relevant read evidence precedes settled Research transition, attempted direct and indirect mutations denied with unchanged bytes, selected/unselected tools, cancellation/denial/empty/truncated/duplicate/stale submissions and no premature phase progression. Focus existing pi-work-execution, pi-runtime, local-tool-broker-bash, mcp-work-observation-authority and change-lock regressions at changed boundaries.
 
+P3 PASS BOUNDARY: Prove Research dispatch, brokered archive capture, and its settled sufficient-findings boundary in an internal Guided fixture. Leave that SDK context available for P4. P3 does not submit or seal a plan, reset context, implement steps, enable normal Guided Start, or qualify the integrated lifecycle.
+
 EFFICIENCY / EXIT
 Aim <=8 minutes for the bounded change (10-minute soft ceiling; T2 safety checks may take longer, stop if scope needs reassessment). Build only changed outputs needed by tests in dependency order; no unconditional full npm check, native package or live model. Run git diff --check; record exact source basis, changes, commands/results, limitations and verdict in docs/tasks/p15b/qualification/P3-research-readonly-phase.md. PASS requires actual required evidence and coherent target version; otherwise PARTIAL, NOT GREEN or BLOCKED. Do not waive material safety or truth for speed. Leave changes uncommitted; runner alone owns checkpoint. Do not run next prompt yourself.
 End response with exactly one final PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED. No text after receipt.

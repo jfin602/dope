@@ -5,6 +5,85 @@ export const AGENT_TRANSCRIPT_ENTRY_LIMIT = 2_000;
 export const AGENT_TRANSCRIPT_PAGE_LIMIT = 100;
 export const AGENT_TRANSCRIPT_BYTES_LIMIT = 64 * 1024 * 1024;
 export const AGENT_TRANSCRIPT_RECORD_BYTES_LIMIT = 2 * 1024 * 1024;
+export const PHASE_ARCHIVE_RECORD_LIMIT = 512;
+export const PHASE_ARCHIVE_BYTES_LIMIT = 8 * 1024 * 1024;
+export const PHASE_ARCHIVE_RECORD_BYTES_LIMIT = 16 * 1024;
+export const PHASE_ARCHIVE_QUERY_LIMIT = 50;
+export const PHASE_ARCHIVE_EXCERPT_BYTES_LIMIT = 8 * 1024;
+
+export type PhaseArchivePhase = 'research' | 'planning' | 'implementation' | 'verification';
+export type PhaseArchiveKind = 'instruction' | 'tool-result' | 'finding' | 'plan' | 'failure' | 'validation' | 'status';
+export interface PhaseArchiveInput {
+    recordId: string; eventId: string; phase: PhaseArchivePhase; sharedWithPlanning?: boolean;
+    stepId?: string; contextId?: string; kind: PhaseArchiveKind;
+    provenance: 'developer' | 'broker' | 'model-visible' | 'validator' | 'work';
+    path?: string; sourceRevision?: string; sourceHash?: string; effectId?: string;
+    excerpt?: string; omitted?: 'protected' | 'unavailable' | 'oversized' | 'not-captured';
+    essential: boolean; at: string;
+}
+export interface PhaseArchiveRecord extends PhaseArchiveInput {
+    version: 1; runId: string; taskId: string; projectId?: string; rootHash: string; sequence: number;
+}
+
+/** Archive text is always redacted before persistence; essential evidence cannot be clipped. */
+export function preparePhaseArchiveExcerpt(value: string | undefined, essential: boolean):
+    { excerpt?: string; omitted?: 'oversized' | 'protected' } {
+    if (value === undefined) return {};
+    const result = clean(value, PHASE_ARCHIVE_EXCERPT_BYTES_LIMIT);
+    const redacted = result.text !== value && !result.truncated;
+    if (essential && (result.truncated || redacted)) throw new Error('Essential phase archive evidence cannot be retained');
+    return { excerpt: result.text, ...(result.truncated ? { omitted: 'oversized' as const } :
+        redacted ? { omitted: 'protected' as const } : {}) };
+}
+
+export function preparePhaseArchiveRecord(owner: { runId: string; taskId: string; projectId?: string; rootHash: string },
+    sequence: number, input: PhaseArchiveInput): PhaseArchiveRecord {
+    const phase = select(input.phase, ['research', 'planning', 'implementation', 'verification'] as const);
+    const kind = select(input.kind, ['instruction', 'tool-result', 'finding', 'plan', 'failure', 'validation', 'status'] as const);
+    const provenance = select(input.provenance, ['developer', 'broker', 'model-visible', 'validator', 'work'] as const);
+    if (input.sharedWithPlanning && phase !== 'research' ||
+        phase !== 'verification' && !input.contextId ||
+        phase === 'implementation' && !input.stepId ||
+        input.omitted && input.essential ||
+        input.excerpt === undefined && !input.omitted ||
+        input.path && !(input.sourceHash || input.sourceRevision || input.effectId))
+        throw new Error('Invalid or incomplete phase archive evidence');
+    const excerpt = preparePhaseArchiveExcerpt(input.excerpt, input.essential);
+    if (input.omitted && excerpt.omitted && input.omitted !== excerpt.omitted)
+        throw new Error('Conflicting phase archive omission');
+    if (!/^[a-f0-9]{64}$/u.test(owner.rootHash) ||
+        input.sourceHash !== undefined && !/^[a-f0-9]{64}$/u.test(input.sourceHash))
+        throw new Error('Invalid phase archive hash');
+    return freeze({ version: 1, runId: id(owner.runId), taskId: id(owner.taskId),
+        ...(owner.projectId === undefined ? {} : { projectId: id(owner.projectId) }),
+        rootHash: owner.rootHash, sequence: integer(sequence, PHASE_ARCHIVE_RECORD_LIMIT),
+        recordId: id(input.recordId), eventId: id(input.eventId), phase,
+        ...(input.sharedWithPlanning ? { sharedWithPlanning: true } : {}),
+        ...(input.stepId === undefined ? {} : { stepId: id(input.stepId) }),
+        ...(input.contextId === undefined ? {} : { contextId: id(input.contextId) }),
+        kind, provenance,
+        ...(input.path === undefined ? {} : { path: projectPath(input.path) }),
+        ...(input.sourceRevision === undefined ? {} : { sourceRevision: id(input.sourceRevision) }),
+        ...(input.sourceHash === undefined ? {} : { sourceHash: input.sourceHash }),
+        ...(input.effectId === undefined ? {} : { effectId: id(input.effectId) }),
+        ...(excerpt.excerpt === undefined ? {} : { excerpt: excerpt.excerpt }),
+        ...(input.omitted === undefined && excerpt.omitted === undefined ? {} : { omitted: select(input.omitted ?? excerpt.omitted,
+            ['protected', 'unavailable', 'oversized', 'not-captured'] as const) }),
+        essential: bool(input.essential), at: timestamp(input.at) });
+}
+
+export function parsePhaseArchiveRecord(value: unknown): PhaseArchiveRecord {
+    const x = record(value, ['version', 'runId', 'taskId', 'projectId', 'rootHash', 'sequence', 'recordId',
+        'eventId', 'phase', 'sharedWithPlanning', 'stepId', 'contextId', 'kind', 'provenance', 'path',
+        'sourceRevision', 'sourceHash', 'effectId', 'excerpt', 'omitted', 'essential', 'at']);
+    if (x.version !== 1) throw new Error('Unsupported phase archive record');
+    const { version: _version, runId, taskId, projectId, rootHash, sequence, ...input } = x;
+    const parsed = preparePhaseArchiveRecord({ runId: runId as string, taskId: taskId as string,
+        projectId: projectId as string | undefined, rootHash: rootHash as string },
+        sequence as number, input as unknown as PhaseArchiveInput);
+    if (JSON.stringify(parsed) !== JSON.stringify(x)) throw new Error('Invalid phase archive record');
+    return parsed;
+}
 
 export interface WorkContextObservation {
     requestIndex: number; contextId: string; stepIndex?: number; requestBytes: number;

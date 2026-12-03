@@ -17,6 +17,8 @@ Extend P2 archive index/read primitives with deterministic bounded lookup by pha
 
 VERIFY: Deterministic fixture searches across all four phases, relevant result ranking/limits/pagination, exact scope and authorized continuation, stale source labels/current reread behavior, foreign/forged/oversize queries and redacted results. Actual mock provider sees only retrieved excerpt in the active step, not prior entire conversation; receipt and category accounting match. Check recall cannot mutate/advance phase or bypass selected tool/grant/source restrictions.
 
+P6 PASS BOUNDARY: Prove bounded authorized recall and actual requested excerpt delivery in an internal Guided fixture. P7 owns Inspector display; P8 owns normal Guided enablement and integrated qualification. Do not require a connected UI or live model here.
+
 EFFICIENCY / EXIT
 Aim <=8 minutes for the bounded change (10-minute soft ceiling; T2 safety checks may take longer, stop if scope needs reassessment). Build only changed outputs needed by tests in dependency order; no unconditional full npm check, native package or live model. Run git diff --check; record exact source basis, changes, commands/results, limitations and verdict in docs/tasks/p15b/qualification/P6-selective-context-recall.md. PASS requires actual required evidence and coherent target version; otherwise PARTIAL, NOT GREEN or BLOCKED. Do not waive material safety or truth for speed. Leave changes uncommitted; runner alone owns checkpoint. Do not run next prompt yourself.
 End response with exactly one final PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED. No text after receipt.
