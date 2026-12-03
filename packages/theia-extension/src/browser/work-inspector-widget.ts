@@ -186,7 +186,7 @@ export class WorkInspectorWidget extends BaseWidget {
         if (this.error) { this.content.append(el('p', 'dope-work-inspector-empty', this.error)); return; }
         if (this.binding.kind === 'draft') {
             this.content.append(el('p', 'dope-work-inspector-empty',
-                this.binding.strategy === 'guided' ? 'Guided Agent is unavailable.' :
+                this.binding.strategy === 'guided' ? 'Guided Agent · ready for Research and Planning.' :
                     'Standard Agent · continuous context; no Work Card or steps.'));
             return;
         }

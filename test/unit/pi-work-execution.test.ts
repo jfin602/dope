@@ -38,7 +38,7 @@ test('Pi worker rejects old and unavailable Guided identities before opening a s
     for (const strategy of ['off', 'sequential', 'isolated-steps', 'guided'])
         await assert.rejects(adapter.start({ prompt: 'Task', registrationId: 'local',
             connectionId: 'local', executionStrategy: strategy, stepProgress: undefined } as any),
-            /Unsupported or unsealed Pi Work execution strategy|Guided Agent is unavailable/);
+            /Unsupported or unsealed Pi Work execution strategy|Guided Agent requires the checked Work session lifecycle/);
 });
 
 test('Standard Pi Work sends continuous prompts without a Work Card or changing grants', async () => {

@@ -1722,19 +1722,19 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         const strategy = document.createElement('select');
         strategy.setAttribute('aria-label', 'Agent strategy');
         strategy.append(new Option('Standard Agent — Default', 'standard'),
-            new Option('Guided Agent — Unavailable', 'guided'));
+            new Option('Guided Agent', 'guided'));
         strategy.value = controller.executionStrategy;
         strategy.disabled = controller.resolved?.locality === 'hosted';
         const strategyLabel = document.createElement('label'); strategyLabel.className = 'dope-work-validation-label';
         strategyLabel.append('Agent strategy', strategy);
         const guidedNotice = document.createElement('p'); guidedNotice.className = 'dope-work-prepare-warning';
         guidedNotice.textContent = controller.executionStrategy === 'guided' ?
-            'Guided Agent is unavailable until integrated validation is complete.' : '';
+            'Research and Planning use read-only tools before isolated implementation steps.' : '';
         strategy.onchange = () => {
             if (!['standard', 'guided'].includes(strategy.value)) { strategy.value = controller.executionStrategy; return; }
             controller.setExecutionStrategy(strategy.value as typeof controller.executionStrategy);
             guidedNotice.textContent = controller.executionStrategy === 'guided' ?
-                'Guided Agent is unavailable until integrated validation is complete.' : '';
+                'Research and Planning use read-only tools before isolated implementation steps.' : '';
             syncStart();
         };
         const reasoning = document.createElement('select'); reasoning.setAttribute('aria-label', 'Pi reasoning level');

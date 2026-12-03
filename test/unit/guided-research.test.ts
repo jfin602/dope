@@ -16,6 +16,7 @@ import { makeWorkToolSelection, workToolRegistration, WORK_PI_VERSION,
 import { checkedGuidedPlan } from '../../packages/theia-extension/lib/node/guided-plan.js';
 import { PiWorkExecutionAdapter } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
 import { PiRuntimeFactory } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
+import { projectInspectorArchive } from '../../packages/theia-extension/lib/browser/work-inspector-binding.js';
 
 const execute = promisify(execFile);
 const at = '2026-12-03T12:00:00Z';
@@ -44,7 +45,7 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
             const turn = requests.length;
             assert.deepEqual(body.tools.map((tool: any) => tool.function.name).sort(),
                 turn <= 5 ? ['plan_submit', 'read', 'research_submit'] :
-                    ['read', 'write']);
+                    ['archive_recall', 'read', 'write']);
             const delta = turn === 1 ? { role: 'assistant', tool_calls: [{ index: 0,
                 id: 'research-read', type: 'function', function: { name: 'read',
                     arguments: '{"path":"README.md"}' } }] } : turn === 2 ?
@@ -71,8 +72,8 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
                             requirementRefs: ['objective', 'instruction-1'],
                             files: [{ path: 'README.md', status: 'observed' }] }] }) } }] } :
                 turn === 6 ? { role: 'assistant', tool_calls: [{ index: 0,
-                    id: 'implementation-read', type: 'function', function: { name: 'read',
-                        arguments: '{"path":"README.md"}' } }] } :
+                    id: 'implementation-recall', type: 'function', function: { name: 'archive_recall',
+                        arguments: '{"phase":"research","text":"stable source","limit":1}' } }] } :
                 { role: 'assistant', content: turn === 3 ? 'Research settled.' :
                     turn === 5 ? 'Planning settled.' : 'Current step reported done.' };
             const choice = { index: 0, delta, finish_reason: [1, 2, 4, 6].includes(turn) ? 'tool_calls' : 'stop' };
@@ -160,6 +161,7 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
             executionRoot: workspace.root, grant, taskId: 'provider-task', runId: 'provider-run',
             executionStrategy: 'guided', executionMode: 'isolated', connectionId: 'local',
             registrationId: 'local', modelId: 'fixture-model', prompt: 'Unrelated prior text',
+            guidedRecallRunIds: ['provider-run'],
             acceptedTask: { objective: 'Inspect README.md', instructions: 'Report its source baseline.' },
             workSession: { async onTurnSettled() {
                     if (reported.length === 2) implementation?.finishWorkSession?.();
@@ -182,6 +184,8 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
         assert.match(secondImplementation, /Confirm README baseline/);
         assert.doesNotMatch(secondImplementation, /Report README baseline|Research settled|Planning settled/);
         const after = (await store.readPhaseArchive(project, 'provider-run')).records;
+        assert.ok(after.some(record => record.kind === 'tool-result' &&
+            record.excerpt?.includes('research-finding-1')));
         assert.equal(after.at(-1)?.recordId, 'implementation-step-2');
         assert.ok(after.findIndex(record => record.recordId === 'implementation-step-1') <
             after.findIndex(record => record.recordId === 'implementation-step-2'));
@@ -189,6 +193,11 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
             .map(event => event.observation.contextId);
         assert.ok(contexts.length >= 2);
         assert.notEqual(contexts.at(-2), contexts.at(-1));
+        const restarted = (await new AgentStore().readPhaseArchive(project, 'provider-run')).records;
+        assert.deepEqual(restarted.map(record => record.recordId), after.map(record => record.recordId));
+        const projected = projectInspectorArchive(restarted, sealed.recordId);
+        assert.equal(projected.plan.recordId, sealed.recordId);
+        assert.ok(projected.markers.some(marker => marker.summary.includes('recall')));
         assert.deepEqual(providerErrors, []);
         assert.equal(await readFile(join(project, 'README.md'), 'utf8'), 'stable source\n');
         assert.equal(await readFile(join(workspace.root, 'README.md'), 'utf8'), 'stable source\n');

@@ -114,8 +114,6 @@ export class AgentRuntimeBackend implements AgentRuntimeService {
 
     async createTask(handle: string, task: AgentTask): Promise<AgentTask> {
         if (task.origin.kind === 'work-item') throw new Error('WorkItem tasks require revision-checked launch');
-        if (task.executionStrategy === 'guided')
-            throw new Error('Guided Agent is unavailable until integrated validation is complete');
         return this.store.createTask(this.active(handle), task);
     }
     async previewWorktree(handle: string) {
@@ -769,8 +767,6 @@ export class AgentRuntimeBackend implements AgentRuntimeService {
         const task = await this.store.readTask(root, taskId);
         if (!task || !await this.workItemResumeAllowed(root, task))
             throw new Error('WorkItem project or delegation basis changed');
-        if (task.executionStrategy === 'guided')
-            throw new Error('Guided Agent is unavailable until integrated validation is complete');
         const source = await captureSourceBasis(root);
         if (source.folder) {
             if (acceptedDirtyFingerprint !== source.folder.fingerprint)

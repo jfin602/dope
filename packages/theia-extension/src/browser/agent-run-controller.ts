@@ -210,7 +210,8 @@ export class AgentRunController {
             !this.tools.resolve(this.project ?? '', 'direct', hasApprovedWorkCommand(this.validationCommand),
                 this.mcpAccepted, !!this.validationCommand.trim()).unavailable.length) &&
         (this.resolved?.locality !== 'local' || this.resolved.reasoningLevels.includes(this.reasoningLevel)) &&
-        this.executionStrategy === 'standard' &&
+        (this.executionStrategy === 'standard' || this.executionStrategy === 'guided' &&
+            this.resolved?.locality === 'local') &&
         this.objective.trim() && this.instructions.trim() && !this.busy && !this.runs.some(run =>
             ['pending', 'running', 'blocked', 'cancelling'].includes(run.status))); }
     async start(continueDirty = false): Promise<AgentRun | undefined> {

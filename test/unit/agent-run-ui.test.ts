@@ -75,7 +75,7 @@ test('Prepare Work shows the Direct default and both mode consequences immediate
     assert.match(source, /The agent edits a separate copy\. Your project stays unchanged until you review and accept the candidate\./);
     assert.match(source, /modeLabel, strategyLabel, guidedNotice/);
     assert.match(source, /new Option\('Standard Agent — Default', 'standard'\)/);
-    assert.match(source, /new Option\('Guided Agent — Unavailable', 'guided'\)/);
+    assert.match(source, /new Option\('Guided Agent', 'guided'\)/);
     assert.match(source, /Pi reasoning: /);
 });
 
@@ -96,7 +96,7 @@ test('each new local Work task saves its approved Pi reasoning level', async () 
     h.controller.edit('Inspect', 'Inspect the fixture');
     h.controller.setReasoningLevel('high');
     h.controller.setExecutionStrategy('guided');
-    assert.equal(h.controller.canStart, false);
+    assert.equal(h.controller.canStart, true);
     h.controller.setExecutionStrategy('standard');
     assert.equal(h.controller.canStart, true, `${h.controller.targetMessage}; ${JSON.stringify(h.controller.resolved)}`);
     await h.controller.start();

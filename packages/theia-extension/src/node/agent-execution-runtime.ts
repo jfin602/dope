@@ -760,13 +760,6 @@ export class AgentExecutionRuntime {
             undefined, true, undefined, folderBasis);
     }
 
-    /** P5 internal lifecycle fixture; ordinary Guided Start remains closed until P8. */
-    async startGuidedWorkForQualification(root: string, folderUri: string, taskId: string,
-        offeredGrant: ExecutionGrant, hostedAuthorized: boolean): Promise<AgentRun> {
-        return this.startInternal(root, folderUri, taskId, offeredGrant, hostedAuthorized, false,
-            undefined, undefined, true, undefined, undefined, true);
-    }
-
     async continueWorkSession(root: string, folderUri: string, sessionId: string, previousRunId: string,
         newTaskId: string, offeredGrant: ExecutionGrant, hostedAuthorized: boolean,
         expectedSourceHead: string, discardUnverifiedCandidate: boolean,
@@ -1152,9 +1145,11 @@ export class AgentExecutionRuntime {
                 throw new Error('Work segment requires fresh accepted tool and permission review');
             const selected = await this.select(task.modelPolicy, hostedAuthorized);
             const executionStrategy = task.executionStrategy ?? 'standard';
-            if (executionStrategy !== 'standard' && !(internalGuided && persistentWork &&
-                selected.adapter.id === 'pi-local-work' && !sequence && !resume))
-                throw new Error('Guided Agent is unavailable until integrated validation is complete');
+            if (executionStrategy === 'guided') {
+                if (!persistentWork || selected.adapter.id !== 'pi-local-work' || sequence || resume)
+                    throw new Error('Guided Agent requires an embedded local Pi Work session');
+                internalGuided = true;
+            }
             const stepProgress: WorkStepProgress | undefined = undefined;
             if (persistentWork && (selected.adapter.id !== 'pi-local-work' || sequence || resume))
                 throw new Error('Persistent Work requires an embedded local Pi session');

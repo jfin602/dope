@@ -49,7 +49,7 @@ function exactPrefix(value: string, maxBytes: number): string {
 
 function requireAvailableStrategy(strategy: string): void {
     if (strategy !== 'standard')
-        throw new Error('Guided Agent is unavailable until integrated validation is complete');
+        throw new Error('Guided Agent requires the checked Work session lifecycle');
 }
 
 export function composeWorkStepCard(step: { id: string; text: string; sourceHash: string },
@@ -251,7 +251,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
         return this.startInternal(request);
     }
 
-    /** Internal P3 seam. Ordinary Start still rejects Guided until P8. */
+    /** Checked Research entry for the Guided Work session lifecycle. */
     async startGuidedResearch(request: AgentExecutionRequest, store: AgentStore): Promise<AgentExecutionHandle & {
         planningContext: Promise<{ host: PiRuntimeHost; contextId: string; release(): void;
             capturePlan(): Promise<{ hash: string; recordId: string }> }> }> {

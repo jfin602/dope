@@ -318,9 +318,9 @@ test('real Work service presents Coral as history and Violet as the linked, ceil
         for (const old of ['off', 'sequential', 'isolated-steps'])
             await assert.rejects(backend.createTask(restartedHandle, { ...task(`old-${old}`,
                 'Old state', new Date().toISOString()), executionStrategy: old } as any));
-        await assert.rejects(backend.createTask(restartedHandle, { ...task('guided-pending',
-            'Guided state', new Date().toISOString()), executionStrategy: 'guided' } as any),
-            /Guided Agent is unavailable/);
+        assert.equal((await backend.createTask(restartedHandle, { ...task('guided-pending',
+            'Guided state', new Date().toISOString()), executionStrategy: 'guided' } as any))
+            .executionStrategy, 'guided');
     } finally {
         await runtime.dispose();
         backend.dispose();

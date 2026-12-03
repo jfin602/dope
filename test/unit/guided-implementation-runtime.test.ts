@@ -14,6 +14,7 @@ import { makeWorkToolSelection } from '../../packages/agent-core/lib/work-tool-s
 import { AgentExecutionRuntime } from '../../packages/theia-extension/lib/node/agent-execution-runtime.js';
 import { PiWorkExecutionAdapter } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
 import { PiRuntimeFactory } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
+import { projectInspectorArchive } from '../../packages/theia-extension/lib/browser/work-inspector-binding.js';
 
 const execute = promisify(execFile);
 
@@ -24,7 +25,7 @@ for (const scenario of ['passing', 'recall', 'recall-continuation', 'no-target',
     'uncertain-effect', 'denied-recovery', 'inflight-recovery', 'rule-recovery-drift',
     'source-recovery-drift', 'compaction', 'source-drift',
     'cancelled', 'denied'] as const)
-test(`internal Guided Work ${scenario} retains phase and validation truth`,
+test(`Guided Work ${scenario} retains phase and validation truth`,
     { timeout: 40_000 }, async () => {
     const root = await mkdtemp(join(tmpdir(), 'dope-guided-runtime-'));
     const store = new AgentStore();
@@ -52,6 +53,8 @@ test(`internal Guided Work ${scenario} retains phase and validation truth`,
             }
             requests.push(payload);
             const turn = requests.length;
+            if (turn <= 5) assert.deepEqual(payload.tools.map((item: any) => item.function.name).sort(),
+                ['plan_submit', 'read', 'research_submit']);
             providerOrder.push(`turn-${turn}`);
             if (scenario === 'queued' && turn === 8 || scenario === 'cancelled' && turn === 6)
                 await stepTwoHeld;
@@ -203,7 +206,7 @@ test(`internal Guided Work ${scenario} retains phase and validation truth`,
                 return append(...args);
             };
         }
-        const started = await runtime.startGuidedWorkForQualification(root, uri, 'guided-task', grant, false);
+        const started = await runtime.startWorkSession(root, uri, 'guided-task', grant, false);
         if (scenario === 'cancelled') {
             for (let n = 0; n < 300 && requests.length < 6; n++)
                 await new Promise(resolve => setTimeout(resolve, 10));
@@ -342,6 +345,17 @@ test(`internal Guided Work ${scenario} retains phase and validation truth`,
                     /Research settled|Planning settled|plan_submit/);
                 assert.ok((await store.readPhaseArchive(root, continued.id, { limit: 50 })).records
                     .some(record => record.recordId.startsWith('recall-')));
+                const reopened = new AgentStore();
+                const priorArchive = (await reopened.readPhaseArchive(root, started.id, { limit: 50 })).records;
+                const continuedArchive = (await reopened.readPhaseArchive(root, continued.id, { limit: 50 })).records;
+                const planId = updated?.segments[0].guided?.planId;
+                assert.ok(planId);
+                const projected = projectInspectorArchive([...priorArchive, ...continuedArchive], planId);
+                assert.equal(projected.plan.recordId, planId);
+                assert.deepEqual(projected.groups.map(group => group.phase),
+                    ['research', 'planning', 'implementation', 'verification']);
+                assert.ok(projected.markers.some(marker => marker.summary.includes('recall')));
+                assert.equal((await reopened.readWorkSession(root, started.id))?.status, 'completed');
             }
             const nextArchive = (await store.readPhaseArchive(root, continued.id, { limit: 50 })).records;
             assert.deepEqual(nextArchive.filter(record => record.kind === 'status').map(record => record.stepId),
