@@ -1,0 +1,16 @@
+TASK: C15-step-injection / M3 — Quick correction closeout
+
+MODEL / ROUTE
+GPT-6 Sol Medium; manual short integration closeout. No runner, comparative benchmark, repeated test campaign, automatic repair, version bump or self-commit. Target a brief check, not another implementation slice.
+
+ENTRY
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0063, Work UI contract, README and applicable M1/M2/M2-I PASS reports. Verify actual HEAD, coherent version, dirty/untracked files and evidence applicability to final source. Preserve all owner changes and earlier evidence. Stop on a material prerequisite or authority blocker.
+
+QUICK CLOSEOUT
+Confirm all four strategies are selectable in local Pi Prepare Work, A is default, strategy seals at Start Work, and the Work Inspector appears in the default bottom dock and can reopen. Inspect the final integrated source and existing test evidence for Off/A/B/C behavior, shared B/C steps, C reset and retained knowledge, actual request telemetry, redaction/session isolation, final validation and existing execution authority. Use already-passing focused checks from prior prompts; do not repeat them merely for closeout. Build only changed/stale outputs needed for the smoke if required. Run git diff --check and only a narrowly targeted regression if a material integration change invalidates prior evidence. Do not run the full aggregate or benchmark acceptance suites.
+
+Perform a brief connected UI smoke in a disposable project: selector choices, Inspector default tab/reopen, selected session and context graph/history display using available actual retained or safe fixture evidence. If local Pi is already ready, at most one tiny non-mutating smoke Work request may confirm live telemetry; no multi-mode coding runs, fixture implementation, repeated inference, model loading campaign or performance comparison. Report unavailable live telemetry or unobserved GUI/native behavior as evidence gaps. No source repair campaign; record any material integration blocker and stop.
+
+EXIT
+Write docs/tasks/c15-step-injection/qualification/M3-quick-closeout.md: exact source/version/diff, referenced prior PASS evidence, quick checks and actual observations, material blockers or remaining gaps, and whether the correction is ready for owner-operated experiments. PASS is scoped correction readiness only, not live four-mode reliability, benchmark success, Phase 15 qualification or a model verdict. If mandatory integration/authority evidence is missing or a material issue remains, record PARTIAL/NOT GREEN/BLOCKED. Do not choose a winner or remove any strategy. The developer will run all four-mode benchmark trials and acceptance tests separately. Leave implementation unchanged for owner review; no further tasks.
+End with exactly one PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED.
