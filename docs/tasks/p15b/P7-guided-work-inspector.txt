@@ -1,0 +1,22 @@
+TASK: Phase 15 / P7 — Project phases archives and recall in Work Inspector
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol Medium`.
+- Browser required: no.
+- Runner-managed T1/T2 implementation/integration.
+
+VERSIONING
+- The assigned project version is `0.15.14`.
+During this prompt, advance coherent 0.15.13 to 0.15.14 across all 14 root/app/package manifests, pinned internal @dope/* references and existing Pi runtime lock root metadata. Inspect current version inventory, preserve unrelated dependencies/lockfile contents; no root package-lock.json, no pre-bump or manual runner checkpoint. Runner verifies and commits after PASS; do not self-commit.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0064, docs/planning/p15/guided-agent-contract.md, Work UI contract and p15b README/implementation-plan. Verify actual HEAD, source, coherent versions, dirty state and applicable prior evidence; preserve owner files and historical c15-step-injection/Agent Change Locks reports. Require applicable prior p15b PASS checkpoints and receipts; do not skip a failed prerequisite. Use disposable fixtures and existing authority. No reset/stash/clean, widening permissions, fabricated evidence or unrelated feature work.
+
+SCOPE
+Read ADR 0016/0037 and Work UI contract. Extend existing work-inspector-widget.ts, work-inspector-binding.ts, request-observation.mjs and existing Work progress projection only as necessary. Keep standard bottom dock, reopen/docking/layout/focus and exact run selection. Show actual Guided phase/status, sealed plan and evidence refs, step progress/card, four archives with per-step records and safe excerpts, recall events/source/freshness, live/history selection. Keep stacked context composition primary: actual phase/reset/compaction markers, recalled category, active/peak/cumulative input, unique archive size distinct from input totals, bytes when tokens unavailable, measured/estimated/unavailable honest; no arbitrary estimates or double counting. Standard ordinary telemetry no fabricated phase/card. Read-only inspection never injects context, changes authority or drives orchestration. Keep bounded telemetry independent of durable archive, no extra inference or full payload duplication. Semantic theme tokens, accessible labels/non-color status, narrow dock and keyboard. No extra panel or tuning settings.
+
+VERIFY: Extend work-inspector.test.mjs and actual UI/binding tests with safe captured Guided and Standard evidence, archive/recall/plan display, actual identity and marker ordering, token unknown/byte accounting, stale/late/foreign events, evicted detail, read-only/focus/layout/narrow/keyboard. Build touched compiled outputs only. Leave connected GUI smoke for P9.
+
+EFFICIENCY / EXIT
+Aim <=8 minutes for the bounded change (10-minute soft ceiling; T2 safety checks may take longer, stop if scope needs reassessment). Build only changed outputs needed by tests in dependency order; no unconditional full npm check, native package or live model. Run git diff --check; record exact source basis, changes, commands/results, limitations and verdict in docs/tasks/p15b/qualification/P7-guided-work-inspector.md. PASS requires actual required evidence and coherent target version; otherwise PARTIAL, NOT GREEN or BLOCKED. Do not waive material safety or truth for speed. Leave changes uncommitted; runner alone owns checkpoint. Do not run next prompt yourself.
+End response with exactly one final PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED. No text after receipt.

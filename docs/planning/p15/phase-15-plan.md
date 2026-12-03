@@ -1,5 +1,7 @@
 # Phase 15 — Test-Driven Development (TDD)
 
+> **2026-12-03 OWNER FORWARD ROUTE:** [ADR 0064](../../decisions/0064-guided-agent-execution.md) / [GA1–GA8](guided-agent-contract.md) approved; [p15b](../../tasks/p15b/README.md) assessed/planned/authored as runner continuation from 0.15.7, targets 0.15.8–0.15.16. P1–P8 runner, P9 sole quick manual closeout, separate owner Run. Preserve historical locking mandatory stop and [S5-R2 scoped disposition](../../tasks/p15/agent-change-locks/qualification/S5-R2-final.md), original P7 NOT GREEN and all step-injection evidence. This is a subsequent owner-selected milestone, not rerun or Phase 15 closeout. No version advance, benchmark, Gate or Run by authoring. Older dated scope below remains historical to locking campaign.
+
 **Owner-approved forward scope, 2026-12-01. Status: OPEN; Agent Change Locks not qualified.** Original P1–P6 source exists at `0.15.7`; [P7 is NOT GREEN](../../tasks/p15/qualification/P7-integration.md) under the superseded global-lock contract. [S2](../../tasks/p15/agent-change-locks/qualification/S2-agent-authority.md) ran uncommitted and is NOT GREEN; [S2-R1](../../tasks/p15/agent-change-locks/S2-R1-roadmap-origin-recovery.txt) is the next manual repair. S3 waits for S2 PASS.
 
 The objective is dependable agent implementation against developer-approved acceptance requirements. Determine the rest of the phase through actual use after the initial milestone; do not predefine the complete TDD architecture.

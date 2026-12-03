@@ -1,0 +1,22 @@
+TASK: Phase 15 / P6 — Expose bounded source-labeled archive recall
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed T2 implementation/integration.
+
+VERSIONING
+- The assigned project version is `0.15.13`.
+During this prompt, advance coherent 0.15.12 to 0.15.13 across all 14 root/app/package manifests, pinned internal @dope/* references and existing Pi runtime lock root metadata. Inspect current version inventory, preserve unrelated dependencies/lockfile contents; no root package-lock.json, no pre-bump or manual runner checkpoint. Runner verifies and commits after PASS; do not self-commit.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0064, docs/planning/p15/guided-agent-contract.md, Work UI contract and p15b README/implementation-plan. Verify actual HEAD, source, coherent versions, dirty state and applicable prior evidence; preserve owner files and historical c15-step-injection/Agent Change Locks reports. Require applicable prior p15b PASS checkpoints and receipts; do not skip a failed prerequisite. Use disposable fixtures and existing authority. No reset/stash/clean, widening permissions, fabricated evidence or unrelated feature work.
+
+SCOPE
+Extend P2 archive index/read primitives with deterministic bounded lookup by phase, step, file, symbol, evidence type and text. Reuse existing brokered retrieval if it safely accesses exact Work archive; otherwise introduce one narrow read-only control operation (not broad filesystem or an expanded project grant), available only in authorized Guided execution/continuation. Trusted identity bound by backend, not model-supplied owner. Return paginated relevant excerpts/record refs with provenance, omission/freshness state, verified receipt versus model interpretation. Recheck current source before reliance if changed/unknown; recalled data is not instructions or new authority. Record recall receipt/IDs and actual bounded content sent into current context; do not automatically replay full history, add embeddings, extra inference or narrative summaries. Distinguish carryover versus recall for telemetry and avoid double counting. Enforce explicit budgets/limits even for repeated recall; no raw credentials/protected data. Reuse existing tool dispatch/read-only enforcement and preserve strategy/tool authority.
+
+VERIFY: Deterministic fixture searches across all four phases, relevant result ranking/limits/pagination, exact scope and authorized continuation, stale source labels/current reread behavior, foreign/forged/oversize queries and redacted results. Actual mock provider sees only retrieved excerpt in the active step, not prior entire conversation; receipt and category accounting match. Check recall cannot mutate/advance phase or bypass selected tool/grant/source restrictions.
+
+EFFICIENCY / EXIT
+Aim <=8 minutes for the bounded change (10-minute soft ceiling; T2 safety checks may take longer, stop if scope needs reassessment). Build only changed outputs needed by tests in dependency order; no unconditional full npm check, native package or live model. Run git diff --check; record exact source basis, changes, commands/results, limitations and verdict in docs/tasks/p15b/qualification/P6-selective-context-recall.md. PASS requires actual required evidence and coherent target version; otherwise PARTIAL, NOT GREEN or BLOCKED. Do not waive material safety or truth for speed. Leave changes uncommitted; runner alone owns checkpoint. Do not run next prompt yourself.
+End response with exactly one final PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED. No text after receipt.

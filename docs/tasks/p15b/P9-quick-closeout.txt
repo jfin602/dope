@@ -1,0 +1,22 @@
+TASK: Phase 15 / P9 — Quick Guided Agent closeout
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol Medium`.
+- Browser required: yes.
+- Independent manual scoped closeout.
+
+VERSIONING
+- The assigned project version is `0.15.16`.
+On scoped PASS only, advance coherent 0.15.15 to 0.15.16 across all 14 root/app/package manifests, pinned internal @dope/* references and existing Pi runtime lock root metadata. Inspect current version inventory, preserve unrelated dependencies/lockfile contents; no root package-lock.json, no pre-bump or manual runner checkpoint. Leave for owner review.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0064, docs/planning/p15/guided-agent-contract.md, Work UI contract and p15b README/implementation-plan. Verify actual HEAD, source, coherent versions, dirty state and applicable prior evidence; preserve owner files and historical c15-step-injection/Agent Change Locks reports. Require applicable prior p15b PASS checkpoints and receipts; do not skip a failed prerequisite. Use disposable fixtures and existing authority. No reset/stash/clean, widening permissions, fabricated evidence or unrelated feature work.
+
+SCOPE
+Require P1–P8 Git-proven checkpoints and applicable PASS receipts. Review exact final integrated source/evidence and GA1–GA8 matrix; check clean entry, scope, manifest coherence and relevant changed paths. In connected Dope browser on disposable fixture, briefly confirm Standard default, Guided available, normal Prepare Work, Inspector default bottom dock/reopen, phase/plan/archive/recall/context display using actual available safe fixture or retained runtime evidence, one visible Work identity. If a local model is already ready, an optional tiny non-mutating smoke may check live binding; do not load models for a campaign, run four-mode or Standard/Guided comparisons, benchmark acceptance suites, repeat prior suites or full aggregate. Only narrowly necessary checks for invalidated evidence; no source repair campaign. Record unobserved native/live behavior as gaps; do not present fixture evidence as live inference. Stop on material integration/authority issue. PASS means correction readiness for developer experiments, not model performance, Phase 15 qualification or winner selection. Owner runs real comparative tests separately.
+
+VERSION / CLOSEOUT: On scoped PASS only, advance coherent 0.15.15 to assigned 0.15.16, write closeout evidence and leave changes for human review. This is the sole manual final closeout; no auto-run, no self-commit, no Phase 15 closeout/Phase 16, no extra version bump. If blocked do not advance version or fabricate checkpoint.
+
+EFFICIENCY / EXIT
+Use prior applicable focused evidence; keep this closeout brief. Run git diff --check; record exact source basis, changes, commands/results, limitations and verdict in docs/tasks/p15b/closeout.md. PASS requires actual required evidence and coherent target version; otherwise PARTIAL, NOT GREEN or BLOCKED. Do not waive material safety or truth for speed. Stop for owner review.
+End response with exactly one final PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED. No text after receipt.

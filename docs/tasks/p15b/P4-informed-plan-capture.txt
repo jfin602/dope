@@ -1,0 +1,22 @@
+TASK: Phase 15 / P4 — Capture and seal an evidence-grounded Work Plan
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed T2 implementation/integration.
+
+VERSIONING
+- The assigned project version is `0.15.11`.
+During this prompt, advance coherent 0.15.10 to 0.15.11 across all 14 root/app/package manifests, pinned internal @dope/* references and existing Pi runtime lock root metadata. Inspect current version inventory, preserve unrelated dependencies/lockfile contents; no root package-lock.json, no pre-bump or manual runner checkpoint. Runner verifies and commits after PASS; do not self-commit.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0064, docs/planning/p15/guided-agent-contract.md, Work UI contract and p15b README/implementation-plan. Verify actual HEAD, source, coherent versions, dirty state and applicable prior evidence; preserve owner files and historical c15-step-injection/Agent Change Locks reports. Require applicable prior p15b PASS checkpoints and receipts; do not skip a failed prerequisite. Use disposable fixtures and existing authority. No reset/stash/clean, widening permissions, fabricated evidence or unrelated feature work.
+
+SCOPE
+Inspect existing typed planning tools in worker.mjs and relevant Chat plan handlers; reuse a minimal safe submission pattern, not the old Chat prompt stack pipeline or a second planner. Continue Planning in the same actual SDK context as Research, with the same enforced read-only boundary. Capture bounded explicit structured plan: ordered stable IDs/positions, task, essential source-grounded context, actual research evidence references, applicable rules, completion and original requirement refs. Resolve references to P2/P3 actual authorized receipts, distinguish new proposed files from observed files, retain original exact requirements independently and check structural coverage, unique/order/limits, source and scope/grant consistency. Coverage is not semantic proof. Reject fabricated/foreign/stale refs, missing requirements, malformed/ambiguous/conflicting plan; do not scrape prose or reasoning, prompt-only split or one-step fallback. Durably seal validated plan and supporting archive at settled turn boundary exactly once. No mandatory human approval for ordinary valid plans; block material uncertainty. Keep execution disabled until P5 safe transition and P8 enablement.
+
+VERIFY: Mock provider payload demonstrates Research and Planning share same SDK identity and real reads; valid typed plan accepted once, invalid/forged/duplicate/stale/oversize/partial/cancelled submissions never seal or cause writes. Assert actual read-only effect boundary remains enforced. Test persistence failure, source drift and plan hash/id consistency with focused archive/store/worker/adapter tests.
+
+EFFICIENCY / EXIT
+Aim <=8 minutes for the bounded change (10-minute soft ceiling; T2 safety checks may take longer, stop if scope needs reassessment). Build only changed outputs needed by tests in dependency order; no unconditional full npm check, native package or live model. Run git diff --check; record exact source basis, changes, commands/results, limitations and verdict in docs/tasks/p15b/qualification/P4-informed-plan-capture.md. PASS requires actual required evidence and coherent target version; otherwise PARTIAL, NOT GREEN or BLOCKED. Do not waive material safety or truth for speed. Leave changes uncommitted; runner alone owns checkpoint. Do not run next prompt yourself.
+End response with exactly one final PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED. No text after receipt.

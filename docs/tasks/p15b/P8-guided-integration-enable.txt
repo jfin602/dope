@@ -1,0 +1,22 @@
+TASK: Phase 15 / P8 — Qualify integrated Guided lifecycle and enable selection
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed T2 implementation/integration.
+
+VERSIONING
+- The assigned project version is `0.15.15`.
+During this prompt, advance coherent 0.15.14 to 0.15.15 across all 14 root/app/package manifests, pinned internal @dope/* references and existing Pi runtime lock root metadata. Inspect current version inventory, preserve unrelated dependencies/lockfile contents; no root package-lock.json, no pre-bump or manual runner checkpoint. Runner verifies and commits after PASS; do not self-commit.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0064, docs/planning/p15/guided-agent-contract.md, Work UI contract and p15b README/implementation-plan. Verify actual HEAD, source, coherent versions, dirty state and applicable prior evidence; preserve owner files and historical c15-step-injection/Agent Change Locks reports. Require applicable prior p15b PASS checkpoints and receipts; do not skip a failed prerequisite. Use disposable fixtures and existing authority. No reset/stash/clean, widening permissions, fabricated evidence or unrelated feature work.
+
+SCOPE
+Inspect P1–P7 exact source receipts and active references. Integrate one Standard/Guided Work owner across actual Prepare Work, worker, broker, archive, recall, Inspector, existing Finish/validation and History. Enable Guided in normal eligible local Pi only after integrated checks; no hidden fallback or incomplete live path. Confirm obsolete A/B/C executable variants, oversized card, manual step input, aliases, parser branches, duplicate owners/tests/current docs removed; preserve historical prompts/evidence and owner bytes, clearly reject unsupported executable state. Keep hosted paths unchanged. Register new focused permanent suites in appropriate existing test scripts, without broad test redesign.
+
+VERIFY: One bounded integrated mock-provider disposable fixture exercising Research → Planning same context with real broker reads and enforced no writes, typed evidence plan seal, isolated implementation with recall, archive restart/authorized continuation, final approved validation and Inspector projection. Check Standard no card/no phases, exact same run/model/grant/workspace, Direct/Isolated review, Agent Change Locks/unselected tools and actual effect denial, cancellation/queue/duplicate/reset/archive failure, source drift, Plan Revision Required, validation failure/no-target and no automatic replay. Reuse earlier exact-source evidence, run only affected cross-boundary regressions (pi-work-execution, worker, work-session-runtime/finish-race, direct-work-runtime, work-inspector and new archive/recall suites; actual applicable commands). No repeated full aggregate or live comparative benchmark. Provide GA1–GA8 matrix with source evidence and remaining P9 UI scope; PASS only if ready for normal Guided selection with no material known blocker.
+
+EFFICIENCY / EXIT
+Aim <=8 minutes for the bounded change (10-minute soft ceiling; T2 safety checks may take longer, stop if scope needs reassessment). Build only changed outputs needed by tests in dependency order; no unconditional full npm check, native package or live model. Run git diff --check; record exact source basis, changes, commands/results, limitations and verdict in docs/tasks/p15b/qualification/P8-guided-integration-enable.md. PASS requires actual required evidence and coherent target version; otherwise PARTIAL, NOT GREEN or BLOCKED. Do not waive material safety or truth for speed. Leave changes uncommitted; runner alone owns checkpoint. Do not run next prompt yourself.
+End response with exactly one final PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED. No text after receipt.

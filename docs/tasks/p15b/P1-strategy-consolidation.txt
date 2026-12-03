@@ -1,0 +1,22 @@
+TASK: Phase 15 / P1 — Consolidate execution strategies and phase state
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed T2 implementation/integration.
+
+VERSIONING
+- The assigned project version is `0.15.8`.
+During this prompt, advance coherent 0.15.7 to 0.15.8 across all 14 root/app/package manifests, pinned internal @dope/* references and existing Pi runtime lock root metadata. Inspect current version inventory, preserve unrelated dependencies/lockfile contents; no root package-lock.json, no pre-bump or manual runner checkpoint. Runner verifies and commits after PASS; do not self-commit.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0064, docs/planning/p15/guided-agent-contract.md, Work UI contract and p15b README/implementation-plan. Verify actual HEAD, source, coherent versions, dirty state and applicable prior evidence; preserve owner files and historical c15-step-injection/Agent Change Locks reports. This is an owner-selected Phase 15B continuation from 0.15.7, not replay of p15/P7/P8 or old M3. The separate deliberate runner Run authorizes this slice; no /activate. Use disposable fixtures and existing authority. No reset/stash/clean, widening permissions, fabricated evidence or unrelated feature work.
+
+SCOPE
+Inspect current agent-core contracts/execution/work-session and agent-store, contracts/history, agent-run-controller, chat-panel-widget, pi-work-execution, worker and Inspector bindings. Replace live strategy identities with Standard (old Off, no card, continuous) and Guided (initially visibly unavailable for normal Start until P8; no fallback). Remove manual reviewed-step entry, old frozen rule-card composer and continuous sequential mode/dispatch, old parsers/aliases and stale current UI controls. Reuse isolated step primitives behind one Guided runtime boundary; no second engine. Preserve historical evidence/owner bytes; unsupported old executable state stops explicitly, never silently converts or deletes; use existing safe historical inspection where possible without maintaining old execution readers. Keep hosted behavior and filesystem modes unchanged. Introduce strict minimal run-local phase/plan/step identity/state and transitions in existing Work owner; no phase advancement merely from arbitrary model text. Seal original task and approved model/tools/authority. Internal focused tests may exercise incomplete Guided seams, but normal Start remains blocked until integration.
+
+VERIFY: Extend actual agent-core, agent-store, work-session-runtime, agent-run-ui, pi-work-execution and worker tests for new strategy/default, rejection of old/unsupported/mid-run identities, Standard actual payload zero card, continuous context, unchanged authority and removal of obsolete branches. Check existing history/owner data handling. Use focused changed-seam tests only; no full UI redesign or live benchmark. Record removal inventory and remaining legitimate historical references for P8.
+
+EFFICIENCY / EXIT
+Aim <=8 minutes for the bounded change (10-minute soft ceiling; T2 safety checks may take longer, stop if scope needs reassessment). Build only changed outputs needed by tests in dependency order; no unconditional full npm check, native package or live model. Run git diff --check; record exact source basis, changes, commands/results, limitations and verdict in docs/tasks/p15b/qualification/P1-strategy-consolidation.md. PASS requires actual required evidence and coherent target version; otherwise PARTIAL, NOT GREEN or BLOCKED. Do not waive material safety or truth for speed. Leave changes uncommitted; runner alone owns checkpoint. Do not run next prompt yourself.
+End response with exactly one final PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED. No text after receipt.

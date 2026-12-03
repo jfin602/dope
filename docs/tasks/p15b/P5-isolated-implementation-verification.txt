@@ -1,0 +1,22 @@
+TASK: Phase 15 / P5 — Connect sealed plan to isolated implementation and verification
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed T2 implementation/integration.
+
+VERSIONING
+- The assigned project version is `0.15.12`.
+During this prompt, advance coherent 0.15.11 to 0.15.12 across all 14 root/app/package manifests, pinned internal @dope/* references and existing Pi runtime lock root metadata. Inspect current version inventory, preserve unrelated dependencies/lockfile contents; no root package-lock.json, no pre-bump or manual runner checkpoint. Runner verifies and commits after PASS; do not self-commit.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0064, docs/planning/p15/guided-agent-contract.md, Work UI contract and p15b README/implementation-plan. Verify actual HEAD, source, coherent versions, dirty state and applicable prior evidence; preserve owner files and historical c15-step-injection/Agent Change Locks reports. Require applicable prior p15b PASS checkpoints and receipts; do not skip a failed prerequisite. Use disposable fixtures and existing authority. No reset/stash/clean, widening permissions, fabricated evidence or unrelated feature work.
+
+SCOPE
+Connect P4 durable sealed plan to existing M2 checked context reset, using pi-work-execution, worker, host, agent-execution-runtime, Work store/queue and grant lifecycle. Archive Research/Planning before reset; initialize fresh implementation context with current step, minimal essential sourced carryover, checked applicable rules and approved tools. Use one request-local card per relevant call; omit empty fields, prefer <150 tokens when safe, no entire original task/future steps/old cards or conversation replay. Normal within-step context and repair retained. Archive useful step context/effects before reset, correlate identity, advance reported-done once only on settled nonblocked outcome. No advance on failure, empty/truncated output, denial, cancellation, uncertain effect or STEP_BLOCKED. Visible Plan Revision Required on material invalidation, preserve completed history/plan revision; no automatic replanning. At actual phase transition restore only the already-approved implementation authority, recheck source/locks/model/grant, preserve tool budgets, queue ack, candidate and one Work identity. Last step enters existing final approved validation exactly once; archive receipt (also no-model case), failures incomplete, existing authorized continuation only. No intermediate Finish, validation, new run/grant/candidate or automatic promotion. Normal Guided Start still unavailable until P8.
+
+VERIFY: Multi-step actual mock provider capture: new SDK context after plan and each settled step, no old/future leakage, exactly one card including tool loops/compaction, same model/workspace/authority, archive before reset, failure/blocked/duplicate/stale/cancel/queue/reset crash handling, final validation once and failure/repair truth. Focus pi-runtime, pi-work-execution, work-session-finish-race, direct-work-runtime and candidate-validation at changed seams. No live inference campaign.
+
+EFFICIENCY / EXIT
+Aim <=8 minutes for the bounded change (10-minute soft ceiling; T2 safety checks may take longer, stop if scope needs reassessment). Build only changed outputs needed by tests in dependency order; no unconditional full npm check, native package or live model. Run git diff --check; record exact source basis, changes, commands/results, limitations and verdict in docs/tasks/p15b/qualification/P5-isolated-implementation-verification.md. PASS requires actual required evidence and coherent target version; otherwise PARTIAL, NOT GREEN or BLOCKED. Do not waive material safety or truth for speed. Leave changes uncommitted; runner alone owns checkpoint. Do not run next prompt yourself.
+End response with exactly one final PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED. No text after receipt.

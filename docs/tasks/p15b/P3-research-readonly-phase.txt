@@ -1,0 +1,22 @@
+TASK: Phase 15 / P3 — Enforce source-grounded Research phase
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed T2 implementation/integration.
+
+VERSIONING
+- The assigned project version is `0.15.10`.
+During this prompt, advance coherent 0.15.9 to 0.15.10 across all 14 root/app/package manifests, pinned internal @dope/* references and existing Pi runtime lock root metadata. Inspect current version inventory, preserve unrelated dependencies/lockfile contents; no root package-lock.json, no pre-bump or manual runner checkpoint. Runner verifies and commits after PASS; do not self-commit.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0064, docs/planning/p15/guided-agent-contract.md, Work UI contract and p15b README/implementation-plan. Verify actual HEAD, source, coherent versions, dirty state and applicable prior evidence; preserve owner files and historical c15-step-injection/Agent Change Locks reports. Require applicable prior p15b PASS checkpoints and receipts; do not skip a failed prerequisite. Use disposable fixtures and existing authority. No reset/stash/clean, widening permissions, fabricated evidence or unrelated feature work.
+
+SCOPE
+Use existing Pi Work dispatcher, worker and broker (pi-work-execution.ts, worker.mjs, pi-runtime-host.ts, selected tools, MCP and command containment). Give Guided Research the exact accepted task and applicable checked AGENTS instructions, not a guessed step list. Restrict actual dispatch/effects to selected tools proven read-only, including commands and indirect MCP/publisher routes; reject unknown, write/edit, mutating command/validation and unsafe indirect operations before effect. Preserve grant ceiling, read scope, lock/source and nested instructions. Do not make read-only a prompt promise or broaden tools. Capture actual successful/failed source observations in P2 archive with verified IDs and safe excerpts. Use explicit bounded sufficient-findings submission/settled signal; require relevant observations, not arbitrary counts or arbitrary chat text. Preserve same SDK context for Planning; no implementation, reset, Finish or authority promotion at this boundary. If selected tools cannot establish evidence, report blocked. Guided remains unavailable for ordinary Start.
+
+VERIFY: Actual mock provider plus broker fixture: relevant read evidence precedes settled Research transition, attempted direct and indirect mutations denied with unchanged bytes, selected/unselected tools, cancellation/denial/empty/truncated/duplicate/stale submissions and no premature phase progression. Focus existing pi-work-execution, pi-runtime, local-tool-broker-bash, mcp-work-observation-authority and change-lock regressions at changed boundaries.
+
+EFFICIENCY / EXIT
+Aim <=8 minutes for the bounded change (10-minute soft ceiling; T2 safety checks may take longer, stop if scope needs reassessment). Build only changed outputs needed by tests in dependency order; no unconditional full npm check, native package or live model. Run git diff --check; record exact source basis, changes, commands/results, limitations and verdict in docs/tasks/p15b/qualification/P3-research-readonly-phase.md. PASS requires actual required evidence and coherent target version; otherwise PARTIAL, NOT GREEN or BLOCKED. Do not waive material safety or truth for speed. Leave changes uncommitted; runner alone owns checkpoint. Do not run next prompt yourself.
+End response with exactly one final PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED. No text after receipt.

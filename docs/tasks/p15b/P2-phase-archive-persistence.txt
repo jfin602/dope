@@ -1,0 +1,22 @@
+TASK: Phase 15 / P2 — Persist phase context and source evidence
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed T2 implementation/integration.
+
+VERSIONING
+- The assigned project version is `0.15.9`.
+During this prompt, advance coherent 0.15.8 to 0.15.9 across all 14 root/app/package manifests, pinned internal @dope/* references and existing Pi runtime lock root metadata. Inspect current version inventory, preserve unrelated dependencies/lockfile contents; no root package-lock.json, no pre-bump or manual runner checkpoint. Runner verifies and commits after PASS; do not self-commit.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0064, docs/planning/p15/guided-agent-contract.md, Work UI contract and p15b README/implementation-plan. Verify actual HEAD, source, coherent versions, dirty state and applicable prior evidence; preserve owner files and historical c15-step-injection/Agent Change Locks reports. Require applicable prior p15b PASS checkpoints and receipts; do not skip a failed prerequisite. Use disposable fixtures and existing authority. No reset/stash/clean, widening permissions, fabricated evidence or unrelated feature work.
+
+SCOPE
+Inspect agent-core/src/transcript.ts, node/agent-store.ts, existing append/read paths, actual brokered tool result flow and request-observation.mjs. Add the smallest durable phase/step/context archive records/index or references within existing Work persistence. Keep shared Research/Planning context references without duplicate bodies; record exact project/run/phase/step/context/event IDs, evidence kind and provenance, path/source revision/hash or effect basis, safely retained excerpts and explicit omissions. Capture useful authorized read/results and visible findings/plan/failure evidence, not hidden reasoning, raw full provider requests or protected arguments. Define explicit byte/count/record/query budgets and essential evidence policy: redaction before persistence, fail closed when essential archive/plan evidence cannot be retained, no silent eviction presented as complete. Preserve Inspector telemetry's independent bounded limits. Implement trusted archive append/lookup primitives and durable commit acknowledgment needed before resets; no model recall operation or UI yet. Verification archive can store deterministic receipts without model context.
+
+VERIFY: New focused archive tests through actual store/append/read with restart, shared record dedup, exact ownership, concurrent ordering/idempotence, redaction, stale/missing/corrupt/oversized records and failed durable commit. Exercise no owner data loss and transcript retention behavior. Build affected agent-core/contracts only as required; register new tests in the applicable product test list without running aggregate.
+
+EFFICIENCY / EXIT
+Aim <=8 minutes for the bounded change (10-minute soft ceiling; T2 safety checks may take longer, stop if scope needs reassessment). Build only changed outputs needed by tests in dependency order; no unconditional full npm check, native package or live model. Run git diff --check; record exact source basis, changes, commands/results, limitations and verdict in docs/tasks/p15b/qualification/P2-phase-archive-persistence.md. PASS requires actual required evidence and coherent target version; otherwise PARTIAL, NOT GREEN or BLOCKED. Do not waive material safety or truth for speed. Leave changes uncommitted; runner alone owns checkpoint. Do not run next prompt yourself.
+End response with exactly one final PHASE_VERDICT line: PASS, PARTIAL, NOT GREEN or BLOCKED. No text after receipt.
