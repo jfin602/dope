@@ -4,15 +4,16 @@ import { AgentExecutionRuntime } from '../../packages/theia-extension/lib/node/a
 import { createHash } from 'node:crypto';
 import { parseAgentTask } from '../../packages/agent-core/lib/contracts.js';
 
-for (const strategy of ['sequential', 'isolated-steps'] as const)
-test(`${strategy} settlement advances once and enters Finish only after the final reported step`, async () => {
+test('Guided settlement advances once and enters Finish only after the final reported step', async () => {
     const instructions = 'Accepted requirements.';
     const texts = ['First reviewed step.', 'Second reviewed step.'];
     const steps = texts.map((text, index) => ({ id: `step-${index + 1}`, title: text, text,
         sourceHash: createHash('sha256').update(`task\0${instructions}\0${text}`).digest('hex') }));
     let session: any = { id: 'session', status: 'running', revision: 0, messages: [],
-        segments: [{ runId: 'run', executionStrategy: strategy,
-            stepProgress: { activeIndex: 0, steps } }] };
+        segments: [{ runId: 'run', executionStrategy: 'guided',
+            guided: { phase: 'implementation', phaseIndex: 2, planRevision: 1,
+                planId: 'plan-1', stepIndex: 0, stepId: 'step-1', contextIndex: 1,
+                status: 'active' }, stepProgress: { activeIndex: 0, steps } }] };
     const events: any[] = [];
     const store: any = { async readWorkSession() { return session; },
         async updateWorkSession(_root: string, _prior: any, next: any) { session = next; return next; },
@@ -43,17 +44,17 @@ test(`${strategy} settlement advances once and enters Finish only after the fina
     assert.equal(events.filter(event => /reported done/.test(event.summary)).length, 2);
 });
 
-test('isolated-step strategy is accepted with the same reviewed-step contract', () => {
+test('Guided is accepted and retired step strategies are refused', () => {
     const task: any = { version: 1, id: 'task', createdAt: new Date().toISOString(),
         objective: 'Task', instructions: 'Instructions', projectRoot: '.',
         modelPolicy: { kind: 'follow-coding-agent' }, controls: {},
         authority: { profile: 'phase-8b-project' }, origin: { kind: 'direct' },
         reviewPolicy: { kind: 'required' }, completion: { validation: [], requireValidationPass: false } };
     assert.equal(parseAgentTask({ ...task, executionStrategy: 'standard' }).executionStrategy, 'standard');
-    assert.equal(parseAgentTask({ ...task, executionStrategy: 'isolated-steps' }).executionStrategy,
-        'isolated-steps');
-    assert.throws(() => parseAgentTask({ ...task, executionStrategy: 'sequential',
-        reviewedSteps: [''] }));
+    assert.equal(parseAgentTask({ ...task, executionStrategy: 'guided' }).executionStrategy,
+        'guided');
+    assert.throws(() => parseAgentTask({ ...task, executionStrategy: 'isolated-steps' }));
+    assert.throws(() => parseAgentTask({ ...task, executionStrategy: 'sequential' }));
 });
 
 for (const order of ['before', 'during'] as const) for (const mode of ['direct', 'isolated'] as const)

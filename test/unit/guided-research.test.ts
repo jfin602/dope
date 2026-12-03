@@ -41,9 +41,10 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
             for await (const chunk of request) json += chunk;
             const body = JSON.parse(json);
             requests.push(body);
-            assert.deepEqual(body.tools.map((tool: any) => tool.function.name).sort(),
-                ['plan_submit', 'read', 'research_submit']);
             const turn = requests.length;
+            assert.deepEqual(body.tools.map((tool: any) => tool.function.name).sort(),
+                turn <= 5 ? ['plan_submit', 'read', 'research_submit'] :
+                    ['read', 'write']);
             const delta = turn === 1 ? { role: 'assistant', tool_calls: [{ index: 0,
                 id: 'research-read', type: 'function', function: { name: 'read',
                     arguments: '{"path":"README.md"}' } }] } : turn === 2 ?
@@ -60,9 +61,21 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
                                 /broker source ([a-f0-9]{64})/u.exec(JSON.stringify(requests[0].messages))![1] }],
                             completion: 'Report the observed baseline.',
                             requirementRefs: ['objective', 'instruction-1'],
+                            files: [{ path: 'README.md', status: 'observed' }] },
+                        { id: 'confirm-source', position: 2, task: 'Confirm README baseline',
+                            context: 'The brokered README read says stable source.',
+                            evidenceRefs: ['research-finding-1'],
+                            rules: [{ path: 'AGENTS.md', hash:
+                                /broker source ([a-f0-9]{64})/u.exec(JSON.stringify(requests[0].messages))![1] }],
+                            completion: 'Confirm the baseline from current source.',
+                            requirementRefs: ['objective', 'instruction-1'],
                             files: [{ path: 'README.md', status: 'observed' }] }] }) } }] } :
-                { role: 'assistant', content: turn === 3 ? 'Research settled.' : 'Planning settled.' };
-            const choice = { index: 0, delta, finish_reason: [1, 2, 4].includes(turn) ? 'tool_calls' : 'stop' };
+                turn === 6 ? { role: 'assistant', tool_calls: [{ index: 0,
+                    id: 'implementation-read', type: 'function', function: { name: 'read',
+                        arguments: '{"path":"README.md"}' } }] } :
+                { role: 'assistant', content: turn === 3 ? 'Research settled.' :
+                    turn === 5 ? 'Planning settled.' : 'Current step reported done.' };
+            const choice = { index: 0, delta, finish_reason: [1, 2, 4, 6].includes(turn) ? 'tool_calls' : 'stop' };
             response.writeHead(200, { 'content-type': 'text/event-stream' });
             response.end('data: ' + JSON.stringify({ id: 'research-' + turn,
                 object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
@@ -100,7 +113,7 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
             toolSelection: makeWorkToolSelection({ projectUri: 'file://' + project,
                 taskId: 'provider-task', grantRevision: 0, connectionId: 'local',
                 modelId: 'fixture-model', grantId: 'provider-grant', executionMode: 'isolated' },
-            ['read', 'write', 'bash', 'run_validation']) });
+            ['read', 'write']) });
         const endpoint = 'http://127.0.0.1:' + (provider.address() as { port: number }).port + '/v1';
         const model = { id: 'fixture-model', name: 'Fixture', provider: 'dope-local',
             api: 'openai-completions', baseUrl: endpoint, reasoning: false, input: ['text'],
@@ -111,7 +124,7 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
             cwd: string, options: { workToolNames: string[] }) {
             const opened = await host.openWorkSession(model, cwd, undefined, undefined, [],
                 options.workToolNames);
-            assert.deepEqual(opened.tools.sort(), ['plan_submit', 'read', 'research_submit']);
+            assert.deepEqual(opened.tools.sort(), options.workToolNames.slice().sort());
             return { endpoint, registryRevision: 1 };
         }, async assertWorkSelection() {} } as any, new PiRuntimeFactory(), () => workspace!, () => []);
         const handle = await adapter.startGuidedResearch({ projectRoot: project,
@@ -141,6 +154,41 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
         assert.match(records[0].sourceHash ?? '', /^[a-f0-9]{64}$/);
         assert.ok(events.some(event => event.kind === 'work-observation' &&
             event.toolName === 'read' && event.phase === 'completed' && event.brokerInvoked));
+        let implementation: Awaited<ReturnType<typeof adapter.startGuidedImplementation>> | undefined;
+        const reported: string[] = [];
+        implementation = await adapter.startGuidedImplementation({ projectRoot: project,
+            executionRoot: workspace.root, grant, taskId: 'provider-task', runId: 'provider-run',
+            executionStrategy: 'guided', executionMode: 'isolated', connectionId: 'local',
+            registrationId: 'local', modelId: 'fixture-model', prompt: 'Unrelated prior text',
+            acceptedTask: { objective: 'Inspect README.md', instructions: 'Report its source baseline.' },
+            workSession: { async onTurnSettled() {
+                    if (reported.length === 2) implementation?.finishWorkSession?.();
+                },
+                async onMessageAccepted() {}, async onStepCard(index, hash) {
+                    assert.ok(index === 0 || index === 1); assert.match(hash, /^[a-f0-9]{64}$/);
+                }, async onStepReported(index, id) {
+                    assert.equal(index, reported.length); reported.push(id);
+                }, async assertStepBoundary() {} },
+            onEvent: event => events.push(event) }, store);
+        await implementation.result;
+        assert.deepEqual(reported, ['inspect-source', 'confirm-source']);
+        assert.equal(requests.length, 8);
+        const firstImplementation = JSON.stringify(requests[5].messages);
+        assert.match(firstImplementation, /Report README baseline/);
+        assert.doesNotMatch(firstImplementation, /Research settled|Planning settled|Unrelated prior text/);
+        const withinStep = JSON.stringify(requests[6].messages);
+        assert.match(withinStep, /Report README baseline|stable source/);
+        const secondImplementation = JSON.stringify(requests[7].messages);
+        assert.match(secondImplementation, /Confirm README baseline/);
+        assert.doesNotMatch(secondImplementation, /Report README baseline|Research settled|Planning settled/);
+        const after = (await store.readPhaseArchive(project, 'provider-run')).records;
+        assert.equal(after.at(-1)?.recordId, 'implementation-step-2');
+        assert.ok(after.findIndex(record => record.recordId === 'implementation-step-1') <
+            after.findIndex(record => record.recordId === 'implementation-step-2'));
+        const contexts = events.filter(event => event.kind === 'context-request')
+            .map(event => event.observation.contextId);
+        assert.ok(contexts.length >= 2);
+        assert.notEqual(contexts.at(-2), contexts.at(-1));
         assert.deepEqual(providerErrors, []);
         assert.equal(await readFile(join(project, 'README.md'), 'utf8'), 'stable source\n');
         assert.equal(await readFile(join(workspace.root, 'README.md'), 'utf8'), 'stable source\n');

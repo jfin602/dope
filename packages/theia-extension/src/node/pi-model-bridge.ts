@@ -53,7 +53,7 @@ export class PiModelBridge {
             assessmentTools?: boolean; planTools?: boolean;
             mcpTools?: NonNullable<NonNullable<ConversationRequest['projectTools']>['mcpTools']>;
             operationPolicy?: NonNullable<ConversationRequest['projectTools']>['operationPolicy'];
-            reasoningMode?: string; workToolNames?: readonly string[] } = {}): Promise<PiLocalBinding> {
+            reasoningMode?: string; workToolNames?: readonly string[]; initialStepIndex?: number } = {}): Promise<PiLocalBinding> {
         if (!selection.connectionId?.trim() || !selection.modelId?.trim())
             throw unavailable('Select a Local model in AI Center first');
         const before = await this.dependencies.inventory();
@@ -163,7 +163,7 @@ export class PiModelBridge {
             await host.openChatToolsSession(modelSpec, cwd, credential, thinkingLevel, true, false, false, false,
                 options.operationPolicy) :
             options.tools ? await host.openWorkSession(modelSpec, cwd, credential, thinkingLevel,
-                options.mcpTools, options.workToolNames) : options.chatTools ?
+                options.mcpTools, options.workToolNames, options.initialStepIndex) : options.chatTools ?
                 await host.openChatToolsSession(modelSpec, cwd, credential, thinkingLevel, false, false, false, false,
                     options.operationPolicy, false, false, options.mcpTools) :
                 await host.openNoToolSession(modelSpec, cwd, credential, thinkingLevel);

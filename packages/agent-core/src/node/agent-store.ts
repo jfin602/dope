@@ -29,19 +29,28 @@ const EVENTS_BYTES_LIMIT = AGENT_EVENT_LIMIT * AGENT_EVENT_BYTES_LIMIT;
 const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT';
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-function initialStepsMatchTask(segment: WorkSessionSegment, task: AgentTask): boolean {
+function initialStepsMatchTask(segment: WorkSessionSegment, task: AgentTask,
+    continuation = false): boolean {
     const strategy = task.executionStrategy ?? 'standard';
     if ((segment.executionStrategy ?? 'standard') !== strategy) return false;
     if (strategy === 'standard') return !segment.stepProgress && !segment.guided;
     if (strategy !== 'guided') return false;
     return !segment.stepProgress && segment.guided?.phase === 'research' &&
         segment.guided.phaseIndex === 0 && segment.guided.planRevision === 0 &&
-        segment.guided.contextIndex === 0 && segment.guided.status === 'active';
+        segment.guided.contextIndex === 0 && segment.guided.status === 'active' ||
+        continuation && !!segment.stepProgress && segment.guided?.phase === 'implementation' &&
+        segment.guided.status === 'active' &&
+        segment.guided.stepIndex === segment.stepProgress.activeIndex &&
+        segment.guided.stepId === segment.stepProgress.steps[segment.stepProgress.activeIndex]?.id &&
+        segment.stepProgress.steps.every(step => step.sourceHash === createHash('sha256').update(
+            `${task.id}\0${task.instructions}\0${step.text}`).digest('hex'));
 }
 
 function guidedPhaseTransition(old: WorkSessionSegment, next: WorkSessionSegment): boolean {
     return old.executionStrategy === 'guided' && next.executionStrategy === 'guided' &&
-        !!old.guided && !!next.guided && !old.stepProgress && !next.stepProgress &&
+        !!old.guided && !!next.guided && same(old.stepProgress, next.stepProgress) &&
+        (next.guided.phase !== 'verification' ||
+            !!old.stepProgress && old.stepProgress.activeIndex === old.stepProgress.steps.length) &&
         same({ ...old, guided: undefined }, { ...next, guided: undefined }) &&
         canTransitionGuidedPhase(old.guided, next.guided);
 }
@@ -231,6 +240,89 @@ export class AgentStore implements AgentTranscriptStorage {
         return this.updateWorkSessionGuarded(root, expected, value, allowedNewPath);
     }
 
+    private async guidedStepTransition(root: string, old: WorkSessionSegment,
+        next: WorkSessionSegment): Promise<boolean> {
+        if (old.executionStrategy !== 'guided' || next.executionStrategy !== 'guided' ||
+            !old.guided || !next.guided || old.guided.phase !== 'implementation' ||
+            !same(old.guided, next.guided) ||
+            !same({ ...old, stepProgress: undefined }, { ...next, stepProgress: undefined }) ||
+            !next.stepProgress) return false;
+        const previous = old.stepProgress;
+        if (!previous) {
+            if (next.stepProgress.activeIndex !== 0 || !next.guided.planId ||
+                next.stepProgress.steps.some(step => step.cardHash || step.reportedAt)) return false;
+            const plans = (await this.readPhaseArchive(root, old.runId,
+                { phase: 'planning', kind: 'plan', limit: 50 })).records;
+            const plan = plans.find(record => record.recordId === next.guided!.planId);
+            if (!plan?.essential || plan.omitted || !plan.excerpt) return false;
+            let sealed: { steps?: { id: string; task: string }[] };
+            try { sealed = JSON.parse(plan.excerpt); } catch { return false; }
+            return Array.isArray(sealed.steps) && sealed.steps.length === next.stepProgress.steps.length &&
+                sealed.steps.every((step, index) => {
+                    const stored = next.stepProgress!.steps[index];
+                    return stored.id === step.id && stored.text === step.task &&
+                        stored.title === step.task.slice(0, 160) &&
+                        stored.sourceHash === createHash('sha256').update(
+                            `${old.taskId}\0${next.prompt}\0${step.task}`).digest('hex');
+                });
+        }
+        const current = previous.activeIndex;
+        if (next.stepProgress.steps.length !== previous.steps.length || current >= previous.steps.length ||
+            previous.steps.some((step, index) => index !== current && !same(step, next.stepProgress!.steps[index])))
+            return false;
+        const before = previous.steps[current], after = next.stepProgress.steps[current];
+        if (next.stepProgress.activeIndex === current) return !before.cardHash && !before.reportedAt &&
+            !!after.cardHash && !!after.cardSources &&
+            after.cardSources[0]?.startsWith(`plan:${next.guided.planId?.slice('guided-plan-'.length)}`) &&
+            same({ ...before, cardHash: undefined, cardSources: undefined },
+                { ...after, cardHash: undefined, cardSources: undefined });
+        if (next.stepProgress.activeIndex !== current + 1 || !before.cardHash ||
+            !after.reportedAt || !same({ ...before, reportedAt: undefined },
+                { ...after, reportedAt: undefined })) return false;
+        const settled = (await this.readPhaseArchive(root, old.runId,
+            { phase: 'implementation', stepId: before.id, kind: 'status', limit: 50 })).records;
+        return settled.some(record => record.recordId === `implementation-step-${current + 1}` &&
+            record.essential && !record.omitted);
+    }
+
+    private async guidedContinuationTransition(root: string, session: WorkSession,
+        next: WorkSessionSegment, task: AgentTask): Promise<boolean> {
+        const prior = session.segments.at(-1);
+        const old = prior?.stepProgress;
+        const fresh = next.stepProgress;
+        const source = prior && await this.readRun(root, prior.runId);
+        const snapshot = session.candidateSnapshot;
+        if (!prior || prior.executionStrategy !== 'guided' || !old || !fresh ||
+            !prior.guided?.planId || next.guided?.planId !== prior.guided.planId ||
+            next.guided.planRevision !== prior.guided.planRevision ||
+            next.guided.contextIndex <= prior.guided.contextIndex ||
+            old.steps.length !== fresh.steps.length || !initialStepsMatchTask(next, task, true) ||
+            !source?.candidateDelta || !source.candidateFingerprint || !snapshot ||
+            snapshot.runId !== source.id || snapshot.fingerprint !== source.candidateFingerprint ||
+            snapshot.deltaHash !== createHash('sha256').update(JSON.stringify(source.candidateDelta)).digest('hex') ||
+            !await this.readWorkCandidateSnapshot(root, source.id, snapshot.id)) return false;
+        const pages = await Promise.all(session.segments.map(segment =>
+            this.readPhaseArchive(root, segment.runId,
+                { phase: 'implementation', kind: 'status', limit: 50 })));
+        if (pages.some(page => page.hasMore)) return false;
+        const archive = pages.flatMap(page => page.records);
+        const settled = new Map(archive.map(record => [record.stepId, record]));
+        const count = settled.size;
+        if (count < old.activeIndex || count > old.activeIndex + 1 ||
+            (fresh.activeIndex !== count && !(count === old.steps.length &&
+                source.outcome?.code === 'validation-failed' && fresh.activeIndex === count - 1)) ||
+            old.steps.some((step, index) => {
+                const updated = fresh.steps[index];
+                return step.id !== updated.id || step.text !== updated.text ||
+                    index < fresh.activeIndex && (!updated.cardHash || !updated.reportedAt) ||
+                    index >= fresh.activeIndex && (updated.cardHash || updated.reportedAt);
+            })) return false;
+        return old.steps.slice(0, count).every(step => {
+            const record = settled.get(step.id);
+            return record?.essential && !record.omitted;
+        }) && (count === 0 || settled.get(old.steps[count - 1].id)?.sourceHash === snapshot.fingerprint);
+    }
+
     private async updateWorkSessionGuarded(root: string, expected: WorkSession, value: WorkSession,
         allowedNewPath?: string): Promise<WorkSession> {
         const old = parseWorkSession(expected);
@@ -248,9 +340,11 @@ export class AgentStore implements AgentTranscriptStorage {
                 'permissionCeiling', 'lockPolicy'] as const)
                 if (!same(current[key], next[key])) throw new Error('Sealed Work configuration changed');
             if (next.segments.length < current.segments.length ||
-                current.segments.some((segment, index) => !same(segment, next.segments[index]) &&
-                    !(next.segments.length === current.segments.length && index === current.segments.length - 1 &&
-                        guidedPhaseTransition(segment, next.segments[index]))) ||
+                (await Promise.all(current.segments.map(async (segment, index) =>
+                    same(segment, next.segments[index]) ||
+                    next.segments.length === current.segments.length && index === current.segments.length - 1 &&
+                    (guidedPhaseTransition(segment, next.segments[index]) ||
+                        await this.guidedStepTransition(root, segment, next.segments[index]))))).some(allowed => !allowed) ||
                 next.segments.length > current.segments.length + 1)
                 throw new Error('Invalid Work segment transition');
             if (next.candidateSnapshot && !same(current.candidateSnapshot, next.candidateSnapshot)) {
@@ -281,7 +375,9 @@ export class AgentStore implements AgentTranscriptStorage {
                     !run.executionMode || !task ||
                     newSegment.executionMode !== run.executionMode ||
                     newSegment.executionMode !== (task.executionMode ?? 'isolated') ||
-                    !initialStepsMatchTask(newSegment, task) ||
+                    !initialStepsMatchTask(newSegment, task, true) ||
+                    (newSegment.executionStrategy === 'guided' && !!newSegment.stepProgress &&
+                        !await this.guidedContinuationTransition(root, current, newSegment, task)) ||
                     (run.executionStrategy ?? 'standard') !== (task.executionStrategy ?? 'standard') ||
                     run.provenance?.connectionId !== newSegment.connectionId ||
                     run.provenance?.modelId !== newSegment.modelId ||
@@ -384,6 +480,12 @@ export class AgentStore implements AgentTranscriptStorage {
         }
         return { id: snapshotId, runId, sequence: raw.sequence as number, at: raw.at,
             fingerprint: raw.fingerprint, deltaHash: raw.deltaHash };
+    }
+
+    async workCandidateSnapshotRoot(root: string, runId: string, snapshotId: string): Promise<string | undefined> {
+        if (!await this.readWorkCandidateSnapshot(root, runId, snapshotId)) return undefined;
+        const dir = await this.runDir(root, runId, false);
+        return dir ? join(dir, 'work-snapshots', id(snapshotId)) : undefined;
     }
 
     private async saveCandidateBytes(root: string, runId: string, candidateRoot: string,
@@ -805,16 +907,21 @@ export class AgentStore implements AgentTranscriptStorage {
 
     private async locked<T>(directory: string, work: () => Promise<T>): Promise<T> {
         const lock = join(directory, '.write.lock');
-        let inode: number;
-        try { inode = await this.publishLock(lock); }
-        catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-            await this.recoverLock(lock);
+        let inode: number | undefined;
+        for (let attempt = 0; inode === undefined; attempt++) {
             try { inode = await this.publishLock(lock); }
-            catch (retryError) {
-                if ((retryError as NodeJS.ErrnoException).code === 'EEXIST')
-                    throw new Error('Agent state locked by another writer');
-                throw retryError;
+            catch (error) {
+                if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+                try {
+                    await this.recoverLock(lock);
+                    inode = await this.publishLock(lock);
+                } catch (retryError) {
+                    if ((retryError as NodeJS.ErrnoException).code !== 'EEXIST' &&
+                        !(retryError instanceof Error && retryError.message === 'Agent state locked by another writer'))
+                        throw retryError;
+                    if (attempt >= 20) throw new Error('Agent state locked by another writer');
+                    await new Promise(resolve => setTimeout(resolve, 10));
+                }
             }
         }
         try { return await work(); }

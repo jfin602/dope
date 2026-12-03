@@ -29,6 +29,7 @@ import { verifiedBenignDirectListDenial } from './work-no-effect-recovery';
 import type { PlanningStore } from '@dope/visual-planning/lib/node/planning-store';
 import type { RoadmapStore } from '@dope/project-intelligence/lib/node/roadmap-store';
 import type { DirectWorkReview } from '@dope/contracts/lib/agent-runtime-service';
+import type { PiWorkExecutionAdapter } from './pi-work-execution';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { lstat, realpath } from 'node:fs/promises';
@@ -547,7 +548,8 @@ export class AgentExecutionRuntime {
             observation.kind.startsWith('command-') ? 'process' : observation.kind === 'authority-denied' ?
                 'authority' : 'message';
         const observedSummary = 'summary' in observation ? observation.summary : '';
-        const piSummary = (/^Pi (?:session (?:started|ended|settled|aborted)|model turn (?:running|ended)|(?:read|write|edit|ls|bash|dope_(?:read|list|edit|process)) (?:started|ended|failed)|Work tool stopped at (?:request-check|request-parse|workspace-check|model-check|candidate-check|broker-execute))$/u
+        const piSummary = (observedSummary === 'Plan Revision Required' ||
+            /^Pi (?:session (?:started|ended|settled|aborted)|model turn (?:running|ended)|(?:read|write|edit|ls|bash|dope_(?:read|list|edit|process)) (?:started|ended|failed)|Work tool stopped at (?:request-check|request-parse|workspace-check|model-check|candidate-check|broker-execute))$/u
             .test(observedSummary) ||
             /^Context compacted \((?:threshold|overflow|manual) trigger; estimated context \d+ → (?:\d+|unavailable) tokens; \d+ summary bytes; \d+ ms(?:; \d+ provider reported summarization tokens)?\)$/u
                 .test(observedSummary) ||
@@ -758,6 +760,13 @@ export class AgentExecutionRuntime {
             undefined, true, undefined, folderBasis);
     }
 
+    /** P5 internal lifecycle fixture; ordinary Guided Start remains closed until P8. */
+    async startGuidedWorkForQualification(root: string, folderUri: string, taskId: string,
+        offeredGrant: ExecutionGrant, hostedAuthorized: boolean): Promise<AgentRun> {
+        return this.startInternal(root, folderUri, taskId, offeredGrant, hostedAuthorized, false,
+            undefined, undefined, true, undefined, undefined, true);
+    }
+
     async continueWorkSession(root: string, folderUri: string, sessionId: string, previousRunId: string,
         newTaskId: string, offeredGrant: ExecutionGrant, hostedAuthorized: boolean,
         expectedSourceHead: string, discardUnverifiedCandidate: boolean,
@@ -768,6 +777,85 @@ export class AgentExecutionRuntime {
         return this.startInternal(root, folderUri, newTaskId, offeredGrant, hostedAuthorized, false,
             acceptedDirty, undefined, true, { sessionId, previousRunId, expectedSourceHead,
                 discardUnverifiedCandidate }, folderBasis);
+    }
+
+    private async guidedContinuation(root: string, session: WorkSession, source: AgentRun,
+        task: AgentTask): Promise<{ progress: WorkStepProgress; planRunId: string }> {
+        const prior = session.segments.at(-1);
+        const original = session.segments[0];
+        const progress = prior?.stepProgress;
+        const snapshot = session.candidateSnapshot;
+        if (!prior || prior.runId !== source.id || prior.executionStrategy !== 'guided' ||
+            !progress || !prior.guided?.planId || original.executionStrategy !== 'guided' ||
+            !source.candidateDelta || !source.candidateFingerprint ||
+            !snapshot || snapshot.runId !== source.id ||
+            snapshot.fingerprint !== source.candidateFingerprint ||
+            snapshot.deltaHash !== createHash('sha256').update(JSON.stringify(source.candidateDelta)).digest('hex') ||
+            !await this.store.readWorkCandidateSnapshot(root, source.id, snapshot.id) ||
+            session.messages.some(message => message.status === 'delivering' ||
+                message.status === 'abandoned' && message.deliveryStartedAt))
+            throw new Error('Guided recovery required: candidate or Work authority is uncertain');
+        const plans = (await this.store.readPhaseArchive(root, original.runId,
+            { phase: 'planning', kind: 'plan', limit: 50 })).records;
+        if (plans.length !== 1 || plans[0].recordId !== prior.guided.planId ||
+            !plans[0].essential || plans[0].omitted || !plans[0].excerpt)
+            throw new Error('Plan Revision Required: sealed Guided plan unavailable');
+        let sealed: { hash?: string; steps?: { id: string; task: string }[] };
+        try { sealed = JSON.parse(plans[0].excerpt); }
+        catch { throw new Error('Plan Revision Required: sealed Guided plan changed'); }
+        if (!Array.isArray(sealed.steps) || sealed.steps.length !== progress.steps.length ||
+            plans[0].recordId !== `guided-plan-${sealed.hash?.slice(0, 24)}` ||
+            sealed.steps.some((step, index) => step.id !== progress.steps[index].id ||
+                step.task !== progress.steps[index].text))
+            throw new Error('Plan Revision Required: sealed Guided steps changed');
+        const archived = new Map<number, { at: string; sourceHash?: string }>();
+        const effectful = new Set<number>();
+        for (const segment of session.segments) {
+            let cursor = 0;
+            for (let page = 0; page < 20; page++) {
+                const batch = await this.store.readPhaseArchive(root, segment.runId,
+                    { phase: 'implementation', afterSequence: cursor, limit: 50 });
+                for (const record of batch.records) {
+                    const index = progress.steps.findIndex(step => step.id === record.stepId);
+                    if (index < 0 || record.kind === 'failure' && index >= progress.activeIndex)
+                        throw new Error('Guided recovery required: unsettled effect or step evidence');
+                    if (record.kind === 'tool-result' &&
+                        /^(?:write|edit|bash|run_validation|mcp_)/u.test(record.excerpt ?? '')) effectful.add(index);
+                    if (record.kind !== 'status') continue;
+                    let value: { planHash?: string; stepId?: string; result?: string };
+                    try { value = JSON.parse(record.excerpt ?? ''); }
+                    catch { throw new Error('Guided recovery required: settled step record changed'); }
+                    if (!record.essential || record.omitted || !record.sourceHash ||
+                        value.planHash !== sealed.hash || value.stepId !== progress.steps[index].id ||
+                        value.result !== 'model-reported-done')
+                        throw new Error('Guided recovery required: settled step record changed');
+                    archived.set(index, { at: record.at, sourceHash: record.sourceHash });
+                }
+                if (!batch.hasMore) break;
+                cursor = batch.nextSequence;
+                if (page === 19) throw new Error('Guided recovery required: archive pagination limit');
+            }
+        }
+        const count = archived.size;
+        if (count < progress.activeIndex || count > progress.activeIndex + 1 ||
+            [...archived.keys()].some(index => index >= count) ||
+            [...effectful].some(index => index >= count) ||
+            archived.get(count - 1)?.sourceHash !== snapshot.fingerprint && count > 0 ||
+            progress.steps.some((step, index) => index < progress.activeIndex &&
+                (!step.reportedAt || !archived.has(index))))
+            throw new Error('Guided recovery required: archive and progress disagree');
+        let resumeIndex = count;
+        if (count === progress.steps.length) {
+            if (source.outcome?.code !== 'validation-failed' ||
+                !source.validationResults.some(result => result.owner === 'dope' && result.status !== 'passed'))
+                throw new Error('Guided recovery required: no unfinished step or failed validation');
+            resumeIndex = count - 1;
+        }
+        const steps = progress.steps.map((step, index) => ({ ...step,
+            sourceHash: createHash('sha256').update(`${task.id}\0${task.instructions}\0${step.text}`).digest('hex'),
+            ...(index < resumeIndex ? { reportedAt: step.reportedAt ?? archived.get(index)!.at } : {}),
+            ...(index >= resumeIndex ? { cardHash: undefined, cardSources: undefined, reportedAt: undefined } : {}) }));
+        return { progress: { activeIndex: resumeIndex, steps }, planRunId: original.runId };
     }
 
     private async workContinuationContext(root: string, session: WorkSession): Promise<string> {
@@ -892,7 +980,8 @@ export class AgentExecutionRuntime {
         resume?: { runId: string; expectedFingerprint: string; newTask: AgentTask },
         persistentWork = false,
         followUp?: { sessionId: string; previousRunId: string; expectedSourceHead: string;
-            discardUnverifiedCandidate: boolean }, folderBasis?: FolderBasis): Promise<AgentRun> {
+            discardUnverifiedCandidate: boolean }, folderBasis?: FolderBasis,
+        internalGuided = false): Promise<AgentRun> {
         if (this.disposed) throw new Error('Agent Runtime disposed');
         if (await this.store.root(folderUri) !== root) throw new Error('Accepted project root does not match attached project');
         const prior = this.active.get(root);
@@ -918,12 +1007,18 @@ export class AgentExecutionRuntime {
             let inheritedDirect: { path: string; after: string;
                 afterIdentity: { device: number; inode: number; mtimeNs: string; ctimeNs: string } }[] = [];
             let resumeEvidence: Awaited<ReturnType<AgentExecutionRuntime['previewCandidateResume']>> | undefined;
+            let guidedRecovery: Awaited<ReturnType<AgentExecutionRuntime['guidedContinuation']>> | undefined;
             let task = await this.store.readTask(root, taskId);
             if (followUp) {
                 priorWorkSession = await this.store.readWorkSession(root, followUp.sessionId);
                 sourceRun = await this.store.readRun(root, followUp.previousRunId);
                 const originalTask = priorWorkSession ? await this.store.readTask(root, priorWorkSession.taskId) : undefined;
                 followUpSourceTask = originalTask;
+                if (priorWorkSession?.segments.at(-1)?.executionStrategy === 'guided') {
+                    if (followUp.discardUnverifiedCandidate)
+                        throw new Error('Guided recovery requires retaining checked candidate bytes');
+                    internalGuided = true;
+                }
                 if (!priorWorkSession || !sourceRun || !originalTask || !task ||
                     priorWorkSession.segments.at(-1)?.runId !== sourceRun.id ||
                     !sourceRun.executionMode ||
@@ -934,6 +1029,7 @@ export class AgentExecutionRuntime {
                     !sourceRun.endedAt || task.id === originalTask.id ||
                     task.createdAt < sourceRun.endedAt ||
                     task.objective !== originalTask.objective ||
+                    (task.executionStrategy ?? 'standard') !== (originalTask.executionStrategy ?? 'standard') ||
                     task.projectId !== originalTask.projectId ||
                     JSON.stringify(task.origin) !== JSON.stringify(originalTask.origin) ||
                     task.modelPolicy.kind !== 'exact' ||
@@ -943,7 +1039,7 @@ export class AgentExecutionRuntime {
                     JSON.stringify(task.reviewPolicy) !== JSON.stringify(originalTask.reviewPolicy) ||
                     (sourceRun.candidateReview && !sourceRun.reviewDecision) ||
                     (sourceRun.executionMode !== 'direct' && sourceRun.status === 'interrupted' && !followUp.discardUnverifiedCandidate) ||
-                    (sourceRun.executionMode !== 'direct' && sourceRun.status === 'failed' && !followUp.discardUnverifiedCandidate &&
+                    (sourceRun.executionMode !== 'direct' && sourceRun.status === 'failed' && !followUp.discardUnverifiedCandidate && !internalGuided &&
                         !verifiedNoEffectWorkSegment(sourceRun, priorWorkSession)) ||
                     (sourceRun.executionMode !== 'direct' && sourceRun.status === 'cancelled' && !followUp.discardUnverifiedCandidate &&
                         !!sourceRun.candidateDelta?.effects.length))
@@ -1056,7 +1152,8 @@ export class AgentExecutionRuntime {
                 throw new Error('Work segment requires fresh accepted tool and permission review');
             const selected = await this.select(task.modelPolicy, hostedAuthorized);
             const executionStrategy = task.executionStrategy ?? 'standard';
-            if (executionStrategy !== 'standard')
+            if (executionStrategy !== 'standard' && !(internalGuided && persistentWork &&
+                selected.adapter.id === 'pi-local-work' && !sequence && !resume))
                 throw new Error('Guided Agent is unavailable until integrated validation is complete');
             const stepProgress: WorkStepProgress | undefined = undefined;
             if (persistentWork && (selected.adapter.id !== 'pi-local-work' || sequence || resume))
@@ -1099,6 +1196,17 @@ export class AgentExecutionRuntime {
             } else if (!basis.clean) throw new Error('Phase 8B requires a clean project worktree');
             const taskContract = await projectWorkTaskContract(root, task, grant, sourceId,
                 this.planning, this.roadmap, followUpSourceTask, basis.folder ? 'folder' : 'git');
+            if (internalGuided && followUp) {
+                if (!priorWorkSession || !sourceRun || executionMode !== 'isolated' ||
+                    sourceRun.status !== 'failed' ||
+                    sourceRun.provenance?.connectionId !== selected.provenance.connectionId ||
+                    sourceRun.provenance?.modelId !== selected.provenance.modelId)
+                    throw new Error('Guided recovery required: prior model, mode or run changed');
+                guidedRecovery = await this.guidedContinuation(root, priorWorkSession, sourceRun, task);
+                for (const effect of sourceRun.candidateDelta!.effects)
+                    if (!checkEffect(grant, { kind: `project-${effect.kind}`, scope: 'project', path: effect.path }).allowed)
+                        throw new Error('Guided recovery required: candidate exceeds fresh grant');
+            }
             if (resume) {
                 if (!sourceRun?.candidateDelta || !sourceRun.candidateFingerprint)
                     throw new Error('Original candidate evidence missing');
@@ -1116,6 +1224,16 @@ export class AgentExecutionRuntime {
                 await active.workspace.assertActiveBasis(root, active.workspace.root);
                 if (sourceRun.basis) await assertSourceBasis(root, sourceRun.basis);
                 await this.store.createTask(root, task);
+            } else if (guidedRecovery && sourceRun && priorWorkSession?.candidateSnapshot) {
+                const snapshotRoot = await this.store.workCandidateSnapshotRoot(root, sourceRun.id,
+                    priorWorkSession.candidateSnapshot.id);
+                if (!snapshotRoot) throw new Error('Guided recovery required: candidate bytes unavailable');
+                active.workspace = sourceRun.candidateDelta!.effects.length ?
+                    await ExecutionWorkspace.restorePartial(root, snapshotRoot, sourceRun.candidateDelta!,
+                        sourceRun.candidateFingerprint!, basis.folder) :
+                    await ExecutionWorkspace.create(root, acceptedDirty, basis.folder);
+                if (await active.workspace.fingerprint() !== sourceRun.candidateFingerprint)
+                    throw new Error('Guided recovery required: candidate fingerprint changed');
             } else active.workspace = await ExecutionWorkspace.create(root, acceptedDirty, basis.folder);
             const runId = randomUUID();
             if (executionMode === 'direct') {
@@ -1158,6 +1276,16 @@ export class AgentExecutionRuntime {
                     startedAt: now, executionMode,
                     executionStrategy,
                     ...(stepProgress ? { stepProgress } : {}),
+                    ...(guidedRecovery && priorWorkSession ? { stepProgress: guidedRecovery.progress,
+                        guided: { phase: 'implementation' as const, phaseIndex: 2,
+                            planRevision: priorWorkSession.segments.at(-1)!.guided!.planRevision,
+                            planId: priorWorkSession.segments.at(-1)!.guided!.planId,
+                            stepIndex: guidedRecovery.progress.activeIndex,
+                            stepId: guidedRecovery.progress.steps[guidedRecovery.progress.activeIndex].id,
+                            contextIndex: priorWorkSession.segments.at(-1)!.guided!.contextIndex + 1,
+                            status: 'active' as const } } :
+                        internalGuided ? { guided: { phase: 'research' as const, phaseIndex: 0,
+                            planRevision: 0, contextIndex: 0, status: 'active' as const } } : {}),
                     connectionId: selected.provenance.connectionId, modelId: selected.provenance.modelId,
                     toolSelectionHash: digest(grant.toolSelection ?? null),
                     sandboxHash: digest({ adapter: selected.adapter.id, sandbox: 'local-tool-sandbox', executionMode }),
@@ -1257,10 +1385,14 @@ export class AgentExecutionRuntime {
                         this.workStepReported(active, index, stepId),
                     assertStepBoundary: (nextIndex: number) => this.assertWorkStepBoundary(active, nextIndex)
                 } } : {}),
-                ...(stepProgress ? { stepProgress } : {}),
+                ...(guidedRecovery ? { stepProgress: guidedRecovery.progress } :
+                    stepProgress ? { stepProgress } : {}),
                 ...(task.controls.reasoningEffort ? { reasoningEffort: task.controls.reasoningEffort } : {}),
                 onEvent: observation => this.observed(active, observation) };
-            const handle = await selected.adapter.start(request);
+            const handle = guidedRecovery ? await (selected.adapter as PiWorkExecutionAdapter)
+                .startGuidedImplementation(request, this.store, undefined, guidedRecovery.planRunId) :
+                internalGuided ? await this.startInternalGuided(active,
+                    selected.adapter as PiWorkExecutionAdapter, request) : await selected.adapter.start(request);
             active.handle = handle;
             if (handle.recovery) await this.serial(active, () => this.update(active, run => ({ ...run, recovery: handle.recovery })));
             active.releaseReady();
@@ -1301,6 +1433,80 @@ export class AgentExecutionRuntime {
         }
     }
 
+    private async guidedPhase(active: Active,
+        guided: NonNullable<WorkSession['segments'][number]['guided']>): Promise<void> {
+        await this.serial(active, async () => {
+            const current = await this.store.readWorkSession(active.root, active.workSessionId!);
+            const segment = current?.segments.at(-1);
+            if (!current || !segment || segment.runId !== active.run?.id ||
+                segment.executionStrategy !== 'guided') throw new Error('Guided Work owner changed');
+            await this.store.updateWorkSession(active.root, current, { ...current,
+                revision: current.revision + 1,
+                segments: current.segments.map(item => item.runId === segment.runId ?
+                    { ...item, guided } : item) });
+        });
+    }
+
+    private async startInternalGuided(active: Active, adapter: PiWorkExecutionAdapter,
+        request: AgentExecutionRequest): Promise<AgentExecutionHandle> {
+        if (typeof adapter.startGuidedResearch !== 'function' ||
+            typeof adapter.startGuidedImplementation !== 'function' || !request.workSession)
+            throw new Error('Internal Guided Pi lifecycle unavailable');
+        const research = await adapter.startGuidedResearch(request, this.store);
+        let current: AgentExecutionHandle = research;
+        let cancelled = false;
+        const assertLive = () => {
+            if (cancelled || active.stopping || this.disposed)
+                throw new Error('Guided phase transition cancelled');
+        };
+        const result = (async () => {
+            await research.result;
+            assertLive();
+            await this.guidedPhase(active, { phase: 'research', phaseIndex: 0, planRevision: 0,
+                contextIndex: 0, status: 'settled' });
+            await this.guidedPhase(active, { phase: 'planning', phaseIndex: 1, planRevision: 0,
+                contextIndex: 0, status: 'active' });
+            const planning = await research.planningContext;
+            const sealed = await planning.capturePlan();
+            assertLive();
+            await this.guidedPhase(active, { phase: 'planning', phaseIndex: 1, planRevision: 0,
+                contextIndex: 0, status: 'settled' });
+            const implementation = await adapter.startGuidedImplementation(request, this.store,
+                async (steps, planId) => {
+                    if (sealed.recordId !== planId) throw new Error('Guided plan seal changed');
+                    assertLive();
+                    await this.guidedPhase(active, { phase: 'implementation', phaseIndex: 2,
+                        planRevision: 1, planId, stepIndex: 0, stepId: steps[0].id,
+                        contextIndex: 1, status: 'active' });
+                    await this.serial(active, async () => {
+                        const session = await this.store.readWorkSession(active.root, active.workSessionId!);
+                        const segment = session?.segments.at(-1);
+                        if (!session || !segment || segment.runId !== active.run?.id || segment.stepProgress)
+                            throw new Error('Guided plan progression changed');
+                        await this.store.updateWorkSession(active.root, session, { ...session,
+                            revision: session.revision + 1,
+                            segments: session.segments.map(item => item.runId === segment.runId ?
+                                { ...item, stepProgress: { activeIndex: 0, steps } } : item) });
+                    });
+                });
+            current = implementation;
+            if (cancelled) { await implementation.cancel(); throw new Error('Guided phase transition cancelled'); }
+            await implementation.result;
+        })();
+        result.catch(() => {});
+        return { result,
+            cancel: async () => { cancelled = true; await current.cancel(); },
+            terminate: () => { cancelled = true; current.terminate?.(); },
+            submitWorkMessage: (id, text) => {
+                if (current === research) throw new Error('Guided implementation is not ready for a Work message');
+                current.submitWorkMessage?.(id, text);
+            },
+            finishWorkSession: () => {
+                if (current === research) throw new Error('Guided implementation is not ready to Finish');
+                current.finishWorkSession?.();
+            } };
+    }
+
     private async workStepCard(active: Active, index: number, cardHash: string, cardSources: string[]): Promise<void> {
         await this.serial(active, async () => {
             const current = active.workSessionId ? await this.store.readWorkSession(active.root, active.workSessionId) : undefined;
@@ -1317,6 +1523,13 @@ export class AgentExecutionRuntime {
                 segments: current.segments.map(item => item.runId === segment.runId ?
                     { ...item, stepProgress: { activeIndex: index, steps } } : item) });
         });
+        if (index > 0) {
+            const session = await this.store.readWorkSession(active.root, active.workSessionId!);
+            const guided = session?.segments.at(-1)?.guided;
+            if (!guided || guided.phase !== 'implementation' || guided.stepIndex !== index)
+                throw new Error('Guided reset step identity changed');
+            await this.guidedPhase(active, { ...guided, contextIndex: guided.contextIndex + 1 });
+        }
     }
 
     private async workStepReported(active: Active, index: number, stepId: string): Promise<void> {
@@ -1337,6 +1550,14 @@ export class AgentExecutionRuntime {
                     { ...item, stepProgress: { activeIndex: index + 1, steps } } : item) });
             await this.event(active, 'message', `Step ${index + 1}/${steps.length} reported done: ${step.title}`);
         });
+        const session = await this.store.readWorkSession(active.root, active.workSessionId!);
+        const guided = session?.segments.at(-1)?.guided;
+        const progress = session?.segments.at(-1)?.stepProgress;
+        if (!guided || !progress || guided.phase !== 'implementation' || progress.activeIndex !== index + 1)
+            throw new Error('Guided progress identity changed');
+        const next = progress.steps[index + 1];
+        await this.guidedPhase(active, { ...guided, stepIndex: next ? index + 1 : index,
+            stepId: next?.id ?? stepId, status: next ? 'active' : 'settled' });
     }
 
     private async assertWorkStepBoundary(active: Active, nextIndex: number): Promise<void> {
@@ -1378,7 +1599,11 @@ export class AgentExecutionRuntime {
             const status = current.status === 'finishing' || terminal && !pending && !moreSteps ? 'finishing' :
                 moreSteps && !pending && terminal ? 'running' : 'awaiting-input';
             await this.store.updateWorkSession(active.root, current,
-                { ...current, status, candidateSnapshot, revision: current.revision + 1 });
+                { ...current, status, candidateSnapshot, revision: current.revision + 1,
+                    ...(status === 'finishing' && current.segments ? { segments: current.segments.map(segment =>
+                        segment.runId === active.run?.id && segment.guided?.phase === 'implementation' ?
+                            { ...segment, guided: { ...segment.guided, phase: 'verification' as const,
+                                phaseIndex: 3, status: 'active' as const } } : segment) } : {}) });
             if (status === 'finishing' && current.status !== 'finishing') active.handle?.finishWorkSession?.();
         });
         await this.scheduleWorkMessage(active);
@@ -1432,6 +1657,22 @@ export class AgentExecutionRuntime {
             { ...current, status: target, revision: current.revision + 1 });
     }
 
+    private async archiveGuidedVerification(active: Active, status: AgentRun['status'], reason?: string): Promise<void> {
+        if (active.run?.executionStrategy !== 'guided') return;
+        const prior = (await this.store.readPhaseArchive(active.root, active.run.id,
+            { phase: 'verification', kind: 'validation', limit: 50 })).records
+            .find(record => record.recordId === 'guided-verification-1');
+        await this.store.appendPhaseArchive(active.root, active.run.id, {
+            recordId: 'guided-verification-1', eventId: 'guided-final-validation',
+            phase: 'verification', kind: 'validation', provenance: 'validator',
+            excerpt: JSON.stringify({ status, reason: reason ?? null,
+                targets: active.run.validationResults.filter(result => result.owner === 'dope')
+                    .map(result => ({ kind: result.kind, label: result.label,
+                        status: result.status, candidateFingerprint: result.candidateFingerprint })) }),
+            essential: true, at: prior?.at ?? new Date().toISOString()
+        });
+    }
+
     async submitWorkMessage(root: string, sessionId: string, messageId: string, text: string): Promise<WorkSession> {
         const active = this.active.get(root);
         if (!active?.workSessionId || active.workSessionId !== sessionId || !active.handle?.submitWorkMessage)
@@ -1483,13 +1724,20 @@ export class AgentExecutionRuntime {
             const current = await this.store.readWorkSession(root, sessionId);
             if (current?.status === 'finishing') return current;
             if (!current || !['running', 'awaiting-input'].includes(current.status) ||
+                current.segments?.at(-1)?.executionStrategy === 'guided' &&
+                    (current.segments.at(-1)?.guided?.phase !== 'implementation' ||
+                        !current.segments.at(-1)?.stepProgress) ||
                 current.segments?.at(-1)?.stepProgress &&
                     current.segments.at(-1)!.stepProgress!.activeIndex <
                     current.segments.at(-1)!.stepProgress!.steps.length ||
                 current.messages.some(message => message.status === 'queued' || message.status === 'delivering'))
                 throw new Error('Work session has pending messages or cannot finish');
             const finishing = await this.store.updateWorkSession(root, current,
-                { ...current, status: 'finishing', revision: current.revision + 1 });
+                { ...current, status: 'finishing', revision: current.revision + 1,
+                    ...(current.segments ? { segments: current.segments.map(segment =>
+                        segment.runId === active.run?.id && segment.guided?.phase === 'implementation' ?
+                            { ...segment, guided: { ...segment.guided, phase: 'verification' as const,
+                                phaseIndex: 3, status: 'active' as const } } : segment) } : {}) });
             active.handle!.finishWorkSession!();
             return finishing;
         });
@@ -1632,6 +1880,7 @@ export class AgentExecutionRuntime {
                             throw new Error('Frozen candidate changed after validation');
                         await active.workspace.assertActiveBasis(active.root, active.workspace.root);
                         reviewStage = 'review-record';
+                        await this.archiveGuidedVerification(active, 'blocked');
                         await this.serial(active, async () => {
                             await this.update(active, run => ({ ...run, status: 'blocked',
                                 candidateReview: { state: 'ready', revision: 0, candidateFingerprint: fingerprint,
@@ -1766,6 +2015,7 @@ export class AgentExecutionRuntime {
                         detail: 'The tool did not return before the run ended; review recorded effects.' });
                     active.workCalls.set(toolId, { ...call, phase: 'interrupted' });
                 }
+                await this.archiveGuidedVerification(active, finalStatus, finalCode);
                 const applied = active.directJournal ? directApplied(active.directJournal.changes) : undefined;
                 await this.update(active, run => ({ ...run, status: finalStatus, endedAt: new Date().toISOString(),
                     ...(applied ? { directApplied: applied,

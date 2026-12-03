@@ -227,7 +227,7 @@ export class PiRuntimeHost {
 
     openWorkSession(model: { baseUrl: string; [key: string]: unknown }, cwd: string, credential?: string,
         thinkingLevel?: string, mcpTools: NonNullable<NonNullable<ConversationRequest['projectTools']>['mcpTools']> = [],
-        workToolNames?: readonly string[]):
+        workToolNames?: readonly string[], initialStepIndex = 0):
         Promise<{ version: string; tools: string[]; resources: string; workCatalogRevision: number }> {
         if (mcpTools.length > 1 || mcpTools.some(tool => !/^mcp_[a-z][a-z0-9_]{0,79}$/u.test(tool.name) ||
             offeredToolNames.has(tool.name) || tool.description.length > 300 ||
@@ -237,11 +237,13 @@ export class PiRuntimeHost {
         if (workToolNames && (new Set(workToolNames).size !== workToolNames.length ||
             workToolNames.some(name => !Object.hasOwn(piWorkSchemaHashes, name))))
             return Promise.reject(new Error('Invalid selected Pi Work tools'));
+        if (!Number.isSafeInteger(initialStepIndex) || initialStepIndex < 0 || initialStepIndex > 15)
+            return Promise.reject(new Error('Invalid initial Pi Work step'));
         this.workSessionTools = new Set(workToolNames ?? []);
         return this.request<{ version: string; tools: string[]; resources: string;
             workCatalogRevision: number; contextId: string }>({ type: 'open', mode: 'work', model, cwd,
             ...(credential ? { credential } : {}), thinkingLevel,
-            ...(workToolNames ? { workToolNames } : {}),
+            ...(workToolNames ? { workToolNames } : {}), initialStepIndex,
             ...(mcpTools.length ? { mcpTools } : {}) }).then(result => {
                 if (!/^[A-Za-z0-9-]{8,80}$/u.test(result.contextId))
                     throw new PiWorkerFailure('worker_protocol');

@@ -37,6 +37,7 @@ let roadmapGenerationId;
 let roadmapStartedAt = 0;
 let workRequestId;
 let workTurnCount = 0;
+let workInitialStepIndex = 0;
 const workAcceptedIds = new Set();
 let nextToolId = 0;
 let activeRequest = false;
@@ -848,6 +849,7 @@ function assertLocalModel(model) {
 async function dispose() {
   workMode = false;
   workTurnCount = 0;
+  workInitialStepIndex = 0;
   workAcceptedIds.clear();
   chatToolsMode = false;
   roadmapToolsMode = false;
@@ -914,6 +916,10 @@ export async function dispatch(message) {
           !Array.isArray(message.workToolNames) || new Set(message.workToolNames).size !== message.workToolNames.length ||
           message.workToolNames.some(name => !Object.hasOwn(WORK_REGISTRATION_HASHES, name))))
         throw new Error('Invalid Pi Work tool selection');
+      if (message.initialStepIndex !== undefined && (message.mode !== 'work' ||
+          !Number.isSafeInteger(message.initialStepIndex) || message.initialStepIndex < 0 ||
+          message.initialStepIndex > 15)) throw new Error('Invalid initial Pi Work step');
+      workInitialStepIndex = message.initialStepIndex ?? 0;
       if (typeof message.cwd !== 'string' || !message.cwd.startsWith('/'))
         throw new Error('Explicit absolute Pi working directory required');
       isolatedDir = await mkdtemp(join(tmpdir(), 'dope-pi-'));
@@ -1394,8 +1400,7 @@ export async function dispatch(message) {
         const stepCard = message.ruleCard.text.startsWith('DOPE WORK STEP');
         if (stepCard && (!Number.isSafeInteger(message.ruleCard.stepIndex) ||
             message.ruleCard.stepIndex < 0 || message.ruleCard.stepIndex > 15 ||
-            !/^step-[1-9][0-9]*$/.test(message.ruleCard.stepId) ||
-            message.ruleCard.stepId !== `step-${message.ruleCard.stepIndex + 1}`) ||
+            !/^[a-z][a-z0-9-]{0,39}$/.test(message.ruleCard.stepId)) ||
             !stepCard && (message.ruleCard.stepIndex !== undefined || message.ruleCard.stepId !== undefined))
           throw new Error('Invalid Pi Work step card identity');
         if (workExpectedStepIndex !== undefined && (!stepCard ||
@@ -1411,8 +1416,8 @@ export async function dispatch(message) {
             message.ruleCard.stepIndex === workRuleCardIndex + 1 &&
                 message.ruleCard.sources[0] !== workRuleCardSources[0]))
           throw new Error('Pi Work rule card changed across turns');
-        if (!workTurnCount && stepCard && message.ruleCard.stepIndex !== 0)
-          throw new Error('Pi Work step card must start at the first step');
+        if (!workTurnCount && stepCard && message.ruleCard.stepIndex !== workInitialStepIndex)
+          throw new Error('Pi Work step card start identity changed');
         workExpectedStepIndex = undefined;
         workExpectedTaskSource = undefined;
         workRuleCard = message.ruleCard.text;
