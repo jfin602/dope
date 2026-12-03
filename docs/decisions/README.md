@@ -6,6 +6,7 @@ A decision records status, context, decision, rationale, consequences, alternati
 
 Task-local planning remains under docs/planning/.
 
+- [ADR 0063 — Sequential local Pi Work steps](0063-sequential-local-pi-work-steps.md) — owner-approved Work card evolution, 2026-12-02; docs only, source and qualification pending.
 - [ADR 0062 — Agent Change Locks](0062-agent-change-locks.md) — owner-approved Phase 15 forward design, 2026-12-01; docs only, source and qualification pending.
 - [ADR 0061 — File & Folder Change Locks](0061-file-folder-change-locks.md) — historical original Phase 15 contract; superseded for forward work by ADR 0062.
 - [ADR 0060 — Pi-native Work tools with Dope-controlled operations](0060-pi-native-work-tools-dope-controlled-operations.md) — owner-approved forward design, 2026-11-26; documentation only.
