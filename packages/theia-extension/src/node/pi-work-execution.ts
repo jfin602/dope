@@ -42,31 +42,11 @@ function exactPrefix(value: string, maxBytes: number): string {
     return result;
 }
 
-export function composeWorkRuleCard(task: string,
-    sources: readonly { path: string; hash: string; body: string }[],
-    targets: AgentExecutionRequest['validationTargets']): { text: string; sha256: string; sources: string[] } {
-    const targetIdentity = sha256(JSON.stringify(targets ?? []));
-    const identities = [`task:${sha256(task)}`,
-        ...sources.map(source => `${source.path}:${source.hash}`), `validation:${targetIdentity}`];
-    const sourceLines = sources.slice(0, 3).map(source =>
-        `${exactPrefix(source.path, 100)} [${source.hash}]: ${exactPrefix(source.body.trim(), 240)}${Buffer.byteLength(source.body.trim(), 'utf8') > 240 ? ' [excerpt]' : ''}`);
-    const validationLines = (targets ?? []).slice(0, 4).map((target, index) => {
-        const command = target.command?.trim();
-        return `validation-${index + 1} (${exactPrefix(target.label, 80)}): ${command ?
-            `${exactPrefix(command, 180)}${Buffer.byteLength(command, 'utf8') > 180 ? ' [excerpt]' : ''}` : 'no command approved'}`;
-    });
-    const text = [
-        'DOPE WORK RULE REMINDER (frozen at Start Work; no tool authority or success claim)',
-        `Accepted task [${sha256(task)}]: ${exactPrefix(task.trim(), 800)}${Buffer.byteLength(task.trim(), 'utf8') > 800 ? ' [excerpt]' : ''}`,
-        ...sourceLines,
-        ...(sources.length > 3 ? [`${sources.length - 3} additional verified AGENTS sources remain in the initial Work prompt.`] : []),
-        ...validationLines,
-        ...(validationLines.length ? ['These are approved targets, not passing results. Dope verifies validation independently.'] : []),
-        'Follow the full accepted task and broker-supplied applicable instructions. Nested AGENTS routing and the existing grant remain authoritative.'
-    ].join('\n');
-    if (Buffer.byteLength(text, 'utf8') > 4096) throw new Error('Pi Work rule card exceeds budget');
-    return { text, sha256: sha256(text), sources: identities };
+function requireAvailableStrategy(strategy: string): void {
+    if (strategy !== 'standard')
+        throw new Error('Guided Agent is unavailable until integrated validation is complete');
 }
+
 export function composeWorkStepCard(step: { id: string; text: string; sourceHash: string },
     index: number, task: string, sources: readonly { path: string; hash: string; body: string }[]):
     { text: string; sha256: string; sources: string[]; stepIndex: number; stepId: string } {
@@ -248,10 +228,11 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
         if (this.disposed || !request.prompt?.trim() ||
             request.connectionId !== request.registrationId) throw new Error('Invalid Pi Work request');
         const strategy = request.executionStrategy ?? 'standard';
-        const stepped = strategy === 'sequential' || strategy === 'isolated-steps';
-        if (!['off', 'standard', 'sequential', 'isolated-steps'].includes(strategy) ||
+        const stepped = strategy === 'guided';
+        if (!['standard', 'guided'].includes(strategy) ||
             stepped !== Boolean(request.stepProgress && request.workSession))
             throw new Error('Unsupported or unsealed Pi Work execution strategy');
+        requireAvailableStrategy(strategy);
         const grant = parseExecutionGrant(request.grant);
         if (!grant.toolSelection) throw new Error('Local Pi Work requires a reviewed tool selection');
         const selection = parseWorkToolSelection(grant.toolSelection);
@@ -365,7 +346,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 request.onEvent({ kind: 'status', summary: 'Pi Work started' });
                 request.onEvent({ kind: 'provider-event',
                     summary: `Pi source ${workspace.sourceLabel} ${workspace.head}; ${request.executionMode === 'direct' ? 'execution snapshot' : 'candidate'} SHA-256 ${initialFingerprint}` });
-                if (strategy === 'isolated-steps') request.onEvent({ kind: 'provider-event',
+                if (strategy === 'guided') request.onEvent({ kind: 'provider-event',
                     summary: `Pi context ${host.currentWorkContextId} for Work run ${request.runId}, step 1` });
                 let instructionText = '';
                 const acceptedTask = request.acceptedTask ?
@@ -394,14 +375,6 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     /^[A-Za-z0-9_./:@=-]+$/u.test(arg)));
                 const approvedValidation = request.validationTargets?.map((target, index) =>
                     target.command?.trim() ? `validation-${index + 1}: ${target.command}` : '').filter(Boolean).join(', ');
-                const ruleCard = strategy === 'standard' ?
-                    composeWorkRuleCard(acceptedTask, agents.verifiedSources(), request.validationTargets) : undefined;
-                if (ruleCard) {
-                    request.onEvent({ kind: 'provider-event',
-                        summary: `Pi Work rule card SHA-256 ${ruleCard.sha256}` });
-                    for (const source of ruleCard.sources)
-                        request.onEvent({ kind: 'provider-event', summary: `Pi Work rule card source ${source}` });
-                }
                 documents = new WorkDocumentRouting(routedTask, instructionText, request.workingPaths,
                     path => checkEffect(grant, { kind: 'workspace-read', scope: 'workspace', path }).allowed,
                     priorReads);
@@ -427,7 +400,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     throw new Error('Checked Work instruction context exceeds Pi budget');
                 for (;;) {
                 if (++turnCount > 32) throw new Error('Work turn budget exhausted; review saved effects and start a fresh approved segment');
-                let currentCard = turnCount === 1 ? ruleCard : undefined;
+                let currentCard: ReturnType<typeof composeWorkStepCard> | undefined;
                 if (stepped) {
                     const cardIndex = Math.min(activeStepIndex, request.stepProgress!.steps.length - 1);
                     const step = request.stepProgress!.steps[cardIndex];
@@ -917,7 +890,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     break;
                 }
                 await request.workSession.onTurnSettled(!stepBlocked);
-                if (strategy === 'isolated-steps' && !stepBlocked &&
+                if (strategy === 'guided' && !stepBlocked &&
                     activeStepIndex < request.stepProgress!.steps.length && !finishRequested && !cancelled) {
                     await request.workSession.assertStepBoundary!(activeStepIndex);
                     const liveGrant = parseExecutionGrant(request.grant);
@@ -939,7 +912,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 }
                 if (stepped && !stepBlocked && activeStepIndex < request.stepProgress!.steps.length &&
                     !pendingMessages.length && !finishRequested)
-                    turnMessage = { text: strategy === 'isolated-steps' ?
+                    turnMessage = { text: strategy === 'guided' ?
                         `Current reviewed Work step ${activeStepIndex + 1}. Verified ${request.executionMode === 'direct' ? 'applied source' : 'candidate'} fingerprint ${fingerprint}; delta SHA-256 ${deltaHash}. Prior step ${request.stepProgress!.steps[activeStepIndex - 1].id} was model-reported done, not validated. Inspect persisted workspace artifacts when a fact is needed.` :
                         'Continue with the active Work step.' };
                 else {

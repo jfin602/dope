@@ -28,7 +28,7 @@ export type HistoryStatus =
         'cancelled' | 'completed' | 'failed' | 'interrupted';
         validation: 'unknown' | 'not-started' | 'pending' | 'passed' | 'failed' | 'skipped' | 'cancelled';
         review?: 'none' | 'pending' | 'accept' | 'reject';
-        executionMode?: 'direct' | 'isolated'; executionStrategy?: 'off' | 'standard' | 'sequential' | 'isolated-steps';
+        executionMode?: 'direct' | 'isolated'; executionStrategy?: 'standard' | 'guided';
         appliedFiles?: number; revertedFiles?: number;
         revertConflicts?: number; sourceHead?: string; validationFingerprint?: string;
         provenance?: { connectionId: string; modelId: string; adapterId: string; runtimeKind: 'local' | 'hosted' };

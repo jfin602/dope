@@ -26,7 +26,7 @@ async function git(root: string, args: string[]) { return runGit('git', args, { 
 
 test('Direct History reports applied and reverted effects without a candidate promotion decision', () => {
     const status = historyAgentRunStatus({ ...run(), executionMode: 'direct',
-        executionStrategy: 'sequential', status: 'failed',
+        executionStrategy: 'standard', status: 'failed',
         directApplied: [{ path: 'src/a.ts', operation: 'modify', before: 'a'.repeat(64),
             after: 'b'.repeat(64), result: 'applied' }],
         directReverts: [{ path: 'src/a.ts', at, result: 'conflict' }],
@@ -34,7 +34,7 @@ test('Direct History reports applied and reverted effects without a candidate pr
     assert.equal(status.kind, 'agent-run');
     if (status.kind !== 'agent-run') return;
     assert.equal(status.executionMode, 'direct');
-    assert.equal(status.executionStrategy, 'sequential');
+    assert.equal(status.executionStrategy, 'standard');
     assert.equal(status.appliedFiles, 1);
     assert.equal(status.revertConflicts, 1);
     assert.equal(status.review, 'none');
@@ -84,6 +84,49 @@ test('History keeps saved Direct and Isolated modes across candidate decisions a
             assert.equal(status.validation, 'unknown');
             assert.deepEqual(entry(`run:${decision}-run`)?.owner, { kind: 'agent-run', runId: `${decision}-run` });
         }
+    } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('unsupported old strategies stay unreadable for execution while History preserves later records', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dope-history-old-strategy-'));
+    try {
+        const store = new AgentStore();
+        await store.createTask(root, { ...task('z-current'), executionStrategy: 'standard' });
+        await store.createRun(root, { ...run('z-current', 'z-current'), executionStrategy: 'standard' });
+        const oldTask = join(root, '.dope/agent/tasks/a-old.json');
+        const foreignTask = join(root, '.dope/agent/tasks/b-foreign.json');
+        const oldRun = join(root, '.dope/agent/runs/a-old/run.json');
+        const foreignRun = join(root, '.dope/agent/runs/b-foreign/run.json');
+        await mkdir(join(root, '.dope/agent/runs/a-old'), { recursive: true });
+        await mkdir(join(root, '.dope/agent/runs/b-foreign'), { recursive: true });
+        await writeFile(oldTask, JSON.stringify({ ...task('a-old'), executionStrategy: 'sequential' }));
+        await writeFile(foreignTask, JSON.stringify({ ...task('b-foreign'), projectId: 'another-project',
+            executionStrategy: 'off' }));
+        await writeFile(oldRun, JSON.stringify({ ...run('a-old', 'a-old'), executionStrategy: 'sequential',
+            status: 'completed', startedAt: at, endedAt: later }));
+        await writeFile(foreignRun, JSON.stringify({ ...run('b-foreign', 'b-foreign'),
+            projectId: 'another-project', executionStrategy: 'off',
+            status: 'completed', startedAt: at, endedAt: later }));
+        const ownerPaths = [oldTask, foreignTask, oldRun, foreignRun];
+        const before = await Promise.all(ownerPaths.map(path => readFile(path)));
+        await assert.rejects(store.readTask(root, 'a-old'), /Corrupt or unsupported/);
+        await assert.rejects(store.readRun(root, 'a-old'), /Corrupt or unsupported/);
+        assert.deepEqual((await store.listTasks(root)).map(item => item.id), ['z-current']);
+        assert.deepEqual((await store.listRuns(root)).map(item => item.id), ['z-current']);
+        const result = await readHistoryWorkGitMetadata(project(root), later);
+        const entry = (id: string) => result.entries.find(item => item.sourceId === id);
+        assert.equal(entry('task:a-old')?.availability, 'unavailable');
+        assert.equal(entry('run:a-old')?.availability, 'unavailable');
+        assert.equal(entry('task:b-foreign'), undefined);
+        assert.equal(entry('run:b-foreign'), undefined);
+        assert.equal(JSON.stringify(result).includes('b-foreign'), false);
+        assert.equal(entry('task:z-current')?.availability, 'available');
+        assert.equal(entry('run:z-current')?.availability, 'available');
+        assert.ok(result.diagnostics.some(item => item.message.includes('a-old')));
+        assert.equal(JSON.stringify(result).includes('Private instructions'), false);
+        assert.deepEqual(await Promise.all(ownerPaths.map(path => readFile(path))), before);
+        await writeFile(oldRun, JSON.stringify({ ...run('a-old', 'a-old'), executionStrategy: 'sequential' }));
+        await assert.rejects(store.listRuns(root), /Corrupt or unsupported/);
     } finally { await rm(root, { recursive: true, force: true }); }
 });
 

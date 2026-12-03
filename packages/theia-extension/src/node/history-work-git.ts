@@ -100,7 +100,21 @@ export async function readHistoryWorkGitMetadata(project: HistoryProject, observ
         const taskIds = await recordIds(root, 'tasks');
         result.truncated ||= taskIds.truncated;
         for (const id of taskIds.ids) {
-            const task = await store.readTask(root, id);
+            let task;
+            try { task = await store.readTask(root, id); }
+            catch {
+                if (await store.isUnsupportedHistoricalStrategy(root, 'tasks', id)) {
+                    if (!await store.isUnsupportedHistoricalStrategy(root, 'tasks', id, project.projectId)) continue;
+                    result.entries.push({ ...project, kind: 'snapshot', source: 'agent', sourceId: `task:${id}`,
+                        owner: { kind: 'agent-task', taskId: id }, title: 'Historical Work task',
+                        status: { kind: 'owner', label: 'Unsupported historical strategy' },
+                        availability: 'unavailable', occurredAt: null, observedAt });
+                    diagnostic('agent', `Task ${id} is unavailable for execution`);
+                    continue;
+                }
+                diagnostic('agent', `Task ${id} is unavailable for execution`);
+                continue;
+            }
             if (!task || task.id !== id) { diagnostic('agent', `Task ${id} missing`); continue; }
             if (task.projectId !== undefined && task.projectId !== project.projectId) continue;
             tasks.set(id, task);
@@ -112,7 +126,21 @@ export async function readHistoryWorkGitMetadata(project: HistoryProject, observ
         const runIds = await recordIds(root, 'runs');
         result.truncated ||= runIds.truncated;
         for (const id of runIds.ids) {
-            const run = await store.readRun(root, id);
+            let run;
+            try { run = await store.readRun(root, id); }
+            catch {
+                if (await store.isUnsupportedHistoricalStrategy(root, 'runs', id)) {
+                    if (!await store.isUnsupportedHistoricalStrategy(root, 'runs', id, project.projectId)) continue;
+                    result.entries.push({ ...project, kind: 'snapshot', source: 'agent', sourceId: `run:${id}`,
+                        owner: { kind: 'agent-run', runId: id }, title: 'Historical Work run',
+                        status: { kind: 'owner', label: 'Unsupported historical strategy' },
+                        availability: 'unavailable', occurredAt: null, observedAt });
+                    diagnostic('agent', `Run ${id} is unavailable for execution`);
+                    continue;
+                }
+                diagnostic('agent', `Run ${id} is unavailable for execution`);
+                continue;
+            }
             if (!run || run.id !== id) { diagnostic('agent', `Run ${id} missing`); continue; }
             const task = tasks.get(run.taskId) ?? await store.readTask(root, run.taskId);
             if (!task || task.projectId !== run.projectId ||

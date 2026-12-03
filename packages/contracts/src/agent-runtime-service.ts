@@ -2,12 +2,11 @@ import type { AgentModelPolicy, AgentMapImpact, AgentRun, AgentRunEvent, AgentTa
     AgentSteeringRequest, AgentSteeringState,
     CompletionPolicy, ExecutionControls, ExecutionGrant, StackMode, SequenceStatus } from '@dope/agent-core';
 import type { WorkMCPObservationScope } from '@dope/agent-core/lib/authority';
-import type { WorkStepDraft, WorkStepDraftStep } from '@dope/agent-core/lib/work-step-draft';
 
 export const agentRuntimeServicePath = '/services/dope/agent-runtime';
 export const AgentRuntimeService = Symbol('AgentRuntimeService');
 
-export interface AgentStoreChange { kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session' | 'work-step-draft' | 'mcp-approval'; id: string }
+export interface AgentStoreChange { kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session' | 'mcp-approval'; id: string }
 export interface PendingWorkMCPObservation {
     id: string; runId: string; taskId: string; projectKey: string;
     serverId: string; toolName: string; expiresAt: string;
@@ -58,12 +57,6 @@ export interface AgentRuntimeService {
     pendingWorkMCPObservations(projectHandle: string): Promise<PendingWorkMCPObservation[]>;
     decideWorkMCPObservation(projectHandle: string, runId: string, requestId: string, approved: boolean): Promise<void>;
     createTask(projectHandle: string, task: AgentTask): Promise<AgentTask>;
-    draftWorkSteps(projectHandle: string, objective: string, taskText: string, connectionId: string, modelId: string,
-        reasoning: 'off' | 'low' | 'medium' | 'high'): Promise<WorkStepDraft>;
-    readWorkStepDraft(projectHandle: string, draftId: string): Promise<WorkStepDraft | undefined>;
-    reviewWorkStepDraft(projectHandle: string, draftId: string, revision: number,
-        decision: 'accepted' | 'rejected', steps: WorkStepDraftStep[], objective: string, taskText: string,
-        connectionId: string, modelId: string): Promise<WorkStepDraft>;
     previewWorktree(projectHandle: string): Promise<WorktreeReview>;
     commitWorktree(projectHandle: string, fingerprint: string, message: string): Promise<void>;
     launchWorkItem(projectHandle: string, request: WorkItemLaunchRequest): Promise<AgentTask>;

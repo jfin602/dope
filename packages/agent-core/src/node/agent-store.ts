@@ -10,9 +10,8 @@ import { AgentTaskSequence, assertUnstartedStackSupersession, canTransitionSeque
 import { ProposedAction, parseProposedAction } from '../proposed-action';
 import { AgentSteeringRequest, AgentSteeringState, parseAgentSteeringRequest, parseAgentSteeringState } from '../steering';
 import { AgentMapImpact, parseAgentMapImpact } from '../map-impact';
-import { WorkCandidateSnapshot, WorkSession, WorkSessionSegment, canTransitionWorkSession, parseWorkSession,
+import { WorkCandidateSnapshot, WorkSession, WorkSessionSegment, canTransitionGuidedPhase, canTransitionWorkSession, parseWorkSession,
     verifiedNoEffectWorkSegment } from '../work-session';
-import { WorkStepDraft, WorkStepDraftStep, parseWorkStepDraft } from '../work-step-draft';
 import { AGENT_TRANSCRIPT_BYTES_LIMIT, AGENT_TRANSCRIPT_ENTRY_LIMIT, AGENT_TRANSCRIPT_PAGE_LIMIT,
     AGENT_TRANSCRIPT_RECORD_BYTES_LIMIT, AgentTranscriptEntry, AgentTranscriptInput, AgentTranscriptRecord, AgentTranscriptStorage,
     parseAgentTranscriptRecord, prepareAgentTranscriptRecord } from '../transcript';
@@ -30,37 +29,18 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 function initialStepsMatchTask(segment: WorkSessionSegment, task: AgentTask): boolean {
     const strategy = task.executionStrategy ?? 'standard';
     if ((segment.executionStrategy ?? 'standard') !== strategy) return false;
-    if (strategy !== 'sequential' && strategy !== 'isolated-steps') return !segment.stepProgress;
-    const texts = task.reviewedSteps ?? [];
-    const progress = segment.stepProgress;
-    return !!progress && progress.activeIndex === 0 && progress.steps.length === texts.length &&
-        progress.steps.every((step, index) => step.id === `step-${index + 1}` &&
-            step.text === texts[index] && step.title ===
-                texts[index].split('\n')[0].slice(0, 160) &&
-            step.sourceHash === createHash('sha256').update(`${task.id}\0${task.instructions}\0${step.text}`).digest('hex') &&
-            !step.cardHash && !step.cardSources && !step.reportedAt);
+    if (strategy === 'standard') return !segment.stepProgress && !segment.guided;
+    if (strategy !== 'guided') return false;
+    return !segment.stepProgress && segment.guided?.phase === 'research' &&
+        segment.guided.phaseIndex === 0 && segment.guided.planRevision === 0 &&
+        segment.guided.contextIndex === 0 && segment.guided.status === 'active';
 }
 
-function stepProgressTransition(old: WorkSessionSegment, next: WorkSessionSegment): boolean {
-    if (!same({ ...old, stepProgress: undefined }, { ...next, stepProgress: undefined })) return false;
-    const before = old.stepProgress, after = next.stepProgress;
-    if (!before || !after || before.steps.length !== after.steps.length ||
-        after.activeIndex < before.activeIndex || after.activeIndex > before.activeIndex + 1) return false;
-    const advancing = after.activeIndex === before.activeIndex + 1;
-    if (advancing && !before.steps[before.activeIndex]?.cardHash) return false;
-    return before.steps.every((step, index) => {
-        const updated = after.steps[index];
-        if (!updated || step.id !== updated.id || step.title !== updated.title ||
-            step.text !== updated.text || step.sourceHash !== updated.sourceHash ||
-            step.cardHash && step.cardHash !== updated.cardHash ||
-            step.cardSources && !same(step.cardSources, updated.cardSources) ||
-            step.reportedAt && step.reportedAt !== updated.reportedAt) return false;
-        if (index !== before.activeIndex) return same(step, updated);
-        if (advancing) return !!updated.reportedAt && updated.cardHash === step.cardHash &&
-            same(updated.cardSources, step.cardSources);
-        return !updated.reportedAt && (!step.cardHash ?
-            !!updated.cardHash && !!updated.cardSources : same(step, updated));
-    });
+function guidedPhaseTransition(old: WorkSessionSegment, next: WorkSessionSegment): boolean {
+    return old.executionStrategy === 'guided' && next.executionStrategy === 'guided' &&
+        !!old.guided && !!next.guided && !old.stepProgress && !next.stepProgress &&
+        same({ ...old, guided: undefined }, { ...next, guided: undefined }) &&
+        canTransitionGuidedPhase(old.guided, next.guided);
 }
 
 const workScriptsPath = /\/tmp\/dope-execution-[A-Za-z0-9]+\/work\/scripts\/(?=$|[\s`"'(),;])/gu;
@@ -100,14 +80,14 @@ export class AgentStore implements AgentTranscriptStorage {
 
     private readonly transcriptCache = new Map<string, { identity: string; records: AgentTranscriptRecord[];
         entries: AgentTranscriptEntry[]; bytes: number; recorded: boolean }>();
-    private readonly listeners = new Set<(root: string, change: { kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session' | 'work-step-draft'; id: string }) => void>();
+    private readonly listeners = new Set<(root: string, change: { kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session'; id: string }) => void>();
 
-    onChange(listener: (root: string, change: { kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session' | 'work-step-draft'; id: string }) => void): () => void {
+    onChange(listener: (root: string, change: { kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session'; id: string }) => void): () => void {
         this.listeners.add(listener);
         return () => this.listeners.delete(listener);
     }
 
-    private notify(root: string, kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session' | 'work-step-draft', id: string): void {
+    private notify(root: string, kind: 'task' | 'run' | 'event' | 'sequence' | 'transcript' | 'action' | 'steering' | 'map-impact' | 'work-session', id: string): void {
         for (const listener of this.listeners) try { listener(root, { kind, id }); } catch { /* Committed writes stay committed. */ }
     }
 
@@ -164,7 +144,7 @@ export class AgentStore implements AgentTranscriptStorage {
         return path;
     }
 
-    private async collection(root: string, name: 'tasks' | 'runs' | 'sequences' | 'actions' | 'work-sessions' | 'work-step-drafts', create: boolean): Promise<string | undefined> {
+    private async collection(root: string, name: 'tasks' | 'runs' | 'sequences' | 'actions' | 'work-sessions', create: boolean): Promise<string | undefined> {
         const base = await this.base(root, create);
         if (!base) return undefined;
         const path = join(base, name);
@@ -267,7 +247,7 @@ export class AgentStore implements AgentTranscriptStorage {
             if (next.segments.length < current.segments.length ||
                 current.segments.some((segment, index) => !same(segment, next.segments[index]) &&
                     !(next.segments.length === current.segments.length && index === current.segments.length - 1 &&
-                        stepProgressTransition(segment, next.segments[index]))) ||
+                        guidedPhaseTransition(segment, next.segments[index]))) ||
                 next.segments.length > current.segments.length + 1)
                 throw new Error('Invalid Work segment transition');
             if (next.candidateSnapshot && !same(current.candidateSnapshot, next.candidateSnapshot)) {
@@ -852,6 +832,26 @@ export class AgentStore implements AgentTranscriptStorage {
         return dir ? this.json(join(dir, `${id(taskId)}.json`), parseAgentTask) : undefined;
     }
 
+    /** Read-only discriminator for saved, retired strategies; never parses them as executable state. */
+    async isUnsupportedHistoricalStrategy(root: string, kind: 'tasks' | 'runs', recordId: string,
+        projectId?: string, terminalOnly = false): Promise<boolean> {
+        try {
+            const dir = kind === 'tasks' ? await this.collection(root, 'tasks', false) :
+                await this.runDir(root, recordId, false);
+            if (!dir) return false;
+            const file = kind === 'tasks' ? join(dir, `${id(recordId)}.json`) : join(dir, 'run.json');
+            const bytes = await this.bytes(file, JSON_BYTES_LIMIT);
+            if (!bytes) return false;
+            const value: unknown = JSON.parse(bytes);
+            if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+            const record = value as Record<string, unknown>;
+            return record.id === recordId && (projectId === undefined ||
+                record.projectId === undefined || record.projectId === projectId) &&
+                ['off', 'sequential', 'isolated-steps'].includes(String(record.executionStrategy)) &&
+                (!terminalOnly || ['completed', 'cancelled', 'failed', 'interrupted'].includes(String(record.status)));
+        } catch { return false; }
+    }
+
     async listTasks(root: string): Promise<AgentTask[]> {
         const dir = await this.collection(root, 'tasks', false);
         if (!dir) return [];
@@ -859,7 +859,12 @@ export class AgentStore implements AgentTranscriptStorage {
         if (names.length > 1000) throw new Error('Too many agent tasks');
         const tasks: AgentTask[] = [];
         for (const name of names) {
-            const item = await this.json(join(dir, name), parseAgentTask);
+            let item: AgentTask | undefined;
+            try { item = await this.json(join(dir, name), parseAgentTask); }
+            catch (error) {
+                if (await this.isUnsupportedHistoricalStrategy(root, 'tasks', name.slice(0, -5))) continue;
+                throw error;
+            }
             if (!item || `${item.id}.json` !== name) throw new Error('Corrupt agent task identity');
             tasks.push(item);
         }
@@ -868,42 +873,6 @@ export class AgentStore implements AgentTranscriptStorage {
 
     async createTask(root: string, value: AgentTask): Promise<AgentTask> {
         return this.createTaskGuarded(root, value);
-    }
-
-    async readWorkStepDraft(root: string, draftId: string): Promise<WorkStepDraft | undefined> {
-        const dir = await this.collection(root, 'work-step-drafts', false);
-        const draft = dir ? await this.json(join(dir, `${id(draftId)}.json`), parseWorkStepDraft) : undefined;
-        if (draft && draft.id !== draftId) throw new Error('Work draft identity changed');
-        return draft;
-    }
-
-    async createWorkStepDraft(root: string, value: WorkStepDraft): Promise<WorkStepDraft> {
-        const draft = checked(value, parseWorkStepDraft);
-        if (draft.revision !== 0 || !['draft', 'unavailable'].includes(draft.status))
-            throw new Error('New Work draft must be unreviewed');
-        const dir = (await this.collection(root, 'work-step-drafts', true))!;
-        await this.locked(dir, async () => {
-            if (await this.readWorkStepDraft(root, draft.id)) throw new Error('Work draft already exists');
-            await this.atomic(join(dir, `${draft.id}.json`), draft);
-        });
-        this.notify(root, 'work-step-draft', draft.id);
-        return draft;
-    }
-
-    async reviewWorkStepDraft(root: string, draftId: string, revision: number,
-        decision: 'accepted' | 'rejected', steps: WorkStepDraftStep[]): Promise<WorkStepDraft> {
-        const dir = await this.collection(root, 'work-step-drafts', false);
-        if (!dir) throw new Error('Work draft unavailable');
-        let next!: WorkStepDraft;
-        await this.locked(dir, async () => {
-            const before = await this.readWorkStepDraft(root, draftId);
-            if (!before || before.revision !== revision || before.status !== 'draft')
-                throw new Error('Work draft changed; review the current draft');
-            next = checked({ ...before, revision: revision + 1, status: decision, steps }, parseWorkStepDraft);
-            await this.atomic(join(dir, `${id(draftId)}.json`), next);
-        });
-        this.notify(root, 'work-step-draft', draftId);
-        return next;
     }
 
     private async createTaskGuarded(root: string, value: AgentTask): Promise<AgentTask> {
@@ -1098,7 +1067,12 @@ export class AgentStore implements AgentTranscriptStorage {
         const runs: AgentRun[] = [];
         for (const name of names) {
             id(name);
-            const run = await this.readRun(root, name);
+            let run: AgentRun | undefined;
+            try { run = await this.readRun(root, name); }
+            catch (error) {
+                if (await this.isUnsupportedHistoricalStrategy(root, 'runs', name, undefined, true)) continue;
+                throw error;
+            }
             if (!run) throw new Error('Corrupt agent run directory');
             runs.push(run);
         }

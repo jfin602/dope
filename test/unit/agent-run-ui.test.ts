@@ -73,9 +73,9 @@ test('Prepare Work shows the Direct default and both mode consequences immediate
     assert.match(source, /new Option\('Direct Work — Default', 'direct'\)/);
     assert.match(source, /The agent edits your open project as it works\. Changes appear in the editor immediately\. You can review changes and safely revert agent-owned edits\./);
     assert.match(source, /The agent edits a separate copy\. Your project stays unchanged until you review and accept the candidate\./);
-    assert.match(source, /modeLabel, strategyLabel, stepSection/);
-    assert.match(source, /Draft Work Steps/);
-    assert.match(source, /new Option\('C — Isolated Steps', 'isolated-steps'\)/);
+    assert.match(source, /modeLabel, strategyLabel, guidedNotice/);
+    assert.match(source, /new Option\('Standard Agent — Default', 'standard'\)/);
+    assert.match(source, /new Option\('Guided Agent — Unavailable', 'guided'\)/);
     assert.match(source, /Pi reasoning: /);
 });
 
@@ -95,21 +95,14 @@ test('each new local Work task saves its approved Pi reasoning level', async () 
     await h.controller.attach('file:///project');
     h.controller.edit('Inspect', 'Inspect the fixture');
     h.controller.setReasoningLevel('high');
-    h.controller.setExecutionStrategy('sequential');
-    const prepared = { id: 'draft', revision: 1, status: 'accepted', objective: 'Inspect', taskText: 'Inspect the fixture',
-        connectionId: 'local', modelId: 'gpt-oss', steps: [
-            { title: 'First', task: 'First reviewed step.', context: '', rules: '',
-                completion: 'First done.', provenance: ['accepted task'] },
-            { title: 'Second', task: 'Second reviewed step.', context: '', rules: '',
-                completion: 'Second done.', provenance: ['accepted task'] }] } as any;
-    h.controller.stepDraft = prepared;
-    h.controller.draftSteps = prepared.steps;
+    h.controller.setExecutionStrategy('guided');
+    assert.equal(h.controller.canStart, false);
+    h.controller.setExecutionStrategy('standard');
     assert.equal(h.controller.canStart, true, `${h.controller.targetMessage}; ${JSON.stringify(h.controller.resolved)}`);
     await h.controller.start();
     assert.deepEqual((h.task as any).controls, { reasoningEffort: 'high' });
-    assert.equal((h.task as any).executionStrategy, 'sequential');
-    assert.deepEqual((h.task as any).reviewedSteps.map((step: string) => step.split('\n')[0]), ['First', 'Second']);
-    assert.equal((h.task as any).stepDraftId, 'draft');
+    assert.equal((h.task as any).executionStrategy, 'standard');
+    assert.equal('reviewedSteps' in (h.task as any), false);
     h.finish('completed');
     h.controller.prepareNewWork();
     assert.equal(h.controller.reasoningLevel, 'off');

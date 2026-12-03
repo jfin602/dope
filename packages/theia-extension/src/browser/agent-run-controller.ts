@@ -2,7 +2,6 @@ import { AGENT_SCHEMA_VERSION, createDefaultExecutionGrant, createMCPObservation
 import type { AgentModelPolicy, AgentRun, AgentRunEvent, AgentTask, AgentTaskSequence,
     WorkExecutionStrategy } from '@dope/agent-core';
 import type { WorkMCPObservationScope } from '@dope/agent-core/lib/authority';
-import { compileWorkStep, type WorkStepDraft, type WorkStepDraftStep } from '@dope/agent-core/lib/work-step-draft';
 import { findEligibleModels, futureFeatureRoleRequest, resolveAIRole } from '@dope/ai';
 import type { AIInventoryState } from '@dope/contracts/lib/ai-registry-service';
 import type { AIRegistryService } from '@dope/contracts/lib/ai-registry-service';
@@ -38,11 +37,6 @@ export class AgentRunController {
     validationCommand = '';
     executionMode: 'isolated' | 'direct' = 'direct';
     executionStrategy: WorkExecutionStrategy = 'standard';
-    stepDraft?: WorkStepDraft;
-    draftSteps: WorkStepDraftStep[] = [];
-    draftBusy = false;
-    draftError = '';
-    draftRevision = 0;
     reasoningLevel: PiReasoningLevel = 'off';
     worktreeReview?: WorktreeReview;
     commitMessage = 'Checkpoint before Work';
@@ -61,8 +55,7 @@ export class AgentRunController {
         this.task = undefined; this.events = []; this.sequence = 0; this.accepted = false; this.hostedProjectDataAuthorized = false;
         this.mcpOffer = undefined; this.mcpAccepted = false; this.pendingMCP = [];
         this.objective = ''; this.instructions = ''; this.validationCommand = ''; this.executionMode = 'direct';
-        this.executionStrategy = 'standard'; this.stepDraft = undefined; this.draftSteps = [];
-        this.draftBusy = false; this.draftError = ''; this.draftRevision++;
+        this.executionStrategy = 'standard';
         this.reasoningLevel = 'off';
         this.worktreeReview = undefined;
         this.forkedFromRunId = undefined;
@@ -127,7 +120,6 @@ export class AgentRunController {
             if (previous && (!result.target || previous.connectionId !== result.target.connectionId ||
                 previous.modelId !== result.target.modelId || previous.locality !== result.target.locality)) {
                 this.accepted = false; this.hostedProjectDataAuthorized = false;
-                this.draftRevision++;
             }
             this.targetMessage = result.target ? `Coding Agent target: ${result.target.label} (${result.target.locality}${
                 result.target.context ? `, observed context ${result.target.context} tokens` : ''})` : result.reason;
@@ -160,16 +152,14 @@ export class AgentRunController {
                 item.connectionId === connectionId && item.providerModelKey === modelId)?.contextWindowTokens };
     }
     setPolicy(policy: AgentModelPolicy): void { this.policy = policy; this.accepted = false; this.hostedProjectDataAuthorized = false;
-        this.draftRevision++;
         this.worktreeReview = undefined;
         this.mcpOffer = undefined; this.mcpAccepted = false; this.resolved = undefined; void this.resolveTarget(); this.changed(); }
     edit(objective: string, instructions: string): void { this.objective = objective; this.instructions = instructions;
-        this.accepted = false; this.worktreeReview = undefined; this.draftRevision++; }
+        this.accepted = false; this.worktreeReview = undefined; }
     prepareNewWork(): void {
         this.objective = ''; this.instructions = ''; this.validationCommand = '';
         this.executionMode = 'direct'; this.reasoningLevel = 'off'; this.policy = { kind: 'follow-coding-agent' };
-        this.executionStrategy = 'standard'; this.stepDraft = undefined; this.draftSteps = [];
-        this.draftBusy = false; this.draftError = ''; this.draftRevision++;
+        this.executionStrategy = 'standard';
         this.forkedFromRunId = undefined; this.worktreeReview = undefined;
         this.commitMessage = 'Checkpoint before Work'; this.message = '';
         this.accepted = false; this.hostedProjectDataAuthorized = false; this.mcpAccepted = false;
@@ -183,58 +173,7 @@ export class AgentRunController {
         this.executionMode = mode; this.worktreeReview = undefined; this.changed();
     }
     setExecutionStrategy(strategy: WorkExecutionStrategy): void {
-        this.executionStrategy = strategy; this.worktreeReview = undefined; this.draftRevision++; this.changed();
-    }
-    get draftCurrent(): boolean { return !!this.stepDraft && this.stepDraft.objective === this.objective.trim() &&
-        this.stepDraft.taskText === this.instructions.trim() &&
-        this.resolved?.locality === 'local' && this.stepDraft.connectionId === this.resolved.connectionId &&
-        this.stepDraft.modelId === this.resolved.modelId; }
-    get acceptedSteps(): boolean { return this.draftCurrent && this.stepDraft?.status === 'accepted' &&
-        JSON.stringify(this.draftSteps) === JSON.stringify(this.stepDraft.steps); }
-    setDraftStep(index: number, field: keyof WorkStepDraftStep, value: string | string[]): void {
-        if (!this.stepDraft || this.stepDraft.status !== 'draft' || !this.draftSteps[index]) return;
-        this.draftSteps[index] = { ...this.draftSteps[index], [field]: value };
-        this.draftRevision++; this.worktreeReview = undefined; this.changed();
-    }
-    async draftWorkSteps(): Promise<void> {
-        if (!this.handle || !this.resolved || this.resolved.locality !== 'local' ||
-            !this.objective.trim() || !this.instructions.trim() || this.draftBusy) return;
-        const serial = this.serial, handle = this.handle, objective = this.objective.trim(),
-            taskText = this.instructions.trim();
-        const target = this.resolved!;
-        this.stepDraft = undefined; this.draftSteps = []; this.draftRevision++;
-        this.draftBusy = true; this.draftError = ''; this.changed();
-        try {
-            const draft = await this.runtime.draftWorkSteps(handle, objective, taskText,
-                target.connectionId, target.modelId, this.reasoningLevel);
-            if (serial !== this.serial || handle !== this.handle || objective !== this.objective.trim() ||
-                taskText !== this.instructions.trim() ||
-                this.resolved?.connectionId !== target.connectionId || this.resolved?.modelId !== target.modelId) return;
-            this.stepDraft = draft; this.draftSteps = draft.steps.map(step => ({ ...step, provenance: [...step.provenance] }));
-            this.draftError = draft.error ?? '';
-            this.draftRevision++;
-        } catch (error) {
-            if (serial === this.serial && handle === this.handle)
-                this.draftError = error instanceof Error ? error.message : 'Work Step drafting unavailable';
-        } finally { if (serial === this.serial && handle === this.handle) {
-            this.draftBusy = false; this.changed(); } }
-    }
-    async reviewDraft(decision: 'accepted' | 'rejected'): Promise<void> {
-        const draft = this.stepDraft, handle = this.handle, target = this.resolved;
-        if (!draft || draft.status !== 'draft' || !handle || !target || !this.draftCurrent || this.draftBusy) return;
-        const serial = this.serial, revision = this.draftRevision;
-        this.draftBusy = true; this.draftError = ''; this.changed();
-        try {
-            const reviewed = await this.runtime.reviewWorkStepDraft(handle, draft.id, draft.revision,
-                decision, this.draftSteps, this.objective.trim(), this.instructions.trim(),
-                target.connectionId, target.modelId);
-            if (serial !== this.serial || handle !== this.handle || revision !== this.draftRevision ||
-                !this.draftCurrent || this.stepDraft?.id !== draft.id) return;
-            this.stepDraft = reviewed; this.draftSteps = reviewed.steps; this.draftRevision++;
-        } catch (error) { if (serial === this.serial && handle === this.handle)
-            this.draftError = error instanceof Error ? error.message : 'Work Step review unavailable'; }
-        finally { if (serial === this.serial && handle === this.handle) {
-            this.draftBusy = false; this.changed(); } }
+        this.executionStrategy = strategy; this.worktreeReview = undefined; this.changed();
     }
     setReasoningLevel(level: PiReasoningLevel): void {
         if (!piReasoningLevels.includes(level)) return;
@@ -271,16 +210,14 @@ export class AgentRunController {
             !this.tools.resolve(this.project ?? '', 'direct', hasApprovedWorkCommand(this.validationCommand),
                 this.mcpAccepted, !!this.validationCommand.trim()).unavailable.length) &&
         (this.resolved?.locality !== 'local' || this.resolved.reasoningLevels.includes(this.reasoningLevel)) &&
-        (this.resolved?.locality === 'local' || this.executionStrategy === 'standard') &&
-        (!['sequential', 'isolated-steps'].includes(this.executionStrategy) || this.acceptedSteps) &&
+        this.executionStrategy === 'standard' &&
         this.objective.trim() && this.instructions.trim() && !this.busy && !this.runs.some(run =>
             ['pending', 'running', 'blocked', 'cancelling'].includes(run.status))); }
     async start(continueDirty = false): Promise<AgentRun | undefined> {
         if (!this.canStart || !this.handle || !this.project) return;
         const toolChoice = this.tools && JSON.stringify(this.tools.choice(this.project, 'direct'));
         const approvedDraft = JSON.stringify([this.objective, this.instructions, this.validationCommand,
-            this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy, this.stepDraft?.id,
-            this.draftRevision]);
+            this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy]);
         this.busy = true; this.message = ''; this.changed();
         try {
             const review = await this.runtime.previewWorktree(this.handle);
@@ -303,8 +240,7 @@ export class AgentRunController {
             if (this.tools && toolChoice !== JSON.stringify(this.tools.choice(this.project, 'direct')))
                 throw new Error('Work tool selection changed. Review the tools and start again.');
             if (approvedDraft !== JSON.stringify([this.objective, this.instructions, this.validationCommand,
-                this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy, this.stepDraft?.id,
-                this.draftRevision]))
+                this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy]))
                 throw new Error('Work task changed. Review the task and start again.');
             let mcpScope: WorkMCPObservationScope | undefined;
             if (this.mcpAccepted && this.tools?.resolve(this.project, 'direct',
@@ -323,14 +259,11 @@ export class AgentRunController {
             const hostedAuthorized = shown.locality === 'hosted' && this.hostedProjectDataAuthorized;
             const task = parseAgentTask({ version: AGENT_SCHEMA_VERSION, id: crypto.randomUUID(), createdAt: new Date().toISOString(),
                 objective: this.objective.trim(), instructions: this.instructions.trim(), projectRoot: '.',
-                modelPolicy: ['sequential', 'isolated-steps'].includes(this.executionStrategy) ?
-                    { kind: 'exact', connectionId: fresh.connectionId, modelId: fresh.modelId } : this.policy,
+                modelPolicy: this.policy,
                 controls: fresh.locality === 'local' ?
                     { reasoningEffort: this.reasoningLevel } : {}, authority: { profile: 'phase-8b-project' },
                 executionMode: this.executionMode,
-                ...(fresh.locality === 'local' ? { executionStrategy: this.executionStrategy,
-                    ...(['sequential', 'isolated-steps'].includes(this.executionStrategy) && this.acceptedSteps ?
-                        { reviewedSteps: this.draftSteps.map(compileWorkStep), stepDraftId: this.stepDraft!.id } : {}) } : {}),
+                ...(fresh.locality === 'local' ? { executionStrategy: this.executionStrategy } : {}),
                 completion: { validation: this.validationCommand.trim() ?
                     [{ kind: 'test', label: 'Required validation', command: this.validationCommand.trim() }] : [],
                     requireValidationPass: !!this.validationCommand.trim() }, origin: { kind: 'direct' },
@@ -338,8 +271,7 @@ export class AgentRunController {
                 reviewPolicy: { kind: 'required' as const } });
             this.task = await this.runtime.createTask(this.handle, task);
             if (approvedDraft !== JSON.stringify([this.objective, this.instructions, this.validationCommand,
-                this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy, this.stepDraft?.id,
-                this.draftRevision]))
+                this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy]))
                 throw new Error('Work task or strategy changed. Review the setup and start again.');
             if (this.tools && toolChoice !== JSON.stringify(this.tools.choice(this.project, 'direct')))
                 throw new Error('Work tool selection changed. Review the tools and start again.');

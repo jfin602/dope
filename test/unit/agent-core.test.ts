@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { canTransitionGuidedPhase, parseGuidedPhaseState } from '../../packages/agent-core/lib/work-session.js';
 import test from 'node:test';
 import { AGENT_SCHEMA_VERSION, EFFECT_KINDS, RUN_STATUSES, canTransitionAgentRun,
     checkEffect, createDefaultExecutionGrant, isModelCapacityFailure, parseAgentRun, parseAgentRunEvent, parseAgentTask,
@@ -33,6 +34,12 @@ test('task parsing is versioned, strict, portable and supports all origins', () 
     const parsed = parseAgentTask(task());
     assert.deepEqual(parsed, task());
     assert.equal(Object.isFrozen(parsed.completion.validation), true);
+    assert.equal(parseAgentTask({ ...task(), executionStrategy: 'standard' }).executionStrategy, 'standard');
+    assert.equal(parseAgentTask({ ...task(), executionStrategy: 'guided' }).executionStrategy, 'guided');
+    for (const old of ['off', 'sequential', 'isolated-steps'])
+        assert.throws(() => parseAgentTask({ ...task(), executionStrategy: old }), /Invalid agent enum/);
+    assert.throws(() => parseAgentTask({ ...task(), reviewedSteps: ['old'] }), /Invalid agent record fields/);
+    assert.throws(() => parseAgentTask({ ...task(), stepDraftId: 'old' }), /Invalid agent record fields/);
     for (const origin of [{ kind: 'direct' }, { kind: 'phase-stack', promptId: 'P1' },
         { kind: 'future-session', sessionId: 'session-1' }])
         assert.deepEqual(parseAgentTask({ ...task(), origin, ...(origin.kind === 'phase-stack' ? {
@@ -204,4 +211,19 @@ test('default grant separates workspace authority from authoritative promotion',
     assert.equal(checkEffect(approved, { kind: 'workspace-process', scope: 'project' }).allowed, false);
     assert.equal(checkEffect(approved, { kind: 'project-modify', scope: 'project', path: 'x',
         providerSaysAllowed: true }).allowed, false);
+});
+
+test('Guided phase state has ordered run-local identities and explicit settlement', () => {
+    const research = parseGuidedPhaseState({ phase: 'research', phaseIndex: 0,
+        planRevision: 0, contextIndex: 0, status: 'active' });
+    const planning = parseGuidedPhaseState({ ...research, phase: 'planning', phaseIndex: 1 });
+    assert.equal(canTransitionGuidedPhase(research, planning), false);
+    assert.equal(canTransitionGuidedPhase({ ...research, status: 'settled' }, planning), true);
+    const implementation = parseGuidedPhaseState({ phase: 'implementation', phaseIndex: 2,
+        planRevision: 1, planId: 'plan-1', stepIndex: 0, stepId: 'step-1',
+        contextIndex: 1, status: 'active' });
+    assert.equal(canTransitionGuidedPhase({ ...planning, status: 'settled' }, implementation), true);
+    assert.equal(canTransitionGuidedPhase(implementation, { ...implementation, planId: 'other' }), false);
+    assert.equal(canTransitionGuidedPhase(implementation, { ...implementation, stepIndex: 2 }), false);
+    assert.throws(() => parseGuidedPhaseState({ ...implementation, phaseIndex: 1 }), /Guided phase identity/);
 });

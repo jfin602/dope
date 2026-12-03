@@ -39,11 +39,20 @@ export interface WorkSessionSegment {
     executionMode?: ExecutionMode;
     executionStrategy?: WorkExecutionStrategy;
     stepProgress?: WorkStepProgress;
+    guided?: GuidedPhaseState;
     /** Present for new segments; older saved segments retain their original run/task evidence. */
     connectionId?: string; modelId?: string; toolSelectionHash?: string; sandboxHash?: string;
     permissions?: ExecutionGrant['permissions'];
     prompt?: string;
 }
+/** Run-local identities. A phase cannot advance from model text alone. */
+export interface GuidedPhaseState {
+    phase: 'research' | 'planning' | 'implementation' | 'verification';
+    phaseIndex: number; planRevision: number; planId?: string;
+    stepIndex?: number; stepId?: string; contextIndex: number;
+    status: 'active' | 'blocked' | 'settled';
+}
+
 export interface WorkStepProgress {
     activeIndex: number;
     steps: { id: string; title: string; text: string; sourceHash: string;
@@ -85,6 +94,37 @@ const hash = (value: unknown): string => {
     return value;
 };
 
+export function parseGuidedPhaseState(value: unknown): GuidedPhaseState {
+    const x = record(value, ['phase', 'phaseIndex', 'planRevision', 'planId', 'stepIndex',
+        'stepId', 'contextIndex', 'status']);
+    const phase = select(x.phase, ['research', 'planning', 'implementation', 'verification'] as const);
+    const phaseIndex = integer(x.phaseIndex, 3);
+    if (phaseIndex !== ['research', 'planning', 'implementation', 'verification'].indexOf(phase))
+        throw new Error('Guided phase identity changed');
+    const planRevision = integer(x.planRevision, 128);
+    const stepIndex = x.stepIndex === undefined ? undefined : integer(x.stepIndex, 15);
+    if (phaseIndex < 2 && (x.planId !== undefined || stepIndex !== undefined || x.stepId !== undefined) ||
+        phaseIndex >= 2 && (!planRevision || x.planId === undefined) ||
+        (stepIndex === undefined) !== (x.stepId === undefined))
+        throw new Error('Invalid Guided phase identity');
+    return freeze({ phase, phaseIndex, planRevision,
+        ...(x.planId === undefined ? {} : { planId: id(x.planId) }),
+        ...(stepIndex === undefined ? {} : { stepIndex, stepId: id(x.stepId) }),
+        contextIndex: integer(x.contextIndex, 128),
+        status: select(x.status, ['active', 'blocked', 'settled'] as const) });
+}
+
+export function canTransitionGuidedPhase(before: GuidedPhaseState, after: GuidedPhaseState): boolean {
+    if (after.phaseIndex < before.phaseIndex || after.phaseIndex > before.phaseIndex + 1 ||
+        after.contextIndex < before.contextIndex || after.planRevision < before.planRevision ||
+        before.planId && after.planId !== before.planId ||
+        before.stepIndex !== undefined && after.stepIndex !== undefined &&
+            (after.stepIndex < before.stepIndex || after.stepIndex > before.stepIndex + 1)) return false;
+    if (after.phaseIndex > before.phaseIndex && before.status !== 'settled') return false;
+    if (after.phaseIndex >= 2 && (!after.planId || !after.planRevision)) return false;
+    return true;
+}
+
 export function parseWorkSession(value: unknown): WorkSession {
     const x = record(value, ['version', 'id', 'taskId', 'runId', 'createdAt', 'grantId',
         'grantRevision', 'connectionId', 'modelId', 'toolSelectionHash', 'sandboxHash',
@@ -94,10 +134,13 @@ export function parseWorkSession(value: unknown): WorkSession {
         throw new Error('Invalid Work session');
     const segments = x.segments.map(raw => {
         const s = record(raw, ['runId', 'taskId', 'grantId', 'grantRevision', 'basisHead', 'startedAt',
-            'connectionId', 'modelId', 'toolSelectionHash', 'sandboxHash', 'permissions', 'prompt', 'executionMode', 'executionStrategy', 'stepProgress', 'sourceKind']);
+            'connectionId', 'modelId', 'toolSelectionHash', 'sandboxHash', 'permissions', 'prompt', 'executionMode', 'executionStrategy', 'stepProgress', 'guided', 'sourceKind']);
         if (typeof s.basisHead !== 'string' || (s.sourceKind === 'folder' ?
             !/^[a-f0-9]{64}$/u.test(s.basisHead) : !/^[a-f0-9]{40}$/u.test(s.basisHead)))
             throw new Error('Invalid Work segment basis');
+        if (s.guided !== undefined && s.executionStrategy !== 'guided' ||
+            s.executionStrategy === 'guided' && s.guided === undefined)
+            throw new Error('Guided phase state and strategy mismatch');
         const permissions = s.permissions === undefined ? undefined : record(s.permissions, EFFECT_KINDS);
         if (permissions && EFFECT_KINDS.some(kind => typeof permissions[kind] !== 'boolean' ||
             permissions[kind] && !WORK_PERMISSION_MAXIMUM[kind]))
@@ -115,7 +158,7 @@ export function parseWorkSession(value: unknown): WorkSession {
                     ...(step.reportedAt === undefined ? {} : { reportedAt: timestamp(step.reportedAt) }) };
             });
             const activeIndex = integer(progress.activeIndex, steps.length);
-            if (!steps.length || !['sequential', 'isolated-steps'].includes(String(s.executionStrategy)) ||
+            if (!steps.length || s.executionStrategy !== 'guided' ||
                 steps.some((step, index) => Boolean(step.reportedAt) !== (index < activeIndex)) ||
                 steps.some(step => Boolean(step.cardHash) !== Boolean(step.cardSources)) ||
                 new Set(steps.map(step => step.id)).size !== steps.length)
@@ -127,8 +170,9 @@ export function parseWorkSession(value: unknown): WorkSession {
             ...(s.sourceKind === undefined ? {} : { sourceKind: select(s.sourceKind, ['git', 'folder'] as const) }),
             ...(s.executionMode === undefined ? {} : { executionMode: select(s.executionMode, ['direct', 'isolated'] as const) }),
             ...(s.executionStrategy === undefined ? {} : { executionStrategy: select(s.executionStrategy,
-                ['off', 'standard', 'sequential', 'isolated-steps'] as const) }),
+                ['standard', 'guided'] as const) }),
             ...(stepProgress ? { stepProgress } : {}),
+            ...(s.guided === undefined ? {} : { guided: parseGuidedPhaseState(s.guided) }),
             ...(s.connectionId === undefined ? {} : { connectionId: id(s.connectionId) }),
             ...(s.modelId === undefined ? {} : { modelId: bounded(s.modelId, 200, 'model') }),
             ...(s.toolSelectionHash === undefined ? {} : { toolSelectionHash: hash(s.toolSelectionHash) }),

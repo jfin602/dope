@@ -1,0 +1,9 @@
+TASK: Phase 15B / P1-R1 — Qualify saved historical Work inspection
+
+Resume the uncommitted P1 source on pre-task HEAD 8798dfdfe8f75be532ea9e14941d042a62e6bb97 at coherent target version 0.15.8. Preserve the original P1 PARTIAL report, owner bytes, and prior qualification evidence. This is a bounded P1 recovery, not P2 and not a new version transition.
+
+First verify the current Git state and read the P1 report, ADR 0064, GA1, the current History collector, AgentStore parsers, and their tests. The original Pi tool and mock-provider failures were not attributed; rerun the exact focused cases and record fresh results without claiming a known cause for the earlier failures.
+
+Repair safe historical inspection for saved tasks/runs whose executable strategies were off, sequential, or isolated-steps. The current execution parsers must continue to reject those identities. History should keep unaffected records visible, show an explicitly unavailable historical reference when safe bounded project-scoped metadata permits, and never execute, migrate, rewrite, delete, or expose private owner content. Do not add a compatibility execution reader or a second Work owner. Verify an old record followed by current records, foreign-project isolation, read-only owner bytes, and an explicit refusal to execute old state. Keep normal Standard Start and Guided unavailable behavior unchanged.
+
+Run only the focused changed-seam tests and builds, Git diff --check, and coherent 0.15.8 version inventory. Append a dated recovery section with exact commands/results and remaining limits to docs/tasks/p15b/qualification/P1-strategy-consolidation.md; preserve the original PARTIAL evidence. Mark P1 PASS only if the required source and safety evidence now passes. Do not start P2 or award Phase 15/Gate Green. The owner has separately authorized a P1 checkpoint commit after verified PASS so the runner can resume at P2.

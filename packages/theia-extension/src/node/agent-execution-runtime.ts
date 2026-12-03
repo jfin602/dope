@@ -552,8 +552,6 @@ export class AgentExecutionRuntime {
             /^Context compacted \((?:threshold|overflow|manual) trigger; estimated context \d+ → (?:\d+|unavailable) tokens; \d+ summary bytes; \d+ ms(?:; \d+ provider reported summarization tokens)?\)$/u
                 .test(observedSummary) ||
             /^Context compaction failed \((?:threshold|overflow|manual)\)$/u.test(observedSummary) ||
-            /^Pi Work rule card SHA-256 [a-f0-9]{64}$/u.test(observedSummary) ||
-            /^Pi Work rule card source [^\r\n]{1,600}:[a-f0-9]{64}$/u.test(observedSummary) ||
             /^Pi context [a-f0-9-]{36} for Work run [a-f0-9-]{36}, step (?:[1-9]|1[0-6])$/u.test(observedSummary) ||
             /^Optional document pointers offered: [1-4]; \d{1,5} bytes; no document body read$/u.test(observedSummary)) ?
             observedSummary : undefined;
@@ -1058,17 +1056,9 @@ export class AgentExecutionRuntime {
                 throw new Error('Work segment requires fresh accepted tool and permission review');
             const selected = await this.select(task.modelPolicy, hostedAuthorized);
             const executionStrategy = task.executionStrategy ?? 'standard';
-            if (executionStrategy !== 'standard' && (!persistentWork || selected.adapter.id !== 'pi-local-work'))
-                throw new Error('Experimental Execution Strategy requires local Pi Prepare Work');
-            const stepTexts = task.reviewedSteps ?? [];
-            if (['sequential', 'isolated-steps'].includes(executionStrategy) && (!stepTexts.length ||
-                stepTexts.length > 16 || stepTexts.some(text => Buffer.byteLength(text, 'utf8') > 2000)))
-                throw new Error('Sequential Work exceeds the reviewed step budget');
-            const stepProgress: WorkStepProgress | undefined = ['sequential', 'isolated-steps'].includes(executionStrategy) ? {
-                activeIndex: 0, steps: stepTexts.map((text, index) => ({ id: `step-${index + 1}`,
-                    title: text.split('\n')[0].slice(0, 160),
-                    text, sourceHash: createHash('sha256').update(`${task.id}\0${task.instructions}\0${text}`).digest('hex') }))
-            } : undefined;
+            if (executionStrategy !== 'standard')
+                throw new Error('Guided Agent is unavailable until integrated validation is complete');
+            const stepProgress: WorkStepProgress | undefined = undefined;
             if (persistentWork && (selected.adapter.id !== 'pi-local-work' || sequence || resume))
                 throw new Error('Persistent Work requires an embedded local Pi session');
             if (executionMode === 'direct' && selected.adapter.id !== 'pi-local-work')
@@ -1359,7 +1349,7 @@ export class AgentExecutionRuntime {
             if (!current || !segment || !['running', 'awaiting-input'].includes(current.status) || segment.runId !== active.run?.id ||
                 segment.taskId !== active.task?.id || segment.grantId !== active.grant?.id ||
                 segment.grantRevision !== active.grant?.revision ||
-                segment.executionStrategy !== 'isolated-steps' ||
+                segment.executionStrategy !== 'guided' ||
                 segment.stepProgress?.activeIndex !== nextIndex ||
                 !segment.stepProgress.steps[nextIndex - 1]?.reportedAt ||
                 JSON.stringify(current.lockPolicy) !== JSON.stringify(active.lockPolicy))

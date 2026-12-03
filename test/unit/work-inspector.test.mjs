@@ -78,25 +78,19 @@ test('Inspector binding keeps exact project, handle and run through focus change
   assert.match(module, /WORK_INSPECTOR_ID\)\?\.scheduleRefresh\(\)/);
 });
 
-test('actual mock-provider Work requests are observed after card injection for Off, A, B and C', async t => {
+test('Standard mock-provider Work request has zero card and continuous context', async () => {
   const payloads = [];
   const server = createServer(async (request, response) => {
     let raw = '';
     for await (const chunk of request) raw += chunk;
     payloads.push(JSON.parse(raw));
     response.writeHead(200, { 'content-type': 'text/event-stream' });
-    const base = { id: 'context-fixture', object: 'chat.completion.chunk', created: 1,
+    const base = { id: 'standard-fixture', object: 'chat.completion.chunk', created: 1,
       model: 'offline-fixture' };
-    const withoutUsage = raw.includes('Off no usage');
-    const summarizing = raw.includes('context summarization assistant');
-    const compacting = raw.includes('Continuation 0: context');
     response.end([
-      { choices: [{ index: 0, delta: { role: 'assistant', content: summarizing ?
-        '## Goal\nContinue the active reviewed step.\n## Progress\nPrior provider turn settled.' :
-        'Reported done.' }, finish_reason: null }] },
+      { choices: [{ index: 0, delta: { role: 'assistant', content: 'Reported done.' }, finish_reason: null }] },
       { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
-        ...(withoutUsage ? {} : { usage: { prompt_tokens: compacting ? 3300 : 40,
-          completion_tokens: 3, total_tokens: compacting ? 3303 : 43 } }) }
+        usage: { prompt_tokens: 40, completion_tokens: 3, total_tokens: 43 } }
     ].map(item => `data: ${JSON.stringify({ ...base, ...item })}\n\n`).join('') + 'data: [DONE]\n\n');
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -106,61 +100,19 @@ test('actual mock-provider Work requests are observed after card injection for O
     provider: 'dope-local', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
     reasoning: false, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: 4096, maxTokens: 512 };
-  const overheads = [];
   try {
     await host.start();
-    for (const mode of ['Off', 'A', 'B', 'C']) {
-      const seen = [];
-      await host.openWorkSession(model, cwd, undefined, undefined, [], []);
-      const first = mode === 'Off' ? undefined : mode === 'A' ?
-        { text: 'DOPE WORK RULE REMINDER (fixture)', sha256: hash('DOPE WORK RULE REMINDER (fixture)'),
-          sources: ['task:' + 'a'.repeat(64)] } : card(0);
-      const start = payloads.length;
-      const answer = await host.runWork(mode === 'Off' ? 'Off no usage' : 'First.',
-        async () => { throw new Error('No tool was selected'); },
-        event => seen.push(event), undefined, undefined, first);
-      assert.equal(answer.text, 'Reported done.');
-      if (mode === 'B' || mode === 'C') {
-        if (mode === 'C') await host.resetWorkContext(1);
-        await host.runWork('Current reviewed Work step 2. Verified candidate fingerprint abc; prior step model-reported done.',
-          async () => { throw new Error('No tool was selected'); }, event => seen.push(event),
-          undefined, undefined, card(1));
-      }
-      const requests = seen.filter(event => event.kind === 'context_request').map(event => event.observation);
-      const usage = seen.filter(event => event.kind === 'context_usage');
-      assert.equal(requests.length, mode === 'B' || mode === 'C' ? 2 : 1, mode);
-      assert.equal(usage.length, requests.length, mode);
-      assert.ok(usage.every(event => mode === 'Off' ?
-        event.measurement === 'unavailable' && event.inputTokens === undefined :
-        event.measurement === 'provider-reported' && event.inputTokens === 40), mode);
-      assert.equal(requests[0].cardBytes, mode === 'Off' ? 0 : Buffer.byteLength(first.text), mode);
-      assert.equal(requests[0].counts.card > 0, mode !== 'Off', mode);
-      assert.equal(payloads.length - start, requests.length, mode);
-      assert.equal(requests[0].contextId === requests.at(-1).contextId, mode !== 'C', mode);
-      if (mode === 'C') assert.ok(requests[1].counts.knowledge > 0);
-      overheads.push(...requests.map(item => item.overheadMs));
-      await host.closeSession();
-    }
-    assert.ok(overheads.every(value => value >= 0 && value < 100));
-    t.diagnostic(`Observed request capture overhead in mock provider: ${Math.min(...overheads)}–${Math.max(...overheads)} ms across ${overheads.length} requests`);
     await host.openWorkSession(model, cwd, undefined, undefined, [], []);
-    const compactEvents = [];
-    const rule = { text: 'DOPE WORK RULE REMINDER (compaction fixture)',
-      sha256: hash('DOPE WORK RULE REMINDER (compaction fixture)'), sources: ['task:' + 'a'.repeat(64)] };
-    for (let turn = 0; turn < 20 && !compactEvents.some(event => event.kind === 'compaction_succeeded'); turn++) {
-      try {
-        await host.runWork(`Continuation ${turn}: ${'context '.repeat(160)}`,
-          async () => { throw new Error('No tool was selected'); }, event => compactEvents.push(event),
-          undefined, undefined, turn === 0 ? rule : undefined);
-      } catch (error) { t.diagnostic(`Compaction fixture failed at Work turn ${turn}`); throw error; }
-    }
-    assert.ok(compactEvents.some(event => event.kind === 'compaction_succeeded'));
-    const requestEvents = compactEvents.filter(event => event.kind === 'context_request');
-    const usageEvents = compactEvents.filter(event => event.kind === 'context_usage');
-    assert.deepEqual(usageEvents.map(event => event.requestIndex).sort((a, b) => a - b),
-      requestEvents.map(event => event.observation.requestIndex).sort((a, b) => a - b));
-    assert.ok(requestEvents.some(event => event.observation.cardBytes === 0),
-      'the native summary request has no injected card');
+    const events = [];
+    await host.runWork('Original accepted task.', async () => { throw new Error('No tool selected'); },
+      event => events.push(event));
+    await host.runWork('Continue the same task.', async () => { throw new Error('No tool selected'); },
+      event => events.push(event));
+    const requests = events.filter(event => event.kind === 'context_request').map(event => event.observation);
+    assert.equal(requests.length, 2);
+    assert.ok(requests.every(item => item.cardBytes === 0 && item.counts.card === 0));
+    assert.equal(requests[0].contextId, requests[1].contextId);
+    assert.match(JSON.stringify(payloads[1]), /Original accepted task/);
     await host.closeSession();
   } finally {
     host.dispose();
