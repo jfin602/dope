@@ -69,3 +69,58 @@ test('Pi Work worker rejects malformed and multiple MCP manifests', async () => 
     }
     await dispatch({ type: 'close' }).catch(() => {});
 });
+
+test('mock provider sees only Research reads and the typed settled submission tool', async () => {
+    const originalFetch = globalThis.fetch;
+    const originalWrite = process.stdout.write;
+    const seen: string[] = [];
+    let turn = 0;
+    try {
+        globalThis.fetch = async (_url, options) => {
+            const body = JSON.parse(String(options?.body));
+            assert.deepEqual(body.tools.map((item: any) => item.function.name).sort(),
+                ['read', 'research_submit']);
+            turn++;
+            if (turn > 1) assert.match(JSON.stringify(body.messages), /stable source|Research findings/);
+            const name = turn === 1 ? 'read' : 'research_submit';
+            const args = turn === 1 ? { path: 'README.md' } : { findings: [
+                { observationId: 'research-tool-1', quote: 'stable source',
+                    summary: 'README.md contains stable source.' }] };
+            const choices = turn <= 2 ? [
+                { index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0,
+                    id: `research-${turn}`, type: 'function',
+                    function: { name, arguments: JSON.stringify(args) } }] }, finish_reason: null },
+                { index: 0, delta: {}, finish_reason: 'tool_calls' }
+            ] : [
+                { index: 0, delta: { role: 'assistant', content: 'Research settled.' }, finish_reason: null },
+                { index: 0, delta: {}, finish_reason: 'stop' }
+            ];
+            return new Response(choices.map((choice, index) => `data: ${JSON.stringify({
+                id: `research-${turn}-${index}`, object: 'chat.completion.chunk', created: 1,
+                model: model.id, choices: [choice] })}\n\n`).join('') + 'data: [DONE]\n\n',
+            { status: 200, headers: { 'content-type': 'text/event-stream' } });
+        };
+        process.stdout.write = function (chunk: any, ...args: any[]) {
+            try {
+                const frame = JSON.parse(String(chunk));
+                if (frame.tool) {
+                    seen.push(frame.tool.name);
+                    queueMicrotask(() => void dispatch({ type: 'tool-result', requestId: frame.id,
+                        toolId: frame.tool.id, result: { status: 'completed',
+                            output: frame.tool.name === 'read' ? 'stable source' : 'findings recorded' } }));
+                    return true;
+                }
+            } catch { /* ordinary test output */ }
+            return originalWrite.call(this, chunk, ...args);
+        } as typeof process.stdout.write;
+        const opened = await dispatch({ type: 'open', mode: 'work', cwd: process.cwd(), model,
+            workToolNames: ['read', 'research_submit'] });
+        assert.deepEqual(opened.tools.sort(), ['read', 'research_submit']);
+        const answer = await dispatch({ type: 'work', id: 72, prompt: 'Inspect README.md.' });
+        assert.equal(answer.text, 'Research settled.');
+        assert.deepEqual(seen, ['read', 'research_submit']);
+    } finally {
+        globalThis.fetch = originalFetch; process.stdout.write = originalWrite;
+        await dispatch({ type: 'close' }).catch(() => {});
+    }
+});

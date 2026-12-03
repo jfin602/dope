@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ConversationRequest } from '@dope/contracts/lib/model-runtime';
-import { WORK_TOOL_REGISTRY, WORK_TOOL_CATALOG_REVISION, WORK_PI_VERSION } from '@dope/agent-core/lib/work-tool-selection';
+import { WORK_TOOL_REGISTRY, WORK_TOOL_CATALOG_REVISION, WORK_PI_VERSION,
+    GUIDED_RESEARCH_SUBMIT_SCHEMA_HASH } from '@dope/agent-core/lib/work-tool-selection';
 import type { WorkContextObservation } from '@dope/agent-core/lib/transcript';
 
 export interface PiRuntimeDiagnostics {
@@ -133,8 +134,9 @@ const boundedCount = (value: unknown): value is number =>
     Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= 1_000_000;
 const piWorkSchemaHashes: Record<string, string> = Object.fromEntries(
     WORK_TOOL_REGISTRY.map(tool => [tool.id, tool.schemaHash]));
+piWorkSchemaHashes.research_submit = GUIDED_RESEARCH_SUBMIT_SCHEMA_HASH;
 const offeredToolNames = new Set(['read', 'write', 'edit', 'ls', 'search_paths', 'search_text',
-    'run_validation', 'find', 'bash',
+    'run_validation', 'research_submit', 'find', 'bash',
     'roadmap_read', 'roadmap_stage',
     'roadmap_cancel', 'roadmap_phase', 'roadmap_finish', 'proposal_status',
     'proposal_stage_document', 'proposal_stage_prompt', 'proposal_stage_file', 'proposal_replace_file', 'proposal_finish',
@@ -581,6 +583,7 @@ export class PiRuntimeHost {
                                 event.messageId !== undefined) ||
                             (event.toolName !== undefined &&
                                 (!WORK_TOOL_REGISTRY.some(tool => tool.id === event.toolName) &&
+                                    event.toolName !== 'research_submit' &&
                                     event.toolName !== 'mcp_godot_server_info' ||
                                     !event.kind.startsWith('tool_execution_'))) ||
                             (event.kind.startsWith('tool_execution_') !== (event.toolName !== undefined)) ||

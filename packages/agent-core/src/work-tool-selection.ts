@@ -22,6 +22,8 @@ export const WORK_TOOL_REGISTRY = [
     { id: 'bash', schemaHash: '1ad6bb2c22082daa3c896b8b96ee6f799cbe3c6efeca93a3cbefbb4f9965f1fb', origin: 'pi', broker: 'bounded-shell' },
     { id: 'run_validation', schemaHash: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884', origin: 'bounded-adapter', broker: 'approved-validation-snapshot' }
 ] as const;
+/** Internal Guided control, never offered by the developer tool catalog. */
+export const GUIDED_RESEARCH_SUBMIT_SCHEMA_HASH = 'bb5466ad5b7b9cb4856f0578974fc9e6b28736763486471694b8a0cd2e93f914';
 export const WORK_TOOL_UNAVAILABLE = [
     { id: 'grep', name: 'Grep', description: 'Pi content search', unavailableReason: 'Pi implementation can spawn rg outside the Work broker' },
     { id: 'powershell', name: 'PowerShell', description: 'Pi shell command', unavailableReason: 'Unrestricted shell cannot meet the fixed Work effect ceiling' }

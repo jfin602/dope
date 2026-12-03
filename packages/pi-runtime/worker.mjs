@@ -310,7 +310,9 @@ function isolatedExtension() {
 // Bounded Pi-compatible adapters. Native Bash is registered only with injected
 // Dope operations; the SDK's raw shell operations are never selected.
 const WORK_TOOLS = {
-  run_validation: { targetId: Type.String() }
+  run_validation: { targetId: Type.String() },
+  research_submit: { findings: Type.Array(Type.Object({ observationId: Type.String(),
+    quote: Type.String(), summary: Type.String() }, { additionalProperties: false })) }
 };
 const WORK_CATALOG_REVISION = 10;
 const PI_WORK_SCHEMA_HASHES = Object.freeze({
@@ -322,7 +324,8 @@ const PI_WORK_SCHEMA_HASHES = Object.freeze({
   bash: '1ad6bb2c22082daa3c896b8b96ee6f799cbe3c6efeca93a3cbefbb4f9965f1fb'
 });
 const WORK_ADAPTER_SCHEMA_HASHES = Object.freeze({
-  run_validation: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884'
+  run_validation: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884',
+  research_submit: 'bb5466ad5b7b9cb4856f0578974fc9e6b28736763486471694b8a0cd2e93f914'
 });
 const WORK_REGISTRATION_HASHES = Object.freeze({ ...PI_WORK_SCHEMA_HASHES, ...WORK_ADAPTER_SCHEMA_HASHES });
 const PI_WORK_DEFINITIONS = Object.freeze(Object.fromEntries([
