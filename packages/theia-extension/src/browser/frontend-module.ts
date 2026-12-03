@@ -34,10 +34,12 @@ import { CoreMarkdownRenderer, type MarkdownRenderer } from '@theia/core/lib/bro
 import { dopeDarkTheme } from './dope-theme';
 import './dope.css';
 import './clipboard-history.css';
+import './work-inspector.css';
 import { ElectronIpcConnectionProvider } from '@theia/core/lib/electron-browser/messaging/electron-ipc-connection-source';
 import { clipboardHistoryPath, type ClipboardHistoryService } from '../clipboard/clipboard-service';
 import { ClipboardHistoryWidget, CLIPBOARD_HISTORY_ID } from './clipboard-history-widget';
 import { ClipboardHistoryContribution } from './clipboard-history-contribution';
+import { WorkInspectorWidget, WorkInspectorContribution, WORK_INSPECTOR_ID } from './work-inspector-widget';
 import { DopeTooltipContribution } from './dope-tooltip';
 import { DopeWindowTitleService, ProjectMindWidget, PROJECT_MIND_ID } from './dope-workbench';
 import { openProjectMindOwner } from './project-mind-navigation';
@@ -181,6 +183,12 @@ class RightHistoryLauncher extends AbstractViewContribution<HistoryWidget> imple
 
 export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     bindViewContribution(bind, ClipboardHistoryContribution);
+    bindViewContribution(bind, WorkInspectorContribution);
+    bind(FrontendApplicationContribution).toService(WorkInspectorContribution);
+    bind(WidgetFactory).toDynamicValue(context => ({ id: WORK_INSPECTOR_ID,
+        createWidget: () => new WorkInspectorWidget(context.container.get(AgentRuntimeService),
+            context.container.get(WidgetManager), context.container.get(ApplicationShell))
+    })).inSingletonScope();
     bind(clipboardHistoryPath).toDynamicValue(context =>
         ElectronIpcConnectionProvider.createProxy<ClipboardHistoryService>(context.container, clipboardHistoryPath)).inSingletonScope();
     bind(WidgetFactory).toDynamicValue(context => ({ id: CLIPBOARD_HISTORY_ID,
@@ -520,6 +528,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
                     ...(['left', 'right'] as const).flatMap(side => [widgets.tryGetWidget(chatLauncherIds[side]),
                         widgets.tryGetWidget(workLauncherIds[side])])].filter(Boolean) as ChatPanelWidget[])
                 widget.scheduleWorkRefresh();
+            widgets.tryGetWidget<WorkInspectorWidget>(WORK_INSPECTOR_ID)?.scheduleRefresh();
             if (change.kind === 'run' || change.kind === 'task' || change.kind === 'event')
                 void widgets.tryGetWidget<RoadmapCanvasWidget>(ROADMAP_CANVAS_ID)?.refreshWorkMonitor();
         });

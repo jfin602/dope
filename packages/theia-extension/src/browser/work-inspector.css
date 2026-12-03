@@ -1,0 +1,31 @@
+.dope-work-inspector { overflow: auto; color: var(--theia-foreground); background: var(--theia-editor-background); }
+.dope-work-inspector-content { padding: 12px 16px; min-width: 0; container-type: inline-size; }
+.dope-work-inspector-head { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline; }
+.dope-work-inspector h2, .dope-work-inspector h3 { margin: 0 0 8px; font-size: 1em; }
+.dope-work-inspector p { margin: 4px 0 10px; }
+.dope-work-inspector-layout { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(320px, 2fr); gap: 16px; }
+.dope-work-inspector-sequence, .dope-work-inspector-composition { min-width: 0; padding: 12px; border: 1px solid var(--theia-widget-border); background: var(--theia-sideBar-background); }
+.dope-work-inspector-steps { margin: 0 0 14px; padding-left: 22px; }
+.dope-work-inspector-steps li { margin-bottom: 5px; }
+.dope-work-inspector-card { max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px; border: 1px solid var(--theia-widget-border); background: var(--theia-editor-background); }
+.dope-work-inspector-graph { display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow: auto; margin: 10px 0; }
+.dope-work-inspector-marker { padding: 4px 8px; border-left: 2px solid var(--theia-focusBorder); font-style: italic; }
+.dope-work-inspector-request { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; color: inherit; background: var(--theia-editor-background); border: 1px solid var(--theia-widget-border); padding: 6px; cursor: pointer; }
+.dope-work-inspector-request[aria-current="true"] { outline: 2px solid var(--theia-focusBorder); outline-offset: -2px; }
+.dope-work-inspector-request > span:first-child { min-width: 160px; }
+.dope-work-inspector-bar { display: flex; flex: 1; height: 14px; overflow: hidden; border: 1px solid var(--theia-widget-border); }
+.dope-work-inspector-bar span { display: block; height: 100%; }
+.dope-work-inspector-instructions { background: var(--theia-charts-blue); }
+.dope-work-inspector-tools { background: var(--theia-charts-green); }
+.dope-work-inspector-history { background: var(--theia-charts-purple); }
+.dope-work-inspector-knowledge { background: var(--theia-charts-orange); }
+.dope-work-inspector-card { background-color: var(--theia-editor-background); }
+.dope-work-inspector-bar .dope-work-inspector-card { background: var(--theia-charts-red); }
+.dope-work-inspector-other { background: var(--theia-disabledForeground); }
+.dope-work-inspector-categories { display: grid; grid-template-columns: minmax(130px, 1fr) 1fr; gap: 4px 12px; }
+.dope-work-inspector-categories dt { text-transform: capitalize; }
+.dope-work-inspector-categories dd { margin: 0; }
+.dope-work-inspector-events { margin-top: 12px; }
+.dope-work-inspector-events ol { max-height: 180px; overflow: auto; }
+@container (max-width: 720px) { .dope-work-inspector-layout { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .dope-work-inspector-layout { grid-template-columns: 1fr; } }

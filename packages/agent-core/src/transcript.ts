@@ -6,6 +6,13 @@ export const AGENT_TRANSCRIPT_PAGE_LIMIT = 100;
 export const AGENT_TRANSCRIPT_BYTES_LIMIT = 64 * 1024 * 1024;
 export const AGENT_TRANSCRIPT_RECORD_BYTES_LIMIT = 2 * 1024 * 1024;
 
+export interface WorkContextObservation {
+    requestIndex: number; contextId: string; stepIndex?: number; requestBytes: number;
+    counts: { instructions: number; tools: number; history: number; knowledge: number; card: number; other: number };
+    cardBytes: number; cardHash?: string; cardText?: string; cardTruncated?: boolean;
+    sources?: string[]; knowledgeText?: string; contextWindow: number; overheadMs: number;
+}
+
 export type AgentTranscriptInput =
     | { kind: 'message'; at: string; text: string; truncated?: boolean; verbatim?: boolean }
     | { kind: 'reasoning'; at: string; text: string; verbatim?: boolean }
@@ -16,7 +23,10 @@ export type AgentTranscriptInput =
     | { kind: 'command-finish'; at: string; commandId: string; status: 'completed' | 'failed' | 'cancelled' | 'interrupted';
         exitCode?: number; durationMs?: number; stdout?: string; stderr?: string; output?: string;
         stdoutTruncated?: boolean; stderrTruncated?: boolean; outputTruncated?: boolean }
-    | { kind: 'marker'; at: string; code: 'run-started' | 'run-ended' | 'observation-omitted' };
+    | { kind: 'marker'; at: string; code: 'run-started' | 'run-ended' | 'observation-omitted' | 'context-omitted' }
+    | { kind: 'context'; at: string; observation: WorkContextObservation }
+    | { kind: 'context-usage'; at: string; requestIndex: number;
+        measurement: 'provider-reported' | 'unavailable'; inputTokens?: number; outputTokens?: number };
 
 export type AgentTranscriptEntry =
     | { version: 1; runId: string; sequence: number; at: string; kind: 'message'; text: string; truncated: boolean; verbatim?: boolean }
@@ -29,7 +39,10 @@ export type AgentTranscriptEntry =
         completedSequence?: number; exitCode?: number; durationMs?: number; stdout?: string; stderr?: string; output?: string;
         stdoutTruncated?: boolean; stderrTruncated?: boolean; outputTruncated?: boolean }
     | { version: 1; runId: string; sequence: number; at: string; kind: 'marker';
-        code: 'run-started' | 'run-ended' | 'transcript-incomplete' | 'observation-omitted' };
+        code: 'run-started' | 'run-ended' | 'transcript-incomplete' | 'observation-omitted' | 'context-omitted' }
+    | { version: 1; runId: string; sequence: number; at: string; kind: 'context'; observation: WorkContextObservation }
+    | { version: 1; runId: string; sequence: number; at: string; kind: 'context-usage'; requestIndex: number;
+        measurement: 'provider-reported' | 'unavailable'; inputTokens?: number; outputTokens?: number };
 
 export type AgentTranscriptRecord = AgentTranscriptEntry | {
     version: 1; runId: string; sequence: number; at: string; kind: 'command-finish'; commandId: string;
@@ -76,6 +89,30 @@ function safe(value: unknown, max: number, allowEmpty = false): string {
     const text = bounded(value, max, 'transcript text');
     if (clean(text, max).text !== text) throw new Error('Unsafe transcript text');
     return text;
+}
+
+function contextObservation(value: unknown): WorkContextObservation {
+    const x = record(value, ['requestIndex', 'contextId', 'stepIndex', 'requestBytes', 'counts',
+        'cardBytes', 'cardHash', 'cardText', 'cardTruncated', 'sources', 'knowledgeText', 'contextWindow', 'overheadMs']);
+    const c = record(x.counts, ['instructions', 'tools', 'history', 'knowledge', 'card', 'other']);
+    const counts = { instructions: integer(c.instructions), tools: integer(c.tools),
+        history: integer(c.history), knowledge: integer(c.knowledge), card: integer(c.card), other: integer(c.other) };
+    const requestBytes = integer(x.requestBytes);
+    if (integer(x.requestIndex, 64) < 1 || Object.values(counts).reduce((sum, count) => sum + count, 0) > requestBytes ||
+        x.stepIndex !== undefined && integer(x.stepIndex, 15) < 0 ||
+        x.cardBytes === 0 && (x.cardHash !== undefined || x.cardText !== undefined || x.sources !== undefined) ||
+        x.cardBytes !== 0 && (typeof x.cardHash !== 'string' || !/^[a-f0-9]{64}$/u.test(x.cardHash) ||
+            typeof x.cardText !== 'string' || x.cardTruncated === undefined || !Array.isArray(x.sources) ||
+            x.sources.length > 32))
+        throw new Error('Invalid Work context observation');
+    return { requestIndex: x.requestIndex as number, contextId: id(x.contextId),
+        ...(x.stepIndex === undefined ? {} : { stepIndex: x.stepIndex as number }), requestBytes, counts,
+        cardBytes: integer(x.cardBytes),
+        ...(x.cardHash === undefined ? {} : { cardHash: x.cardHash as string,
+            cardText: safe(x.cardText, 32_000, true), cardTruncated: bool(x.cardTruncated),
+            sources: (x.sources as unknown[]).map(item => safe(item, 600)) }),
+        ...(x.knowledgeText === undefined ? {} : { knowledgeText: safe(x.knowledgeText, 2048) }),
+        contextWindow: integer(x.contextWindow), overheadMs: integer(x.overheadMs) };
 }
 
 export function prepareAgentTranscriptRecord(runId: string, sequence: number, input: AgentTranscriptInput): AgentTranscriptRecord {
@@ -140,7 +177,16 @@ export function prepareAgentTranscriptRecord(runId: string, sequence: number, in
         }
         case 'marker':
             record(input, ['kind', 'at', 'code']);
-            result = { ...base, kind: 'marker', code: select(input.code, ['run-started', 'run-ended', 'observation-omitted'] as const) }; break;
+            result = { ...base, kind: 'marker', code: select(input.code, ['run-started', 'run-ended', 'observation-omitted', 'context-omitted'] as const) }; break;
+        case 'context':
+            record(input, ['kind', 'at', 'observation']);
+            result = { ...base, kind: 'context', observation: contextObservation(input.observation) }; break;
+        case 'context-usage':
+            record(input, ['kind', 'at', 'requestIndex', 'measurement', 'inputTokens', 'outputTokens']);
+            result = { ...base, kind: 'context-usage', requestIndex: integer(input.requestIndex, 64),
+                measurement: select(input.measurement, ['provider-reported', 'unavailable'] as const),
+                ...(input.inputTokens === undefined ? {} : { inputTokens: integer(input.inputTokens) }),
+                ...(input.outputTokens === undefined ? {} : { outputTokens: integer(input.outputTokens) }) }; break;
         default: throw new Error('Invalid transcript kind');
     }
     return parseAgentTranscriptRecord(result);
@@ -149,12 +195,14 @@ export function prepareAgentTranscriptRecord(runId: string, sequence: number, in
 export function parseAgentTranscriptRecord(value: unknown): AgentTranscriptRecord {
     const common = record(value, ['version', 'runId', 'sequence', 'at', 'kind', 'text', 'truncated', 'verbatim', 'toolId', 'toolName', 'phase', 'detail', 'stage', 'brokerInvoked', 'effectExecuted', 'commandId', 'command', 'commandTruncated',
         'cwd', 'status', 'completedSequence', 'exitCode', 'durationMs', 'stdout', 'stderr', 'output',
-        'stdoutTruncated', 'stderrTruncated', 'outputTruncated', 'code']);
+        'stdoutTruncated', 'stderrTruncated', 'outputTruncated', 'code', 'observation', 'requestIndex',
+        'measurement', 'inputTokens', 'outputTokens']);
     if (common.version !== AGENT_TRANSCRIPT_VERSION) throw new Error('Unsupported transcript version');
     const base = { version: AGENT_TRANSCRIPT_VERSION, runId: id(common.runId),
         sequence: integer(common.sequence, AGENT_TRANSCRIPT_ENTRY_LIMIT), at: timestamp(common.at) };
     if (!base.sequence) throw new Error('Invalid transcript sequence');
-    const kind = select(common.kind, ['message', 'reasoning', 'work', 'work-model-result', 'command', 'command-finish', 'marker'] as const);
+    const kind = select(common.kind, ['message', 'reasoning', 'work', 'work-model-result', 'command', 'command-finish', 'marker',
+        'context', 'context-usage'] as const);
     const allowed = {
         message: ['version', 'runId', 'sequence', 'at', 'kind', 'text', 'truncated', 'verbatim'],
         reasoning: ['version', 'runId', 'sequence', 'at', 'kind', 'text', 'truncated', 'verbatim'],
@@ -163,7 +211,9 @@ export function parseAgentTranscriptRecord(value: unknown): AgentTranscriptRecor
         command: ['version', 'runId', 'sequence', 'at', 'kind', 'commandId', 'command', 'commandTruncated', 'cwd', 'status'],
         'command-finish': ['version', 'runId', 'sequence', 'at', 'kind', 'commandId', 'status', 'exitCode', 'durationMs',
             'stdout', 'stderr', 'output', 'stdoutTruncated', 'stderrTruncated', 'outputTruncated'],
-        marker: ['version', 'runId', 'sequence', 'at', 'kind', 'code']
+        marker: ['version', 'runId', 'sequence', 'at', 'kind', 'code'],
+        context: ['version', 'runId', 'sequence', 'at', 'kind', 'observation'],
+        'context-usage': ['version', 'runId', 'sequence', 'at', 'kind', 'requestIndex', 'measurement', 'inputTokens', 'outputTokens']
     } as const;
     record(value, allowed[kind]);
     if (kind === 'message') {
@@ -187,7 +237,12 @@ export function parseAgentTranscriptRecord(value: unknown): AgentTranscriptRecor
         ...(common.effectExecuted === undefined ? {} : { effectExecuted: bool(common.effectExecuted) }) });
     if (kind === 'work-model-result') return freeze({ ...base, kind, toolId: id(common.toolId),
         text: bounded(common.text, 100_000, 'work model result') });
-    if (kind === 'marker') return freeze({ ...base, kind, code: select(common.code, ['run-started', 'run-ended', 'transcript-incomplete', 'observation-omitted'] as const) });
+    if (kind === 'marker') return freeze({ ...base, kind, code: select(common.code, ['run-started', 'run-ended', 'transcript-incomplete', 'observation-omitted', 'context-omitted'] as const) });
+    if (kind === 'context') return freeze({ ...base, kind, observation: contextObservation(common.observation) });
+    if (kind === 'context-usage') return freeze({ ...base, kind, requestIndex: integer(common.requestIndex, 64),
+        measurement: select(common.measurement, ['provider-reported', 'unavailable'] as const),
+        ...(common.inputTokens === undefined ? {} : { inputTokens: integer(common.inputTokens) }),
+        ...(common.outputTokens === undefined ? {} : { outputTokens: integer(common.outputTokens) }) });
     const commandId = id(common.commandId);
     if (kind === 'command') {
         if (common.status !== 'running') throw new Error('Invalid transcript command start');

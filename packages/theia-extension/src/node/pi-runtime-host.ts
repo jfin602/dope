@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ConversationRequest } from '@dope/contracts/lib/model-runtime';
 import { WORK_TOOL_REGISTRY, WORK_TOOL_CATALOG_REVISION, WORK_PI_VERSION } from '@dope/agent-core/lib/work-tool-selection';
+import type { WorkContextObservation } from '@dope/agent-core/lib/transcript';
 
 export interface PiRuntimeDiagnostics {
     version: string;
@@ -14,13 +15,38 @@ export interface PiRuntimeDiagnostics {
 export type PiWorkEvent = { type: 'work'; sequence: number;
     kind: 'agent_start' | 'turn_start' | 'turn_end' | 'agent_end' | 'agent_settled' |
         'tool_execution_start' | 'tool_execution_end' | 'reasoning' | 'reasoning_omitted' |
-        'compaction_succeeded' | 'compaction_failed' | 'message_accepted';
+        'compaction_succeeded' | 'compaction_failed' | 'message_accepted' |
+        'context_request' | 'context_usage' | 'context_omitted';
     messageId?: string;
     toolName?: string; toolId?: number; modelText?: string;
     isError?: boolean; aborted?: boolean; text?: string; truncated?: boolean;
     reason?: 'threshold' | 'overflow' | 'manual'; durationMs?: number;
     tokensBeforeEstimate?: number; tokensAfterEstimate?: number; summaryBytes?: number;
-    summarizationTokensReported?: number };
+    summarizationTokensReported?: number;
+    observation?: WorkContextObservation; requestIndex?: number;
+    measurement?: 'provider-reported' | 'unavailable'; inputTokens?: number; outputTokens?: number };
+const validContextObservation = (value: unknown): value is WorkContextObservation => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    const x = value as Partial<WorkContextObservation>;
+    return Object.keys(x).every(key => ['requestIndex', 'contextId', 'stepIndex', 'requestBytes', 'counts',
+        'cardBytes', 'cardHash', 'cardText', 'cardTruncated', 'sources', 'knowledgeText', 'contextWindow', 'overheadMs'].includes(key)) &&
+        Number.isSafeInteger(x.requestIndex) && x.requestIndex! >= 1 && x.requestIndex! <= 64 &&
+        typeof x.contextId === 'string' && /^[A-Za-z0-9-]{8,80}$/u.test(x.contextId) &&
+        (x.stepIndex === undefined || Number.isSafeInteger(x.stepIndex) && x.stepIndex >= 0 && x.stepIndex < 16) &&
+        Number.isSafeInteger(x.requestBytes) && x.requestBytes! >= 0 &&
+        !!x.counts && Object.keys(x.counts).sort().join(',') === 'card,history,instructions,knowledge,other,tools' &&
+        Object.values(x.counts).every(count => Number.isSafeInteger(count) && count >= 0) &&
+        Number.isSafeInteger(x.cardBytes) && x.cardBytes! >= 0 &&
+        (x.cardHash === undefined || typeof x.cardHash === 'string' && /^[a-f0-9]{64}$/u.test(x.cardHash)) &&
+        (x.cardText === undefined || typeof x.cardText === 'string' && Buffer.byteLength(x.cardText, 'utf8') <= 32_000) &&
+        (x.cardTruncated === undefined || typeof x.cardTruncated === 'boolean') &&
+        (x.sources === undefined || Array.isArray(x.sources) && x.sources.length <= 32 &&
+            x.sources.every(source => typeof source === 'string' && Buffer.byteLength(source, 'utf8') <= 600)) &&
+        (x.knowledgeText === undefined || typeof x.knowledgeText === 'string' &&
+            Buffer.byteLength(x.knowledgeText, 'utf8') <= 2048) &&
+        Number.isSafeInteger(x.contextWindow) && x.contextWindow! >= 2048 &&
+        Number.isSafeInteger(x.overheadMs) && x.overheadMs! >= 0 && x.overheadMs! <= 10_000;
+};
 export interface PiContextRecord { originalSha256: string; compactedSha256: string; tokensBefore: number }
 export interface PiTokenUsage { inputTokens?: number; outputTokens?: number; totalTokens?: number;
     reasoningTokens?: number;
@@ -534,10 +560,22 @@ export class PiRuntimeHost {
                         if (!pending.onTool || !pending.onEvent || !Number.isSafeInteger(event.sequence) ||
                             event.sequence !== (pending.lastWorkSequence ?? 0) + 1 || event.sequence > 512 ||
                             Object.keys(event).some(key => !['type', 'sequence', 'kind', 'toolName', 'toolId', 'modelText', 'isError', 'aborted', 'text', 'truncated', 'messageId',
-                                'reason', 'durationMs', 'tokensBeforeEstimate', 'tokensAfterEstimate', 'summaryBytes', 'summarizationTokensReported'].includes(key)) ||
+                                'reason', 'durationMs', 'tokensBeforeEstimate', 'tokensAfterEstimate', 'summaryBytes', 'summarizationTokensReported',
+                                'observation', 'requestIndex', 'measurement', 'inputTokens', 'outputTokens'].includes(key)) ||
                             !['agent_start', 'turn_start', 'turn_end', 'agent_end', 'agent_settled',
                                 'tool_execution_start', 'tool_execution_end', 'reasoning', 'reasoning_omitted',
-                                'compaction_succeeded', 'compaction_failed', 'message_accepted'].includes(event.kind) ||
+                                'compaction_succeeded', 'compaction_failed', 'message_accepted',
+                                'context_request', 'context_usage', 'context_omitted'].includes(event.kind) ||
+                            (event.kind === 'context_request' ? !validContextObservation(event.observation) :
+                                event.observation !== undefined) ||
+                            (event.kind === 'context_usage' ? !Number.isSafeInteger(event.requestIndex) ||
+                                event.requestIndex! < 1 || event.requestIndex! > 64 ||
+                                !['provider-reported', 'unavailable'].includes(event.measurement ?? '') ||
+                                ['inputTokens', 'outputTokens'].some(key => {
+                                    const value = event[key as 'inputTokens' | 'outputTokens'];
+                                    return value !== undefined && (!Number.isSafeInteger(value) || value < 0);
+                                }) : event.requestIndex !== undefined || event.measurement !== undefined ||
+                                event.inputTokens !== undefined || event.outputTokens !== undefined) ||
                             (event.kind === 'message_accepted' ?
                                 typeof event.messageId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/u.test(event.messageId) :
                                 event.messageId !== undefined) ||

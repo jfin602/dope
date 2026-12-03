@@ -203,6 +203,8 @@ const safeCommandOutput = (value: string) => value
 export function piWorkObservation(event: PiWorkEvent):
     { kind: 'status' | 'warning' | 'provider-event'; summary: string } {
     switch (event.kind) {
+        case 'context_request': case 'context_usage': case 'context_omitted':
+            return { kind: 'provider-event', summary: 'Pi context observation' };
         case 'agent_start': return { kind: 'status', summary: 'Pi session started' };
         case 'turn_start': return { kind: 'status', summary: 'Pi model turn running' };
         case 'turn_end': return { kind: 'status', summary: 'Pi model turn ended' };
@@ -835,6 +837,15 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                             throw new Error('Unexpected Pi Work delivery receipt');
                         accepted = request.workSession.onMessageAccepted(turnMessage.id);
                         void accepted.catch(() => { denied = true; host.dispose(); });
+                    } else if (event.kind === 'context_request') {
+                        request.onEvent({ kind: 'context-request', observation: event.observation! });
+                    } else if (event.kind === 'context_usage') {
+                        request.onEvent({ kind: 'context-usage', requestIndex: event.requestIndex!,
+                            measurement: event.measurement!,
+                            ...(event.inputTokens === undefined ? {} : { inputTokens: event.inputTokens }),
+                            ...(event.outputTokens === undefined ? {} : { outputTokens: event.outputTokens }) });
+                    } else if (event.kind === 'context_omitted') {
+                        request.onEvent({ kind: 'context-omitted' });
                     } else if (event.kind === 'reasoning') {
                         pendingReasoning += event.text ?? '';
                         const boundary = Math.max(pendingReasoning.lastIndexOf(' '), pendingReasoning.lastIndexOf('\n'));

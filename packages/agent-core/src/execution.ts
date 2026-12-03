@@ -1,9 +1,14 @@
 import type { ExecutionGrant, WorkMCPObservationReceipt } from './authority';
 import type { WorkDocumentRead } from './contracts';
 import type { ValidationTarget } from './contracts';
+import type { WorkContextObservation } from './transcript';
 
 /** Ephemeral provider observations. The runtime decides what bounded subset to persist. */
 export type AgentExecutionEvent =
+    | { kind: 'context-request'; observation: WorkContextObservation }
+    | { kind: 'context-usage'; requestIndex: number; measurement: 'provider-reported' | 'unavailable';
+        inputTokens?: number; outputTokens?: number }
+    | { kind: 'context-omitted' }
     | { kind: 'mcp-observation'; receipt: WorkMCPObservationReceipt }
     | { kind: 'observation-gap' }
     | { kind: 'reasoning'; text: string }

@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { observeWorkRequest } from './request-observation.mjs';
 import { Type } from 'typebox';
 import {
   createAgentSession, createExtensionRuntime, createReadToolDefinition, createWriteToolDefinition,
@@ -55,6 +56,9 @@ let workRuleCard;
 let workRuleCardIndex;
 let workRuleCardHash;
 let workRuleCardSources;
+let workObservationEmit;
+let workObservationIndex = 0;
+const workPendingObservations = [];
 const pendingTools = new Map();
 const acceptedToolIds = new Set();
 let lastToolReceipt;
@@ -149,8 +153,25 @@ const roadmapResultShape = output => {
     if (!endpoint.includes('/chat/completions'))
       return originalFetch(url, options);
     const started = Date.now();
+    let observedRequestIndex;
     let body;
     try { body = JSON.parse(String(options?.body)); } catch { /* No prompt text is logged. */ }
+    if (workMode && workObservationEmit && body) {
+      if (workObservationIndex < 64) {
+        const requestIndex = ++workObservationIndex;
+        try {
+          const observation = observeWorkRequest(body, String(options.body), session?.sessionId,
+            requestIndex, workRuleCard, workRuleCardHash, workRuleCardSources, workRuleCardIndex,
+            session?.model?.contextWindow);
+          observedRequestIndex = requestIndex;
+          workPendingObservations.push({ requestIndex, compaction: !!compactionPending });
+          workObservationEmit('context_request', { observation });
+        } catch { workObservationEmit('context_omitted'); }
+      } else if (workObservationIndex === 64) {
+        workObservationIndex++;
+        workObservationEmit('context_omitted');
+      }
+    }
     trace('model-request', { messages: body?.messages?.length, tools: body?.tools?.length,
       maxOutputTokens: body?.max_tokens, bodyBytes: Buffer.byteLength(String(options?.body ?? ''), 'utf8') });
     roadmapTrace('lm-request', { messages: body?.messages?.length, tools: body?.tools?.length,
@@ -166,6 +187,14 @@ const roadmapResultShape = output => {
       roadmapTrace('lm-response-headers', { status: response.status, elapsedMs: Date.now() - started });
       return response;
     } catch (error) {
+      if (workMode && workObservationEmit && observedRequestIndex !== undefined) {
+        const pendingIndex = workPendingObservations.findIndex(item => item.requestIndex === observedRequestIndex);
+        if (pendingIndex >= 0) {
+          workPendingObservations.splice(pendingIndex, 1);
+          workObservationEmit('context_usage', { requestIndex: observedRequestIndex,
+            measurement: 'unavailable' });
+        }
+      }
       globalThis.dopeProviderFailure = { kind: 'connection' };
       providerSubcause = 'connection_or_stream';
       trace('model-request-failed', { elapsedMs: Date.now() - started,
@@ -843,6 +872,9 @@ async function dispose() {
   workRuleCardIndex = undefined;
   workRuleCardHash = undefined;
   workRuleCardSources = undefined;
+  workObservationEmit = undefined;
+  workObservationIndex = 0;
+  workPendingObservations.length = 0;
   lastToolReceipt = undefined;
   turnFailure = undefined;
   turnToolStarts = 0;
@@ -1390,6 +1422,7 @@ export async function dispatch(message) {
         if (++sequence > 512) throw new Error('Pi Work event limit exceeded');
         message.emit?.({ type: 'work', sequence, kind, ...extra });
       };
+      workObservationEmit = (kind, extra) => { if (sequence < 480) emitWork(kind, extra); };
       const emitReasoning = text => {
         if (!text || reasoningOmitted) return;
         if (reasoningChunks < 160) {
@@ -1407,6 +1440,18 @@ export async function dispatch(message) {
       const unsubscribe = session.subscribe(event => {
         const outcome = nativeCompactionOutcome(event);
         if (outcome) {
+          const pendingIndex = workPendingObservations.findIndex(item => item.compaction);
+          if (pendingIndex >= 0) {
+            const pending = workPendingObservations.splice(pendingIndex, 1)[0];
+            const usage = event.result?.usage;
+            const measured = Number.isSafeInteger(usage?.input) &&
+              Number.isSafeInteger(usage?.totalTokens) && usage.totalTokens > 0;
+            workObservationEmit('context_usage', { requestIndex: pending.requestIndex,
+              measurement: measured ? 'provider-reported' : 'unavailable',
+              ...(measured ? { inputTokens: usage.input + (Number.isSafeInteger(usage.cacheRead) ?
+                usage.cacheRead : 0) } : {}),
+              ...(measured && Number.isSafeInteger(usage.output) ? { outputTokens: usage.output } : {}) });
+          }
           flushReasoning();
           emitWork(outcome.success ? 'compaction_succeeded' : 'compaction_failed', {
             reason: outcome.reason,
@@ -1433,6 +1478,20 @@ export async function dispatch(message) {
         }
         if (['agent_start', 'turn_start', 'turn_end', 'agent_end', 'agent_settled'].includes(event.type)) {
           flushReasoning();
+          const pendingIndex = event.type === 'turn_end' ?
+            workPendingObservations.findIndex(item => !item.compaction) : -1;
+          if (pendingIndex >= 0) {
+            const usage = event.message?.role === 'assistant' ? event.message.usage : undefined;
+            const pending = workPendingObservations.splice(pendingIndex, 1)[0];
+            workObservationEmit('context_usage', { requestIndex: pending.requestIndex,
+              measurement: Number.isSafeInteger(usage?.input) &&
+                Number.isSafeInteger(usage?.totalTokens) && usage.totalTokens > 0 ?
+                'provider-reported' : 'unavailable',
+              ...(Number.isSafeInteger(usage?.input) && usage.totalTokens > 0 ?
+                { inputTokens: usage.input + (Number.isSafeInteger(usage.cacheRead) ? usage.cacheRead : 0) } : {}),
+              ...(Number.isSafeInteger(usage?.output) && usage.totalTokens > 0 ?
+                { outputTokens: usage.output } : {}) });
+          }
           emitWork(event.type, event.type === 'agent_settled' ? { aborted: event.aborted === true } : {});
           if (event.type === 'agent_settled') piSettled = event.aborted !== true;
         }
@@ -1456,7 +1515,12 @@ export async function dispatch(message) {
           workAcceptedIds.add(message.messageId);
           emitWork('message_accepted', { messageId: message.messageId });
         } } : {}) }); }
-      finally { flushReasoning(); unsubscribe(); workRequestId = undefined; }
+      finally {
+        flushReasoning(); unsubscribe();
+        while (workPendingObservations.length) workObservationEmit('context_usage',
+          { requestIndex: workPendingObservations.shift().requestIndex, measurement: 'unavailable' });
+        workRequestId = undefined; workObservationEmit = undefined;
+      }
       if (compactionRejected) throw new Error('Pi Work context cannot be compacted safely; retry with a shorter task');
       const assistant = [...session.messages].reverse().find(item => item.role === 'assistant');
       if (!piSettled || !assistant || assistant.stopReason !== 'stop' || pendingTools.size)

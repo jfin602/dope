@@ -487,7 +487,7 @@ export class AgentExecutionRuntime {
     private observed(active: Active, observation: AgentExecutionEvent): void {
         if ((active.stopping && observation?.kind !== 'mcp-observation') || active.denied || !active.run ||
             ['completed', 'cancelled', 'failed', 'interrupted'].includes(active.run.status)) return;
-        if (!observation || !['reasoning', 'observation-gap', 'work-observation', 'work-model-result', 'mcp-observation', 'agent-message', 'command-started', 'command-completed',
+        if (!observation || !['context-request', 'context-usage', 'context-omitted', 'reasoning', 'observation-gap', 'work-observation', 'work-model-result', 'mcp-observation', 'agent-message', 'command-started', 'command-completed',
             'file-changed', 'status', 'warning', 'authority-denied', 'provider-event'].includes(observation.kind)) {
             active.denied = true;
             void this.serial(active, () => this.event(active, 'authority', 'Invalid adapter observation')).catch(() => {});
@@ -576,6 +576,22 @@ export class AgentExecutionRuntime {
             active.commands.set(observation.commandId, { command: observation.command && observation.command.length <= 160 ?
                 observation.command : '', started: Date.now() });
         void this.serial(active, async () => {
+            if (observation.kind === 'context-request') {
+                try { await this.transcript(active, { kind: 'context', at: '', observation: observation.observation }); }
+                catch { await this.transcript(active, { kind: 'marker', at: '', code: 'observation-omitted' }); }
+                return;
+            }
+            if (observation.kind === 'context-usage') {
+                await this.transcript(active, { kind: 'context-usage', at: '',
+                    requestIndex: observation.requestIndex, measurement: observation.measurement,
+                    ...(observation.inputTokens === undefined ? {} : { inputTokens: observation.inputTokens }),
+                    ...(observation.outputTokens === undefined ? {} : { outputTokens: observation.outputTokens }) });
+                return;
+            }
+            if (observation.kind === 'context-omitted') {
+                await this.transcript(active, { kind: 'marker', at: '', code: 'context-omitted' });
+                return;
+            }
             if (active.run?.provenance?.adapterId === 'pi-local-work') {
                 const read = observedDocumentRead(observation);
                 if (read) await this.update(active, run => {
