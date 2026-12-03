@@ -38,7 +38,8 @@ export async function checkedGuidedPlan(value: unknown, input: {
         Buffer.byteLength(JSON.stringify(value), 'utf8') > 7600)
         throw new Error('Guided plan exceeds bounded step/archive limit');
     const findings = new Map(input.records.filter(record => record.phase === 'research' &&
-        record.kind === 'finding' && record.essential && !record.omitted && record.contextId)
+        record.kind === 'finding' && record.provenance === 'model-visible' &&
+        record.essential && !record.omitted && record.contextId)
         .map(record => [record.recordId, record]));
     const observations = new Map(input.records.filter(record => record.phase === 'research' &&
         record.kind === 'tool-result' && record.provenance === 'broker' && record.path &&
@@ -69,7 +70,8 @@ export async function checkedGuidedPlan(value: unknown, input: {
         for (const ref of step.evidenceRefs) {
             const finding = findings.get(ref);
             const source = finding && observations.get(finding.effectId ?? '');
-            if (!finding || !source || finding.path !== source.path ||
+            if (!finding || !source || finding.runId !== source.runId ||
+                finding.contextId !== source.contextId || finding.path !== source.path ||
                 finding.sourceHash !== source.sourceHash)
                 throw new Error('Forged or foreign Guided evidence reference');
             observed.add(source.path!);

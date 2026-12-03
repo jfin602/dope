@@ -322,7 +322,7 @@ function isolatedExtension() {
 const WORK_TOOLS = {
   run_validation: { targetId: Type.String() },
   research_submit: { findings: Type.Array(Type.Object({ observationId: Type.String(),
-    quote: Type.String(), summary: Type.String() }, { additionalProperties: false })) },
+    summary: Type.String() }, { additionalProperties: false }), { minItems: 1, maxItems: 16 }) },
   archive_recall: { phase: Type.Optional(Type.String()), stepId: Type.Optional(Type.String()),
     path: Type.Optional(Type.String()), symbol: Type.Optional(Type.String()),
     kind: Type.Optional(Type.String()), text: Type.Optional(Type.String()),
@@ -346,7 +346,7 @@ const PI_WORK_SCHEMA_HASHES = Object.freeze({
 });
 const WORK_ADAPTER_SCHEMA_HASHES = Object.freeze({
   run_validation: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884',
-  research_submit: 'bb5466ad5b7b9cb4856f0578974fc9e6b28736763486471694b8a0cd2e93f914',
+  research_submit: 'bf484cd820c3e9977d588d80958a5237e9bf3e292de8f38355b30765bfb04099',
   plan_submit: '0c53ab84f0113059b72f74c80d201d523eb1a3fb548520c8a3310f58c40621cf',
   archive_recall: '6a92af7366e6c26cf3812bf54292f7668130055d5bda188feda93d7bc30f30bf'
 });

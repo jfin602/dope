@@ -84,7 +84,7 @@ test('one Pi context switches provider-visible tools from Research to Planning',
             if (turn > 1) assert.match(JSON.stringify(body.messages), /stable source|Research findings/);
             const name = turn === 1 ? 'read' : 'research_submit';
             const args = turn === 1 ? { path: 'README.md' } : { findings: [
-                { observationId: 'research-tool-1', quote: 'stable source',
+                { observationId: 'research-tool-1',
                     summary: 'README.md contains stable source.' }] };
             const choices = turn <= 2 ? [
                 { index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0,

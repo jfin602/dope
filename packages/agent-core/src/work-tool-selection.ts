@@ -23,7 +23,7 @@ export const WORK_TOOL_REGISTRY = [
     { id: 'run_validation', schemaHash: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884', origin: 'bounded-adapter', broker: 'approved-validation-snapshot' }
 ] as const;
 /** Internal Guided control, never offered by the developer tool catalog. */
-export const GUIDED_RESEARCH_SUBMIT_SCHEMA_HASH = 'bb5466ad5b7b9cb4856f0578974fc9e6b28736763486471694b8a0cd2e93f914';
+export const GUIDED_RESEARCH_SUBMIT_SCHEMA_HASH = 'bf484cd820c3e9977d588d80958a5237e9bf3e292de8f38355b30765bfb04099';
 export const GUIDED_PLAN_SUBMIT_SCHEMA_HASH = '0c53ab84f0113059b72f74c80d201d523eb1a3fb548520c8a3310f58c40621cf';
 export const GUIDED_ARCHIVE_RECALL_SCHEMA_HASH = '6a92af7366e6c26cf3812bf54292f7668130055d5bda188feda93d7bc30f30bf';
 export const WORK_TOOL_UNAVAILABLE = [

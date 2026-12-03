@@ -65,7 +65,7 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
                 { role: 'assistant', tool_calls: [{ index: 0, id: 'research-findings',
                     type: 'function', function: { name: 'research_submit',
                         arguments: JSON.stringify({ findings: [{ observationId: 'research-tool-1',
-                            quote: 'stable source', summary: 'README.md establishes the source baseline.' }] }) } }] } :
+                            summary: 'README.md establishes the source baseline.' }] }) } }] } :
                 turn === 4 ? { role: 'assistant', tool_calls: [{ index: 0, id: 'plan-submit',
                     type: 'function', function: { name: 'plan_submit', arguments: JSON.stringify({
                         steps: [{ id: 'inspect-source', position: 1, task: 'Report README baseline',
@@ -86,7 +86,7 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
                             files: [{ path: 'README.md', status: 'observed' }] }] }) } }] } :
                 turn === 6 ? { role: 'assistant', tool_calls: [{ index: 0,
                     id: 'implementation-recall', type: 'function', function: { name: 'archive_recall',
-                        arguments: '{"phase":"research","text":"stable source","limit":1}' } }] } :
+                        arguments: '{"phase":"research","text":"README.md establishes","limit":1}' } }] } :
                 { role: 'assistant', content: turn === 3 ? 'Research settled.' :
                     turn === 5 ? 'Planning settled.' : 'Current step reported done.' };
             const choice = { index: 0, delta, finish_reason: [1, 2, 4, 6].includes(turn) ? 'tool_calls' : 'stop' };
@@ -165,6 +165,13 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
         assert.equal(records[2].recordId, sealed.recordId);
         assert.equal(JSON.parse(records[2].excerpt!).hash, sealed.hash);
         assert.equal(records[1].effectId, records[0].recordId);
+        assert.match(records[1].excerpt ?? '', /Model interpretation: README.md establishes/);
+        assert.match(records[1].excerpt ?? '', /Broker source evidence: research-tool-1/);
+        assert.doesNotMatch(records[1].excerpt ?? '', /stable source/);
+        const readPage = JSON.parse(records[0].excerpt!);
+        assert.equal(readPage.text, 'stable source\n');
+        assert.equal(records[1].sourceHash, records[0].sourceHash);
+        assert.notEqual(records[1].sourceHash, readPage.contentHash);
         assert.match(records[0].sourceHash ?? '', /^[a-f0-9]{64}$/);
         assert.ok(events.some(event => event.kind === 'work-observation' &&
             event.toolName === 'read' && event.phase === 'completed' && event.brokerInvoked));
@@ -276,8 +283,13 @@ test('internal Guided Research archives a broker read and preserves the settled 
                     return { modelId: 'fixture-model', text: 'Planning complete.', terminal: true };
                 }
                 if (prompt.includes('Research continuation')) {
-                    const submitted = await call(tool, 3, 'research_submit', { findings: [{
-                        observationId: 'research-tool-2', quote: 'safe research',
+                    const duplicate = await call(tool, 5, 'research_submit', { findings: [
+                        { observationId: 'research-tool-2', summary: 'First interpretation.' },
+                        { observationId: 'research-tool-2', summary: 'Second interpretation.' }] });
+                    assert.equal(duplicate.status, 'failed');
+                    assert.match(duplicate.output, /duplicate observation ID/);
+                    const submitted = await call(tool, 6, 'research_submit', { findings: [{
+                        observationId: 'research-tool-2',
                         summary: 'README.md describes the project.' }] });
                     assert.equal(submitted.status, 'completed');
                     return { modelId: 'fixture-model', text: 'Research complete.', terminal: true };
@@ -288,6 +300,21 @@ test('internal Guided Research archives a broker read and preserves the settled 
                 const read = await call(tool, 2, 'read', { path: 'README.md', limit: 4 });
                 assert.equal(read.status, 'completed');
                 assert.match(read.output, /Research observation ID: research-tool-2/);
+                const uncitable = await call(tool, 3, 'research_submit', { findings: [{
+                    observationId: 'research-tool-1', summary: 'A directory listing proves project behavior.' }] });
+                assert.equal(uncitable.status, 'failed');
+                assert.match(uncitable.output, /observation ID research-tool-1 unavailable/);
+                const archiveRead = store.readPhaseArchiveRecord.bind(store);
+                store.readPhaseArchiveRecord = async (...args) => {
+                    const record = await archiveRead(...args);
+                    return record && { ...record, omitted: 'oversized' };
+                };
+                try {
+                    const omitted = await call(tool, 4, 'research_submit', { findings: [{
+                        observationId: 'research-tool-2', summary: 'README.md describes the project.' }] });
+                    assert.equal(omitted.status, 'failed');
+                    assert.match(omitted.output, /observation ID research-tool-2 noncitable/);
+                } finally { store.readPhaseArchiveRecord = archiveRead; }
                 return { modelId: 'fixture-model', text: '', terminal: true };
             }, dispose() { releases++; } };
         const adapter = new PiWorkExecutionAdapter({ async bind(_selection: unknown, _host: unknown,
@@ -313,7 +340,7 @@ test('internal Guided Research archives a broker read and preserves the settled 
         assert.match(prompts[0], /Inspect README\.md/);
         assert.match(prompts[0], /Find the project purpose in README\.md/);
         assert.match(prompts[0], /Read README\.md before making claims/);
-        assert.match(prompts[0], /short exact quotes from their retained text/);
+        assert.match(prompts[0], /distinct completed read observation IDs and concise relevance summaries/);
         assert.ok(prompts[0].indexOf('Current phase: Research only') <
             prompts[0].indexOf('ACCEPTED TASK — requirements for later phases'));
         assert.doesNotMatch(prompts[0], /Prior segment text/);
@@ -417,7 +444,7 @@ test('Planning refuses unsettled, denied, stale and uncommitted plan seals', asy
                         firstPrompt = prompt;
                         assert.equal((await call(tool, 1, 'read', { path: 'README.md' })).status, 'completed');
                         assert.equal((await call(tool, 2, 'research_submit', { findings: [{
-                            observationId: 'research-tool-1', quote: 'stable source',
+                            observationId: 'research-tool-1',
                             summary: 'README.md establishes the source baseline.' }] })).status, 'completed');
                         return { modelId: 'fixture-model', text: 'Research settled.', terminal: true };
                     }
@@ -499,20 +526,29 @@ test('Research denies mutations and rejects unsupported findings without advanci
             { name: 'unselected edit', tool: 'edit', args: { path: 'README.md', edits: [{ oldText: 'stable', newText: 'changed' }] } },
             { name: 'premature plan submission', tool: 'plan_submit', args: { steps: [] } },
             { name: 'stale finding', tool: 'research_submit', args: { findings: [
-                { observationId: 'research-tool-999', quote: 'stable source', summary: 'Unsupported claim.' }] } },
+                { observationId: 'research-tool-999', summary: 'Unsupported claim.' }] } },
             { name: 'empty findings', tool: 'research_submit', args: { findings: [] } },
             { name: 'duplicate findings', tool: 'research_submit', args: { findings: [
-                { observationId: 'research-tool-1', quote: 'stable source', summary: 'One.' },
-                { observationId: 'research-tool-1', quote: 'stable source', summary: 'Two.' }] }, readFirst: true },
-            { name: 'unsupported quote', tool: 'research_submit', args: { findings: [
+                { observationId: 'research-tool-1', summary: 'One.' },
+                { observationId: 'research-tool-1', summary: 'Two.' }] }, readFirst: true },
+            { name: 'foreign observation', tool: 'research_submit', args: { findings: [
+                { observationId: 'research-tool-1', summary: 'A different run read this file.' }] } },
+            { name: 'failed read observation', tool: 'research_submit', args: { findings: [
+                { observationId: 'research-tool-1', summary: 'A failed read cannot support a claim.' }] },
+                failedRead: true },
+            { name: 'empty summary', tool: 'research_submit', args: { findings: [
+                { observationId: 'research-tool-1', summary: ' ' }] }, readFirst: true },
+            { name: 'oversized summary', tool: 'research_submit', args: { findings: [
+                { observationId: 'research-tool-1', summary: 'x'.repeat(1001) }] }, readFirst: true },
+            { name: 'retired quote schema', tool: 'research_submit', args: { findings: [
                 { observationId: 'research-tool-1', quote: 'unrelated source',
                     summary: 'This is not in the cited read.' }] }, readFirst: true },
             { name: 'truncated final', tool: 'research_submit', args: { findings: [
-                { observationId: 'research-tool-1', quote: 'stable source',
+                { observationId: 'research-tool-1',
                     summary: 'Source is stable.' }] },
                 readFirst: true, truncated: true },
             { name: 'empty final', tool: 'research_submit', args: { findings: [
-                { observationId: 'research-tool-1', quote: 'stable source',
+                { observationId: 'research-tool-1',
                     summary: 'Source is stable.' }] },
                 readFirst: true, emptyFinal: true }
         ].entries()) {
@@ -533,6 +569,8 @@ test('Research denies mutations and rejects unsupported findings without advanci
                 async runWork(_prompt: string, tool: (value: any) => Promise<any>) {
                     if (scenario.readFirst) assert.equal((await call(tool, 1, 'read',
                         { path: 'README.md' })).status, 'completed');
+                    if ('failedRead' in scenario) await assert.rejects(call(tool, 1, 'read',
+                        { path: 'missing.md' }));
                     try { await call(tool, scenario.readFirst ? 2 : 1,
                         scenario.tool, scenario.args); }
                     catch { /* Denial is checked through the run result and archive. */ }
@@ -634,7 +672,7 @@ test('cancelled Research and a failed finding archive cannot settle or retain Pi
             async runWork(_prompt: string, tool: (value: any) => Promise<any>) {
                 assert.equal((await call(tool, 1, 'read', { path: 'README.md' })).status, 'completed');
                 assert.equal((await call(tool, 2, 'research_submit', { findings: [{
-                    observationId: 'research-tool-1', quote: 'stable source',
+                    observationId: 'research-tool-1',
                     summary: 'README.md provides the source baseline.' }] })).status, 'completed');
                 return { modelId: 'fixture-model', text: 'Research settled.', terminal: true };
             }, dispose() { failedHostReleased = true; } };
@@ -644,7 +682,22 @@ test('cancelled Research and a failed finding archive cannot settle or retain Pi
         assert.equal(failedHostReleased, true);
         assert.deepEqual((await store.readPhaseArchive(project, 'archive-run')).records.map(record => record.kind),
             ['tool-result']);
+        const driftingHost: any = { currentWorkContextId: 'drift-context-1', async start() {},
+            async setActiveWorkTools() {},
+            async runWork(_prompt: string, tool: (value: any) => Promise<any>) {
+                assert.equal((await call(tool, 1, 'read', { path: 'README.md' })).status, 'completed');
+                assert.equal((await call(tool, 2, 'research_submit', { findings: [{
+                    observationId: 'research-tool-1', summary: 'README.md provides the source baseline.' }] })).status,
+                'completed');
+                await writeFile(join(workspace!.root, 'README.md'), 'external drift\n');
+                return { modelId: 'fixture-model', text: 'Research settled.', terminal: true };
+            }, dispose() {} };
+        const drifted = await start('drift-run', driftingHost, store);
+        await assert.rejects(drifted.result);
+        await assert.rejects(drifted.planningContext);
+        assert.deepEqual((await store.readPhaseArchive(project, 'drift-run')).records.map(record => record.kind),
+            ['tool-result']);
         assert.equal(await readFile(join(project, 'README.md'), 'utf8'), 'stable source\n');
-        assert.equal(await readFile(join(workspace.root, 'README.md'), 'utf8'), 'stable source\n');
+        assert.equal(await readFile(join(workspace.root, 'README.md'), 'utf8'), 'external drift\n');
     } finally { await workspace?.dispose(); await rm(base, { recursive: true, force: true }); }
 });
