@@ -31,14 +31,26 @@ const validContextObservation = (value: unknown): value is WorkContextObservatio
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
     const x = value as Partial<WorkContextObservation>;
     return Object.keys(x).every(key => ['requestIndex', 'contextId', 'stepIndex', 'requestBytes', 'counts',
-        'cardBytes', 'cardHash', 'cardText', 'cardTruncated', 'sources', 'knowledgeText', 'contextWindow', 'overheadMs'].includes(key)) &&
+        'cardBytes', 'cardHash', 'cardText', 'cardTruncated', 'sources', 'knowledgeText', 'contextWindow', 'overheadMs',
+        'details', 'detailsTruncated', 'contextWindowSource', 'effectiveInputLimit', 'effectiveInputLimitSource', 'reservedOutputTokens'].includes(key)) &&
         Number.isSafeInteger(x.requestIndex) && x.requestIndex! >= 1 && x.requestIndex! <= 64 &&
         typeof x.contextId === 'string' && /^[A-Za-z0-9-]{8,80}$/u.test(x.contextId) &&
         (x.stepIndex === undefined || Number.isSafeInteger(x.stepIndex) && x.stepIndex >= 0 && x.stepIndex < 16) &&
         Number.isSafeInteger(x.requestBytes) && x.requestBytes! >= 0 &&
-        !!x.counts && ['card,history,instructions,knowledge,other,tools',
-            'card,history,instructions,knowledge,other,recall,tools'].includes(Object.keys(x.counts).sort().join(',')) &&
+        !!x.counts && (['card,history,instructions,knowledge,other,tools',
+            'card,history,instructions,knowledge,other,recall,tools'].includes(Object.keys(x.counts).sort().join(',')) ||
+            Object.keys(x.counts).sort().join(',') === ['systemInstructions', 'projectInstructions', 'originalTask',
+                'userMessages', 'toolDefinitions', 'assistantResponses', 'reasoning', 'toolCalls', 'toolResults',
+                'workCard', 'carriedKnowledge', 'recalledContext', 'compactionSummary', 'requestMetadata', 'unclassified'].sort().join(',')) &&
         Object.values(x.counts).every(count => Number.isSafeInteger(count) && count >= 0) &&
+        (x.details === undefined || Array.isArray(x.details) && x.details.length <= 48 &&
+            x.details.every(detail => typeof detail.category === 'string' && detail.category in x.counts! &&
+                Number.isSafeInteger(detail.bytes) && detail.bytes >= 0 &&
+                typeof detail.identity === 'string' && Buffer.byteLength(detail.identity) <= 160 &&
+                (detail.text === undefined ? ['protected', 'not-captured'].includes(detail.omitted!) :
+                    typeof detail.text === 'string' && Buffer.byteLength(detail.text) <= 700 &&
+                    typeof detail.truncated === 'boolean'))) &&
+        (x.detailsTruncated === undefined || typeof x.detailsTruncated === 'boolean') &&
         Number.isSafeInteger(x.cardBytes) && x.cardBytes! >= 0 &&
         (x.cardHash === undefined || typeof x.cardHash === 'string' && /^[a-f0-9]{64}$/u.test(x.cardHash)) &&
         (x.cardText === undefined || typeof x.cardText === 'string' && Buffer.byteLength(x.cardText, 'utf8') <= 32_000) &&
@@ -48,6 +60,13 @@ const validContextObservation = (value: unknown): value is WorkContextObservatio
         (x.knowledgeText === undefined || typeof x.knowledgeText === 'string' &&
             Buffer.byteLength(x.knowledgeText, 'utf8') <= 2048) &&
         Number.isSafeInteger(x.contextWindow) && x.contextWindow! >= 2048 &&
+        (x.contextWindowSource === undefined || x.contextWindowSource === 'sealed-loaded-model') &&
+        (x.effectiveInputLimitSource === undefined || x.effectiveInputLimitSource === 'outgoing-generation-reserve') &&
+        (x.effectiveInputLimitSource === undefined || x.effectiveInputLimit !== undefined) &&
+        (x.effectiveInputLimit === undefined || Number.isSafeInteger(x.effectiveInputLimit) &&
+            x.effectiveInputLimit >= 0 && x.effectiveInputLimit <= x.contextWindow!) &&
+        (x.reservedOutputTokens === undefined || Number.isSafeInteger(x.reservedOutputTokens) &&
+            x.reservedOutputTokens >= 0 && x.reservedOutputTokens <= x.contextWindow!) &&
         Number.isSafeInteger(x.overheadMs) && x.overheadMs! >= 0 && x.overheadMs! <= 10_000;
 };
 export interface PiContextRecord { originalSha256: string; compactedSha256: string; tokensBefore: number }
@@ -292,11 +311,13 @@ export class PiRuntimeHost {
 
     async runWork(prompt: string, onTool: NonNullable<Pending['onTool']>, onEvent?: (event: PiWorkEvent) => void,
         recoveryContext?: string, messageId?: string,
-        ruleCard?: { text: string; sha256: string; sources: string[] }):
+        ruleCard?: { text: string; sha256: string; sources: string[] },
+        promptParts?: { category: 'projectInstructions' | 'originalTask' | 'systemInstructions' | 'requestMetadata'; text: string; source?: string }[]):
         Promise<{ text: string; textTruncated?: boolean; terminal: true; modelId: string; usage?: PiTokenUsage; compaction?: PiContextRecord }> {
         try {
             return await this.request({ type: 'work', prompt, ...(recoveryContext ? { recoveryContext } : {}),
-                ...(messageId ? { messageId } : {}), ...(ruleCard ? { ruleCard } : {}) }, event => {
+                ...(messageId ? { messageId } : {}), ...(ruleCard ? { ruleCard } : {}),
+                ...(promptParts ? { promptParts } : {}) }, event => {
                 if (event.type !== 'work') throw new Error('Invalid Pi Work stream event');
                 onEvent?.(event);
             }, onTool);

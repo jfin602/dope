@@ -51,6 +51,23 @@ const el = (tag: string, className: string, text?: string): HTMLElement => {
 };
 const text = (value: number | undefined, suffix = ''): string => value === undefined ? 'unavailable' :
     `${value.toLocaleString()}${suffix}`;
+const categoryLabels: Record<string, string> = {
+    systemInstructions: 'System Instructions', projectInstructions: 'Project Instructions',
+    originalTask: 'Original Task', userMessages: 'User Messages', toolDefinitions: 'Tool Definitions',
+    assistantResponses: 'Assistant Responses', reasoning: 'Reasoning', toolCalls: 'Tool Calls',
+    toolResults: 'Tool Results', workCard: 'Work Card', carriedKnowledge: 'Carried Knowledge',
+    recalledContext: 'Recalled Context', compactionSummary: 'Compaction Summary',
+    requestMetadata: 'Request Metadata', unclassified: 'Unclassified'
+};
+export function contextCapacity(inputTokens: number | undefined, limit: number | undefined):
+    { percent: number; remaining: number; width: number; exceeded: boolean } | undefined {
+    if (inputTokens === undefined || limit === undefined || limit <= 0) return undefined;
+    const percent = 100 * inputTokens / limit;
+    return { percent, remaining: Math.max(0, limit - inputTokens), width: Math.min(100, percent),
+        exceeded: inputTokens > limit };
+}
+export const commonByteWidth = (value: number, largestRequestBytes: number): number =>
+    largestRequestBytes > 0 ? 100 * value / largestRequestBytes : 0;
 
 export class WorkInspectorWidget extends BaseWidget {
     private readonly content = el('div', 'dope-work-inspector-content');
@@ -64,6 +81,7 @@ export class WorkInspectorWidget extends BaseWidget {
     private transcriptCursor = 0;
     private eventCursor = 0;
     private selectedIndex?: number;
+    private unit: 'tokens' | 'bytes' = 'tokens';
     private timer?: ReturnType<typeof setInterval>;
     private busy = false;
     private dirty = true;
@@ -274,19 +292,33 @@ export class WorkInspectorWidget extends BaseWidget {
         layout.append(sequence);
         const composition = el('section', 'dope-work-inspector-composition');
         composition.setAttribute('aria-label', 'Provider request composition');
-        composition.append(el('h3', '', 'Provider requests'));
+        const compositionHeader = el('div', 'dope-work-inspector-composition-header');
+        compositionHeader.append(el('h3', '', 'Provider requests'));
+        const units = el('div', 'dope-work-inspector-units');
+        units.setAttribute('role', 'group'); units.setAttribute('aria-label', 'Context composition unit');
+        for (const unit of ['tokens', 'bytes'] as const) {
+            const toggle = document.createElement('button'); toggle.type = 'button';
+            toggle.textContent = unit === 'tokens' ? 'Tokens' : 'Bytes';
+            toggle.setAttribute('aria-pressed', String(this.unit === unit));
+            toggle.onclick = () => { this.unit = unit; this.render(); };
+            units.append(toggle);
+        }
+        compositionHeader.append(units); composition.append(compositionHeader);
         const known = requests.filter(request => request.measurement === 'provider-reported' &&
             request.inputTokens !== undefined);
         const latest = requests.at(-1);
         const peak = known.length ? Math.max(...known.map(request => request.inputTokens!)) : undefined;
         const cumulative = known.length ? known.reduce((sum, request) => sum + request.inputTokens!, 0) : undefined;
-        composition.append(el('p', 'dope-work-inspector-totals',
-            `Active input ${text(this.capped ? undefined : latest?.inputTokens, ' tokens')} · peak measured ${text(peak, ' tokens')} · cumulative measured ${text(cumulative, ' tokens')}${known.length < requests.length ? ` · ${requests.length - known.length} pending/unavailable` : ''}`));
+        const peakBytes = requests.length ? Math.max(...requests.map(request => request.observation.requestBytes)) : undefined;
+        const cumulativeBytes = requests.reduce((sum, request) => sum + request.observation.requestBytes, 0);
+        composition.append(el('p', 'dope-work-inspector-totals', this.unit === 'tokens' ?
+            `Current ${text(this.capped ? undefined : latest?.inputTokens, ' tokens')} · peak ${text(peak, ' tokens')} · cumulative ${text(cumulative, ' tokens')} (provider reported)${known.length < requests.length ? ` · ${requests.length - known.length} pending/unavailable` : ''}` :
+            `Current ${text(this.capped ? undefined : latest?.observation.requestBytes, ' bytes')} · peak ${text(peakBytes, ' bytes')} · cumulative ${text(cumulativeBytes, ' bytes')} (serialized request)`));
         if (latest) composition.append(el('p', '',
-            `Active request ${text(latest.observation.requestBytes, ' bytes')} measured · peak request ${text(Math.max(...requests.map(request => request.observation.requestBytes)), ' bytes')} measured · cumulative request ${text(requests.reduce((sum, request) => sum + request.observation.requestBytes, 0), ' bytes')} measured${this.capped ? ' · retention capped' : ''}`));
-        if (latest) composition.append(el('p', '',
-            `Configured context window ${text(latest.observation.contextWindow, ' tokens')} · current utilization ${this.capped || latest.inputTokens === undefined || !latest.observation.contextWindow ?
-                'unavailable' : `${Math.round(100 * latest.inputTokens / latest.observation.contextWindow)}%`} · effective window unavailable`));
+            `Advertised maximum unavailable · configured context window ${text(latest.observation.contextWindow, ' tokens')} (${latest.observation.contextWindowSource ?? 'historical source unavailable'}) · applicable input limit ${text(latest.observation.effectiveInputLimit, ' tokens')} (${latest.observation.effectiveInputLimitSource ?? 'source unavailable'}) · reserved generation ${text(latest.observation.reservedOutputTokens, ' tokens')}`));
+        if (this.unit === 'tokens') composition.append(el('p', '',
+            'Token category counts unavailable: this model has no compatible component tokenizer. Provider input is shown as unattributed usage.'));
+        else composition.append(el('p', '', `Common byte scale: 0–${text(peakBytes, ' bytes')} (largest displayed request); no byte context capacity.`));
         const live = document.createElement('button'); live.type = 'button'; live.textContent = 'Return to live';
         live.disabled = this.selectedIndex === undefined;
         live.onclick = () => { this.selectedIndex = undefined; this.render(); };
@@ -309,15 +341,31 @@ export class WorkInspectorWidget extends BaseWidget {
             button.setAttribute('role', 'listitem');
             button.setAttribute('aria-current', selected === request ? 'true' : 'false');
             button.dataset.requestIndex = String(o.requestIndex);
-            button.setAttribute('aria-label', `Request ${o.requestIndex}, input ${text(request.inputTokens, ' tokens')}, ${request.measurement}`);
+            const limit = o.effectiveInputLimit;
+            const capacity = this.unit === 'tokens' ? contextCapacity(request.inputTokens, limit) : undefined;
+            const utilized = capacity?.percent;
+            button.setAttribute('aria-label', this.unit === 'tokens' ?
+                `Request ${o.requestIndex}, ${text(request.inputTokens, ' input tokens')} of ${text(limit, ' tokens')}, ${utilized === undefined ? 'utilization unavailable' : `${utilized.toFixed(1)}% utilized`}, ${request.measurement}` :
+                `Request ${o.requestIndex}, ${text(o.requestBytes, ' bytes')} on ${text(peakBytes, ' byte')} common scale`);
             button.onclick = () => { this.selectedIndex = o.requestIndex; this.render();
                 this.content.querySelector<HTMLElement>(`[data-request-index="${o.requestIndex}"]`)?.focus(); };
-            button.append(el('span', '', `#${o.requestIndex} · context ${o.contextId.slice(0, 8)} · ${request.measurement}`));
+            button.append(el('span', '', this.unit === 'tokens' ?
+                `#${o.requestIndex} — ${text(request.inputTokens)} / ${text(limit)} tokens · ${utilized === undefined ?
+                    'utilization unavailable' : `${utilized.toFixed(1)}% utilized`} · remaining ${request.inputTokens === undefined || !limit ?
+                    'unavailable' : text(capacity?.remaining)}${capacity?.exceeded ? ' · limit exceeded' : ''} · ${request.measurement}` :
+                `#${o.requestIndex} — ${text(o.requestBytes, ' bytes')} · context ${o.contextId.slice(0, 8)} · measured`));
             const bar = el('span', 'dope-work-inspector-bar');
-            for (const [category, value] of Object.entries(o.counts)) if (value) {
+            if (this.unit === 'tokens') {
+                if (capacity) {
+                    const part = el('span', 'dope-work-inspector-unattributed');
+                    part.style.width = `${capacity.width}%`;
+                    part.title = `${text(request.inputTokens, ' provider-reported input tokens')} · component attribution unavailable`;
+                    bar.append(part);
+                }
+            } else for (const [category, value] of Object.entries(o.counts)) if (value) {
                 const part = el('span', `dope-work-inspector-${category}`);
-                part.style.width = `${100 * value / o.requestBytes}%`;
-                part.title = `${category}: ${value.toLocaleString()} bytes`;
+                part.style.width = `${commonByteWidth(value, peakBytes ?? 0)}%`;
+                part.title = `${categoryLabels[category] ?? 'Legacy category'}: ${value.toLocaleString()} bytes`;
                 bar.append(part);
             }
             button.append(bar);
@@ -332,18 +380,25 @@ export class WorkInspectorWidget extends BaseWidget {
         if (selected) {
             const o = selected.observation;
             composition.append(el('h3', '', `Request ${o.requestIndex}`),
-                el('p', '', `Actual outgoing request ${text(o.requestBytes, ' bytes')} · observation overhead ${text(o.overheadMs, ' ms')} · input tokens ${text(selected.inputTokens)} (${selected.measurement})`));
-            const detail = el('dl', 'dope-work-inspector-categories');
-            const source = { instructions: 'provider system messages and initial Dope prompt',
-                tools: 'provider tool definitions', history: 'ordinary messages and tool results',
-                knowledge: 'bounded carried context', card: 'request-local injected card',
-                recall: 'recalled archive tool result',
-                other: 'request JSON framing and unattributed fields' };
+                el('p', '', `Actual outgoing request ${text(o.requestBytes, ' bytes')} · observation overhead ${text(o.overheadMs, ' ms')} · provider input ${text(selected.inputTokens, ' tokens')} (${selected.measurement})`));
+            if (!o.details) composition.append(el('p', '', 'Historical request: detailed classification was not captured.'));
+            else if (o.detailsTruncated) composition.append(el('p', '', 'Category details capped at 48 entries; byte totals remain complete.'));
+            const detail = el('div', 'dope-work-inspector-categories');
             for (const [category, value] of Object.entries(o.counts)) {
-                detail.append(el('dt', '', `${category} · ${source[category as keyof typeof source]}`),
-                    el('dd', '', category === 'card' && value === 0 ? '0 bytes · 0 tokens (absent)' :
-                        `${text(value, ' bytes')} · component tokens unavailable`));
+                const item = el('details', 'dope-work-inspector-category');
+                item.append(el('summary', '', `${categoryLabels[category] ?? category} · ${this.unit === 'bytes' ?
+                    `${text(value, ' bytes')} · ${o.requestBytes ? (100 * value / o.requestBytes).toFixed(1) : '0.0'}%` :
+                    'component tokens unavailable'} · ${text(value, ' exact bytes')}`));
+                const entries = o.details?.filter(entry => entry.category === category) ?? [];
+                if (!entries.length) item.append(el('p', '', value ? 'Detail omitted or unavailable.' : 'Absent.'));
+                for (const entry of entries) {
+                    item.append(el('p', '', `${entry.identity} · ${text(entry.bytes, ' bytes')} · tokens unavailable${entry.truncated ? ' · truncated' : ''}${entry.omitted ? ` · ${entry.omitted}` : ''}`));
+                    if (entry.text) item.append(el('pre', 'dope-work-inspector-card', entry.text));
+                }
+                detail.append(item);
             }
+            if (this.unit === 'tokens' && selected.inputTokens !== undefined)
+                detail.append(el('p', '', `Unattributed provider input: ${text(selected.inputTokens, ' tokens')}. No component token estimate is available.`));
             composition.append(detail);
         }
         if (this.omitted || this.capped) composition.append(el('p', '', this.capped ?

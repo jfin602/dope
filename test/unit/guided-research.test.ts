@@ -46,6 +46,7 @@ test('mock provider reaches the real Pi host, broker and durable Research archiv
             assert.deepEqual(body.tools.map((tool: any) => tool.function.name).sort(),
                 turn <= 5 ? ['plan_submit', 'read', 'research_submit'] :
                     ['archive_recall', 'read', 'write']);
+            if (turn === 2) assert.match(JSON.stringify(body.messages), /Research observation ID: research-tool-1/);
             const delta = turn === 1 ? { role: 'assistant', tool_calls: [{ index: 0,
                 id: 'research-read', type: 'function', function: { name: 'read',
                     arguments: '{"path":"README.md"}' } }] } : turn === 2 ?
@@ -237,7 +238,7 @@ test('internal Guided Research archives a broker read and preserves the settled 
             toolSelection: makeWorkToolSelection({ projectUri: 'file://' + project,
                 taskId: 'research-task', grantRevision: 0, connectionId: 'local',
                 modelId: 'fixture-model', grantId: 'research-grant', executionMode: 'isolated' },
-            ['read', 'write', 'bash', 'run_validation', 'find']) });
+            ['read', 'ls', 'write', 'bash', 'run_validation', 'find']) });
         const offered: string[][] = [];
         const prompts: string[] = [];
         let releases = 0;
@@ -245,7 +246,7 @@ test('internal Guided Research archives a broker read and preserves the settled 
             async runWork(prompt: string, tool: (value: any) => Promise<any>) {
                 prompts.push(prompt);
                 if (prompt.includes('Guided Planning')) {
-                    const submitted = await call(tool, 3, 'plan_submit', { steps: [{
+                    const submitted = await call(tool, 4, 'plan_submit', { steps: [{
                         id: 'report-baseline', position: 1, task: 'Report the project purpose',
                         context: 'README.md describes safe research.',
                         evidenceRefs: ['research-finding-1'],
@@ -258,13 +259,20 @@ test('internal Guided Research archives a broker read and preserves the settled 
                     assert.equal(submitted.status, 'completed');
                     return { modelId: 'fixture-model', text: 'Planning complete.', terminal: true };
                 }
-                const read = await call(tool, 1, 'read', { path: 'README.md', limit: 4 });
+                if (prompt.includes('Research continuation')) {
+                    const submitted = await call(tool, 3, 'research_submit', { findings: [{
+                        observationId: 'research-tool-2', quote: 'safe research',
+                        summary: 'README.md describes the project.' }] });
+                    assert.equal(submitted.status, 'completed');
+                    return { modelId: 'fixture-model', text: 'Research complete.', terminal: true };
+                }
+                const listing = await call(tool, 1, 'ls', { path: '.' });
+                assert.equal(listing.status, 'completed');
+                assert.match(listing.output, /README\.md/);
+                const read = await call(tool, 2, 'read', { path: 'README.md', limit: 4 });
                 assert.equal(read.status, 'completed');
-                const submitted = await call(tool, 2, 'research_submit', { findings: [{
-                    observationId: 'research-tool-1', quote: 'safe research',
-                    summary: 'README.md describes the project.' }] });
-                assert.equal(submitted.status, 'completed');
-                return { modelId: 'fixture-model', text: 'Research complete.', terminal: true };
+                assert.match(read.output, /Research observation ID: research-tool-2/);
+                return { modelId: 'fixture-model', text: '', terminal: true };
             }, dispose() { releases++; } };
         const adapter = new PiWorkExecutionAdapter({ async bind(_selection: unknown, _host: unknown,
             _cwd: string, options: { workToolNames: string[] }) {
@@ -284,31 +292,34 @@ test('internal Guided Research archives a broker read and preserves the settled 
         assert.equal(planning.host, host);
         assert.equal(planning.contextId, 'research-context-1');
         assert.equal(releases, 0);
-        assert.deepEqual(offered, [['read', 'find', 'research_submit', 'plan_submit']]);
+        assert.deepEqual(offered, [['read', 'ls', 'find', 'research_submit', 'plan_submit']]);
         assert.match(prompts[0], /Inspect README\.md/);
         assert.match(prompts[0], /Find the project purpose in README\.md/);
         assert.match(prompts[0], /Read README\.md before making claims/);
+        assert.match(prompts[0], /short single-line substring from the read result's text value/);
         assert.doesNotMatch(prompts[0], /Prior segment text/);
+        assert.match(prompts[1], /Research continuation/);
         const records = (await new AgentStore().readPhaseArchive(project, 'research-run')).records;
-        assert.deepEqual(records.map(record => record.kind), ['tool-result', 'finding']);
-        assert.equal(records[1].effectId, records[0].recordId);
-        assert.equal(records[0].path, 'README.md');
+        assert.deepEqual(records.map(record => record.kind), ['tool-result', 'tool-result', 'finding']);
+        assert.equal(records[0].path, undefined);
+        assert.equal(records[2].effectId, records[1].recordId);
+        assert.equal(records[1].path, 'README.md');
         const sealed = await planning.capturePlan();
         assert.equal(planning.contextId, host.currentWorkContextId);
-        assert.match(prompts[1], /Guided Planning/);
+        assert.match(prompts[2], /Guided Planning/);
         const archived = (await new AgentStore().readPhaseArchive(project, 'research-run')).records;
-        assert.deepEqual(archived.map(record => record.kind), ['tool-result', 'finding', 'plan']);
-        assert.equal(archived[2].recordId, sealed.recordId);
-        assert.equal(JSON.parse(archived[2].excerpt!).hash, sealed.hash);
+        assert.deepEqual(archived.map(record => record.kind), ['tool-result', 'tool-result', 'finding', 'plan']);
+        assert.equal(archived[3].recordId, sealed.recordId);
+        assert.equal(JSON.parse(archived[3].excerpt!).hash, sealed.hash);
         await assert.rejects(planning.capturePlan(), /already claimed|unavailable/);
-        const valid = JSON.parse(archived[2].excerpt!).steps;
+        const valid = JSON.parse(archived[3].excerpt!).steps;
         const input = { task: { objective: 'Inspect README.md',
             instructions: 'Find the project purpose in README.md.' }, records: archived,
             rules: valid[0].rules, executionRoot: workspace.root, grant };
         const rechecked = await checkedGuidedPlan({ steps: valid }, input);
         assert.equal(rechecked.hash, sealed.hash);
         assert.equal(rechecked.recordId, sealed.recordId);
-        assert.deepEqual(JSON.parse(archived[2].excerpt!).requirements, rechecked.requirements);
+        assert.deepEqual(JSON.parse(archived[3].excerpt!).requirements, rechecked.requirements);
         const reject = async (steps: any[], pattern: RegExp) =>
             assert.rejects(checkedGuidedPlan({ steps }, input), pattern);
         await reject([{ ...valid[0], evidenceRefs: ['foreign-finding'] }], /evidence/);
@@ -326,7 +337,7 @@ test('internal Guided Research archives a broker read and preserves the settled 
         await assert.rejects(checkedGuidedPlan({ steps: valid }, { ...input,
             records: archived.map(record => record.kind === 'tool-result' ?
                 { ...record, sourceHash: 'f'.repeat(64) } : record) }), /evidence/);
-        assert.equal((await new AgentStore().readPhaseArchive(project, 'research-run')).records.length, 3);
+        assert.equal((await new AgentStore().readPhaseArchive(project, 'research-run')).records.length, 4);
         assert.equal(releases, 1);
         assert.equal(await readFile(join(project, 'README.md'), 'utf8'),
             'This project demonstrates safe research.\n');

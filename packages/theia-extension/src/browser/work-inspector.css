@@ -9,11 +9,16 @@
 .dope-work-inspector-steps li { margin-bottom: 5px; }
 .dope-work-inspector-card { max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px; border: 1px solid var(--theia-widget-border); background: var(--theia-editor-background); }
 .dope-work-inspector-graph { display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow: auto; margin: 10px 0; }
+.dope-work-inspector-composition-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dope-work-inspector-units { display: inline-flex; border: 1px solid var(--theia-widget-border); }
+.dope-work-inspector-units button { color: inherit; background: var(--theia-editor-background); border: 0; padding: 3px 8px; cursor: pointer; }
+.dope-work-inspector-units button[aria-pressed="true"] { background: var(--theia-button-background); color: var(--theia-button-foreground); }
+.dope-work-inspector-units button:focus-visible { outline: 2px solid var(--theia-focusBorder); }
 .dope-work-inspector-marker { padding: 4px 8px; border-left: 2px solid var(--theia-focusBorder); font-style: italic; }
 .dope-work-inspector-request { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; color: inherit; background: var(--theia-editor-background); border: 1px solid var(--theia-widget-border); padding: 6px; cursor: pointer; }
 .dope-work-inspector-request[aria-current="true"] { outline: 2px solid var(--theia-focusBorder); outline-offset: -2px; }
-.dope-work-inspector-request > span:first-child { min-width: 160px; }
-.dope-work-inspector-bar { display: flex; flex: 1; height: 14px; overflow: hidden; border: 1px solid var(--theia-widget-border); }
+.dope-work-inspector-request > span:first-child { min-width: 260px; flex: 1; }
+.dope-work-inspector-bar { display: flex; flex: 1; min-width: 100px; height: 14px; overflow: hidden; border: 1px solid var(--theia-widget-border); background: var(--theia-editor-background); }
 .dope-work-inspector-bar span { display: block; height: 100%; }
 .dope-work-inspector-instructions { background: var(--theia-charts-blue); }
 .dope-work-inspector-tools { background: var(--theia-charts-green); }
@@ -23,12 +28,28 @@
 .dope-work-inspector-bar .dope-work-inspector-card { background: var(--theia-charts-red); }
 .dope-work-inspector-other { background: var(--theia-disabledForeground); }
 .dope-work-inspector-recall { background: var(--theia-charts-yellow); }
+.dope-work-inspector-systemInstructions { background: var(--theia-charts-blue); }
+.dope-work-inspector-projectInstructions { background: var(--theia-charts-green); }
+.dope-work-inspector-originalTask { background: var(--theia-charts-orange); }
+.dope-work-inspector-userMessages { background: var(--theia-charts-purple); }
+.dope-work-inspector-toolDefinitions { background: var(--theia-charts-yellow); }
+.dope-work-inspector-assistantResponses { background: var(--theia-charts-red); }
+.dope-work-inspector-reasoning { background: var(--theia-charts-blue); }
+.dope-work-inspector-toolCalls { background: var(--theia-charts-green); }
+.dope-work-inspector-toolResults { background: var(--theia-charts-purple); }
+.dope-work-inspector-workCard { background: var(--theia-charts-red); }
+.dope-work-inspector-carriedKnowledge { background: var(--theia-charts-orange); }
+.dope-work-inspector-recalledContext { background: var(--theia-charts-yellow); }
+.dope-work-inspector-compactionSummary { background: var(--theia-charts-blue); }
+.dope-work-inspector-requestMetadata { background: var(--theia-disabledForeground); }
+.dope-work-inspector-unclassified { background: var(--theia-charts-red); }
+.dope-work-inspector-unattributed { background: var(--theia-disabledForeground); }
 .dope-work-inspector-archive { margin: 6px 0; border: 1px solid var(--theia-widget-border); padding: 6px; }
 .dope-work-inspector-archive summary { cursor: pointer; }
 .dope-work-inspector-archive ol { max-height: 240px; overflow: auto; padding-left: 22px; }
-.dope-work-inspector-categories { display: grid; grid-template-columns: minmax(130px, 1fr) 1fr; gap: 4px 12px; }
-.dope-work-inspector-categories dt { text-transform: capitalize; }
-.dope-work-inspector-categories dd { margin: 0; }
+.dope-work-inspector-categories { display: grid; gap: 4px; }
+.dope-work-inspector-category { border: 1px solid var(--theia-widget-border); padding: 4px 8px; }
+.dope-work-inspector-category summary { cursor: pointer; }
 .dope-work-inspector-events { margin-top: 12px; }
 .dope-work-inspector-events ol { max-height: 180px; overflow: auto; }
 @container (max-width: 720px) { .dope-work-inspector-layout { grid-template-columns: 1fr; } }

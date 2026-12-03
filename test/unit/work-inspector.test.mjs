@@ -32,10 +32,11 @@ test('request composition uses exact outgoing JSON buckets and redacts card befo
     injected.text, injected.sha256, injected.sources, 0, 4096);
   assert.equal(observation.requestBytes, Buffer.byteLength(raw));
   assert.equal(Object.values(observation.counts).reduce((a, b) => a + b, 0), observation.requestBytes);
-  assert.ok(observation.counts.instructions > 0 && observation.counts.tools > 0 &&
-    observation.counts.history > 0 && observation.counts.card > 0);
+  assert.ok(observation.counts.systemInstructions > 0 && observation.counts.toolDefinitions > 0 &&
+    observation.counts.originalTask > 0 && observation.counts.toolResults > 0 &&
+    observation.counts.workCard > 0);
   assert.equal(observation.cardBytes, Buffer.byteLength(injected.text));
-  assert.doesNotMatch(JSON.stringify(observation), /do-not-save|protected tool output|secrets\/token\.txt/);
+  assert.doesNotMatch(JSON.stringify(observation), /do-not-save|secrets\/token\.txt/);
   assert.match(observation.cardText, /\[redacted\]/);
   const saved = prepareAgentTranscriptRecord('run-1', 1,
     { kind: 'context', at: new Date().toISOString(), observation });
@@ -45,7 +46,7 @@ test('request composition uses exact outgoing JSON buckets and redacts card befo
   const summary = observeWorkRequest(summaryBody, JSON.stringify(summaryBody), 'context-12345678', 2,
     injected.text, injected.sha256, injected.sources, 0, 4096);
   assert.equal(summary.cardBytes, 0, 'a configured card is not attributed unless it is in the outgoing request');
-  assert.equal(summary.counts.card, 0);
+  assert.equal(summary.counts.workCard, 0);
   const settled = prepareAgentTranscriptRecord('run-1', 2, { kind: 'context-usage',
     at: new Date().toISOString(), requestIndex: 1, measurement: 'provider-reported',
     inputTokens: 40, outputTokens: 3 });
@@ -118,13 +119,58 @@ test('Guided archive projection binds plan, four phases and recall without addin
 test('recalled tool result has its own exact byte category with unknown component tokens', () => {
   const receipt = 'status: completed\n' + JSON.stringify({ category: 'recall', receiptId: 'recall-1',
     results: [{ recordId: 'research-read', freshness: 'current', excerpt: 'safe result' }] });
-  const body = { messages: [{ role: 'system', content: 'Work rules' }, { role: 'tool', content: receipt }] };
+  const body = { messages: [{ role: 'system', content: 'Work rules' },
+    { role: 'assistant', tool_calls: [{ id: 'call-1', type: 'function',
+      function: { name: 'archive_recall', arguments: '{}' } }] },
+    { role: 'tool', tool_call_id: 'call-1', content: receipt }] };
   const observed = observeWorkRequest(body, JSON.stringify(body), 'context-1', 1,
     undefined, undefined, undefined, undefined, 4096);
-  assert.equal(observed.counts.recall, Buffer.byteLength(JSON.stringify(body.messages[1])));
-  assert.equal(observed.counts.card, 0);
+  assert.equal(observed.counts.recalledContext, Buffer.byteLength(JSON.stringify(receipt)));
+  assert.equal(observed.counts.workCard, 0);
   assert.equal(Object.values(observed.counts).reduce((sum, value) => sum + value, 0), observed.requestBytes);
   assert.equal(observed.inputTokens, undefined);
+});
+
+test('trusted prompt provenance and structured assistant fields have disjoint exact byte categories', () => {
+  const parts = [{ category: 'projectInstructions', text: 'AGENTS rules\n\n' },
+    { category: 'originalTask', text: 'Build the feature' },
+    { category: 'systemInstructions', text: '\n\nDope authority' }];
+  const body = { model: 'fixture', max_completion_tokens: 512, messages: [
+    { role: 'system', content: 'Pi base instructions' },
+    { role: 'user', content: parts.map(part => part.text).join('') },
+    { role: 'assistant', content: [{ type: 'text', text: 'I will inspect.' },
+      { type: 'reasoning', text: 'private thought' }],
+      tool_calls: [{ id: 'read-1', type: 'function', function: { name: 'read', arguments: '{"path":"README.md"}' } }] },
+    { role: 'tool', tool_call_id: 'read-1', content: 'password=hidden' },
+    { role: 'user', content: 'Please continue', unsupported_field: { opaque: 'data' } }
+  ] };
+  const raw = JSON.stringify(body);
+  const observed = observeWorkRequest(body, raw, 'context-12345678', 1,
+    undefined, undefined, undefined, undefined, 8192, { initialParts: parts, initialMessageIndex: 1 });
+  assert.equal(observed.requestBytes, Buffer.byteLength(raw));
+  assert.equal(Object.values(observed.counts).reduce((sum, value) => sum + value, 0), observed.requestBytes);
+  for (const category of ['systemInstructions', 'projectInstructions', 'originalTask', 'userMessages',
+    'assistantResponses', 'reasoning', 'toolCalls', 'toolResults', 'unclassified'])
+    assert.ok(observed.counts[category] > 0, category);
+  assert.equal(observed.effectiveInputLimit, 7680);
+  assert.equal(observed.reservedOutputTokens, 512);
+  assert.equal(observed.contextWindowSource, 'sealed-loaded-model');
+  assert.equal(observed.effectiveInputLimitSource, 'outgoing-generation-reserve');
+  assert.doesNotMatch(JSON.stringify(observed), /hidden|private thought/);
+  assert.equal(observed.details.find(item => item.category === 'toolCalls').omitted, 'protected');
+  assert.equal(prepareAgentTranscriptRecord('run-1', 1,
+    { kind: 'context', at: new Date().toISOString(), observation: observed }).kind, 'context');
+});
+
+test('compaction summary is classified only with trusted summary provenance', () => {
+  const body = { messages: [{ role: 'user', content: [{ type: 'text',
+    text: 'Summary follows: exact saved summary' }] }] };
+  const observed = observeWorkRequest(body, JSON.stringify(body), 'context-12345678', 1,
+    undefined, undefined, undefined, undefined, 32768,
+    { compactionSummary: 'exact saved summary' });
+  assert.ok(observed.counts.compactionSummary > 0);
+  assert.equal(observed.effectiveInputLimit, undefined);
+  assert.equal(Object.values(observed.counts).reduce((sum, value) => sum + value, 0), observed.requestBytes);
 });
 
 test('Inspector renders selected Guided run from read-only service and keeps keyboard/live selection', async () => {
@@ -162,6 +208,16 @@ test('Inspector renders selected Guided run from read-only service and keeps key
   };
   runInNewContext(code, { module: output, exports: output.exports, require: name => modules[name],
     document: { createElement: tag => new Element(tag) }, TextEncoder, setInterval, clearInterval });
+  for (const limit of [8192, 32768, 65536]) {
+    assert.equal(output.exports.contextCapacity(limit / 16, limit).width, 6.25);
+    assert.equal(output.exports.contextCapacity(limit / 2, limit).remaining, limit / 2);
+    assert.equal(output.exports.contextCapacity(limit, limit).width, 100);
+    assert.equal(output.exports.contextCapacity(limit + 1, limit).exceeded, true);
+  }
+  assert.equal(output.exports.contextCapacity(10, undefined), undefined);
+  assert.equal(output.exports.contextCapacity(0, 8192).width, 0);
+  assert.equal(output.exports.commonByteWidth(20, 200), 10);
+  assert.equal(output.exports.commonByteWidth(20, 0), 0);
   const panel = new ChatPanelWidget();
   panel.panel = { mode: 'work', workspace: 'file:///project', work: { kind: 'run', id: 'run-1' } };
   panel.workController = { handle: 'handle-1', selectedRun: { id: 'run-1', taskId: 'task-1' } };
@@ -183,7 +239,9 @@ test('Inspector renders selected Guided run from read-only service and keeps key
   ];
   let observation = { requestIndex: 1, contextId: 'context-1', requestBytes: 100,
     counts: { instructions: 20, tools: 10, history: 20, knowledge: 0, card: 20, other: 30, recall: 0 },
-    cardBytes: 10, cardText: 'Safe card', cardHash: 'a'.repeat(64), contextWindow: 4096, overheadMs: 1 };
+    cardBytes: 10, cardText: 'Safe card', cardHash: 'a'.repeat(64), contextWindow: 4096,
+    contextWindowSource: 'sealed-loaded-model', effectiveInputLimit: 3584, reservedOutputTokens: 512,
+    overheadMs: 1 };
   let providerTokens = true;
   const runtime = {
     async readRun(...args) { calls.push(['readRun', ...args]); return run; },
@@ -209,12 +267,19 @@ test('Inspector renders selected Guided run from read-only service and keeps key
   assert.match(visible, /Guided implementation · active/);
   assert.match(visible, /sealed plan/);
   assert.match(visible, /Recalled finding-1.*stale/);
-  assert.match(visible, /Active input 42 tokens/);
+  assert.match(visible, /Current 42 tokens/);
   assert.match(visible, /Unique retained archive excerpts/);
   assert.doesNotMatch(visible, /FOREIGN EVENT|Request 2/);
   const request = widget.node.all().find(node => node.dataset.requestIndex === '1');
+  assert.equal(request.children.find(child => child.className === 'dope-work-inspector-bar')
+    .children[0].style.width, `${100 * 42 / 3584}%`);
   request.onclick();
   assert.equal(widget.node.querySelector('[aria-current="true"]').focused, true);
+  widget.node.all().find(node => node.tagName === 'button' && node.textContent === 'Bytes').onclick();
+  assert.equal(widget.node.all().find(node => node.dataset.requestIndex === '1').attributes['aria-current'], 'true');
+  assert.equal(widget.node.all().find(node => node.dataset.requestIndex === '1')
+    .children.find(child => child.className === 'dope-work-inspector-bar').children[0].style.width, '20%');
+  widget.node.all().find(node => node.tagName === 'button' && node.textContent === 'Tokens').onclick();
   const live = widget.node.all().find(node => node.tagName === 'button' && node.textContent === 'Return to live');
   assert.equal(live.disabled, false);
   live.onclick();
@@ -231,8 +296,8 @@ test('Inspector renders selected Guided run from read-only service and keeps key
   await widget.refresh();
   assert.match(widget.node.textContent, /Standard Agent · no injected card or artificial steps/);
   assert.match(widget.node.textContent, /No card in this provider request/);
-  assert.match(widget.node.textContent, /Active input unavailable/);
-  assert.match(widget.node.textContent, /Active request 100 bytes measured/);
+  assert.match(widget.node.textContent, /Current unavailable/);
+  assert.match(widget.node.textContent, /Actual outgoing request 100 bytes/);
   assert.doesNotMatch(widget.node.textContent, /Guided implementation|sealed plan|Recalled finding/);
   assert.equal(widget.node.all().filter(node => node.dataset.requestIndex === '1').length, 1);
   assert.ok(calls.some(call => call[0] === 'readRun' && call[2] === 'run-standard'));
@@ -300,9 +365,11 @@ test('Standard mock-provider Work request has zero card and continuous context',
       event => events.push(event));
     const requests = events.filter(event => event.kind === 'context_request').map(event => event.observation);
     assert.equal(requests.length, 2);
-    assert.ok(requests.every(item => item.cardBytes === 0 && item.counts.card === 0));
+    assert.ok(requests.every(item => item.cardBytes === 0 && item.counts.workCard === 0));
     assert.equal(requests[0].contextId, requests[1].contextId);
     assert.match(JSON.stringify(payloads[1]), /Original accepted task/);
+    assert.ok(payloads.every(payload => !Object.hasOwn(payload, 'promptParts')));
+    assert.ok(requests.every(item => item.overheadMs >= 0 && item.overheadMs <= 10000));
     await host.closeSession();
   } finally {
     host.dispose();

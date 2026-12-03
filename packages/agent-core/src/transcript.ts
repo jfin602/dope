@@ -87,9 +87,15 @@ export function parsePhaseArchiveRecord(value: unknown): PhaseArchiveRecord {
 
 export interface WorkContextObservation {
     requestIndex: number; contextId: string; stepIndex?: number; requestBytes: number;
-    counts: { instructions: number; tools: number; history: number; knowledge: number; card: number; other: number; recall?: number };
+    counts: Record<string, number>;
+    details?: { category: string; bytes: number; identity: string; text?: string;
+        truncated?: boolean; omitted?: 'protected' | 'not-captured' }[];
+    detailsTruncated?: boolean;
     cardBytes: number; cardHash?: string; cardText?: string; cardTruncated?: boolean;
-    sources?: string[]; knowledgeText?: string; contextWindow: number; overheadMs: number;
+    sources?: string[]; knowledgeText?: string; contextWindow: number;
+    contextWindowSource?: 'sealed-loaded-model'; effectiveInputLimit?: number;
+    effectiveInputLimitSource?: 'outgoing-generation-reserve';
+    reservedOutputTokens?: number; overheadMs: number;
 }
 
 export type AgentTranscriptInput =
@@ -172,13 +178,32 @@ function safe(value: unknown, max: number, allowEmpty = false): string {
 
 function contextObservation(value: unknown): WorkContextObservation {
     const x = record(value, ['requestIndex', 'contextId', 'stepIndex', 'requestBytes', 'counts',
-        'cardBytes', 'cardHash', 'cardText', 'cardTruncated', 'sources', 'knowledgeText', 'contextWindow', 'overheadMs']);
-    const c = record(x.counts, ['instructions', 'tools', 'history', 'knowledge', 'card', 'other', 'recall']);
-    const counts = { instructions: integer(c.instructions), tools: integer(c.tools),
-        history: integer(c.history), knowledge: integer(c.knowledge), card: integer(c.card), other: integer(c.other),
-        ...(c.recall === undefined ? {} : { recall: integer(c.recall) }) };
+        'cardBytes', 'cardHash', 'cardText', 'cardTruncated', 'sources', 'knowledgeText', 'contextWindow', 'overheadMs',
+        'details', 'detailsTruncated', 'contextWindowSource', 'effectiveInputLimit', 'effectiveInputLimitSource', 'reservedOutputTokens']);
+    const oldKeys = ['instructions', 'tools', 'history', 'knowledge', 'card', 'other'];
+    const newKeys = ['systemInstructions', 'projectInstructions', 'originalTask', 'userMessages',
+        'toolDefinitions', 'assistantResponses', 'reasoning', 'toolCalls', 'toolResults', 'workCard',
+        'carriedKnowledge', 'recalledContext', 'compactionSummary', 'requestMetadata', 'unclassified'];
+    const c = record(x.counts, [...oldKeys, 'recall', ...newKeys]);
+    const keys = Object.keys(c);
+    if (!(oldKeys.every(key => keys.includes(key)) && keys.every(key => [...oldKeys, 'recall'].includes(key)) ||
+        newKeys.every(key => keys.includes(key)) && keys.length === newKeys.length))
+        throw new Error('Invalid Work context categories');
+    const counts = Object.fromEntries(Object.entries(c).map(([key, value]) => [key, integer(value)]));
+    const details = x.details === undefined ? undefined : (Array.isArray(x.details) && x.details.length <= 48 ?
+        x.details.map(item => {
+            const d = record(item, ['category', 'bytes', 'identity', 'text', 'truncated', 'omitted']);
+            if (!newKeys.includes(d.category as string) ||
+                (d.text === undefined) === (d.omitted === undefined)) throw new Error('Invalid context detail');
+            return { category: d.category as string, bytes: integer(d.bytes), identity: safe(d.identity, 160),
+                ...(d.text === undefined ? { omitted: select(d.omitted, ['protected', 'not-captured'] as const) } :
+                    { text: safe(d.text, 700, true), truncated: bool(d.truncated) }) };
+        }) : (() => { throw new Error('Invalid context details'); })());
     const requestBytes = integer(x.requestBytes);
     if (integer(x.requestIndex, 64) < 1 || Object.values(counts).reduce((sum, count) => sum + count, 0) > requestBytes ||
+        x.effectiveInputLimitSource !== undefined && x.effectiveInputLimit === undefined ||
+        details && (details.reduce((sum, detail) => sum + detail.bytes, 0) > requestBytes ||
+            details.some(detail => detail.bytes > counts[detail.category])) ||
         x.stepIndex !== undefined && integer(x.stepIndex, 15) < 0 ||
         x.cardBytes === 0 && (x.cardHash !== undefined || x.cardText !== undefined || x.sources !== undefined) ||
         x.cardBytes !== 0 && (typeof x.cardHash !== 'string' || !/^[a-f0-9]{64}$/u.test(x.cardHash) ||
@@ -192,7 +217,16 @@ function contextObservation(value: unknown): WorkContextObservation {
             cardText: safe(x.cardText, 32_000, true), cardTruncated: bool(x.cardTruncated),
             sources: (x.sources as unknown[]).map(item => safe(item, 600)) }),
         ...(x.knowledgeText === undefined ? {} : { knowledgeText: safe(x.knowledgeText, 2048) }),
-        contextWindow: integer(x.contextWindow), overheadMs: integer(x.overheadMs) };
+        ...(details === undefined ? {} : { details }),
+        ...(x.detailsTruncated === undefined ? {} : { detailsTruncated: bool(x.detailsTruncated) }),
+        contextWindow: integer(x.contextWindow),
+        ...(x.contextWindowSource === undefined ? {} :
+            { contextWindowSource: select(x.contextWindowSource, ['sealed-loaded-model'] as const) }),
+        ...(x.effectiveInputLimit === undefined ? {} : { effectiveInputLimit: integer(x.effectiveInputLimit) }),
+        ...(x.effectiveInputLimitSource === undefined ? {} :
+            { effectiveInputLimitSource: select(x.effectiveInputLimitSource, ['outgoing-generation-reserve'] as const) }),
+        ...(x.reservedOutputTokens === undefined ? {} : { reservedOutputTokens: integer(x.reservedOutputTokens) }),
+        overheadMs: integer(x.overheadMs) };
 }
 
 export function prepareAgentTranscriptRecord(runId: string, sequence: number, input: AgentTranscriptInput): AgentTranscriptRecord {

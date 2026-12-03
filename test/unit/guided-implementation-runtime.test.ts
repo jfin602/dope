@@ -419,6 +419,21 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
         assert.doesNotMatch(JSON.stringify(requests[7].messages),
             /Inspect README baseline|Research settled|Planning settled/);
         assert.match(JSON.stringify(requests[7].messages), /Confirm README baseline/);
+        const firstObservation = (await store.readTranscript(root, started.id, 0, 100)).entries
+            .find(entry => entry.kind === 'context');
+        assert.ok(firstObservation?.kind === 'context' && firstObservation.observation.counts.originalTask > 0 &&
+            firstObservation.observation.counts.projectInstructions > 0);
+        assert.ok(firstObservation.observation.effectiveInputLimit! > 0 &&
+            firstObservation.observation.effectiveInputLimit! < firstObservation.observation.contextWindow,
+            JSON.stringify({ keys: Object.keys(requests[0]), maxTokens: requests[0].max_tokens,
+                maxCompletionTokens: requests[0].max_completion_tokens,
+                observation: firstObservation.observation.effectiveInputLimit }));
+        const lastObservation = (await store.readTranscript(root, started.id, 0, 100)).entries
+            .filter(entry => entry.kind === 'context').at(-1);
+        assert.ok(lastObservation?.kind === 'context' &&
+            lastObservation.observation.counts.originalTask === 0 &&
+            lastObservation.observation.counts.workCard > 0,
+            JSON.stringify(lastObservation?.kind === 'context' ? lastObservation.observation.counts : lastObservation));
         if (scenario === 'recall') {
             const actual = JSON.stringify(requests[6].messages);
             assert.match(actual, /README\.md establishes the source baseline/);
@@ -428,7 +443,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             assert.match(receipt?.excerpt ?? '', /"category":"recall"/);
             const observed = (await store.readTranscript(root, started.id, 0, 100)).entries
                 .filter(entry => entry.kind === 'context').map(entry => entry.observation);
-            assert.ok(observed.some(item => (item.counts.recall ?? 0) > 0));
+            assert.ok(observed.some(item => (item.counts.recalledContext ?? 0) > 0));
         }
         if (scenario === 'compaction') {
             assert.ok(compactionRequests.length > 0,
@@ -440,6 +455,9 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                     usage: (await store.readTranscript(root, started.id, 0, 100)).entries
                         .filter(item => item.kind === 'context-usage') }));
             assert.equal(ended.contextCompactions?.some(item => item.result === 'succeeded'), true);
+            const compactedObservations = (await store.readTranscript(root, started.id, 0, 100)).entries
+                .filter(entry => entry.kind === 'context').map(entry => entry.observation);
+            assert.ok(compactedObservations.some(item => item.counts.compactionSummary > 0));
             assert.deepEqual(providerOrder.filter(item => item === 'compact'), ['compact']);
             assert.ok(providerOrder.indexOf('turn-6') < providerOrder.indexOf('compact'));
             assert.ok(providerOrder.indexOf('compact') < providerOrder.indexOf('turn-7'));

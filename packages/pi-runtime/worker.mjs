@@ -59,6 +59,8 @@ let workRuleCardHash;
 let workRuleCardSources;
 let workObservationEmit;
 let workObservationIndex = 0;
+let workPromptParts;
+let workCompactionSummary;
 const workPendingObservations = [];
 const pendingTools = new Map();
 const acceptedToolIds = new Set();
@@ -163,7 +165,13 @@ const roadmapResultShape = output => {
         try {
           const observation = observeWorkRequest(body, String(options.body), session?.sessionId,
             requestIndex, workRuleCard, workRuleCardHash, workRuleCardSources, workRuleCardIndex,
-            session?.model?.contextWindow);
+            session?.model?.contextWindow, { initialParts: workPromptParts,
+              allowOriginalTask: workTurnCount === 1,
+              compactionSummary: workCompactionSummary,
+              initialMessageIndex: body.messages?.findIndex(item => item.role === 'user' &&
+                (typeof item.content === 'string' ? item.content :
+                  Array.isArray(item.content) ? item.content.filter(part => part?.type === 'text')
+                    .map(part => part.text).join('') : '') === workPromptParts?.map(part => part.text).join('')) });
           observedRequestIndex = requestIndex;
           workPendingObservations.push({ requestIndex, compaction: !!compactionPending });
           workObservationEmit('context_request', { observation });
@@ -282,6 +290,7 @@ function nativeCompactionOutcome(event) {
     return { success: false, reason: event.reason };
   compactionRecord = { originalSha256: pending.originalSha256,
     compactedSha256: hash(result.summary), tokensBefore: result.tokensBefore };
+  workCompactionSummary = result.summary;
   const metadata = { reason: event.reason, durationMs: Date.now() - pending.startedAt,
     tokensBeforeEstimate: result.tokensBefore,
     ...(Number.isSafeInteger(result.estimatedTokensAfter) && result.estimatedTokensAfter >= 0 ?
@@ -892,6 +901,8 @@ async function dispose() {
   workRuleCardIndex = undefined;
   workRuleCardHash = undefined;
   workRuleCardSources = undefined;
+  workPromptParts = undefined;
+  workCompactionSummary = undefined;
   workObservationEmit = undefined;
   workObservationIndex = 0;
   workPendingObservations.length = 0;
@@ -1039,7 +1050,9 @@ export async function dispatch(message) {
       workExpectedTaskSource = workRuleCardSources?.[0];
       workRuleCard = undefined; workRuleCardIndex = undefined;
       workRuleCardHash = undefined; workRuleCardSources = undefined;
+      workPromptParts = undefined;
       compactionRecord = undefined; compactionRejected = false; compactionPending = undefined;
+      workCompactionSummary = undefined;
       previous.dispose();
       return { contextId: session.sessionId, previousContextId: message.expectedContextId,
         nextStepIndex: message.nextStepIndex };
@@ -1434,6 +1447,14 @@ export async function dispatch(message) {
       } else if (workTurnCount && workRuleCardIndex !== undefined)
         throw new Error('Pi Work step card missing');
       if (!workTurnCount) workRecoveryAnchor = message.recoveryContext;
+      if (message.promptParts !== undefined && (!Array.isArray(message.promptParts) ||
+          message.promptParts.length > 5 || message.promptParts.some(part =>
+            !part || !['projectInstructions', 'originalTask', 'systemInstructions', 'requestMetadata'].includes(part.category) ||
+            typeof part.text !== 'string' ||
+            part.source !== undefined && (typeof part.source !== 'string' || part.source.length > 600)) ||
+          message.promptParts.map(part => part.text).join('') !== message.prompt))
+        throw new Error('Invalid Work prompt provenance');
+      workPromptParts = message.promptParts ?? workPromptParts;
       workTurnCount++;
       workRequestId = message.id;
       let sequence = 0;
