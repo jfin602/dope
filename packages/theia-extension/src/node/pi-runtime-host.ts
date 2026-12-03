@@ -4,7 +4,8 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ConversationRequest } from '@dope/contracts/lib/model-runtime';
 import { WORK_TOOL_REGISTRY, WORK_TOOL_CATALOG_REVISION, WORK_PI_VERSION,
-    GUIDED_RESEARCH_SUBMIT_SCHEMA_HASH, GUIDED_PLAN_SUBMIT_SCHEMA_HASH } from '@dope/agent-core/lib/work-tool-selection';
+    GUIDED_RESEARCH_SUBMIT_SCHEMA_HASH, GUIDED_PLAN_SUBMIT_SCHEMA_HASH,
+    GUIDED_ARCHIVE_RECALL_SCHEMA_HASH } from '@dope/agent-core/lib/work-tool-selection';
 import type { WorkContextObservation } from '@dope/agent-core/lib/transcript';
 
 export interface PiRuntimeDiagnostics {
@@ -35,7 +36,8 @@ const validContextObservation = (value: unknown): value is WorkContextObservatio
         typeof x.contextId === 'string' && /^[A-Za-z0-9-]{8,80}$/u.test(x.contextId) &&
         (x.stepIndex === undefined || Number.isSafeInteger(x.stepIndex) && x.stepIndex >= 0 && x.stepIndex < 16) &&
         Number.isSafeInteger(x.requestBytes) && x.requestBytes! >= 0 &&
-        !!x.counts && Object.keys(x.counts).sort().join(',') === 'card,history,instructions,knowledge,other,tools' &&
+        !!x.counts && ['card,history,instructions,knowledge,other,tools',
+            'card,history,instructions,knowledge,other,recall,tools'].includes(Object.keys(x.counts).sort().join(',')) &&
         Object.values(x.counts).every(count => Number.isSafeInteger(count) && count >= 0) &&
         Number.isSafeInteger(x.cardBytes) && x.cardBytes! >= 0 &&
         (x.cardHash === undefined || typeof x.cardHash === 'string' && /^[a-f0-9]{64}$/u.test(x.cardHash)) &&
@@ -136,8 +138,9 @@ const piWorkSchemaHashes: Record<string, string> = Object.fromEntries(
     WORK_TOOL_REGISTRY.map(tool => [tool.id, tool.schemaHash]));
 piWorkSchemaHashes.research_submit = GUIDED_RESEARCH_SUBMIT_SCHEMA_HASH;
 piWorkSchemaHashes.plan_submit = GUIDED_PLAN_SUBMIT_SCHEMA_HASH;
+piWorkSchemaHashes.archive_recall = GUIDED_ARCHIVE_RECALL_SCHEMA_HASH;
 const offeredToolNames = new Set(['read', 'write', 'edit', 'ls', 'search_paths', 'search_text',
-    'run_validation', 'research_submit', 'plan_submit', 'find', 'bash',
+    'run_validation', 'research_submit', 'plan_submit', 'archive_recall', 'find', 'bash',
     'roadmap_read', 'roadmap_stage',
     'roadmap_cancel', 'roadmap_phase', 'roadmap_finish', 'proposal_status',
     'proposal_stage_document', 'proposal_stage_prompt', 'proposal_stage_file', 'proposal_replace_file', 'proposal_finish',
@@ -588,6 +591,7 @@ export class PiRuntimeHost {
                                 (!WORK_TOOL_REGISTRY.some(tool => tool.id === event.toolName) &&
                                     event.toolName !== 'research_submit' &&
                                     event.toolName !== 'plan_submit' &&
+                                    event.toolName !== 'archive_recall' &&
                                     event.toolName !== 'mcp_godot_server_info' ||
                                     !event.kind.startsWith('tool_execution_'))) ||
                             (event.kind.startsWith('tool_execution_') !== (event.toolName !== undefined)) ||

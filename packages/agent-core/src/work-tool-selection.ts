@@ -25,6 +25,7 @@ export const WORK_TOOL_REGISTRY = [
 /** Internal Guided control, never offered by the developer tool catalog. */
 export const GUIDED_RESEARCH_SUBMIT_SCHEMA_HASH = 'bb5466ad5b7b9cb4856f0578974fc9e6b28736763486471694b8a0cd2e93f914';
 export const GUIDED_PLAN_SUBMIT_SCHEMA_HASH = '0c53ab84f0113059b72f74c80d201d523eb1a3fb548520c8a3310f58c40621cf';
+export const GUIDED_ARCHIVE_RECALL_SCHEMA_HASH = '6a92af7366e6c26cf3812bf54292f7668130055d5bda188feda93d7bc30f30bf';
 export const WORK_TOOL_UNAVAILABLE = [
     { id: 'grep', name: 'Grep', description: 'Pi content search', unavailableReason: 'Pi implementation can spawn rg outside the Work broker' },
     { id: 'powershell', name: 'PowerShell', description: 'Pi shell command', unavailableReason: 'Unrestricted shell cannot meet the fixed Work effect ceiling' }

@@ -87,7 +87,7 @@ export function parsePhaseArchiveRecord(value: unknown): PhaseArchiveRecord {
 
 export interface WorkContextObservation {
     requestIndex: number; contextId: string; stepIndex?: number; requestBytes: number;
-    counts: { instructions: number; tools: number; history: number; knowledge: number; card: number; other: number };
+    counts: { instructions: number; tools: number; history: number; knowledge: number; card: number; other: number; recall?: number };
     cardBytes: number; cardHash?: string; cardText?: string; cardTruncated?: boolean;
     sources?: string[]; knowledgeText?: string; contextWindow: number; overheadMs: number;
 }
@@ -173,9 +173,10 @@ function safe(value: unknown, max: number, allowEmpty = false): string {
 function contextObservation(value: unknown): WorkContextObservation {
     const x = record(value, ['requestIndex', 'contextId', 'stepIndex', 'requestBytes', 'counts',
         'cardBytes', 'cardHash', 'cardText', 'cardTruncated', 'sources', 'knowledgeText', 'contextWindow', 'overheadMs']);
-    const c = record(x.counts, ['instructions', 'tools', 'history', 'knowledge', 'card', 'other']);
+    const c = record(x.counts, ['instructions', 'tools', 'history', 'knowledge', 'card', 'other', 'recall']);
     const counts = { instructions: integer(c.instructions), tools: integer(c.tools),
-        history: integer(c.history), knowledge: integer(c.knowledge), card: integer(c.card), other: integer(c.other) };
+        history: integer(c.history), knowledge: integer(c.knowledge), card: integer(c.card), other: integer(c.other),
+        ...(c.recall === undefined ? {} : { recall: integer(c.recall) }) };
     const requestBytes = integer(x.requestBytes);
     if (integer(x.requestIndex, 64) < 1 || Object.values(counts).reduce((sum, count) => sum + count, 0) > requestBytes ||
         x.stepIndex !== undefined && integer(x.stepIndex, 15) < 0 ||

@@ -668,6 +668,45 @@ export class AgentStore implements AgentTranscriptStorage {
             nextSequence: page.at(-1)?.sequence ?? after, hasMore: matching.length > page.length };
     }
 
+    /** Deterministic, bounded lookup within one backend-selected Work run. */
+    async searchPhaseArchive(root: string, runId: string, query: { phase?: PhaseArchivePhase;
+        stepId?: string; path?: string; symbol?: string; kind?: PhaseArchiveKind; text?: string;
+        offset?: number; limit?: number }): Promise<{ records: PhaseArchiveRecord[]; nextOffset: number; hasMore: boolean; total: number }> {
+        const keys = ['phase', 'stepId', 'path', 'symbol', 'kind', 'text', 'offset', 'limit'];
+        if (!query || Object.keys(query).some(key => !keys.includes(key))) throw new Error('Invalid archive recall query');
+        if (![query.phase, query.stepId, query.path, query.symbol, query.kind, query.text]
+            .some(value => value !== undefined)) throw new Error('Archive recall needs a selective filter');
+        const offset = integer(query.offset ?? 0, PHASE_ARCHIVE_RECORD_LIMIT);
+        const limit = integer(query.limit ?? 2, 3);
+        if (!limit) throw new Error('Invalid archive recall limit');
+        if (query.phase !== undefined && !['research', 'planning', 'implementation', 'verification'].includes(query.phase))
+            throw new Error('Invalid archive recall phase');
+        if (query.kind !== undefined && !['instruction', 'tool-result', 'finding', 'plan', 'failure', 'validation', 'status'].includes(query.kind))
+            throw new Error('Invalid archive recall kind');
+        if (query.stepId !== undefined) id(query.stepId);
+        if (query.path !== undefined) projectPath(query.path);
+        for (const value of [query.symbol, query.text])
+            if (value !== undefined && (typeof value !== 'string' || !value.trim() ||
+                Buffer.byteLength(value, 'utf8') > 120)) throw new Error('Invalid archive recall text');
+        const { records } = await this.phaseArchive(root, runId);
+        const matches = records.filter(entry => !entry.recordId.startsWith('recall-') &&
+            (!query.phase || entry.phase === query.phase || query.phase === 'planning' && entry.sharedWithPlanning) &&
+            (!query.stepId || entry.stepId === query.stepId) && (!query.path || entry.path === query.path) &&
+            (!query.kind || entry.kind === query.kind) &&
+            (!query.symbol || entry.excerpt?.includes(query.symbol)) &&
+            (!query.text || entry.excerpt?.toLowerCase().includes(query.text.toLowerCase())));
+        matches.sort((a, b) => Number(Boolean(b.path && query.path)) - Number(Boolean(a.path && query.path)) ||
+            Number(b.kind === 'finding' || b.kind === 'validation') - Number(a.kind === 'finding' || a.kind === 'validation') ||
+            a.sequence - b.sequence);
+        return { records: matches.slice(offset, offset + limit), nextOffset: Math.min(matches.length, offset + limit),
+            hasMore: matches.length > offset + limit, total: matches.length };
+    }
+
+    async readPhaseArchiveRecord(root: string, runId: string, recordId: string): Promise<PhaseArchiveRecord | undefined> {
+        id(recordId);
+        return (await this.phaseArchive(root, runId)).records.find(entry => entry.recordId === recordId);
+    }
+
     /** A resolved append is durable; callers must await it before retiring a Pi context. */
     async appendPhaseArchive(root: string, runId: string, input: PhaseArchiveInput):
         Promise<{ record: PhaseArchiveRecord; committed: true; duplicate: boolean }> {

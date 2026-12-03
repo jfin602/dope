@@ -57,6 +57,9 @@ test('archive rejects unretained essential evidence and redacts optional evidenc
     assert.equal(saved.record.excerpt, '[redacted]');
     assert.equal(saved.record.omitted, 'protected');
     assert.doesNotMatch(await readFile(join(root, '.dope/agent/runs/run-1/phase-archive.jsonl'), 'utf8'), /abc123/);
+    assert.equal((await store.searchPhaseArchive(root, run.id, { text: 'abc123' })).total, 0);
+    assert.equal((await store.searchPhaseArchive(root, run.id, { text: '[redacted]' })).records[0].omitted,
+        'protected');
 }));
 
 test('archive checks owner and corrupt or torn saved records without rewriting owner files', async () => fixture(async (root, store) => {
@@ -99,6 +102,34 @@ test('archive reports source freshness and refuses oversized saved records', asy
     const file = join(root, '.dope/agent/runs/run-1/phase-archive.jsonl');
     await writeFile(file, `${'x'.repeat(17_000)}\n`);
     await assert.rejects(new AgentStore().readPhaseArchive(root, run.id), /Corrupt/);
+}));
+
+test('selective archive lookup filters all phases, ranks evidence and bounds pages and owner', async () => fixture(async (root, store) => {
+    for (const [index, phase] of ['research', 'planning', 'implementation', 'verification'].entries())
+        await store.appendPhaseArchive(root, run.id, { ...evidence,
+            recordId: `record-${index + 1}`, eventId: `event-${index + 1}`,
+            phase: phase as any, sharedWithPlanning: phase === 'research',
+            ...(phase === 'implementation' ? { stepId: 'step-1' } : {}),
+            ...(phase === 'verification' ? { contextId: undefined } : {}),
+            kind: phase === 'verification' ? 'validation' : phase === 'research' ? 'finding' : 'status',
+            path: 'src/a.ts', sourceHash: 'a'.repeat(64),
+            excerpt: `Lookup SymbolA in ${phase}.` });
+    const page = await store.searchPhaseArchive(root, run.id, { symbol: 'SymbolA', path: 'src/a.ts', limit: 2 });
+    assert.deepEqual(page.records.map(item => item.phase), ['research', 'verification']);
+    assert.equal(page.total, 4);
+    assert.equal(page.hasMore, true);
+    assert.deepEqual((await store.searchPhaseArchive(root, run.id, { symbol: 'SymbolA',
+        path: 'src/a.ts', offset: page.nextOffset, limit: 2 })).records.map(item => item.phase),
+    ['planning', 'implementation']);
+    assert.equal((await store.searchPhaseArchive(root, run.id, { phase: 'planning' })).total, 2);
+    assert.equal((await store.searchPhaseArchive(root, run.id, { stepId: 'step-1' })).total, 1);
+    await assert.rejects(store.searchPhaseArchive(root, run.id, { text: 'x'.repeat(121) }), /Invalid/);
+    await assert.rejects(store.searchPhaseArchive(root, run.id, { phase: 'research', limit: 4 }), /integer/);
+    await assert.rejects(store.searchPhaseArchive(root, run.id,
+        { runId: 'foreign-run' } as any), /Invalid/);
+    await assert.rejects(store.searchPhaseArchive(root, run.id, { stepId: '' }), /Invalid/);
+    await assert.rejects(store.searchPhaseArchive(root, run.id, {}), /selective filter/);
+    await assert.rejects(store.searchPhaseArchive(root, 'foreign-run', { phase: 'research' }), /missing/);
 }));
 
 test('a torn durable append cannot be mistaken for a committed archive record', async () => fixture(async (root, store) => {

@@ -23,14 +23,15 @@ const bounded = (value, limit) => {
 /** Counts the exact outgoing JSON fields. No component token counts are inferred from provider totals. */
 export function observeWorkRequest(body, raw, contextId, requestIndex, card, cardHash, sources, stepIndex, contextWindow) {
   const started = performance.now();
-  const counts = { instructions: 0, tools: 0, history: 0, knowledge: 0, card: 0, other: 0 };
+  const counts = { instructions: 0, tools: 0, history: 0, knowledge: 0, card: 0, other: 0, recall: 0 };
   let cardFound = false;
   const messages = Array.isArray(body?.messages) ? body.messages : [];
   for (const [index, message] of messages.entries()) {
     const content = textOf(message?.content);
     const injected = !!card && index === messages.length - 1 && message?.role === 'user' && content === card;
     if (injected) cardFound = true;
-    const category = injected ? 'card' : message?.role === 'system' ||
+    const category = injected ? 'card' : message?.role === 'tool' &&
+      content.startsWith('status: completed\n{"category":"recall",') ? 'recall' : message?.role === 'system' ||
       message?.role === 'user' && content.includes('Dope execution reference:') ? 'instructions' :
       message?.role === 'user' && content.startsWith('Current reviewed Work step ') ? 'knowledge' : 'history';
     counts[category] += bytes(message);

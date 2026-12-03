@@ -51,6 +51,8 @@ export interface AgentExecutionRequest {
     /** Current accepted task fields, without prior-run recovery or conversation history. */
     acceptedTask?: { objective: string; instructions: string };
     stepProgress?: import('./work-session').WorkStepProgress;
+    /** Backend-selected segments of this authorized Guided Work session, oldest first. */
+    guidedRecallRunIds?: readonly string[];
     prompt: string; reasoningEffort?: 'off' | 'low' | 'medium' | 'high' | 'xhigh';
     /** Opt-in conversational Work. The Dope runtime owns the durable queue and state. */
     workSession?: { onTurnSettled(terminal: boolean): Promise<void>; onMessageAccepted(id: string): Promise<void>;

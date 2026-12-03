@@ -1387,6 +1387,8 @@ export class AgentExecutionRuntime {
                 } } : {}),
                 ...(guidedRecovery ? { stepProgress: guidedRecovery.progress } :
                     stepProgress ? { stepProgress } : {}),
+                ...(internalGuided ? { guidedRecallRunIds: priorWorkSession ?
+                    [...priorWorkSession.segments.map(segment => segment.runId), active.run.id] : [active.run.id] } : {}),
                 ...(task.controls.reasoningEffort ? { reasoningEffort: task.controls.reasoningEffort } : {}),
                 onEvent: observation => this.observed(active, observation) };
             const handle = guidedRecovery ? await (selected.adapter as PiWorkExecutionAdapter)

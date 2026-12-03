@@ -17,7 +17,7 @@ import { PiRuntimeFactory } from '../../packages/theia-extension/lib/node/pi-run
 
 const execute = promisify(execFile);
 
-for (const scenario of ['passing', 'no-target', 'blocked', 'empty', 'queued',
+for (const scenario of ['passing', 'recall', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued',
     'archive-failure', 'reset-failure', 'reset-recovery', 'validation-failure',
     'validation-repair', 'archive-ahead', 'archive-missing', 'candidate-missing',
     'candidate-changed',
@@ -72,6 +72,12 @@ test(`internal Guided Work ${scenario} retains phase and validation truth`,
                 turn === 4 ? tool('plan_submit', 'plan-submit', { steps: [
                     step('inspect-source', 1, 'Inspect README baseline'),
                     step('confirm-source', 2, 'Confirm README baseline')] }) :
+                turn === 6 && scenario === 'recall' ?
+                    tool('archive_recall', 'requested-recall', { phase: 'research',
+                        text: 'stable source', limit: 1 }) :
+                turn === 8 && scenario === 'recall-continuation' ?
+                    tool('archive_recall', 'continued-recall', { phase: 'research',
+                        text: 'stable source', limit: 1 }) :
                 turn === 6 && scenario === 'denied' ?
                     tool('write', 'denied-write', { path: '.env', content: 'unsafe' }) :
                 turn === 6 && scenario === 'compaction' ?
@@ -89,8 +95,9 @@ test(`internal Guided Work ${scenario} retains phase and validation truth`,
             response.writeHead(200, { 'content-type': 'text/event-stream' });
             response.end('data: ' + JSON.stringify({ id: `guided-${turn}`,
                 object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
-                choices: [{ index: 0, delta,
-                    finish_reason: [1, 2, 4].includes(turn) || turn === 9 &&
+                    choices: [{ index: 0, delta,
+                    finish_reason: [1, 2, 4].includes(turn) || turn === 8 &&
+                        scenario === 'recall-continuation' || turn === 9 &&
                         scenario === 'validation-repair' || turn === 6 &&
                         !['blocked', 'empty'].includes(scenario) ?
                         'tool_calls' : 'stop' }],
@@ -122,7 +129,7 @@ test(`internal Guided Work ${scenario} retains phase and validation truth`,
         loadedLocalModels: [{ connectionId: 'local', providerModelKey: model.id,
             contextWindowTokens: model.contextWindow }] };
     const factory = new PiRuntimeFactory();
-    if (['reset-failure', 'reset-recovery', 'archive-ahead', 'archive-missing',
+    if (['reset-failure', 'reset-recovery', 'recall-continuation', 'archive-ahead', 'archive-missing',
         'candidate-missing', 'candidate-changed', 'uncertain-effect', 'denied-recovery', 'inflight-recovery',
         'rule-recovery-drift', 'source-recovery-drift'].includes(scenario)) {
         const create = factory.create.bind(factory);
@@ -239,7 +246,7 @@ test(`internal Guided Work ${scenario} retains phase and validation truth`,
         const ended = await runtime.waitForRun(root, started.id);
         const session = await store.readWorkSession(root, started.id);
         const archive = (await store.readPhaseArchive(root, started.id, { limit: 50 })).records;
-        if (['reset-recovery', 'validation-repair', 'archive-ahead', 'archive-missing',
+        if (['reset-recovery', 'recall-continuation', 'validation-repair', 'archive-ahead', 'archive-missing',
             'candidate-missing', 'candidate-changed', 'uncertain-effect', 'denied-recovery', 'inflight-recovery',
             'rule-recovery-drift', 'source-recovery-drift'].includes(scenario)) {
             assert.equal(ended.status, 'failed');
@@ -323,10 +330,19 @@ test(`internal Guided Work ${scenario} retains phase and validation truth`,
             assert.equal(repaired.candidateReview?.state, 'ready');
             assert.equal(updated?.status, 'completed');
             const continuationRequests = requests.slice(scenario === 'validation-repair' ? 8 : 7);
-            assert.equal(continuationRequests.length, scenario === 'validation-repair' ? 2 : 1);
+            assert.equal(continuationRequests.length,
+                ['validation-repair', 'recall-continuation'].includes(scenario) ? 2 : 1);
             assert.match(JSON.stringify(continuationRequests[0].messages), /Confirm README baseline/);
             assert.doesNotMatch(JSON.stringify(continuationRequests[0].messages),
                 /Inspect README baseline|Inspect README\.md|Report its source baseline\.|Research settled|Planning settled|plan_submit/);
+            if (scenario === 'recall-continuation') {
+                assert.match(JSON.stringify(continuationRequests[1].messages),
+                    /README\.md establishes the source baseline/);
+                assert.doesNotMatch(JSON.stringify(continuationRequests[1].messages),
+                    /Research settled|Planning settled|plan_submit/);
+                assert.ok((await store.readPhaseArchive(root, continued.id, { limit: 50 })).records
+                    .some(record => record.recordId.startsWith('recall-')));
+            }
             const nextArchive = (await store.readPhaseArchive(root, continued.id, { limit: 50 })).records;
             assert.deepEqual(nextArchive.filter(record => record.kind === 'status').map(record => record.stepId),
                 ['confirm-source']);
@@ -351,7 +367,9 @@ test(`internal Guided Work ${scenario} retains phase and validation truth`,
             return;
         }
         assert.deepEqual(providerErrors, []);
-        assert.equal(requests.length, scenario === 'queued' ? 9 : 8);
+        assert.equal(requests.length, scenario === 'queued' ? 9 : 8,
+            JSON.stringify({ ended, events: (await store.readEvents(root, started.id, 0, 100)).events,
+                transcript: (await store.readTranscript(root, started.id, 0, 100)).entries }));
         assert.equal(session?.segments.length, 1);
         assert.equal(session?.segments[0].stepProgress?.activeIndex, 2);
         assert.equal(session?.segments[0].guided?.phase, 'verification',
@@ -387,6 +405,17 @@ test(`internal Guided Work ${scenario} retains phase and validation truth`,
         assert.doesNotMatch(JSON.stringify(requests[7].messages),
             /Inspect README baseline|Research settled|Planning settled/);
         assert.match(JSON.stringify(requests[7].messages), /Confirm README baseline/);
+        if (scenario === 'recall') {
+            const actual = JSON.stringify(requests[6].messages);
+            assert.match(actual, /README\.md establishes the source baseline/);
+            assert.doesNotMatch(actual, /Research settled|Planning settled|plan_submit/);
+            const receipt = archive.find(record => record.recordId.startsWith('recall-'));
+            assert.equal(receipt?.kind, 'tool-result');
+            assert.match(receipt?.excerpt ?? '', /"category":"recall"/);
+            const observed = (await store.readTranscript(root, started.id, 0, 100)).entries
+                .filter(entry => entry.kind === 'context').map(entry => entry.observation);
+            assert.ok(observed.some(item => (item.counts.recall ?? 0) > 0));
+        }
         if (scenario === 'compaction') {
             assert.ok(compactionRequests.length > 0,
                 JSON.stringify({ context: ended.contextCompactions, requests: requests.length,
