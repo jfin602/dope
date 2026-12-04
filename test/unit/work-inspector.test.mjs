@@ -286,6 +286,14 @@ test('Inspector renders selected Guided run from read-only service and keeps key
   assert.match(visible, /rough bytes ÷ 4/);
   assert.match(visible, /Unique retained archive excerpts/);
   assert.doesNotMatch(visible, /FOREIGN EVENT|Request 2/);
+  observation = { ...observation, cardBytes: 0, cardText: undefined, cardHash: undefined,
+    details: [{ category: 'workCard', text: 'Exact current step.', bytes: 20,
+      identity: 'message 2 · user', truncated: false }] };
+  widget.dirty = true;
+  await widget.refresh();
+  assert.match(widget.node.textContent, /Current Work Step in provider request.*Exact current step\./);
+  observation = { ...observation, cardBytes: 10, cardText: 'Safe card', cardHash: 'a'.repeat(64),
+    details: undefined };
   const activeSession = session;
   const activeArchive = archive;
   session = { segments: [{ runId: 'run-1', taskId: 'task-1', guided: {
@@ -340,7 +348,7 @@ test('Inspector renders selected Guided run from read-only service and keeps key
   archive = [];
   providerTokens = false;
   usageReceived = false;
-  observation = { ...observation, cardBytes: 0, cardText: undefined, cardHash: undefined,
+  observation = { ...observation, cardBytes: 0, cardText: undefined, cardHash: undefined, details: undefined,
     counts: { ...observation.counts, card: 0, other: 50 } };
   await widget.refresh();
   assert.match(widget.node.textContent, /Standard Agent · no injected card or artificial steps/);

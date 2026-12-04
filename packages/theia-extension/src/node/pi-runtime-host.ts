@@ -332,7 +332,7 @@ export class PiRuntimeHost {
     async runWork(prompt: string, onTool: NonNullable<Pending['onTool']>, onEvent?: (event: PiWorkEvent) => void,
         recoveryContext?: string, messageId?: string,
         ruleCard?: { text: string; sha256: string; sources: string[] },
-        promptParts?: { category: 'projectInstructions' | 'originalTask' | 'systemInstructions' | 'requestMetadata'; text: string; source?: string }[],
+        promptParts?: { category: 'projectInstructions' | 'originalTask' | 'systemInstructions' | 'requestMetadata' | 'workCard' | 'userMessages'; text: string; source?: string }[],
         timing?: { elapsedMs: number; limitMinutes: number | null },
         guidedPhase?: 'research-planning' | 'implementation'):
         Promise<{ text: string; textTruncated?: boolean; terminal: true; modelId: string; usage?: PiTokenUsage; compaction?: PiContextRecord }> {

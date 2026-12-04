@@ -24,7 +24,7 @@ import { projectInspectorArchive } from '../../packages/theia-extension/lib/brow
 const execute = promisify(execFile);
 const at = '2026-12-03T12:00:00Z';
 const acceptedTask = { objective: 'Inspect README.md', instructions: 'Report its source baseline.' };
-const researchSystem = 'Read relevant source. If an API detail is uncertain, read its linked topic. Once you have enough evidence, call plan_submit with a short ordered list. Leave code-level calculations for Implementation. Do not modify files.';
+const researchSystem = 'Read relevant source. If an API detail is uncertain, read its linked topic. Once you have enough evidence, call plan_submit with a short ordered list of self-contained implementation steps. Include necessary task details in each step. Do not modify files.';
 const submitted = { steps: ['Report README baseline'] };
 
 function controlledClock() {
@@ -108,7 +108,7 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
                 { additionalProperties: false, properties: { steps: { items: { type: 'string' }, type: 'array' } },
                     required: ['steps'], type: 'object' });
             assert.match(body.tools.find((tool: any) => tool.function.name === 'plan_submit')
-                .function.description, /ordered list of implementation steps/);
+                .function.description, /self-contained implementation steps as strings.*requirements, exact values, paths, constraints and expected behavior/);
             assert.deepEqual(body.messages.filter((message: any) => message.role === 'system')
                 .map((message: any) => message.content), [researchSystem]);
             if (turn === 1) {

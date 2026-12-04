@@ -56,8 +56,8 @@ let workRecoveryAnchor;
 let workGuidedPhase;
 let workPlanSubmitted = false;
 const GUIDED_SYSTEM_PROMPTS = Object.freeze({
-  'research-planning': 'Read relevant source. If an API detail is uncertain, read its linked topic. Once you have enough evidence, call plan_submit with a short ordered list. Leave code-level calculations for Implementation. Do not modify files.',
-  implementation: 'Complete the current Work Step.\nRead relevant files before editing.\nUse the original task and project instructions\nas requirements.\nReport completion or a specific blocker.'
+  'research-planning': 'Read relevant source. If an API detail is uncertain, read its linked topic. Once you have enough evidence, call plan_submit with a short ordered list of self-contained implementation steps. Include necessary task details in each step. Do not modify files.',
+  implementation: 'Complete only the current Work Step using applicable project instructions and approved tools. Read relevant files before editing. Report completion or a specific blocker.'
 });
 // Attempt 19 emitted 9,291 reasoning characters over 191 seconds after its last read.
 // Normal observed tool intervals were at most 21 seconds; require both sustained
@@ -337,7 +337,7 @@ function isolatedExtension() {
           { systemPrompt: `${event.systemPrompt}\n\n${workRecoveryAnchor}` } : undefined]],
       ['context', [event => {
         // Pi applies this only to the current provider request, never session history.
-        if (!workMode || !workRuleCard) return undefined;
+        if (!workMode || !workRuleCard || workGuidedPhase === 'implementation') return undefined;
         return { messages: [...event.messages,
           ...(workGuidedPhase && workRecoveryAnchor ? [{ role: 'user',
             content: [{ type: 'text', text: workRecoveryAnchor }], timestamp: Date.now() }] : []),
@@ -684,7 +684,7 @@ function workTools() {
     ...mcpChatTools.map(tool => [tool.name, {}])].map(([name, properties]) => ({
     name, label: name, description: mcpChatTools.find(tool => tool.name === name)?.description ??
       (name === 'plan_submit' ?
-        'Submit an ordered list of implementation steps. Each step is one string.' :
+        'Submit ordered, self-contained implementation steps as strings. Include the requirements, exact values, paths, constraints and expected behavior each step needs to stand alone.' :
         name === 'run_validation' ?
         'Run an exact Start Work target by targetId (validation-1, validation-2, etc.) in a fingerprint-verified disposable snapshot. The result is diagnostic; Dope runs independent final validation.' :
         name === 'archive_recall' ?
@@ -1506,7 +1506,7 @@ export async function dispatch(message) {
       workTiming = message.timing ? { ...message.timing, anchor: performance.now() } : undefined;
       if (message.promptParts !== undefined && (!Array.isArray(message.promptParts) ||
           message.promptParts.length > 5 || message.promptParts.some(part =>
-            !part || !['projectInstructions', 'originalTask', 'systemInstructions', 'requestMetadata'].includes(part.category) ||
+            !part || !['projectInstructions', 'originalTask', 'systemInstructions', 'requestMetadata', 'workCard', 'userMessages'].includes(part.category) ||
             typeof part.text !== 'string' ||
             part.source !== undefined && (typeof part.source !== 'string' || part.source.length > 600)) ||
           message.promptParts.map(part => part.text).join('') !== message.prompt))

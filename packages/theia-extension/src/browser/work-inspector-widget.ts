@@ -57,7 +57,7 @@ const categoryLabels: Record<string, string> = {
     systemInstructions: 'System Instructions', projectInstructions: 'Project Instructions',
     originalTask: 'Original Task', userMessages: 'User Messages', toolDefinitions: 'Tool Definitions',
     assistantResponses: 'Assistant Responses', reasoning: 'Reasoning', toolCalls: 'Tool Calls',
-    toolResults: 'Tool Results', workCard: 'Work Card', carriedKnowledge: 'Carried Knowledge',
+    toolResults: 'Tool Results', workCard: 'Work Step / Card', carriedKnowledge: 'Carried Knowledge',
     recalledContext: 'Recalled Context', compactionSummary: 'Compaction Summary',
     requestMetadata: 'Request Metadata', unclassified: 'Unclassified'
 };
@@ -291,7 +291,7 @@ export class WorkInspectorWidget extends BaseWidget {
             }
             sequence.append(list);
         }
-        sequence.append(el('h3', '', 'Injected card in selected request'));
+        sequence.append(el('h3', '', 'Work Step or card in selected request'));
         if (selected?.observation.cardText) {
             const estimate = estimateTokenComposition(selected.observation.counts,
                 selected.observation.requestBytes, selected.inputTokens);
@@ -302,8 +302,17 @@ export class WorkInspectorWidget extends BaseWidget {
             if (selected.observation.cardTruncated) sequence.append(el('p', '', 'Card detail truncated at 32 KiB.'));
             if (selected.observation.sources?.length) sequence.append(el('p', '',
                 `Applicable sources: ${selected.observation.sources.join(' · ')}`));
-        } else sequence.append(el('p', '', selected ? 'No card in this provider request.' :
-            'No provider request observed for this run.'));
+        } else {
+            const step = selected?.observation.details?.find(detail =>
+                detail.category === 'workCard' && detail.text);
+            if (step?.text) {
+                sequence.append(el('p', '', 'Current Work Step in provider request.'));
+                const current = el('pre', 'dope-work-inspector-card', step.text);
+                current.setAttribute('aria-label', 'Redacted Work Step captured from the provider request');
+                sequence.append(current);
+            } else sequence.append(el('p', '', selected ? 'No card in this provider request.' :
+                'No provider request observed for this run.'));
+        }
         sequence.append(el('h3', '', 'Carried knowledge'));
         sequence.append(el('p', '', selected?.observation.knowledgeText ?? 'No carried knowledge observed in this request.'));
         if (selected?.observation.knowledgeText) sequence.append(el('p', '',
