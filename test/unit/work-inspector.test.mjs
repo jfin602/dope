@@ -286,6 +286,19 @@ test('Inspector renders selected Guided run from read-only service and keeps key
   assert.match(visible, /rough bytes ÷ 4/);
   assert.match(visible, /Unique retained archive excerpts/);
   assert.doesNotMatch(visible, /FOREIGN EVENT|Request 2/);
+  const activeSession = session;
+  const activeArchive = archive;
+  session = { segments: [{ runId: 'run-1', taskId: 'task-1', guided: {
+    phase: 'research-planning', status: 'settled', contextIndex: 0 } }] };
+  archive = [{ ...activeArchive[1], phase: 'research-planning' }];
+  widget.dirty = true;
+  await widget.refresh();
+  assert.match(widget.node.textContent, /Plan sealed · Implementation context not started/);
+  assert.match(widget.node.textContent, /sealed plan/);
+  session = activeSession;
+  archive = activeArchive;
+  widget.dirty = true;
+  await widget.refresh();
   let request = widget.node.all().find(node => node.dataset.requestIndex === '1');
   let bar = request.children.find(child => child.className === 'dope-work-inspector-bar');
   assert.equal(bar.children.length, 5);

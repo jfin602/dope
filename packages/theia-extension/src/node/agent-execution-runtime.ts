@@ -1468,7 +1468,9 @@ export class AgentExecutionRuntime {
             assertLive();
             await this.guidedPhase(active, { phase: 'research-planning', phaseIndex: 0, planRevision: 0,
                 contextIndex: 0, status: 'settled' });
-            const implementation = await adapter.startGuidedImplementation(request, this.store,
+            let implementation: AgentExecutionHandle;
+            try { implementation = await adapter.startGuidedImplementation({ ...request,
+                selectedRegistryRevision: research.boundRegistryRevision }, this.store,
                 async (steps, planId) => {
                     if (sealed.recordId !== planId) throw new Error('Guided plan seal changed');
                     assertLive();
@@ -1478,14 +1480,21 @@ export class AgentExecutionRuntime {
                     await this.serial(active, async () => {
                         const session = await this.store.readWorkSession(active.root, active.workSessionId!);
                         const segment = session?.segments.at(-1);
-                        if (!session || !segment || segment.runId !== active.run?.id || segment.stepProgress)
+                        if (!session || !segment || segment.runId !== active.run?.id || segment.stepProgress ||
+                            segment.guided?.phase !== 'implementation')
                             throw new Error('Guided plan progression changed');
                         await this.store.updateWorkSession(active.root, session, { ...session,
                             revision: session.revision + 1,
                             segments: session.segments.map(item => item.runId === segment.runId ?
                                 { ...item, stepProgress: { activeIndex: 0, steps } } : item) });
                     });
-                });
+                }); } catch (error) {
+                const reason = error instanceof Error && error.message ===
+                    'AI Center selection changed; reselect the Local model' ?
+                    'AI Center selection changed during handoff' :
+                    'Work owner or Pi context could not start';
+                throw new Error(`Guided Implementation startup failed before provider request: ${reason}`, { cause: error });
+            }
             current = implementation;
             if (cancelled) { await implementation.cancel(); throw new Error('Guided phase transition cancelled'); }
             await implementation.result;
@@ -1744,6 +1753,7 @@ export class AgentExecutionRuntime {
         request?: AgentExecutionRequest): Promise<void> {
         let failed = false;
         let guidedResearchFailure: string | undefined;
+        let guidedStartupFailure: string | undefined;
         let capacityExhausted = false;
         let capacityFailure = false;
         let compactionFailed = false;
@@ -1755,6 +1765,9 @@ export class AgentExecutionRuntime {
             if (request?.executionStrategy === 'guided' && error instanceof Error &&
                 /^Guided Research (?:incomplete|blocked):/u.test(error.message))
                 guidedResearchFailure = error.message.slice(0, 240);
+            if (request?.executionStrategy === 'guided' && error instanceof Error &&
+                error.message.startsWith('Guided Implementation startup failed before provider request:'))
+                guidedStartupFailure = error.message;
             capacityFailure = isModelCapacityFailure(error);
             compactionFailed = /cannot be compacted safely|cannot be compacted/u.test(String(error));
             if (!retryAdapter || retryAdapter.id !== 'pi-local-work' || !request ||
@@ -1938,28 +1951,28 @@ export class AgentExecutionRuntime {
         }
         const status = active.denied || active.budgetExhausted || validationMissing || promotionBlocked ? 'failed' : promotionSucceeded ? 'completed' : active.stopping ?
             active.interruptionFailed ? 'interrupted' : 'cancelled' : failed ? 'failed' : 'completed';
-        const code = active.denied || reviewScopeDenied || changeLockDenial ? 'authority-denied' : active.budgetExhausted ? 'other' : candidateChanged || validationMissing ? 'validation-failed' : promotionError ? 'other' : promotionBlocked ? 'authority-denied' : promotionSucceeded ? undefined : active.stopping ?
+        const code = active.denied || reviewScopeDenied || changeLockDenial ? 'authority-denied' : active.budgetExhausted ? 'other' : guidedStartupFailure ? 'provider-error' : candidateChanged || validationMissing ? 'validation-failed' : promotionError ? 'other' : promotionBlocked ? 'authority-denied' : promotionSucceeded ? undefined : active.stopping ?
             active.interruptionFailed ? 'interrupted' : 'cancelled' : capacityExhausted ? 'capacity-exhausted' : failed ? 'provider-error' : undefined;
         const directChanges = active.directJournal ? directApplied(active.directJournal.changes) : [];
         const directSummary = active.directJournal ?
             `Direct Work: ${directChanges.filter(change => change.result === 'applied').length} applied file(s), ` +
             `${directChanges.filter(change => change.result === 'uncertain').length} uncertain file(s); ` +
-            (active.sourceDriftDenied ? 'SOURCE_DRIFT: frozen Work lock policy or protected inputs changed' :
+            (guidedStartupFailure ?? (active.sourceDriftDenied ? 'SOURCE_DRIFT: frozen Work lock policy or protected inputs changed' :
                 candidateChanged ? 'source changed before validation' :
                 validationMissing ? 'required validation did not pass' : active.budgetExhausted ?
                     'observation budget exhausted; review applied changes and start a fresh approved segment' : promotionError ?
                     'applied-source review failed' : active.denied ? 'authority denied' :
                     active.stopping ? 'run stopped; review applied changes' : failed ?
-                        'run failed; review applied changes' : 'run completed; review applied changes') : undefined;
+                        'run failed; review applied changes' : 'run completed; review applied changes')) : undefined;
         await this.finish(active, status, code, directSummary ?? (candidateChanged ? 'Frozen candidate changed after validation' :
             changeLockDenial ? changeLockDenial : reviewHoldError ? reviewScopeDenied ? 'Candidate exceeds delegation or execution authority' :
                 'Candidate review hold failed; inspect run evidence' :
             promotionError ? 'Candidate promotion failed; inspect applied files' :
             active.denied || promotionBlocked ? 'Execution authority denied' :
             active.budgetExhausted ? 'Work observation budget exhausted; review candidate and start a fresh approved segment' :
-            validationMissing ? 'Required validation did not pass' :
+            guidedStartupFailure ? guidedStartupFailure : validationMissing ? 'Required validation did not pass' :
             status === 'completed' ? 'Agent run completed' : active.stopping ? 'Agent run stopped' :
-                guidedResearchFailure ? guidedResearchFailure :
+                guidedResearchFailure ? guidedResearchFailure : guidedStartupFailure ? guidedStartupFailure :
                 capacityExhausted ? 'Model capacity retries exhausted' :
                 compactionFailed ? 'Context could not be compacted; inspect candidate and tool evidence before another run' :
                 capacityFailure ? 'Model capacity stopped execution; inspect candidate and tool evidence before another run' :

@@ -44,7 +44,7 @@ function controlledClock() {
         } };
 }
 
-async function fixture(limit?: number | null) {
+async function fixture(limit?: number | null, task = acceptedTask) {
     const base = await mkdtemp(join(tmpdir(), 'dope-guided-combined-'));
     const project = join(base, 'project');
     await mkdir(project);
@@ -57,7 +57,7 @@ async function fixture(limit?: number | null) {
     const workspace = await ExecutionWorkspace.create(project);
     const store = new AgentStore();
     await store.createTask(project, { version: 1, id: 'guided-task', createdAt: at,
-        ...acceptedTask, projectRoot: '.', executionStrategy: 'guided',
+        ...task, projectRoot: '.', executionStrategy: 'guided',
         ...(limit === undefined ? {} : { researchPlanLimitMinutes: limit }),
         modelPolicy: { kind: 'follow-coding-agent' }, controls: {},
         authority: { profile: 'phase-8b-project' },
@@ -76,7 +76,7 @@ async function fixture(limit?: number | null) {
     const request = { projectRoot: project, executionRoot: workspace.root, grant,
         taskId: 'guided-task', runId: 'guided-run', executionStrategy: 'guided' as const,
         executionMode: 'isolated' as const, connectionId: 'local', registrationId: 'local',
-        modelId: 'fixture-model', prompt: 'Old unrelated text', acceptedTask,
+        modelId: 'fixture-model', prompt: 'Old unrelated text', acceptedTask: task,
         ...(limit === undefined ? {} : { researchPlanLimitMinutes: limit }),
         onEvent: (_event: unknown) => {} };
     return { base, project, workspace, store, grant, request,
@@ -85,7 +85,7 @@ async function fixture(limit?: number | null) {
 
 function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'mutation' | 'invalid-step' |
     'failed-settlement' | 'cancelled' | 'overgen-recovery' | 'overgen-repeat' = 'valid',
-    onRequest?: (turn: number) => void | Promise<void>) {
+    onRequest?: (turn: number) => void | Promise<void>, task = acceptedTask) {
     const requests: any[] = [];
     const errors: unknown[] = [];
     const server = createServer(async (request, response) => {
@@ -114,7 +114,8 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
             if (turn === 1) {
                 const prompt = JSON.stringify(body.messages);
                 assert.match(prompt, /Research & Planning task: Inspect README\.md/);
-                assert.match(prompt, /Task brief: Report its source baseline/);
+                assert.match(prompt, /Exact accepted instructions:/);
+                assert.equal(prompt.includes(task.instructions), true);
                 assert.doesNotMatch(prompt, /instruction-1|evidenceRefs|requirementRefs/);
                 assert.doesNotMatch(prompt, /Read README\.md before concluding/);
                 assert.doesNotMatch(prompt, /A final prose answer is not a plan submission|If evidence is insufficient, report incomplete/);
@@ -168,9 +169,10 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
 
 async function runProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'mutation' | 'invalid-step' |
     'failed-settlement' | 'cancelled' | 'overgen-recovery' | 'overgen-repeat', limit?: number | null,
-    clock?: ReturnType<typeof controlledClock>, onRequest?: (turn: number) => void | Promise<void>) {
-    const f = await fixture(limit);
-    const provider = mockProvider(mode, onRequest);
+    clock?: ReturnType<typeof controlledClock>, onRequest?: (turn: number) => void | Promise<void>,
+    task = acceptedTask) {
+    const f = await fixture(limit, task);
+    const provider = mockProvider(mode, onRequest, task);
     provider.server.listen(0, '127.0.0.1');
     await once(provider.server, 'listening');
     const endpoint = 'http://127.0.0.1:' + (provider.server.address() as { port: number }).port + '/v1';
@@ -222,6 +224,38 @@ test('one read-only provider context seals a direct-evidence plan once without p
         assert.equal(projectInspectorArchive(records, sealed.recordId).groups.length, 3);
         assert.equal(await readFile(join(f.project, 'README.md'), 'utf8'), 'stable source\n');
         assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
+test('first Research provider request carries the complete long accepted instructions once',
+    { timeout: 30_000 }, async () => {
+    const instructions = `Read README.md. ${'Keep this requirement verbatim; '.repeat(75)}` +
+        'Final requirement: preserve café, 東京, and 🧭 exactly.';
+    assert.ok(Buffer.byteLength(instructions, 'utf8') > 1800);
+    const f = await runProvider('valid', undefined, undefined, undefined,
+        { objective: 'Inspect README.md', instructions });
+    try {
+        const handle = await f.adapter.startGuidedResearch(f.request, f.store);
+        await handle.result;
+        await handle.sealedPlan;
+        const first = JSON.stringify(f.requests[0].messages);
+        assert.equal(first.split(instructions).length - 1, 1);
+        assert.match(first, /Final requirement: preserve café, 東京, and 🧭 exactly\./);
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
+test('over-bound Research task stops before any provider request or plan seal',
+    { timeout: 30_000 }, async () => {
+    const f = await runProvider('valid', undefined, undefined, undefined,
+        { objective: 'Inspect README.md', instructions: `Read README.md. ${'🧭'.repeat(9000)}` });
+    try {
+        const handle = await f.adapter.startGuidedResearch(f.request, f.store);
+        await assert.rejects(handle.result, /complete accepted task exceeds bounded Pi Work context/);
+        await assert.rejects(handle.sealedPlan);
+        assert.equal(f.requests.length, 0);
+        assert.equal((await f.store.readPhaseArchive(f.project, 'guided-run')).records.some(
+            record => record.kind === 'plan'), false);
     } finally { await f.close(); }
 });
 

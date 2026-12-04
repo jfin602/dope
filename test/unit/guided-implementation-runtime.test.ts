@@ -20,7 +20,7 @@ const execute = promisify(execFile);
 const researchSystem = 'Read relevant source. If an API detail is uncertain, read its linked topic. Once you have enough evidence, call plan_submit with a short ordered list. Leave code-level calculations for Implementation. Do not modify files.';
 const implementationSystem = 'Complete the current Work Step.\nRead relevant files before editing.\nUse the original task and project instructions\nas requirements.\nReport completion or a specific blocker.';
 
-for (const scenario of ['passing', 'plan-prose', 'recall', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued',
+for (const scenario of ['passing', 'attempt-20-handoff', 'startup-failure', 'plan-prose', 'recall', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued',
     'archive-failure', 'reset-failure', 'reset-recovery', 'validation-failure',
     'validation-repair', 'archive-ahead', 'archive-missing', 'candidate-missing',
     'candidate-changed',
@@ -61,7 +61,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             assert.doesNotMatch(JSON.stringify(payload.messages),
                 /Dope Guided implementation; sealed plan|Execute only the active Work Step, not the entire original task/);
             if (turn <= (scenario === 'plan-prose' ? 5 : 2)) assert.deepEqual(payload.tools.map((item: any) => item.function.name).sort(),
-                ['plan_submit', 'read']);
+                scenario === 'attempt-20-handoff' ? ['ls', 'plan_submit', 'read'] : ['plan_submit', 'read']);
             providerOrder.push(`turn-${turn}`);
             if (scenario === 'queued' && turn === 5 || scenario === 'cancelled' && turn === 3)
                 await stepTwoHeld;
@@ -138,13 +138,23 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
         };
     }
     let runtime!: AgentExecutionRuntime;
-    const adapter = new PiWorkExecutionAdapter({ async bind(_selection: unknown, host: any,
+    let registryRevision = 1;
+    let bindings = 0;
+    const adapter = new PiWorkExecutionAdapter({ async bind(selection: any, host: any,
         cwd: string, options: { workToolNames: string[] }) {
+        if (scenario === 'startup-failure' && ++bindings === 2)
+            throw new Error('credential=private-fixture-secret');
+        if (scenario === 'attempt-20-handoff') {
+            if (selection.registryRevision !== registryRevision)
+                throw new Error('AI Center selection changed; reselect the Local model');
+            registryRevision++;
+        }
         await host.openWorkSession(model, cwd, undefined, undefined, [], options.workToolNames,
             (options as any).initialStepIndex);
-        return { endpoint, registryRevision: 1 };
+        return { endpoint, registryRevision };
     }, async assertWorkSelection() {} } as any, factory,
-    request => runtime.localWorkspace(request), request => runtime.localCommands(request));
+    request => runtime.localWorkspace(request), request => runtime.localCommands(request), undefined,
+    request => runtime.localDirect(request));
     if (scenario === 'source-drift') {
         const start = adapter.startGuidedImplementation.bind(adapter);
         (adapter as any).startGuidedImplementation = async (request: any, ...rest: any[]) => {
@@ -162,6 +172,8 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
     }
     runtime = new AgentExecutionRuntime(store, { async resolve() { throw new Error('Exact model required'); } } as any,
         { async inventory() { return inventory; } } as any, new Map([['local', adapter]]));
+    if (scenario === 'attempt-20-handoff') runtime.registerEditorGuard(root,
+        async () => false, async () => true);
     try {
         await writeFile(join(root, 'README.md'), 'stable source\n');
         if (scenario === 'compaction') await writeFile(join(root, 'LARGE.md'),
@@ -177,6 +189,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             createdAt: new Date(Date.now() - 2000).toISOString(),
             objective: 'Inspect README.md', instructions: 'Report its source baseline.',
             projectRoot: '.', executionStrategy: 'guided',
+            ...(scenario === 'attempt-20-handoff' ? { executionMode: 'direct' as const } : {}),
             modelPolicy: { kind: 'exact', connectionId: 'local', modelId: model.id }, controls: {},
             authority: { profile: 'phase-8b-project' }, origin: { kind: 'direct' },
             reviewPolicy: { kind: 'required' },
@@ -189,7 +202,8 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             taskId: 'guided-task', acceptedAt: new Date().toISOString(),
             toolSelection: makeWorkToolSelection({ projectUri: uri, taskId: 'guided-task',
                 grantRevision: 0, connectionId: 'local', modelId: model.id,
-                grantId: 'guided-grant', executionMode: 'isolated' }, ['read', 'write']) });
+                grantId: 'guided-grant', executionMode: scenario === 'attempt-20-handoff' ? 'direct' : 'isolated' },
+                scenario === 'attempt-20-handoff' ? ['read', 'ls', 'write', 'edit', 'run_validation'] : ['read', 'write']) });
         if (scenario === 'archive-failure') {
             const append = store.appendPhaseArchive.bind(store);
             (store as any).appendPhaseArchive = async (...args: any[]) => {
@@ -241,6 +255,20 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
         const ended = await runtime.waitForRun(root, started.id);
         const session = await store.readWorkSession(root, started.id);
         const archive = (await store.readPhaseArchive(root, started.id, { limit: 50 })).records;
+        if (scenario === 'startup-failure') {
+            assert.equal(ended.status, 'failed');
+            assert.equal(requests.length, 2);
+            assert.equal(session?.segments[0].guided?.phase, 'research-planning');
+            assert.equal(session?.segments[0].guided?.status, 'settled');
+            assert.equal(session?.segments[0].stepProgress, undefined);
+            assert.equal(archive.filter(record => record.kind === 'plan').length, 1);
+            assert.equal(archive.filter(record => record.phase === 'implementation').length, 0);
+            assert.match(ended.outcome?.summary ?? '', /Implementation startup failed before provider request/);
+            assert.doesNotMatch(JSON.stringify(ended), /private-fixture-secret/);
+            assert.deepEqual((await store.readWorkSession(root, started.id))?.segments[0].guided,
+                session?.segments[0].guided);
+            return;
+        }
         if (scenario === 'plan-prose') {
             assert.equal(ended.status, 'failed');
             assert.match(archive.find(record => record.recordId === 'research-planning-incomplete')?.excerpt ?? '',
@@ -408,6 +436,16 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             await assert.rejects(store.updateWorkSession(root,
                 { ...session!, revision: session!.revision - 1 }, session!),
             /Stale Work session revision/u);
+        }
+        if (scenario === 'attempt-20-handoff') {
+            assert.equal(registryRevision, 3);
+            assert.deepEqual(requests[2].tools.map((item: any) => item.function.name).sort(),
+                ['archive_recall', 'edit', 'ls', 'read', 'run_validation', 'write']);
+            const firstImplementation = JSON.stringify(requests[2].messages);
+            assert.match(firstImplementation, /Exact accepted user task:.*Inspect README\.md.*Report its source baseline\./);
+            assert.equal((firstImplementation.match(/Read README\.md before concluding\./g) ?? []).length, 1);
+            assert.ok(archive.some(record => record.phase === 'implementation' &&
+                record.kind === 'tool-result' && record.provenance === 'broker'));
         }
         assert.equal(archive.filter(record => record.phase === 'verification' &&
             record.kind === 'validation').length, 1);

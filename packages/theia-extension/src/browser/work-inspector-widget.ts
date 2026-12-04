@@ -256,6 +256,9 @@ export class WorkInspectorWidget extends BaseWidget {
         const guided = session.segments.find(segment => segment.runId === run.id)?.guided;
         if (guided) sequence.append(el('p', '', `Guided ${guided.phase === 'research-planning' ?
             'Research & Planning' : guided.phase} · ${guided.status} · context ${guided.contextIndex + 1}`));
+        if (guided?.phase === 'research-planning' && guided.status === 'settled' &&
+            this.archives.some(record => record.phase === 'research-planning' && record.kind === 'plan'))
+            sequence.append(el('p', '', 'Plan sealed · Implementation context not started.'));
         if (guided) {
             const limit = session.segments.find(segment => segment.runId === run.id)?.researchPlanLimitMinutes ??
                 run.researchPlanLimitMinutes ?? null;
@@ -306,7 +309,9 @@ export class WorkInspectorWidget extends BaseWidget {
         if (selected?.observation.knowledgeText) sequence.append(el('p', '',
             'Workspace fingerprint and delta are verified receipts; prior step completion is model reported.'));
         if (guided) {
-            const projection = projectInspectorArchive(this.archives, guided.planId, guided.phase);
+            const planId = guided.planId ?? this.archives.find(record =>
+                record.phase === 'research-planning' && record.kind === 'plan')?.recordId;
+            const projection = projectInspectorArchive(this.archives, planId, guided.phase);
             const plan = projection.plan;
             sequence.append(el('h3', '', 'Sealed plan'));
             sequence.append(el('p', '', plan ?
