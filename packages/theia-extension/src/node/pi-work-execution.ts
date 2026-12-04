@@ -207,6 +207,10 @@ export function piWorkObservation(event: PiWorkEvent):
     switch (event.kind) {
         case 'context_request': case 'context_usage': case 'context_omitted':
             return { kind: 'provider-event', summary: 'Pi context observation' };
+        case 'overgeneration': return { kind: 'warning', summary:
+            `Guided Research overgeneration: ${event.outputBytes} streamed bytes over ${event.durationMs} ms (generation ${event.attempt}/2)` };
+        case 'context_reset': return { kind: 'provider-event', summary:
+            `Guided Research continuation in fresh Pi context ${event.contextId}` };
         case 'agent_start': return { kind: 'status', summary: 'Pi session started' };
         case 'turn_start': return { kind: 'status', summary: 'Pi model turn running' };
         case 'turn_end': return { kind: 'status', summary: 'Pi model turn ended' };
@@ -1402,6 +1406,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
             } catch (error) {
                 if (researchStore) {
                     const terminalError = researchExpired() ? new Error('Guided Research & Planning incomplete: deadline exceeded') :
+                        (error as { toolFailure?: { failureOrigin?: string } })?.toolFailure?.failureOrigin === 'overgeneration' ?
+                            new Error('Guided Research & Planning incomplete: overgeneration', { cause: error }) :
                         error instanceof Error && error.message.includes('SOURCE_DRIFT') ?
                             new Error('Guided Research & Planning blocked: SOURCE_DRIFT', { cause: error }) : error;
                     const reason = researchExpired() ? 'deadline exceeded' : cancelled ? 'cancelled' :

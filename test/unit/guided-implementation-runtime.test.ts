@@ -17,7 +17,7 @@ import { PiRuntimeFactory } from '../../packages/theia-extension/lib/node/pi-run
 import { projectInspectorArchive } from '../../packages/theia-extension/lib/browser/work-inspector-binding.js';
 
 const execute = promisify(execFile);
-const researchSystem = 'Read the files relevant to the task.\nCreate an ordered implementation plan.\nSubmit the plan using plan_submit.\nDo not modify files.';
+const researchSystem = 'Read relevant source. If an API detail is uncertain, read its linked topic. Once you have enough evidence, call plan_submit with a short ordered list. Leave code-level calculations for Implementation. Do not modify files.';
 const implementationSystem = 'Complete the current Work Step.\nRead relevant files before editing.\nUse the original task and project instructions\nas requirements.\nReport completion or a specific blocker.';
 
 for (const scenario of ['passing', 'plan-prose', 'recall', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued',

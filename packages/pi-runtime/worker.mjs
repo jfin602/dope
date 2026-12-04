@@ -56,9 +56,18 @@ let workRecoveryAnchor;
 let workGuidedPhase;
 let workPlanSubmitted = false;
 const GUIDED_SYSTEM_PROMPTS = Object.freeze({
-  'research-planning': 'Read the files relevant to the task.\nCreate an ordered implementation plan.\nSubmit the plan using plan_submit.\nDo not modify files.',
+  'research-planning': 'Read relevant source. If an API detail is uncertain, read its linked topic. Once you have enough evidence, call plan_submit with a short ordered list. Leave code-level calculations for Implementation. Do not modify files.',
   implementation: 'Complete the current Work Step.\nRead relevant files before editing.\nUse the original task and project instructions\nas requirements.\nReport completion or a specific blocker.'
 });
+// Attempt 19 emitted 9,291 reasoning characters over 191 seconds after its last read.
+// Normal observed tool intervals were at most 21 seconds; require both sustained
+// time and output before stopping one provider generation.
+export const GUIDED_GENERATION_MIN_MS = 75_000;
+export const GUIDED_GENERATION_MIN_BYTES = 6_000;
+export function guidedGenerationOvergenerated(elapsedMs, outputBytes, toolCallStarted) {
+  return !toolCallStarted && elapsedMs >= GUIDED_GENERATION_MIN_MS &&
+    outputBytes >= GUIDED_GENERATION_MIN_BYTES;
+}
 let workRuleCard;
 let workRuleCardIndex;
 let workRuleCardHash;
@@ -1510,9 +1519,26 @@ export async function dispatch(message) {
       let reasoningChunks = 0;
       let reasoningOmitted = false;
       let piSettled = false;
+      let guardedGenerations = 0;
+      let generationStartedAt = 0;
+      let generationBytes = 0;
+      let generationToolCall = false;
+      let generationTimer;
       const emitWork = (kind, extra = {}) => {
         if (++sequence > 512) throw new Error('Pi Work event limit exceeded');
         message.emit?.({ type: 'work', sequence, kind, ...extra });
+      };
+      const clearGenerationTimer = () => { if (generationTimer) clearTimeout(generationTimer); generationTimer = undefined; };
+      const checkGeneration = () => {
+        if (workGuidedPhase !== 'research-planning' || !generationStartedAt ||
+            !guidedGenerationOvergenerated(performance.now() - generationStartedAt,
+              generationBytes, generationToolCall) || workPlanSubmitted) return;
+        clearGenerationTimer();
+        generationToolCall = true; // Claim once before Pi's asynchronous abort settles.
+        guardedGenerations++;
+        emitWork('overgeneration', { durationMs: Math.floor(performance.now() - generationStartedAt),
+          outputBytes: generationBytes, attempt: guardedGenerations });
+        void session.abort();
       };
       workObservationEmit = (kind, extra) => { if (sequence < 480) emitWork(kind, extra); };
       const emitReasoning = text => {
@@ -1529,7 +1555,24 @@ export async function dispatch(message) {
         if (pendingReasoning) emitReasoning(pendingReasoning);
         pendingReasoning = '';
       };
-      const unsubscribe = session.subscribe(event => {
+      const observeWork = event => {
+        if (event.type === 'turn_start' && workGuidedPhase === 'research-planning') {
+          clearGenerationTimer();
+          generationStartedAt = performance.now();
+          generationBytes = 0;
+          generationToolCall = false;
+          generationTimer = setTimeout(checkGeneration, GUIDED_GENERATION_MIN_MS);
+        }
+        if (event.type === 'message_update' && workGuidedPhase === 'research-planning') {
+          const update = event.assistantMessageEvent;
+          if (update?.type?.startsWith('toolcall_')) generationToolCall = true;
+          if ((update?.type === 'thinking_delta' || update?.type === 'text_delta') &&
+              typeof update.delta === 'string') {
+            generationBytes += Buffer.byteLength(update.delta, 'utf8');
+            checkGeneration();
+          }
+        }
+        if (event.type === 'turn_end' || event.type === 'agent_end') clearGenerationTimer();
         const outcome = nativeCompactionOutcome(event);
         if (outcome) {
           const pendingIndex = workPendingObservations.findIndex(item => item.compaction);
@@ -1600,20 +1643,55 @@ export async function dispatch(message) {
             ...(event.type === 'tool_execution_end' ? { isError: event.isError === true } : {}),
             ...(findId === undefined ? {} : { toolId: findId, modelText: findText[0].text }) });
         }
-      });
-      const finishTurn = session.agent.finishTurn;
-      session.agent.finishTurn = async (turn, signal) => {
+      };
+      let unsubscribe = session.subscribe(observeWork);
+      let finishTurn = session.agent.finishTurn;
+      const guidedFinishTurn = async (turn, signal) => {
         const decision = await finishTurn?.(turn, signal);
         return workPlanSubmitted && workGuidedPhase === 'research-planning' ?
           { action: 'end' } : decision;
       };
-      try { await session.prompt(message.prompt, { expandPromptTemplates: false,
-        ...(message.messageId ? { preflightResult: disposition => {
-          if (disposition !== 'started') throw new Error('Pi Work message was not started');
-          workAcceptedIds.add(message.messageId);
-          emitWork('message_accepted', { messageId: message.messageId });
-        } } : {}) }); }
+      session.agent.finishTurn = guidedFinishTurn;
+      try {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          piSettled = false;
+          await session.prompt(attempt === 0 ? message.prompt :
+            `${message.prompt}\n\nRead the linked source topic for any uncertain API detail, then call plan_submit with a short ordered list.`,
+          { expandPromptTemplates: false,
+            ...(attempt === 0 && message.messageId ? { preflightResult: disposition => {
+              if (disposition !== 'started') throw new Error('Pi Work message was not started');
+              workAcceptedIds.add(message.messageId);
+              emitWork('message_accepted', { messageId: message.messageId });
+            } } : {}) });
+          if (guardedGenerations === attempt) break;
+          if (guardedGenerations !== attempt + 1 || attempt === 1 ||
+              !session.isIdle || pendingTools.size || workPlanSubmitted ||
+              workGuidedPhase !== 'research-planning')
+            throw new WorkerOriginError('model_generation', 'overgeneration');
+          const previous = session;
+          let next;
+          try { next = await createAgentSession({ ...workSessionOptions,
+            sessionManager: SessionManager.inMemory(workSessionOptions.cwd),
+            tools: previous.getActiveToolNames() }); }
+          catch { throw new WorkerOriginError('model_generation', 'overgeneration'); }
+          if (JSON.stringify(next.session.getActiveToolNames().slice().sort()) !==
+              JSON.stringify(previous.getActiveToolNames().slice().sort())) {
+            next.session.dispose();
+            throw new WorkerOriginError('model_generation', 'overgeneration');
+          }
+          unsubscribe();
+          session = next.session;
+          finishTurn = session.agent.finishTurn;
+          session.agent.finishTurn = guidedFinishTurn;
+          workPromptParts = undefined; // The continuation adds a new, separately observed instruction.
+          previous.dispose();
+          emitWork('context_reset', { contextId: session.sessionId });
+          unsubscribe = session.subscribe(observeWork);
+        }
+        if (guardedGenerations > 1) throw new WorkerOriginError('model_generation', 'overgeneration');
+      }
       finally {
+        clearGenerationTimer();
         session.agent.finishTurn = finishTurn;
         flushReasoning(); unsubscribe();
         while (workPendingObservations.length) workObservationEmit('context_usage',
@@ -1757,7 +1835,7 @@ export async function accept(line) {
     if (claimed) activeRequest = false;
   }
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+export function runWorkerStdio() {
   process.on('uncaughtException', error => { process.stderr.write(`Pi worker failure: ${error.message}\n`); process.exit(1); });
   process.on('unhandledRejection', error => { process.stderr.write(`Pi worker failure: ${String(error)}\n`); process.exit(1); });
   let input = '';
@@ -1775,3 +1853,4 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   process.stdin.on('end', () => { void dispose(); });
   process.stdin.resume();
 }
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) runWorkerStdio();

@@ -18,7 +18,7 @@ export type PiWorkEvent = { type: 'work'; sequence: number;
     kind: 'agent_start' | 'turn_start' | 'turn_end' | 'agent_end' | 'agent_settled' |
         'tool_execution_start' | 'tool_execution_end' | 'reasoning' | 'reasoning_omitted' |
         'compaction_succeeded' | 'compaction_failed' | 'message_accepted' |
-        'context_request' | 'context_usage' | 'context_omitted';
+        'context_request' | 'context_usage' | 'context_omitted' | 'overgeneration' | 'context_reset';
     messageId?: string;
     toolName?: string; toolId?: number; modelText?: string;
     isError?: boolean; aborted?: boolean; text?: string; truncated?: boolean;
@@ -26,7 +26,8 @@ export type PiWorkEvent = { type: 'work'; sequence: number;
     tokensBeforeEstimate?: number; tokensAfterEstimate?: number; summaryBytes?: number;
     summarizationTokensReported?: number;
     observation?: WorkContextObservation; requestIndex?: number;
-    measurement?: 'provider-reported' | 'unavailable'; inputTokens?: number; outputTokens?: number };
+    measurement?: 'provider-reported' | 'unavailable'; inputTokens?: number; outputTokens?: number;
+    outputBytes?: number; attempt?: number; contextId?: string };
 const validContextObservation = (value: unknown): value is WorkContextObservation => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
     const x = value as Partial<WorkContextObservation>;
@@ -148,7 +149,7 @@ const workerFailureCodes = new Set<PiWorkerFailureCode>(['session_init', 'provid
     'session_closed_with_pending_tool', 'tool_protocol_unknown',
     'continuation_unavailable', 'continuation_expired', 'continuation_result_invalid',
     'continuation_pi_rejected', 'continuation_model_drift']);
-const failureOrigins = new Set(['tool_budget', 'model_call_budget', 'generation_budget', 'operation_policy', 'attempted_tool',
+const failureOrigins = new Set(['tool_budget', 'model_call_budget', 'generation_budget', 'overgeneration', 'operation_policy', 'attempted_tool',
     'missing_final_assistant', 'response_aborted', 'provider_failure',
     'invalid_final_tool_call', 'invalid_final_assistant']);
 const boundedCount = (value: unknown): value is number =>
@@ -612,11 +613,22 @@ export class PiRuntimeHost {
                             event.sequence !== (pending.lastWorkSequence ?? 0) + 1 || event.sequence > 512 ||
                             Object.keys(event).some(key => !['type', 'sequence', 'kind', 'toolName', 'toolId', 'modelText', 'isError', 'aborted', 'text', 'truncated', 'messageId',
                                 'reason', 'durationMs', 'tokensBeforeEstimate', 'tokensAfterEstimate', 'summaryBytes', 'summarizationTokensReported',
-                                'observation', 'requestIndex', 'measurement', 'inputTokens', 'outputTokens'].includes(key)) ||
+                                'observation', 'requestIndex', 'measurement', 'inputTokens', 'outputTokens',
+                                'outputBytes', 'attempt', 'contextId'].includes(key)) ||
                             !['agent_start', 'turn_start', 'turn_end', 'agent_end', 'agent_settled',
                                 'tool_execution_start', 'tool_execution_end', 'reasoning', 'reasoning_omitted',
                                 'compaction_succeeded', 'compaction_failed', 'message_accepted',
-                                'context_request', 'context_usage', 'context_omitted'].includes(event.kind) ||
+                                'context_request', 'context_usage', 'context_omitted',
+                                'overgeneration', 'context_reset'].includes(event.kind) ||
+                            (event.kind === 'overgeneration' ?
+                                !Number.isSafeInteger(event.durationMs) || event.durationMs! < 75_000 ||
+                                !Number.isSafeInteger(event.outputBytes) || event.outputBytes! < 6_000 ||
+                                ![1, 2].includes(event.attempt ?? 0) :
+                                event.outputBytes !== undefined || event.attempt !== undefined) ||
+                            (event.kind === 'context_reset' ?
+                                typeof event.contextId !== 'string' ||
+                                !/^[A-Za-z0-9-]{8,80}$/u.test(event.contextId) ||
+                                event.contextId === this.workContextId : event.contextId !== undefined) ||
                             (event.kind === 'context_request' ? !validContextObservation(event.observation) :
                                 event.observation !== undefined) ||
                             (event.kind === 'context_usage' ? !Number.isSafeInteger(event.requestIndex) ||
@@ -657,11 +669,13 @@ export class PiRuntimeHost {
                                 }) || event.kind === 'compaction_succeeded' &&
                                 (event.durationMs === undefined || event.tokensBeforeEstimate === undefined ||
                                     event.summaryBytes === undefined) :
-                                event.reason !== undefined || event.durationMs !== undefined ||
+                                event.reason !== undefined ||
+                                event.kind !== 'overgeneration' && event.durationMs !== undefined ||
                                 event.tokensBeforeEstimate !== undefined || event.tokensAfterEstimate !== undefined ||
                                 event.summaryBytes !== undefined || event.summarizationTokensReported !== undefined))
                             throw new Error('Invalid Pi Work event');
                         pending.lastWorkSequence = event.sequence;
+                        if (event.kind === 'context_reset') this.workContextId = event.contextId;
                     } else if (record.event.type === 'reset' ?
                         Object.keys(record.event).length !== 1 : (record.event.type !== 'delta' &&
                         !(record.event.type === 'activity' &&

@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { AgentStore } from '../../packages/agent-core/lib/node/agent-store.js';
 import { createDefaultExecutionGrant } from '../../packages/agent-core/lib/authority.js';
@@ -15,13 +16,15 @@ import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution
 import { makeWorkToolSelection } from '../../packages/agent-core/lib/work-tool-selection.js';
 import { checkedGuidedPlan } from '../../packages/theia-extension/lib/node/guided-plan.js';
 import { PiWorkExecutionAdapter } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
-import { PiRuntimeFactory } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
+import { PiRuntimeFactory, PiRuntimeHost } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
+import { GUIDED_GENERATION_MIN_BYTES, GUIDED_GENERATION_MIN_MS,
+    guidedGenerationOvergenerated } from '../../packages/pi-runtime/worker.mjs';
 import { projectInspectorArchive } from '../../packages/theia-extension/lib/browser/work-inspector-binding.js';
 
 const execute = promisify(execFile);
 const at = '2026-12-03T12:00:00Z';
 const acceptedTask = { objective: 'Inspect README.md', instructions: 'Report its source baseline.' };
-const researchSystem = 'Read the files relevant to the task.\nCreate an ordered implementation plan.\nSubmit the plan using plan_submit.\nDo not modify files.';
+const researchSystem = 'Read relevant source. If an API detail is uncertain, read its linked topic. Once you have enough evidence, call plan_submit with a short ordered list. Leave code-level calculations for Implementation. Do not modify files.';
 const submitted = { steps: ['Report README baseline'] };
 
 function controlledClock() {
@@ -81,7 +84,8 @@ async function fixture(limit?: number | null) {
 }
 
 function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'mutation' | 'invalid-step' |
-    'failed-settlement' | 'cancelled' = 'valid', onRequest?: (turn: number) => void | Promise<void>) {
+    'failed-settlement' | 'cancelled' | 'overgen-recovery' | 'overgen-repeat' = 'valid',
+    onRequest?: (turn: number) => void | Promise<void>) {
     const requests: any[] = [];
     const errors: unknown[] = [];
     const server = createServer(async (request, response) => {
@@ -120,7 +124,18 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
             }
             if (turn === 2) assert.match(JSON.stringify(body.messages),
                 /Source observation ID: research-plan-tool-1/);
-            const delta = turn === 1 ? { role: 'assistant', tool_calls: [{ index: 0,
+            if (mode.startsWith('overgen-') && (turn === 2 || mode === 'overgen-repeat' && turn === 3)) {
+                await new Promise(resolve => setTimeout(resolve, 1400));
+                response.writeHead(200, { 'content-type': 'text/event-stream' });
+                response.write('data: ' + JSON.stringify({ id: `guided-${turn}`,
+                    object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
+                    choices: [{ index: 0, delta: { role: 'assistant', content: 'x'.repeat(6500) },
+                        finish_reason: null }] }) + '\n\n');
+                return;
+            }
+            if (mode.startsWith('overgen-') && turn === 3)
+                assert.doesNotMatch(JSON.stringify(body.messages), /x{100}/);
+            const delta = turn === 1 || mode === 'overgen-recovery' && turn === 3 ? { role: 'assistant', tool_calls: [{ index: 0,
                 id: 'read-1', type: 'function', function: { name: 'read',
                     arguments: '{"path":"README.md"}' } }] } :
                 mode === 'mutation' ? { role: 'assistant', tool_calls: [{ index: 0,
@@ -132,7 +147,8 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
                             arguments: '{"path":"README.md"}' } }] } :
                 mode === 'prose' || mode === 'prose-recovery' && turn === 2 ?
                     { role: 'assistant', content: 'Here is a plan in prose.' } :
-                turn === 2 || mode === 'prose-recovery' && turn === 3 ||
+                turn === 2 || mode === 'overgen-recovery' && turn === 4 ||
+                    mode === 'prose-recovery' && turn === 3 ||
                     mode === 'plan-recovery' && turn === 3 ?
                     { role: 'assistant', tool_calls: [{ index: 0,
                     id: 'plan-2', type: 'function', function: { name: 'plan_submit',
@@ -151,7 +167,7 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
 }
 
 async function runProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'mutation' | 'invalid-step' |
-    'failed-settlement' | 'cancelled', limit?: number | null,
+    'failed-settlement' | 'cancelled' | 'overgen-recovery' | 'overgen-repeat', limit?: number | null,
     clock?: ReturnType<typeof controlledClock>, onRequest?: (turn: number) => void | Promise<void>) {
     const f = await fixture(limit);
     const provider = mockProvider(mode, onRequest);
@@ -163,13 +179,19 @@ async function runProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-r
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
         contextWindow: 8192, maxTokens: 512 };
     const events: any[] = [];
+    let workerPath: string | undefined;
+    if (mode.startsWith('overgen-')) {
+        workerPath = join(f.base, 'accelerated-worker.mjs');
+        await writeFile(workerPath, `const now = performance.now.bind(performance);\nperformance.now = () => now() * 60;\nconst { runWorkerStdio } = await import(${JSON.stringify(pathToFileURL(join(process.cwd(), 'packages/pi-runtime/worker.mjs')).href)});\nrunWorkerStdio();\n`);
+    }
     const adapter = new PiWorkExecutionAdapter({ async bind(_selection: unknown, host: any,
         cwd: string, options: { workToolNames: string[] }) {
         const opened = await host.openWorkSession(model, cwd, undefined, undefined, [],
             options.workToolNames);
         assert.deepEqual(opened.tools.sort(), options.workToolNames.slice().sort());
         return { endpoint, registryRevision: 1 };
-    }, async assertWorkSelection() {} } as any, new PiRuntimeFactory(), () => f.workspace, () => [],
+    }, async assertWorkSelection() {} } as any, Object.assign(new PiRuntimeFactory(),
+        workerPath ? { create() { return new PiRuntimeHost(workerPath); } } : {}), () => f.workspace, () => [],
     undefined, undefined, clock);
     return { ...f, ...provider, events, adapter,
         request: { ...f.request, onEvent: (event: unknown) => events.push(event) },
@@ -215,6 +237,56 @@ test('accepted plan_submit ends Research before another model request or denied 
             event.phase === 'denied'), false);
         assert.equal((await f.store.readPhaseArchive(f.project, 'guided-run')).records
             .filter(record => record.kind === 'plan').length, 1);
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
+test('generation guard needs sustained output and time without a tool call', () => {
+    assert.equal(guidedGenerationOvergenerated(GUIDED_GENERATION_MIN_MS - 1,
+        GUIDED_GENERATION_MIN_BYTES, false), false);
+    assert.equal(guidedGenerationOvergenerated(GUIDED_GENERATION_MIN_MS,
+        GUIDED_GENERATION_MIN_BYTES - 1, false), false);
+    assert.equal(guidedGenerationOvergenerated(GUIDED_GENERATION_MIN_MS,
+        GUIDED_GENERATION_MIN_BYTES, true), false);
+    assert.equal(guidedGenerationOvergenerated(GUIDED_GENERATION_MIN_MS,
+        GUIDED_GENERATION_MIN_BYTES, false), true);
+});
+
+test('one overgeneration recovers in a fresh Research context and seals only a settled plan',
+    { timeout: 30_000 }, async () => {
+    const f = await runProvider('overgen-recovery', null);
+    try {
+        const handle = await f.adapter.startGuidedResearch(f.request, f.store);
+        await handle.result;
+        await handle.sealedPlan;
+        assert.equal(f.requests.length, 4);
+        assert.match(JSON.stringify(f.requests[2].messages), /Read the linked source topic/);
+        assert.equal(f.events.filter(event => event.summary?.includes('overgeneration:')).length, 1);
+        assert.equal(f.events.filter(event => event.summary?.includes('fresh Pi context')).length, 1);
+        assert.equal(f.events.some(event => event.kind === 'agent-message'), false);
+        const records = (await f.store.readPhaseArchive(f.project, 'guided-run')).records;
+        assert.equal(records.filter(record => record.kind === 'tool-result').length, 2);
+        assert.equal(records.filter(record => record.kind === 'plan').length, 1);
+        assert.equal(records.some(record => record.kind === 'decision' && /x{100}/.test(record.excerpt ?? '')), false);
+        assert.equal(await readFile(join(f.project, 'README.md'), 'utf8'), 'stable source\n');
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
+test('second overgeneration ends incomplete with durable evidence and no plan',
+    { timeout: 30_000 }, async () => {
+    const f = await runProvider('overgen-repeat', null);
+    try {
+        const handle = await f.adapter.startGuidedResearch(f.request, f.store);
+        await assert.rejects(handle.result, /overgeneration/);
+        await assert.rejects(handle.sealedPlan);
+        assert.equal(f.requests.length, 3);
+        assert.equal(f.events.filter(event => event.summary?.includes('overgeneration:')).length, 2);
+        assert.equal(f.events.some(event => event.kind === 'agent-message'), false);
+        const records = (await f.store.readPhaseArchive(f.project, 'guided-run')).records;
+        assert.equal(records.some(record => record.kind === 'plan'), false);
+        assert.match(records.at(-1)?.excerpt ?? '', /overgeneration/);
+        assert.equal(await readFile(join(f.project, 'README.md'), 'utf8'), 'stable source\n');
         assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
 });
@@ -304,6 +376,8 @@ test('cancellation before typed submission cannot seal a plan', { timeout: 30_00
         await assert.rejects(handle.sealedPlan);
         const records = (await f.store.readPhaseArchive(f.project, 'guided-run')).records;
         assert.equal(records.some(record => record.kind === 'plan'), false);
+        assert.match(records.at(-1)?.excerpt ?? '', /cancelled/);
+        assert.equal(f.events.some(event => event.kind === 'agent-message'), false);
     } finally { await f.close(); }
 });
 
