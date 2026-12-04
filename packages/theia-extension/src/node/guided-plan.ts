@@ -97,7 +97,8 @@ export async function checkedGuidedPlan(value: unknown, input: {
             rules: input.rules.map(rule => ({ ...rule })), completion: step.completion,
             requirementRefs: step.requirementRefs, files: step.files });
     }
-    if (covered.size !== requirementIds.size) throw new Error('Guided plan omits original requirements');
+    if (covered.size !== requirementIds.size) throw new Error(`Guided plan omits original requirements IDs: ${
+        requirements.filter(requirement => !covered.has(requirement.id)).map(requirement => requirement.id).join(', ')}`);
     const hash = digest(JSON.stringify({ requirements, steps: sealedSteps }));
     return { steps: sealedSteps, requirements, hash, recordId: `guided-plan-${hash.slice(0, 24)}` };
 }

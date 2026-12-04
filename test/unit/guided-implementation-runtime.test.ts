@@ -17,6 +17,8 @@ import { PiRuntimeFactory } from '../../packages/theia-extension/lib/node/pi-run
 import { projectInspectorArchive } from '../../packages/theia-extension/lib/browser/work-inspector-binding.js';
 
 const execute = promisify(execFile);
+const researchSystem = 'Read the files relevant to the task.\nCreate an ordered implementation plan.\nSubmit the plan using plan_submit.\nCite the observation IDs returned by read.\nDo not modify files.';
+const implementationSystem = 'Complete the current Work Step.\nRead relevant files before editing.\nUse the original task and project instructions\nas requirements.\nReport completion or a specific blocker.';
 
 for (const scenario of ['passing', 'plan-prose', 'recall', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued',
     'archive-failure', 'reset-failure', 'reset-recovery', 'validation-failure',
@@ -53,7 +55,12 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             }
             requests.push(payload);
             const turn = requests.length;
-            if (turn <= 3) assert.deepEqual(payload.tools.map((item: any) => item.function.name).sort(),
+            assert.deepEqual(payload.messages.filter((message: any) => message.role === 'system')
+                .map((message: any) => message.content),
+                [turn <= (scenario === 'plan-prose' ? 5 : 3) ? researchSystem : implementationSystem]);
+            assert.doesNotMatch(JSON.stringify(payload.messages),
+                /Dope Guided implementation; sealed plan|Execute only the active Work Step, not the entire original task/);
+            if (turn <= (scenario === 'plan-prose' ? 5 : 3)) assert.deepEqual(payload.tools.map((item: any) => item.function.name).sort(),
                 ['plan_submit', 'read']);
             providerOrder.push(`turn-${turn}`);
             if (scenario === 'queued' && turn === 6 || scenario === 'cancelled' && turn === 4)
@@ -68,7 +75,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 tool_calls: [{ index: 0, id, type: 'function',
                     function: { name, arguments: JSON.stringify(args) } }] });
             const delta = turn === 1 ? tool('read', 'research-read', { path: 'README.md' }) :
-                turn === 2 && scenario === 'plan-prose' ? { role: 'assistant', content: 'Plan: keep reading.' } :
+                scenario === 'plan-prose' ? { role: 'assistant', content: 'Plan: keep reading.' } :
                 turn === 2 ? tool('plan_submit', 'plan-submit', { steps: [
                     step('Inspect README baseline'), step('Confirm README baseline')] }) :
                 turn === 4 && scenario === 'recall' ?
@@ -94,10 +101,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             response.end('data: ' + JSON.stringify({ id: `guided-${turn}`,
                 object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
                     choices: [{ index: 0, delta,
-                    finish_reason: (turn === 1 || turn === 2 && scenario !== 'plan-prose' ||
-                        turn === 4 && !['blocked', 'empty'].includes(scenario) ||
-                        turn === 6 && scenario === 'recall-continuation' ||
-                        turn === 7 && scenario === 'validation-repair') ? 'tool_calls' : 'stop' }],
+                    finish_reason: delta.tool_calls ? 'tool_calls' : 'stop' }],
                 ...(scenario === 'compaction' && turn === 4 ? { usage: {
                     prompt_tokens: 3200, completion_tokens: 32, total_tokens: 3232 } } : {}) }) +
                 (scenario === 'compaction' && turn === 4 ?
@@ -247,7 +251,9 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             assert.equal(ended.status, 'failed');
             assert.match(archive.find(record => record.recordId === 'research-planning-incomplete')?.excerpt ?? '',
                 /typed plan or provider settlement unavailable/);
-            assert.equal(requests.length, 2);
+            assert.equal(requests.length, 5);
+            assert.equal(requests.slice(2).every(request =>
+                JSON.stringify(request.messages).includes('Call plan_submit now')), true);
             assert.equal(archive.some(record => record.kind === 'plan'), false);
             assert.ok(archive.some(record => record.recordId === 'research-planning-incomplete'));
             assert.equal(await readFile(join(root, 'README.md'), 'utf8'), 'stable source\n');

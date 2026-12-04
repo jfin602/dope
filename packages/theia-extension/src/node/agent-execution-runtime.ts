@@ -549,6 +549,8 @@ export class AgentExecutionRuntime {
                 'authority' : 'message';
         const observedSummary = 'summary' in observation ? observation.summary : '';
         const piSummary = (observedSummary === 'Plan Revision Required' ||
+            observedSummary === 'Pi plan_submit failed' ||
+            /^Guided Research & Planning final answer lacked plan_submit; retry [1-3]\/3$/u.test(observedSummary) ||
             /^Pi (?:session (?:started|ended|settled|aborted)|model turn (?:running|ended)|(?:read|write|edit|ls|bash|dope_(?:read|list|edit|process)) (?:started|ended|failed)|Work tool stopped at (?:request-check|request-parse|workspace-check|model-check|candidate-check|broker-execute))$/u
             .test(observedSummary) ||
             /^Context compacted \((?:threshold|overflow|manual) trigger; estimated context \d+ → (?:\d+|unavailable) tokens; \d+ summary bytes; \d+ ms(?:; \d+ provider reported summarization tokens)?\)$/u

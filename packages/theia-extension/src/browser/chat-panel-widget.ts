@@ -3010,7 +3010,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     session?.segments.some(segment => segment.runId === run.id) ? session : undefined,
                     session ? session.segments[0]?.prompt || controller.tasks.find(task => task.id === session.taskId)?.instructions :
                         controller.selectedTask?.instructions || controller.selectedTask?.objective,
-                    controller.selectedTask?.id === run.taskId ? controller.steering : undefined, controller.runs, run);
+                    controller.selectedTask?.id === run.taskId ? controller.steering : undefined,
+                    controller.runs, run, controller.events);
                 conversation.dataset.color = this.workList.color(key!);
                 scroll.append(conversation);
                 requestAnimationFrame(() => {

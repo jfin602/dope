@@ -55,7 +55,7 @@ export function workTurnDisplay(run: AgentRun, entries: readonly AgentTranscript
 /** Render Work conversation evidence, including a just-submitted prompt awaiting its run. */
 export function renderWorkConversation(markdown: MarkdownRenderer, entries: readonly AgentTranscriptEntry[],
     session?: WorkSession, initialPrompt?: string, steering?: AgentSteeringState,
-    runs: readonly AgentRun[] = [], selectedRun?: AgentRun): HTMLElement {
+    runs: readonly AgentRun[] = [], selectedRun?: AgentRun, events: readonly AgentRunEvent[] = []): HTMLElement {
     const root = document.createElement('section');
     root.className = 'dope-work-transcript dope-chat-transcript';
     root.setAttribute('aria-label', 'Saved Work conversation');
@@ -193,9 +193,14 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
             answerMessage(fallback, run.endedAt, run, false, true);
         }
     };
-    const timeline = workConversationTimeline(entries, session, [], steering);
+    const timeline = workConversationTimeline(entries, session, events.filter(event =>
+        event.summary === 'Pi plan_submit failed' ||
+        /^Guided Research & Planning final answer lacked plan_submit; retry [1-3]\/3$/u.test(event.summary)), steering);
     for (const item of timeline) {
-        if ('event' in item) continue;
+        if ('event' in item) {
+            note(item.event.summary, activityFor(item.event.runId));
+            continue;
+        }
         if ('steering' in item) {
             reasoningGroup = undefined;
             userMessage(item.steering.request.text, 'Your steering request', item.steering.requestedAt,
@@ -287,6 +292,9 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
         }
     }
     finishRun(previousRunId);
+    const activeResearch = session?.segments?.find(segment => segment.runId === selectedRun?.id)?.guided;
+    if (selectedRun?.status === 'running' && activeResearch?.phase === 'research-planning' &&
+        activeResearch.status === 'active') note('Generating plan…', activityFor(selectedRun.id));
     if (session) {
         const lastIndex = segments.findIndex(value => value.runId === previousRunId);
         for (const segment of segments.slice(lastIndex + 1)) {

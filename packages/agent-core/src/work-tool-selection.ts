@@ -23,7 +23,7 @@ export const WORK_TOOL_REGISTRY = [
     { id: 'run_validation', schemaHash: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884', origin: 'bounded-adapter', broker: 'approved-validation-snapshot' }
 ] as const;
 /** Internal Guided control, never offered by the developer tool catalog. */
-export const GUIDED_PLAN_SUBMIT_SCHEMA_HASH = '755bebf8bd4a1d4dd29b8f742eb0651f77eb5f449b270b9f9ed983ebc9c627ff';
+export const GUIDED_PLAN_SUBMIT_SCHEMA_HASH = 'a3a323a60a573a00d6faf0569c68147d81f6a09f43028578ab23bc373c7d1018';
 export const GUIDED_ARCHIVE_RECALL_SCHEMA_HASH = '6a92af7366e6c26cf3812bf54292f7668130055d5bda188feda93d7bc30f30bf';
 export const WORK_TOOL_UNAVAILABLE = [
     { id: 'grep', name: 'Grep', description: 'Pi content search', unavailableReason: 'Pi implementation can spawn rg outside the Work broker' },

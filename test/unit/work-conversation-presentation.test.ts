@@ -157,13 +157,28 @@ test('submitted Work opens in the normal transcript and then yields to saved evi
             ] }, prompt, undefined, [{ id: 'run', status: 'running',
                 startedAt: '2026-11-25T00:00:00.000Z' }]);
             host.replaceChildren(saved);
+            const guidedRun = { id: 'guided', status: 'running', startedAt: '2026-11-25T00:00:00.000Z' };
+            const guided = (window as any).DopeWork.renderWorkConversation(undefined, [], {
+                messages: [], segments: [{ runId: 'guided', startedAt: '2026-11-25T00:00:00.000Z',
+                    guided: { phase: 'research-planning', status: 'active' } }]
+            }, prompt, undefined, [guidedRun], guidedRun, [
+                { runId: 'guided', at: '2026-11-25T00:00:01.000Z', summary: 'Pi plan_submit failed' },
+                { runId: 'guided', at: '2026-11-25T00:00:02.000Z',
+                    summary: 'Guided Research & Planning final answer lacked plan_submit; retry 1/3' }
+            ]);
+            const guidedState = { activity: guided.querySelector('.dope-work-run-activity summary')?.textContent?.trim(),
+                planError: guided.textContent?.includes('Pi plan_submit failed'),
+                retry: guided.textContent?.includes('retry 1/3'),
+                progress: guided.textContent?.includes('Generating plan…'),
+                final: guided.querySelectorAll('.dope-work-final-answer').length };
             return { before, after: {
                 label: host.querySelector('section')?.getAttribute('aria-label'),
                 promptCount: host.querySelectorAll('[aria-label="Work request"]').length,
                 response: host.querySelector('[aria-label="Coding Agent"]')?.textContent,
                 startingNote: host.textContent?.includes('Starting Work…'),
                 activity: host.querySelector('.dope-work-run-activity summary')?.textContent?.trim(),
-                clockRunning: host.querySelector('.dope-work-run-activity .dope-elapsed-time')?.getAttribute('data-running') } };
+                clockRunning: host.querySelector('.dope-work-run-activity .dope-elapsed-time')?.getAttribute('data-running') },
+                guidedState };
         });
         assert.deepEqual(result.before, {
             label: 'Saved Work conversation', prompt: '<script>My Work request</script>',
@@ -175,6 +190,10 @@ test('submitted Work opens in the normal transcript and then yields to saved evi
         assert.equal(result.after.startingNote, false);
         assert.equal(result.after.activity, 'Finished 1s');
         assert.equal(result.after.clockRunning, null);
+        assert.match(result.guidedState.activity ?? '', /^Working/);
+        assert.deepEqual({ planError: result.guidedState.planError, retry: result.guidedState.retry,
+            progress: result.guidedState.progress, final: result.guidedState.final },
+        { planError: true, retry: true, progress: true, final: 0 });
     } finally { await browser.close(); }
 });
 

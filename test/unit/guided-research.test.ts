@@ -21,6 +21,7 @@ import { projectInspectorArchive } from '../../packages/theia-extension/lib/brow
 const execute = promisify(execFile);
 const at = '2026-12-03T12:00:00Z';
 const acceptedTask = { objective: 'Inspect README.md', instructions: 'Report its source baseline.' };
+const researchSystem = 'Read the files relevant to the task.\nCreate an ordered implementation plan.\nSubmit the plan using plan_submit.\nCite the observation IDs returned by read.\nDo not modify files.';
 const submitted = { steps: [{ task: 'Report README baseline',
     context: 'The archived README read says stable source.',
     evidenceRefs: ['research-plan-tool-1'], completion: 'Report the observed baseline.',
@@ -82,7 +83,7 @@ async function fixture(limit?: number | null) {
         close: async () => { await workspace.dispose(); await rm(base, { recursive: true, force: true }); } };
 }
 
-function mockProvider(mode: 'valid' | 'prose' | 'mutation' | 'invalid-ref' |
+function mockProvider(mode: 'valid' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'mutation' | 'invalid-ref' |
     'failed-settlement' | 'cancelled' = 'valid', onRequest?: (turn: number) => void | Promise<void>) {
     const requests: any[] = [];
     const errors: unknown[] = [];
@@ -101,11 +102,17 @@ function mockProvider(mode: 'valid' | 'prose' | 'mutation' | 'invalid-ref' |
                 await new Promise(resolve => setTimeout(resolve, 1200));
             assert.deepEqual(body.tools.map((tool: any) => tool.function.name).sort(),
                 ['plan_submit', 'read']);
+            assert.deepEqual(body.tools.find((tool: any) => tool.function.name === 'plan_submit')
+                .function.parameters.properties.steps.items.properties.files.items.properties.status,
+                { type: 'string', description: 'observed for an existing file read through Dope; proposed for a new file' });
+            assert.deepEqual(body.messages.filter((message: any) => message.role === 'system')
+                .map((message: any) => message.content), [researchSystem]);
             if (turn === 1) {
                 const prompt = JSON.stringify(body.messages);
-                assert.match(prompt, /Research and plan: Inspect README\.md/);
+                assert.match(prompt, /Research & Planning task: Inspect README\.md/);
                 assert.match(prompt, /instruction-1/);
                 assert.doesNotMatch(prompt, /Read README\.md before concluding/);
+                assert.doesNotMatch(prompt, /A final prose answer is not a plan submission|If evidence is insufficient, report incomplete/);
                 assert.doesNotMatch(prompt, /ACCEPTED TASK|Report its source baseline\..*Report its source baseline\./);
                 assert.match(prompt, /Time limit: (?:none|[0-9]+m)/);
                 assert.doesNotMatch(prompt, /Old unrelated text/);
@@ -118,24 +125,28 @@ function mockProvider(mode: 'valid' | 'prose' | 'mutation' | 'invalid-ref' |
                 mode === 'mutation' ? { role: 'assistant', tool_calls: [{ index: 0,
                     id: 'write-2', type: 'function', function: { name: 'write',
                     arguments: '{"path":"README.md","content":"changed"}' } }] } :
-                mode === 'prose' ? { role: 'assistant', content: 'Here is a plan in prose.' } :
-                turn === 2 ? { role: 'assistant', tool_calls: [{ index: 0,
+                mode === 'prose' || mode === 'prose-recovery' && turn === 2 ?
+                    { role: 'assistant', content: 'Here is a plan in prose.' } :
+                turn === 2 || mode === 'prose-recovery' && turn === 3 ||
+                    mode === 'plan-recovery' && turn === 3 ?
+                    { role: 'assistant', tool_calls: [{ index: 0,
                     id: 'plan-2', type: 'function', function: { name: 'plan_submit',
-                    arguments: JSON.stringify(mode === 'invalid-ref' ? { steps: [{
+                    arguments: JSON.stringify(mode === 'invalid-ref' ||
+                        mode === 'plan-recovery' && turn === 2 ? { steps: [{
                         ...submitted.steps[0], evidenceRefs: ['invented'] }] } : submitted) } }] } :
                 { role: 'assistant', content: '' };
             response.writeHead(200, { 'content-type': 'text/event-stream' });
             response.end('data: ' + JSON.stringify({ id: `guided-${turn}`,
                 object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
                 choices: [{ index: 0, delta,
-                    finish_reason: turn === 1 || turn === 2 && mode !== 'prose' ?
+                    finish_reason: delta.tool_calls ?
                         'tool_calls' : 'stop' }] }) + '\n\ndata: [DONE]\n\n');
         } catch (error) { errors.push(error); response.writeHead(500); response.end(); }
     });
     return { server, requests, errors };
 }
 
-async function runProvider(mode: 'valid' | 'prose' | 'mutation' | 'invalid-ref' |
+async function runProvider(mode: 'valid' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'mutation' | 'invalid-ref' |
     'failed-settlement' | 'cancelled', limit?: number | null,
     clock?: ReturnType<typeof controlledClock>, onRequest?: (turn: number) => void | Promise<void>) {
     const f = await fixture(limit);
@@ -188,6 +199,43 @@ test('one read-only provider context seals a direct-evidence plan once without p
     } finally { await f.close(); }
 });
 
+test('Research final prose gets a bounded same-context plan_submit reminder',
+    { timeout: 30_000 }, async () => {
+    const f = await runProvider('prose-recovery');
+    try {
+        const handle = await f.adapter.startGuidedResearch(f.request, f.store);
+        await handle.result;
+        await handle.sealedPlan;
+        assert.equal(f.requests.length, 4);
+        assert.match(JSON.stringify(f.requests[2].messages), /Call plan_submit now/);
+        assert.match(JSON.stringify(f.requests[2].messages), /Here is a plan in prose/);
+        assert.equal(f.events.some(event => event.kind === 'agent-message'), false);
+        assert.equal((await f.store.readPhaseArchive(f.project, 'guided-run')).records
+            .filter(record => record.kind === 'plan').length, 1);
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
+test('rejected typed plan gets tool feedback and can be corrected in the same Research context',
+    { timeout: 30_000 }, async () => {
+    const f = await runProvider('plan-recovery');
+    try {
+        const handle = await f.adapter.startGuidedResearch(f.request, f.store);
+        await handle.result;
+        await handle.sealedPlan;
+        assert.equal(f.requests.length, 4);
+        assert.match(JSON.stringify(f.requests[2].messages), /Plan rejected: Forged or foreign Guided evidence reference/);
+        assert.equal(f.events.some(event => event.kind === 'work-observation' &&
+            event.toolName === 'plan_submit' && event.phase === 'failed' && event.code === 'INVALID_GUIDED_PLAN'), true);
+        assert.equal(f.events.some(event => event.kind === 'work-observation' &&
+            event.toolName === 'plan_submit' && event.phase === 'completed'), true);
+        assert.equal(f.events.some(event => event.kind === 'agent-message'), false);
+        assert.equal((await f.store.readPhaseArchive(f.project, 'guided-run')).records
+            .filter(record => record.kind === 'plan').length, 1);
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
 for (const mode of ['prose', 'mutation', 'invalid-ref', 'failed-settlement'] as const)
 test(`Guided ${mode} cannot seal or advance`, { timeout: 30_000 }, async () => {
     const f = await runProvider(mode);
@@ -197,6 +245,11 @@ test(`Guided ${mode} cannot seal or advance`, { timeout: 30_000 }, async () => {
         await assert.rejects(handle.sealedPlan);
         const records = (await f.store.readPhaseArchive(f.project, 'guided-run')).records;
         assert.equal(records.some(record => record.kind === 'plan'), false);
+        if (mode === 'prose') {
+            assert.equal(f.requests.length, 5);
+            assert.equal(f.events.filter(event => event.summary?.includes('final answer lacked plan_submit')).length, 3);
+            assert.equal(f.events.some(event => event.kind === 'agent-message'), false);
+        }
         assert.equal(await readFile(join(f.project, 'README.md'), 'utf8'), 'stable source\n');
         assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
