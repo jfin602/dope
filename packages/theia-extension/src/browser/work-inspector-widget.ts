@@ -147,7 +147,10 @@ export class WorkInspectorWidget extends BaseWidget {
             this.error = ''; this.omitted = false; this.capped = false; this.dirty = true; this.render();
         }
         if (next?.kind === 'draft') this.dirty = true;
-        if (!next || this.busy || !this.dirty) return;
+        if (!next || this.busy || !this.dirty) {
+            if (next?.kind === 'run' && this.run?.status === 'running') this.render();
+            return;
+        }
         this.busy = true; this.dirty = false;
         const generation = this.generation;
         try {
@@ -243,7 +246,22 @@ export class WorkInspectorWidget extends BaseWidget {
         sequence.append(el('h3', '', 'Work sequence'));
         const progress = session.segments.find(segment => segment.runId === run.id)?.stepProgress;
         const guided = session.segments.find(segment => segment.runId === run.id)?.guided;
-        if (guided) sequence.append(el('p', '', `Guided ${guided.phase} · ${guided.status} · context ${guided.contextIndex + 1}`));
+        if (guided) sequence.append(el('p', '', `Guided ${guided.phase === 'research-planning' ?
+            'Research & Planning' : guided.phase} · ${guided.status} · context ${guided.contextIndex + 1}`));
+        if (guided) {
+            const limit = session.segments.find(segment => segment.runId === run.id)?.researchPlanLimitMinutes ??
+                run.researchPlanLimitMinutes ?? null;
+            const entered = this.events.find(event => event.summary === 'Guided Research & Planning entered');
+            const incomplete = this.archives.find(record => record.recordId === 'research-planning-incomplete');
+            const elapsedMs = incomplete?.excerpt ? (() => {
+                try { return (JSON.parse(incomplete.excerpt!) as { elapsedMs?: number }).elapsedMs; }
+                catch { return undefined; }
+            })() : entered ? Math.max(0, Date.parse(run.endedAt ?? new Date().toISOString()) - Date.parse(entered.at)) : undefined;
+            const elapsedSeconds = elapsedMs === undefined ? undefined : Math.floor(elapsedMs / 1000);
+            const format = (seconds: number) => `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+            sequence.append(el('p', '', `Research & Planning elapsed: ${elapsedSeconds === undefined ? 'unavailable' : format(elapsedSeconds)} · Time limit: ${limit === null ? 'No limit' : `${limit}m`}${limit !== null && elapsedSeconds !== undefined && guided.phase === 'research-planning' ?
+                ` · Remaining: ${format(Math.max(0, limit * 60 - elapsedSeconds))}` : ''}`));
+        }
         if (!progress) sequence.append(el('p', '', guided ?
             'Guided steps unavailable until the plan is sealed.' :
             'Standard Agent · no injected card or artificial steps.'));
@@ -276,7 +294,7 @@ export class WorkInspectorWidget extends BaseWidget {
         if (selected?.observation.knowledgeText) sequence.append(el('p', '',
             'Workspace fingerprint and delta are verified receipts; prior step completion is model reported.'));
         if (guided) {
-            const projection = projectInspectorArchive(this.archives, guided.planId);
+            const projection = projectInspectorArchive(this.archives, guided.planId, guided.phase);
             const plan = projection.plan;
             sequence.append(el('h3', '', 'Sealed plan'));
             sequence.append(el('p', '', plan ?
@@ -287,7 +305,7 @@ export class WorkInspectorWidget extends BaseWidget {
             sequence.append(el('p', '', `Unique retained archive excerpts ${projection.uniqueExcerptBytes.toLocaleString()} bytes (measured); separate from provider input totals.`));
             for (const { phase, records } of projection.groups) {
                 const section = el('details', 'dope-work-inspector-archive');
-                section.append(el('summary', '', `${phase} · ${records.length} records`));
+                section.append(el('summary', '', `${phase === 'research-planning' ? 'Research & Planning' : phase} · ${records.length} records`));
                 const list = el('ol', '');
                 for (const record of records) {
                     const item = el('li', '', `${record.at} · ${record.kind} · ${record.provenance} · ${record.stepId ?? 'phase'} · ${record.recordId} · source ${record.sourceHash ?? record.sourceRevision ?? 'unknown'} · freshness ${record.freshness}`);

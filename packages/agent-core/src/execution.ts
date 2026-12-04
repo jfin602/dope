@@ -50,6 +50,7 @@ export interface AgentExecutionRequest {
     recoveryContext?: string;
     /** Current accepted task fields, without prior-run recovery or conversation history. */
     acceptedTask?: { objective: string; instructions: string };
+    researchPlanLimitMinutes?: number | null;
     stepProgress?: import('./work-session').WorkStepProgress;
     /** Backend-selected segments of this authorized Guided Work session, oldest first. */
     guidedRecallRunIds?: readonly string[];

@@ -35,6 +35,8 @@ export interface AgentTask {
     executionMode?: ExecutionMode;
     /** Local Pi only. Missing historical fields use Standard Agent. */
     executionStrategy?: WorkExecutionStrategy;
+    /** Guided Research & Planning only; null means no wall-clock limit. */
+    researchPlanLimitMinutes?: number | null;
     origin: AgentOrigin; planningMapId?: string; reviewPolicy?: { kind: 'required' };
     /** A new, separately reviewed direct task; no grant or candidate is inherited. */
     forkedFromRunId?: string;
@@ -94,6 +96,7 @@ export interface AgentRun {
     /** Frozen with the run. Missing historical fields are isolated. */
     executionMode?: ExecutionMode;
     executionStrategy?: WorkExecutionStrategy;
+    researchPlanLimitMinutes?: number | null;
     toolSelection?: WorkToolSelection;
     projectRoot: '.'; projectId?: string; createdAt: string; startedAt?: string; endedAt?: string;
     executionWorkspace?: { id: string; basisHead: string };
@@ -223,7 +226,7 @@ export function parseAgentModelPolicy(value: unknown): AgentModelPolicy {
 export function parseAgentTask(value: unknown): AgentTask {
     const x = record(value, ['version', 'id', 'createdAt', 'objective', 'instructions', 'projectRoot',
         'projectId', 'modelPolicy', 'controls', 'authority', 'completion', 'origin', 'planningMapId',
-        'phaseStack', 'reviewPolicy', 'forkedFromRunId', 'executionMode', 'executionStrategy']);
+        'phaseStack', 'reviewPolicy', 'forkedFromRunId', 'executionMode', 'executionStrategy', 'researchPlanLimitMinutes']);
     const controls = record(x.controls, ['reasoningEffort']);
     const authority = record(x.authority, ['profile']);
     const completion = record(x.completion, ['validation', 'requireValidationPass']);
@@ -261,6 +264,11 @@ export function parseAgentTask(value: unknown): AgentTask {
     });
     if (authority.profile !== 'phase-8b-project') throw new Error('Invalid authority profile');
     if (projectPath(x.projectRoot, true) !== '.') throw new Error('Invalid project root');
+    if (x.researchPlanLimitMinutes !== undefined &&
+        (x.executionStrategy !== 'guided' || x.researchPlanLimitMinutes !== null &&
+            (!Number.isSafeInteger(x.researchPlanLimitMinutes) || (x.researchPlanLimitMinutes as number) < 1 ||
+                (x.researchPlanLimitMinutes as number) > 35791)))
+        throw new Error('Invalid Guided Research & Planning time limit');
     return freeze({ version: version(x.version), id: id(x.id), createdAt: timestamp(x.createdAt),
         objective: bounded(x.objective, 1000), instructions: bounded(x.instructions, 20000), projectRoot: '.',
         ...(x.projectId === undefined ? {} : { projectId: id(x.projectId) }),
@@ -271,6 +279,7 @@ export function parseAgentTask(value: unknown): AgentTask {
         ...(x.executionMode === undefined ? {} : { executionMode: select(x.executionMode, ['isolated', 'direct'] as const) }),
         ...(x.executionStrategy === undefined ? {} : { executionStrategy: select(x.executionStrategy,
             ['standard', 'guided'] as const) }),
+        ...(x.researchPlanLimitMinutes === undefined ? {} : { researchPlanLimitMinutes: x.researchPlanLimitMinutes as number | null }),
         completion: { validation, requireValidationPass: bool(completion.requireValidationPass) },
         origin: parsedOrigin, ...(x.planningMapId === undefined ? {} : { planningMapId: id(x.planningMapId) }),
         ...(reviewPolicy ? { reviewPolicy: { kind: 'required' as const } } : {}),
@@ -452,9 +461,14 @@ export function parseAgentRun(value: unknown): AgentRun {
     const x = record(value, ['version', 'id', 'taskId', 'status', 'grantId', 'grantRevision', 'requestedPolicy',
         'projectRoot', 'projectId', 'toolSelection', 'createdAt', 'startedAt', 'endedAt', 'provenance', 'basis', 'acceptedDirty',
         'changedFiles', 'validationResults', 'changeSummary', 'finalGit', 'commandEvidence', 'recovery', 'outcome',
-        'validationBasis', 'candidateDelta', 'candidateFingerprint', 'resumedFrom', 'candidateReview', 'reviewDecision', 'authorityDecision', 'appliedFiles', 'executionWorkspace', 'capacityRetries', 'taskContract', 'documentReads', 'mcpObservations', 'contextCompactions', 'executionMode', 'executionStrategy', 'directJournal', 'directApplied', 'directReverts']);
+        'validationBasis', 'candidateDelta', 'candidateFingerprint', 'resumedFrom', 'candidateReview', 'reviewDecision', 'authorityDecision', 'appliedFiles', 'executionWorkspace', 'capacityRetries', 'taskContract', 'documentReads', 'mcpObservations', 'contextCompactions', 'executionMode', 'executionStrategy', 'researchPlanLimitMinutes', 'directJournal', 'directApplied', 'directReverts']);
     if (projectPath(x.projectRoot, true) !== '.') throw new Error('Invalid project root');
     const status = parseAgentRunStatus(x.status);
+    if (x.researchPlanLimitMinutes !== undefined &&
+        (x.executionStrategy !== 'guided' || x.researchPlanLimitMinutes !== null &&
+            (!Number.isSafeInteger(x.researchPlanLimitMinutes) || (x.researchPlanLimitMinutes as number) < 1 ||
+                (x.researchPlanLimitMinutes as number) > 35791)))
+        throw new Error('Invalid Guided run time limit');
     const basis = x.basis === undefined ? undefined : record(x.basis, ['head', 'clean', 'metadataChanged', 'folder']);
     const folder = basis?.folder === undefined ? undefined : (() => {
         const item = record(basis.folder, ['kind', 'fingerprint', 'rootDevice', 'rootInode', 'gitControl', 'directories', 'files']);
@@ -582,6 +596,7 @@ export function parseAgentRun(value: unknown): AgentRun {
         ...(x.executionMode === undefined ? {} : { executionMode: select(x.executionMode, ['isolated', 'direct'] as const) }),
         ...(x.executionStrategy === undefined ? {} : { executionStrategy: select(x.executionStrategy,
             ['standard', 'guided'] as const) }),
+        ...(x.researchPlanLimitMinutes === undefined ? {} : { researchPlanLimitMinutes: x.researchPlanLimitMinutes as number | null }),
         requestedPolicy: parseAgentModelPolicy(x.requestedPolicy), projectRoot: '.',
         ...(x.projectId === undefined ? {} : { projectId: id(x.projectId) }),
         ...(toolSelection === undefined ? {} : { toolSelection }),

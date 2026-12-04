@@ -38,6 +38,7 @@ export interface WorkSessionSegment {
     /** Required for new segments. Absence on saved segments is preserved as legacy evidence. */
     executionMode?: ExecutionMode;
     executionStrategy?: WorkExecutionStrategy;
+    researchPlanLimitMinutes?: number | null;
     stepProgress?: WorkStepProgress;
     guided?: GuidedPhaseState;
     /** Present for new segments; older saved segments retain their original run/task evidence. */
@@ -47,7 +48,7 @@ export interface WorkSessionSegment {
 }
 /** Run-local identities. A phase cannot advance from model text alone. */
 export interface GuidedPhaseState {
-    phase: 'research' | 'planning' | 'implementation' | 'verification';
+    phase: 'research-planning' | 'implementation' | 'verification' | 'research' | 'planning';
     phaseIndex: number; planRevision: number; planId?: string;
     stepIndex?: number; stepId?: string; contextIndex: number;
     status: 'active' | 'blocked' | 'settled';
@@ -97,14 +98,21 @@ const hash = (value: unknown): string => {
 export function parseGuidedPhaseState(value: unknown): GuidedPhaseState {
     const x = record(value, ['phase', 'phaseIndex', 'planRevision', 'planId', 'stepIndex',
         'stepId', 'contextIndex', 'status']);
-    const phase = select(x.phase, ['research', 'planning', 'implementation', 'verification'] as const);
+    const phase = select(x.phase, ['research-planning', 'implementation', 'verification',
+        'research', 'planning'] as const);
     const phaseIndex = integer(x.phaseIndex, 3);
-    if (phaseIndex !== ['research', 'planning', 'implementation', 'verification'].indexOf(phase))
+    const phases = phase === 'research' || phase === 'planning' ||
+        phase === 'implementation' && phaseIndex === 2 ||
+        phase === 'verification' && phaseIndex === 3 ?
+        ['research', 'planning', 'implementation', 'verification'] :
+        ['research-planning', 'implementation', 'verification'];
+    if (phaseIndex !== phases.indexOf(phase))
         throw new Error('Guided phase identity changed');
     const planRevision = integer(x.planRevision, 128);
     const stepIndex = x.stepIndex === undefined ? undefined : integer(x.stepIndex, 15);
-    if (phaseIndex < 2 && (x.planId !== undefined || stepIndex !== undefined || x.stepId !== undefined) ||
-        phaseIndex >= 2 && (!planRevision || x.planId === undefined) ||
+    const implementationIndex = phases.length === 4 ? 2 : 1;
+    if (phaseIndex < implementationIndex && (x.planId !== undefined || stepIndex !== undefined || x.stepId !== undefined) ||
+        phaseIndex >= implementationIndex && (!planRevision || x.planId === undefined) ||
         (stepIndex === undefined) !== (x.stepId === undefined))
         throw new Error('Invalid Guided phase identity');
     return freeze({ phase, phaseIndex, planRevision,
@@ -115,13 +123,18 @@ export function parseGuidedPhaseState(value: unknown): GuidedPhaseState {
 }
 
 export function canTransitionGuidedPhase(before: GuidedPhaseState, after: GuidedPhaseState): boolean {
+    if (before.phaseIndex > 2 || after.phaseIndex > 2 ||
+        before.phase === 'implementation' && before.phaseIndex !== 1 ||
+        after.phase === 'implementation' && after.phaseIndex !== 1) return false;
     if (after.phaseIndex < before.phaseIndex || after.phaseIndex > before.phaseIndex + 1 ||
         after.contextIndex < before.contextIndex || after.planRevision < before.planRevision ||
         before.planId && after.planId !== before.planId ||
         before.stepIndex !== undefined && after.stepIndex !== undefined &&
             (after.stepIndex < before.stepIndex || after.stepIndex > before.stepIndex + 1)) return false;
     if (after.phaseIndex > before.phaseIndex && before.status !== 'settled') return false;
-    if (after.phaseIndex >= 2 && (!after.planId || !after.planRevision)) return false;
+    if (before.phase === 'research' || before.phase === 'planning' ||
+        after.phase === 'research' || after.phase === 'planning') return false;
+    if (after.phaseIndex >= 1 && (!after.planId || !after.planRevision)) return false;
     return true;
 }
 
@@ -134,13 +147,18 @@ export function parseWorkSession(value: unknown): WorkSession {
         throw new Error('Invalid Work session');
     const segments = x.segments.map(raw => {
         const s = record(raw, ['runId', 'taskId', 'grantId', 'grantRevision', 'basisHead', 'startedAt',
-            'connectionId', 'modelId', 'toolSelectionHash', 'sandboxHash', 'permissions', 'prompt', 'executionMode', 'executionStrategy', 'stepProgress', 'guided', 'sourceKind']);
+            'connectionId', 'modelId', 'toolSelectionHash', 'sandboxHash', 'permissions', 'prompt', 'executionMode', 'executionStrategy', 'researchPlanLimitMinutes', 'stepProgress', 'guided', 'sourceKind']);
         if (typeof s.basisHead !== 'string' || (s.sourceKind === 'folder' ?
             !/^[a-f0-9]{64}$/u.test(s.basisHead) : !/^[a-f0-9]{40}$/u.test(s.basisHead)))
             throw new Error('Invalid Work segment basis');
         if (s.guided !== undefined && s.executionStrategy !== 'guided' ||
             s.executionStrategy === 'guided' && s.guided === undefined)
             throw new Error('Guided phase state and strategy mismatch');
+        if (s.researchPlanLimitMinutes !== undefined &&
+            (s.executionStrategy !== 'guided' || s.researchPlanLimitMinutes !== null &&
+                (!Number.isSafeInteger(s.researchPlanLimitMinutes) || (s.researchPlanLimitMinutes as number) < 1 ||
+                    (s.researchPlanLimitMinutes as number) > 35791)))
+            throw new Error('Invalid Guided Work time limit');
         const permissions = s.permissions === undefined ? undefined : record(s.permissions, EFFECT_KINDS);
         if (permissions && EFFECT_KINDS.some(kind => typeof permissions[kind] !== 'boolean' ||
             permissions[kind] && !WORK_PERMISSION_MAXIMUM[kind]))
@@ -171,6 +189,7 @@ export function parseWorkSession(value: unknown): WorkSession {
             ...(s.executionMode === undefined ? {} : { executionMode: select(s.executionMode, ['direct', 'isolated'] as const) }),
             ...(s.executionStrategy === undefined ? {} : { executionStrategy: select(s.executionStrategy,
                 ['standard', 'guided'] as const) }),
+            ...(s.researchPlanLimitMinutes === undefined ? {} : { researchPlanLimitMinutes: s.researchPlanLimitMinutes as number | null }),
             ...(stepProgress ? { stepProgress } : {}),
             ...(s.guided === undefined ? {} : { guided: parseGuidedPhaseState(s.guided) }),
             ...(s.connectionId === undefined ? {} : { connectionId: id(s.connectionId) }),

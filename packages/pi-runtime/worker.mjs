@@ -57,6 +57,7 @@ let workRuleCard;
 let workRuleCardIndex;
 let workRuleCardHash;
 let workRuleCardSources;
+let workTiming;
 let workObservationEmit;
 let workObservationIndex = 0;
 let workPromptParts;
@@ -159,6 +160,14 @@ const roadmapResultShape = output => {
     let observedRequestIndex;
     let body;
     try { body = JSON.parse(String(options?.body)); } catch { /* No prompt text is logged. */ }
+    if (workMode && workTiming && body && Array.isArray(body.messages)) {
+      const elapsed = Math.max(0, Math.floor((workTiming.elapsedMs + performance.now() - workTiming.anchor) / 1000));
+      const format = seconds => `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+      body.messages.push({ role: 'user', content: `Elapsed: ${format(elapsed)}. Time limit: ${workTiming.limitMinutes === null ?
+        'none' : `${workTiming.limitMinutes}m`}.${workTiming.limitMinutes === null ? '' :
+        ` Remaining: ${format(Math.max(0, workTiming.limitMinutes * 60 - elapsed))}.`}` });
+      options = { ...options, body: JSON.stringify(body) };
+    }
     if (workMode && workObservationEmit && body) {
       if (workObservationIndex < 64) {
         const requestIndex = ++workObservationIndex;
@@ -894,6 +903,7 @@ async function dispose() {
   turnGeneratedText = false;
   workRecoveryAnchor = undefined;
   workRuleCard = undefined;
+  workTiming = undefined;
   workRuleCardIndex = undefined;
   workRuleCardHash = undefined;
   workRuleCardSources = undefined;
@@ -1064,6 +1074,7 @@ export async function dispatch(message) {
       workExpectedStepIndex = message.nextStepIndex;
       workExpectedTaskSource = workRuleCardSources?.[0];
       workRuleCard = undefined; workRuleCardIndex = undefined;
+      workTiming = undefined;
       workRuleCardHash = undefined; workRuleCardSources = undefined;
       workPromptParts = undefined;
       compactionRecord = undefined; compactionRejected = false; compactionPending = undefined;
@@ -1462,6 +1473,12 @@ export async function dispatch(message) {
       } else if (workTurnCount && workRuleCardIndex !== undefined)
         throw new Error('Pi Work step card missing');
       if (!workTurnCount) workRecoveryAnchor = message.recoveryContext;
+      if (message.timing !== undefined && (!Number.isSafeInteger(message.timing?.elapsedMs) ||
+          message.timing.elapsedMs < 0 ||
+          (message.timing.limitMinutes !== null && (!Number.isSafeInteger(message.timing.limitMinutes) ||
+            message.timing.limitMinutes < 1 || message.timing.limitMinutes > 35791))))
+        throw new Error('Invalid Guided timing context');
+      workTiming = message.timing ? { ...message.timing, anchor: performance.now() } : undefined;
       if (message.promptParts !== undefined && (!Array.isArray(message.promptParts) ||
           message.promptParts.length > 5 || message.promptParts.some(part =>
             !part || !['projectInstructions', 'originalTask', 'systemInstructions', 'requestMetadata'].includes(part.category) ||

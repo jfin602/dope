@@ -1735,8 +1735,19 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             controller.setExecutionStrategy(strategy.value as typeof controller.executionStrategy);
             guidedNotice.textContent = controller.executionStrategy === 'guided' ?
                 'Research and Planning use read-only tools before isolated implementation steps.' : '';
+            researchLimitLabel.hidden = controller.executionStrategy !== 'guided';
             syncStart();
         };
+        const researchLimit = document.createElement('input');
+        researchLimit.type = 'text'; researchLimit.inputMode = 'numeric';
+        researchLimit.placeholder = 'No limit';
+        researchLimit.setAttribute('aria-label', 'Research & Planning time limit in minutes');
+        researchLimit.value = controller.researchPlanLimitMinutes;
+        researchLimit.oninput = () => { controller.setResearchPlanLimitMinutes(researchLimit.value); syncStart(); };
+        const researchLimitLabel = document.createElement('label');
+        researchLimitLabel.className = 'dope-work-validation-label';
+        researchLimitLabel.append('Research & Planning time limit (minutes)', researchLimit);
+        researchLimitLabel.hidden = controller.executionStrategy !== 'guided';
         const reasoning = document.createElement('select'); reasoning.setAttribute('aria-label', 'Pi reasoning level');
         for (const level of ['off', 'low', 'medium', 'high'] as const) {
             const option = new Option(level[0].toUpperCase() + level.slice(1), level);
@@ -1850,7 +1861,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             dirtyPanel.append(title, detail, paths, ...(dirty.sourceKind === 'folder' ? [] : [commit]), actions);
         }
         form.onsubmit = event => { event.preventDefault(); void submit(); };
-        settings.append(...(unavailable ? [readiness] : []), modeLabel, strategyLabel, guidedNotice,
+        settings.append(...(unavailable ? [readiness] : []), modeLabel, strategyLabel, researchLimitLabel, guidedNotice,
             reasoningLabel, modeDetail,
             directUnavailable, toolSection, validationLabel,
             ...(controller.mcpOffer ? [mcpLabel] : []),
@@ -2722,6 +2733,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                         `Tools: ${run.toolSelection?.tools.map(tool => tool.id).join(', ') ?? 'selection unavailable'} · ` +
                         `Mode: ${sealedMode.mode ?? 'unavailable/unknown'} · ${sealedMode.description} · ` +
                         `Strategy: ${currentSegment?.executionStrategy ?? run.executionStrategy ?? 'standard'} · ` +
+                        `${(currentSegment?.executionStrategy ?? run.executionStrategy) === 'guided' ?
+                            `Research & Planning time limit: ${currentSegment?.researchPlanLimitMinutes ?? run.researchPlanLimitMinutes ?? 'No limit'}${(currentSegment?.researchPlanLimitMinutes ?? run.researchPlanLimitMinutes) == null ? '' : ' min'} · ` : ''}` +
                         `Sandbox binding: ${(currentSegment?.sandboxHash ?? session.sandboxHash).slice(0, 12)} · ` +
                         `Grant: ${currentSegment?.grantId ?? session.grantId} revision ` +
                         `${currentSegment?.grantRevision ?? session.grantRevision}`;

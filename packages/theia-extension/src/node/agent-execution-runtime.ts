@@ -789,7 +789,7 @@ export class AgentExecutionRuntime {
                 message.status === 'abandoned' && message.deliveryStartedAt))
             throw new Error('Guided recovery required: candidate or Work authority is uncertain');
         const plans = (await this.store.readPhaseArchive(root, original.runId,
-            { phase: 'planning', kind: 'plan', limit: 50 })).records;
+            { phase: 'research-planning', kind: 'plan', limit: 50 })).records;
         if (plans.length !== 1 || plans[0].recordId !== prior.guided.planId ||
             !plans[0].essential || plans[0].omitted || !plans[0].excerpt)
             throw new Error('Plan Revision Required: sealed Guided plan unavailable');
@@ -1250,6 +1250,7 @@ export class AgentExecutionRuntime {
                 status: 'pending', grantId: grant.id, grantRevision: grant.revision,
                 executionMode,
                 ...(selected.adapter.id === 'pi-local-work' ? { executionStrategy } : {}),
+                ...(executionStrategy === 'guided' ? { researchPlanLimitMinutes: task.researchPlanLimitMinutes ?? null } : {}),
                 ...(active.directJournal ? { directJournal: { id: active.directJournal.id,
                     path: `.dope/agent/direct-journals/${active.directJournal.id}.json` }, directApplied: [] } : {}),
                 ...(grant.toolSelection ? { toolSelection: grant.toolSelection } : {}),
@@ -1270,16 +1271,17 @@ export class AgentExecutionRuntime {
                     sourceKind: basis.folder ? 'folder' as const : 'git' as const,
                     startedAt: now, executionMode,
                     executionStrategy,
+                    ...(executionStrategy === 'guided' ? { researchPlanLimitMinutes: task.researchPlanLimitMinutes ?? null } : {}),
                     ...(stepProgress ? { stepProgress } : {}),
                     ...(guidedRecovery && priorWorkSession ? { stepProgress: guidedRecovery.progress,
-                        guided: { phase: 'implementation' as const, phaseIndex: 2,
+                        guided: { phase: 'implementation' as const, phaseIndex: 1,
                             planRevision: priorWorkSession.segments.at(-1)!.guided!.planRevision,
                             planId: priorWorkSession.segments.at(-1)!.guided!.planId,
                             stepIndex: guidedRecovery.progress.activeIndex,
                             stepId: guidedRecovery.progress.steps[guidedRecovery.progress.activeIndex].id,
                             contextIndex: priorWorkSession.segments.at(-1)!.guided!.contextIndex + 1,
                             status: 'active' as const } } :
-                        internalGuided ? { guided: { phase: 'research' as const, phaseIndex: 0,
+                        internalGuided ? { guided: { phase: 'research-planning' as const, phaseIndex: 0,
                             planRevision: 0, contextIndex: 0, status: 'active' as const } } : {}),
                     connectionId: selected.provenance.connectionId, modelId: selected.provenance.modelId,
                     toolSelectionHash: digest(grant.toolSelection ?? null),
@@ -1349,6 +1351,7 @@ export class AgentExecutionRuntime {
             const request: AgentExecutionRequest = { projectRoot: root, executionRoot: active.workspace.root,
                 executionMode,
                 executionStrategy,
+                ...(executionStrategy === 'guided' ? { researchPlanLimitMinutes: task.researchPlanLimitMinutes ?? null } : {}),
                 grant, taskId: task.id, runId: active.run!.id,
                 ...(active.lockPolicy ? { lockPolicy: active.lockPolicy } : {}),
                 validationTargets: task.completion.validation.map(target => ({ ...target })),
@@ -1459,20 +1462,15 @@ export class AgentExecutionRuntime {
         const result = (async () => {
             await research.result;
             assertLive();
-            await this.guidedPhase(active, { phase: 'research', phaseIndex: 0, planRevision: 0,
-                contextIndex: 0, status: 'settled' });
-            await this.guidedPhase(active, { phase: 'planning', phaseIndex: 1, planRevision: 0,
-                contextIndex: 0, status: 'active' });
-            const planning = await research.planningContext;
-            const sealed = await planning.capturePlan();
+            const sealed = await research.sealedPlan;
             assertLive();
-            await this.guidedPhase(active, { phase: 'planning', phaseIndex: 1, planRevision: 0,
+            await this.guidedPhase(active, { phase: 'research-planning', phaseIndex: 0, planRevision: 0,
                 contextIndex: 0, status: 'settled' });
             const implementation = await adapter.startGuidedImplementation(request, this.store,
                 async (steps, planId) => {
                     if (sealed.recordId !== planId) throw new Error('Guided plan seal changed');
                     assertLive();
-                    await this.guidedPhase(active, { phase: 'implementation', phaseIndex: 2,
+                    await this.guidedPhase(active, { phase: 'implementation', phaseIndex: 1,
                         planRevision: 1, planId, stepIndex: 0, stepId: steps[0].id,
                         contextIndex: 1, status: 'active' });
                     await this.serial(active, async () => {
@@ -1600,7 +1598,7 @@ export class AgentExecutionRuntime {
                     ...(status === 'finishing' && current.segments ? { segments: current.segments.map(segment =>
                         segment.runId === active.run?.id && segment.guided?.phase === 'implementation' ?
                             { ...segment, guided: { ...segment.guided, phase: 'verification' as const,
-                                phaseIndex: 3, status: 'active' as const } } : segment) } : {}) });
+                                phaseIndex: 2, status: 'active' as const } } : segment) } : {}) });
             if (status === 'finishing' && current.status !== 'finishing') active.handle?.finishWorkSession?.();
         });
         await this.scheduleWorkMessage(active);
@@ -1734,7 +1732,7 @@ export class AgentExecutionRuntime {
                     ...(current.segments ? { segments: current.segments.map(segment =>
                         segment.runId === active.run?.id && segment.guided?.phase === 'implementation' ?
                             { ...segment, guided: { ...segment.guided, phase: 'verification' as const,
-                                phaseIndex: 3, status: 'active' as const } } : segment) } : {}) });
+                                phaseIndex: 2, status: 'active' as const } } : segment) } : {}) });
             active.handle!.finishWorkSession!();
             return finishing;
         });

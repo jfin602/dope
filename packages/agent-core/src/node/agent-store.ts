@@ -35,7 +35,7 @@ function initialStepsMatchTask(segment: WorkSessionSegment, task: AgentTask,
     if ((segment.executionStrategy ?? 'standard') !== strategy) return false;
     if (strategy === 'standard') return !segment.stepProgress && !segment.guided;
     if (strategy !== 'guided') return false;
-    return !segment.stepProgress && segment.guided?.phase === 'research' &&
+    return !segment.stepProgress && segment.guided?.phase === 'research-planning' &&
         segment.guided.phaseIndex === 0 && segment.guided.planRevision === 0 &&
         segment.guided.contextIndex === 0 && segment.guided.status === 'active' ||
         continuation && !!segment.stepProgress && segment.guided?.phase === 'implementation' &&
@@ -252,7 +252,7 @@ export class AgentStore implements AgentTranscriptStorage {
             if (next.stepProgress.activeIndex !== 0 || !next.guided.planId ||
                 next.stepProgress.steps.some(step => step.cardHash || step.reportedAt)) return false;
             const plans = (await this.readPhaseArchive(root, old.runId,
-                { phase: 'planning', kind: 'plan', limit: 50 })).records;
+                { phase: 'research-planning', kind: 'plan', limit: 50 })).records;
             const plan = plans.find(record => record.recordId === next.guided!.planId);
             if (!plan?.essential || plan.omitted || !plan.excerpt) return false;
             let sealed: { steps?: { id: string; task: string }[] };
@@ -679,9 +679,9 @@ export class AgentStore implements AgentTranscriptStorage {
         const offset = integer(query.offset ?? 0, PHASE_ARCHIVE_RECORD_LIMIT);
         const limit = integer(query.limit ?? 2, 3);
         if (!limit) throw new Error('Invalid archive recall limit');
-        if (query.phase !== undefined && !['research', 'planning', 'implementation', 'verification'].includes(query.phase))
+        if (query.phase !== undefined && !['research-planning', 'research', 'planning', 'implementation', 'verification'].includes(query.phase))
             throw new Error('Invalid archive recall phase');
-        if (query.kind !== undefined && !['instruction', 'tool-result', 'finding', 'plan', 'failure', 'validation', 'status'].includes(query.kind))
+        if (query.kind !== undefined && !['instruction', 'tool-result', 'finding', 'decision', 'plan', 'failure', 'validation', 'status'].includes(query.kind))
             throw new Error('Invalid archive recall kind');
         if (query.stepId !== undefined) id(query.stepId);
         if (query.path !== undefined) projectPath(query.path);

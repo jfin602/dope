@@ -5,8 +5,10 @@ export function archiveBelongsToSegment(record: { runId: string; taskId: string;
         record.projectId === projectId;
 }
 export function projectInspectorArchive<T extends { phase: string; kind: string; recordId: string;
-    excerpt?: string; at: string }>(records: readonly T[], planId?: string) {
-    const phases = ['research', 'planning', 'implementation', 'verification'] as const;
+    excerpt?: string; at: string }>(records: readonly T[], planId?: string, activePhase?: string) {
+    const phases = activePhase === 'research-planning' || records.some(record => record.phase === 'research-planning') ?
+        ['research-planning', 'implementation', 'verification'] :
+        ['research', 'planning', 'implementation', 'verification'];
     const groups = phases.map(phase => ({ phase, records: records.filter(record => record.phase === phase) }));
     const uniqueExcerptBytes = records.reduce((sum, record) =>
         sum + new TextEncoder().encode(record.excerpt ?? '').length, 0);

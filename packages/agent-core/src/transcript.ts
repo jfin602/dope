@@ -11,8 +11,10 @@ export const PHASE_ARCHIVE_RECORD_BYTES_LIMIT = 16 * 1024;
 export const PHASE_ARCHIVE_QUERY_LIMIT = 50;
 export const PHASE_ARCHIVE_EXCERPT_BYTES_LIMIT = 8 * 1024;
 
-export type PhaseArchivePhase = 'research' | 'planning' | 'implementation' | 'verification';
-export type PhaseArchiveKind = 'instruction' | 'tool-result' | 'finding' | 'plan' | 'failure' | 'validation' | 'status';
+export type PhaseArchivePhase = 'research-planning' | 'implementation' | 'verification' |
+    'research' | 'planning';
+export type PhaseArchiveKind = 'instruction' | 'tool-result' | 'finding' | 'decision' | 'plan' |
+    'failure' | 'validation' | 'status';
 export interface PhaseArchiveInput {
     recordId: string; eventId: string; phase: PhaseArchivePhase; sharedWithPlanning?: boolean;
     stepId?: string; contextId?: string; kind: PhaseArchiveKind;
@@ -38,8 +40,10 @@ export function preparePhaseArchiveExcerpt(value: string | undefined, essential:
 
 export function preparePhaseArchiveRecord(owner: { runId: string; taskId: string; projectId?: string; rootHash: string },
     sequence: number, input: PhaseArchiveInput): PhaseArchiveRecord {
-    const phase = select(input.phase, ['research', 'planning', 'implementation', 'verification'] as const);
-    const kind = select(input.kind, ['instruction', 'tool-result', 'finding', 'plan', 'failure', 'validation', 'status'] as const);
+    const phase = select(input.phase, ['research-planning', 'implementation', 'verification',
+        'research', 'planning'] as const);
+    const kind = select(input.kind, ['instruction', 'tool-result', 'finding', 'decision', 'plan',
+        'failure', 'validation', 'status'] as const);
     const provenance = select(input.provenance, ['developer', 'broker', 'model-visible', 'validator', 'work'] as const);
     if (input.sharedWithPlanning && phase !== 'research' ||
         phase !== 'verification' && !input.contextId ||

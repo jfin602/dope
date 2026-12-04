@@ -37,6 +37,7 @@ export class AgentRunController {
     validationCommand = '';
     executionMode: 'isolated' | 'direct' = 'direct';
     executionStrategy: WorkExecutionStrategy = 'standard';
+    researchPlanLimitMinutes = '';
     reasoningLevel: PiReasoningLevel = 'off';
     worktreeReview?: WorktreeReview;
     commitMessage = 'Checkpoint before Work';
@@ -56,6 +57,7 @@ export class AgentRunController {
         this.mcpOffer = undefined; this.mcpAccepted = false; this.pendingMCP = [];
         this.objective = ''; this.instructions = ''; this.validationCommand = ''; this.executionMode = 'direct';
         this.executionStrategy = 'standard';
+        this.researchPlanLimitMinutes = '';
         this.reasoningLevel = 'off';
         this.worktreeReview = undefined;
         this.forkedFromRunId = undefined;
@@ -175,6 +177,9 @@ export class AgentRunController {
     setExecutionStrategy(strategy: WorkExecutionStrategy): void {
         this.executionStrategy = strategy; this.worktreeReview = undefined; this.changed();
     }
+    setResearchPlanLimitMinutes(value: string): void {
+        this.researchPlanLimitMinutes = value; this.worktreeReview = undefined; this.changed();
+    }
     setReasoningLevel(level: PiReasoningLevel): void {
         if (!piReasoningLevels.includes(level)) return;
         this.reasoningLevel = level; this.worktreeReview = undefined; this.changed();
@@ -211,14 +216,16 @@ export class AgentRunController {
                 this.mcpAccepted, !!this.validationCommand.trim()).unavailable.length) &&
         (this.resolved?.locality !== 'local' || this.resolved.reasoningLevels.includes(this.reasoningLevel)) &&
         (this.executionStrategy === 'standard' || this.executionStrategy === 'guided' &&
-            this.resolved?.locality === 'local') &&
+            this.resolved?.locality === 'local' &&
+            (this.researchPlanLimitMinutes === '' || /^[1-9]\d*$/u.test(this.researchPlanLimitMinutes) &&
+                Number(this.researchPlanLimitMinutes) <= 35791)) &&
         this.objective.trim() && this.instructions.trim() && !this.busy && !this.runs.some(run =>
             ['pending', 'running', 'blocked', 'cancelling'].includes(run.status))); }
     async start(continueDirty = false): Promise<AgentRun | undefined> {
         if (!this.canStart || !this.handle || !this.project) return;
         const toolChoice = this.tools && JSON.stringify(this.tools.choice(this.project, 'direct'));
         const approvedDraft = JSON.stringify([this.objective, this.instructions, this.validationCommand,
-            this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy]);
+            this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy, this.researchPlanLimitMinutes]);
         this.busy = true; this.message = ''; this.changed();
         try {
             const review = await this.runtime.previewWorktree(this.handle);
@@ -241,7 +248,7 @@ export class AgentRunController {
             if (this.tools && toolChoice !== JSON.stringify(this.tools.choice(this.project, 'direct')))
                 throw new Error('Work tool selection changed. Review the tools and start again.');
             if (approvedDraft !== JSON.stringify([this.objective, this.instructions, this.validationCommand,
-                this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy]))
+                this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy, this.researchPlanLimitMinutes]))
                 throw new Error('Work task changed. Review the task and start again.');
             let mcpScope: WorkMCPObservationScope | undefined;
             if (this.mcpAccepted && this.tools?.resolve(this.project, 'direct',
@@ -265,6 +272,8 @@ export class AgentRunController {
                     { reasoningEffort: this.reasoningLevel } : {}, authority: { profile: 'phase-8b-project' },
                 executionMode: this.executionMode,
                 ...(fresh.locality === 'local' ? { executionStrategy: this.executionStrategy } : {}),
+                ...(fresh.locality === 'local' && this.executionStrategy === 'guided' ?
+                    { researchPlanLimitMinutes: this.researchPlanLimitMinutes === '' ? null : Number(this.researchPlanLimitMinutes) } : {}),
                 completion: { validation: this.validationCommand.trim() ?
                     [{ kind: 'test', label: 'Required validation', command: this.validationCommand.trim() }] : [],
                     requireValidationPass: !!this.validationCommand.trim() }, origin: { kind: 'direct' },
@@ -272,7 +281,7 @@ export class AgentRunController {
                 reviewPolicy: { kind: 'required' as const } });
             this.task = await this.runtime.createTask(this.handle, task);
             if (approvedDraft !== JSON.stringify([this.objective, this.instructions, this.validationCommand,
-                this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy]))
+                this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy, this.researchPlanLimitMinutes]))
                 throw new Error('Work task or strategy changed. Review the setup and start again.');
             if (this.tools && toolChoice !== JSON.stringify(this.tools.choice(this.project, 'direct')))
                 throw new Error('Work tool selection changed. Review the tools and start again.');

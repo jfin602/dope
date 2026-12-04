@@ -18,7 +18,7 @@ const bounded = (value: unknown, max: number) => typeof value === 'string' &&
 /** Structural coverage only. The original bytes remain in the accepted AgentTask. */
 export function guidedRequirements(task: { objective: string; instructions: string }) {
     const lines = task.instructions.split(/\n+/u).map(line => line.trim()).filter(Boolean);
-    if (!bounded(task.objective, 4000) || !lines.length || lines.length > 24)
+    if (!bounded(task.objective, 4000) || !lines.length || lines.length > 64)
         throw new Error('Guided original requirements need bounded explicit text');
     return [{ id: 'objective', text: task.objective },
         ...lines.map((text, index) => ({ id: `instruction-${index + 1}`, text }))];
@@ -28,6 +28,7 @@ export async function checkedGuidedPlan(value: unknown, input: {
     task: { objective: string; instructions: string }; records: PhaseArchiveRecord[];
     rules: readonly { path: string; hash: string }[]; executionRoot: string;
     grant: ExecutionGrant; runId: string; taskId: string; contextId: string;
+    projectId?: string; rootHash: string;
 }): Promise<{ steps: GuidedPlanStep[]; requirements: ReturnType<typeof guidedRequirements>;
     hash: string; recordId: string }> {
     const requirements = guidedRequirements(input.task);
@@ -41,6 +42,7 @@ export async function checkedGuidedPlan(value: unknown, input: {
         record.kind === 'tool-result' && record.provenance === 'broker' && record.path &&
         record.sourceHash && record.excerpt && !record.omitted &&
         record.runId === input.runId && record.taskId === input.taskId &&
+        record.projectId === input.projectId && record.rootHash === input.rootHash &&
         record.contextId === input.contextId).map(record => [record.recordId, record]));
     const requirementIds = new Set(requirements.map(requirement => requirement.id));
     const covered = new Set<string>();
@@ -55,7 +57,7 @@ export async function checkedGuidedPlan(value: unknown, input: {
             step.evidenceRefs.length > 8 ||
             new Set(step.evidenceRefs).size !== step.evidenceRefs.length ||
             !Array.isArray(step.requirementRefs) || !step.requirementRefs.length ||
-            step.requirementRefs.length > 24 ||
+            step.requirementRefs.length > 64 ||
             new Set(step.requirementRefs).size !== step.requirementRefs.length ||
             !Array.isArray(step.files) || step.files.length > 16)
             throw new Error('Malformed, duplicate or partial Guided plan');
