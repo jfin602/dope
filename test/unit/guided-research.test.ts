@@ -282,7 +282,7 @@ test('internal Guided Research archives a broker read and preserves the settled 
                     assert.equal(submitted.status, 'completed');
                     return { modelId: 'fixture-model', text: 'Planning complete.', terminal: true };
                 }
-                if (prompt.includes('Research continuation')) {
+                if (prompt.includes('Research handoff')) {
                     const duplicate = await call(tool, 5, 'research_submit', { findings: [
                         { observationId: 'research-tool-2', summary: 'First interpretation.' },
                         { observationId: 'research-tool-2', summary: 'Second interpretation.' }] });
@@ -336,7 +336,7 @@ test('internal Guided Research archives a broker read and preserves the settled 
         assert.equal(planning.contextId, 'research-context-1');
         assert.equal(releases, 0);
         assert.deepEqual(offered, [['read', 'ls', 'find', 'research_submit', 'plan_submit']]);
-        assert.deepEqual(active, [['read', 'ls', 'find', 'research_submit']]);
+        assert.deepEqual(active, [['read', 'ls', 'find', 'research_submit'], ['research_submit']]);
         assert.match(prompts[0], /Inspect README\.md/);
         assert.match(prompts[0], /Find the project purpose in README\.md/);
         assert.match(prompts[0], /Read README\.md before making claims/);
@@ -344,14 +344,16 @@ test('internal Guided Research archives a broker read and preserves the settled 
         assert.ok(prompts[0].indexOf('Current phase: Research only') <
             prompts[0].indexOf('ACCEPTED TASK — requirements for later phases'));
         assert.doesNotMatch(prompts[0], /Prior segment text/);
-        assert.match(prompts[1], /Research continuation/);
+        assert.match(prompts[1], /Research handoff/);
+        assert.match(prompts[1], /research-tool-2: README\.md/);
         const records = (await new AgentStore().readPhaseArchive(project, 'research-run')).records;
         assert.deepEqual(records.map(record => record.kind), ['tool-result', 'tool-result', 'finding']);
         assert.equal(records[0].path, undefined);
         assert.equal(records[2].effectId, records[1].recordId);
         assert.equal(records[1].path, 'README.md');
         const sealed = await planning.capturePlan();
-        assert.deepEqual(active, [['read', 'ls', 'find', 'research_submit'], ['read', 'plan_submit']]);
+        assert.deepEqual(active, [['read', 'ls', 'find', 'research_submit'], ['research_submit'],
+            ['read', 'plan_submit']]);
         assert.equal(planning.contextId, host.currentWorkContextId);
         assert.match(prompts[2], /Guided Planning/);
         const archived = (await new AgentStore().readPhaseArchive(project, 'research-run')).records;
@@ -547,10 +549,9 @@ test('Research denies mutations and rejects unsupported findings without advanci
                 { observationId: 'research-tool-1',
                     summary: 'Source is stable.' }] },
                 readFirst: true, truncated: true },
-            { name: 'empty final', tool: 'research_submit', args: { findings: [
-                { observationId: 'research-tool-1',
-                    summary: 'Source is stable.' }] },
-                readFirst: true, emptyFinal: true }
+            { name: 'empty final', tool: 'read', args: { path: 'README.md' },
+                emptyFinal: true },
+            { name: 'prose-only final', tool: 'read', args: { path: 'README.md' } }
         ].entries()) {
             const runId = `denial-run-${index + 1}`;
             await store.createRun(project, { version: 1, id: runId, taskId: 'denial-task',
@@ -566,7 +567,9 @@ test('Research denies mutations and rejects unsupported findings without advanci
             let released = false;
             const host: any = { currentWorkContextId: `research-context-${index + 1}`,
                 async start() {}, async setActiveWorkTools() {},
-                async runWork(_prompt: string, tool: (value: any) => Promise<any>) {
+                async runWork(prompt: string, tool: (value: any) => Promise<any>) {
+                    if (prompt.includes('Research handoff'))
+                        return { modelId: 'fixture-model', text: '', terminal: true };
                     if (scenario.readFirst) assert.equal((await call(tool, 1, 'read',
                         { path: 'README.md' })).status, 'completed');
                     if ('failedRead' in scenario) await assert.rejects(call(tool, 1, 'read',
@@ -624,7 +627,7 @@ test('cancelled Research and a failed finding archive cannot settle or retain Pi
                 taskId: 'settlement-task', grantRevision: 0, connectionId: 'local',
                 modelId: 'fixture-model', grantId: 'settlement-grant', executionMode: 'isolated' },
             ['read']) });
-        const start = async (runId: string, host: any, runStore: AgentStore) => {
+        const start = async (runId: string, host: any, runStore: AgentStore, runGrant = grant) => {
             await store.createRun(project, { version: 1, id: runId, taskId: 'settlement-task',
                 status: 'pending', executionStrategy: 'guided', grantId: 'settlement-grant',
                 grantRevision: 0, requestedPolicy: { kind: 'follow-coding-agent' },
@@ -635,7 +638,7 @@ test('cancelled Research and a failed finding archive cannot settle or retain Pi
             { create: () => host, release(value: any) { value.dispose(); } } as any,
             () => workspace!, () => []);
             return adapter.startGuidedResearch({ projectRoot: project,
-                executionRoot: workspace!.root, grant, taskId: 'settlement-task', runId,
+                executionRoot: workspace!.root, grant: runGrant, taskId: 'settlement-task', runId,
                 executionStrategy: 'guided', executionMode: 'isolated', connectionId: 'local',
                 registrationId: 'local', modelId: 'fixture-model', prompt: 'Inspect source',
                 acceptedTask: { objective: 'Inspect README.md',
@@ -658,7 +661,7 @@ test('cancelled Research and a failed finding archive cannot settle or retain Pi
         await assert.rejects(cancelled.planningContext);
         assert.equal(cancelledHostReleased, true);
         assert.deepEqual((await store.readPhaseArchive(project, 'cancel-run')).records.map(record => record.kind),
-            ['tool-result']);
+            ['tool-result', 'failure']);
 
         const faultStore = new AgentStore();
         const append = faultStore.appendPhaseArchive.bind(faultStore);
@@ -681,7 +684,7 @@ test('cancelled Research and a failed finding archive cannot settle or retain Pi
         await assert.rejects(failed.planningContext);
         assert.equal(failedHostReleased, true);
         assert.deepEqual((await store.readPhaseArchive(project, 'archive-run')).records.map(record => record.kind),
-            ['tool-result']);
+            ['tool-result', 'failure']);
         const driftingHost: any = { currentWorkContextId: 'drift-context-1', async start() {},
             async setActiveWorkTools() {},
             async runWork(_prompt: string, tool: (value: any) => Promise<any>) {
@@ -696,8 +699,121 @@ test('cancelled Research and a failed finding archive cannot settle or retain Pi
         await assert.rejects(drifted.result);
         await assert.rejects(drifted.planningContext);
         assert.deepEqual((await store.readPhaseArchive(project, 'drift-run')).records.map(record => record.kind),
-            ['tool-result']);
+            ['tool-result', 'failure']);
+        const mutableGrant = structuredClone(grant);
+        const grantDriftHost: any = { currentWorkContextId: 'grant-drift-context-1', async start() {},
+            async setActiveWorkTools() {},
+            async runWork(_prompt: string, tool: (value: any) => Promise<any>) {
+                assert.equal((await call(tool, 1, 'read', { path: 'README.md' })).status, 'completed');
+                assert.equal((await call(tool, 2, 'research_submit', { findings: [{
+                    observationId: 'research-tool-1', summary: 'README.md provides a source baseline.' }] })).status,
+                'completed');
+                (mutableGrant as any).revision = 1;
+                return { modelId: 'fixture-model', text: 'Research settled.', terminal: true };
+            }, dispose() {} };
+        const grantDrifted = await start('grant-drift-run', grantDriftHost, store, mutableGrant);
+        await assert.rejects(grantDrifted.result, /Work authority changed/);
+        await assert.rejects(grantDrifted.planningContext);
+        assert.deepEqual((await store.readPhaseArchive(project, 'grant-drift-run')).records.map(record => record.kind),
+            ['tool-result', 'failure']);
         assert.equal(await readFile(join(project, 'README.md'), 'utf8'), 'stable source\n');
         assert.equal(await readFile(join(workspace.root, 'README.md'), 'utf8'), 'external drift\n');
+    } finally { await workspace?.dispose(); await rm(base, { recursive: true, force: true }); }
+});
+
+test('Research clock cues submission, closes investigation, and settles a stalled provider at 270 seconds', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'dope-guided-deadline-'));
+    const project = join(base, 'project');
+    let workspace: ExecutionWorkspace | undefined;
+    try {
+        await mkdir(project);
+        await writeFile(join(project, 'README.md'), 'stable source\n');
+        await execute('git', ['init', '-q', project]);
+        await execute('git', ['add', 'README.md'], { cwd: project });
+        await execute('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'fixture'], { cwd: project });
+        workspace = await ExecutionWorkspace.create(project);
+        const store = new AgentStore();
+        await store.createTask(project, { version: 1, id: 'deadline-task', createdAt: at,
+            objective: 'Inspect README.md', instructions: 'Report source evidence.', projectRoot: '.',
+            executionStrategy: 'guided', modelPolicy: { kind: 'follow-coding-agent' }, controls: {},
+            authority: { profile: 'phase-8b-project' },
+            completion: { validation: [], requireValidationPass: false }, origin: { kind: 'direct' } });
+        const grant = createDefaultExecutionGrant({ id: 'deadline-grant', revision: 0,
+            taskId: 'deadline-task', acceptedAt: new Date().toISOString(),
+            toolSelection: makeWorkToolSelection({ projectUri: 'file://' + project,
+                taskId: 'deadline-task', grantRevision: 0, connectionId: 'local',
+                modelId: 'fixture-model', grantId: 'deadline-grant', executionMode: 'isolated' },
+            ['read']) });
+        const clock = { time: 0, nextId: 0, timers: new Map<number, { at: number; callback: () => void }>(),
+            now() { return this.time; },
+            setTimeout(callback: () => void, ms: number) {
+                const id = ++this.nextId;
+                this.timers.set(id, { at: this.time + ms, callback });
+                return id as any;
+            },
+            clearTimeout(id: number) { this.timers.delete(id); },
+            advance(ms: number) {
+                this.time += ms;
+                for (const [id, timer] of [...this.timers]) if (timer.at <= this.time) {
+                    this.timers.delete(id); timer.callback();
+                }
+            } };
+        for (const scenario of ['slow read loop', 'provider stall']) {
+            clock.time = 0;
+            const runId = scenario === 'slow read loop' ? 'slow-run' : 'stall-run';
+            await store.createRun(project, { version: 1, id: runId, taskId: 'deadline-task',
+                status: 'pending', executionStrategy: 'guided', grantId: 'deadline-grant', grantRevision: 0,
+                requestedPolicy: { kind: 'follow-coding-agent' }, projectRoot: '.',
+                createdAt: at, changedFiles: [], validationResults: [] });
+            let ready!: (tool: (value: any) => Promise<any>) => void;
+            const started = new Promise<(value: any) => Promise<any>>(resolve => { ready = resolve; });
+            let rejectWork: ((error: Error) => void) | undefined;
+            let disposed = false;
+            const events: any[] = [];
+            const host: any = { currentWorkContextId: `deadline-${runId}`, async start() {},
+                async setActiveWorkTools() {},
+                runWork(_prompt: string, tool: (value: any) => Promise<any>) {
+                    ready(tool);
+                    return new Promise((_resolve, reject) => { rejectWork = reject; });
+                }, dispose() { disposed = true; rejectWork?.(new Error('worker stopped')); } };
+            const adapter = new PiWorkExecutionAdapter({ async bind() {
+                return { endpoint: 'http://127.0.0.1:9/v1', registryRevision: 1 };
+            }, async assertWorkSelection() {} } as any,
+            { create: () => host, release(value: any) { value.dispose(); } } as any,
+            () => workspace!, () => [], undefined, undefined, clock as any);
+            const handle = await adapter.startGuidedResearch({ projectRoot: project,
+                executionRoot: workspace.root, grant, taskId: 'deadline-task', runId,
+                executionStrategy: 'guided', executionMode: 'isolated', connectionId: 'local',
+                registrationId: 'local', modelId: 'fixture-model', prompt: 'Inspect source',
+                acceptedTask: { objective: 'Inspect README.md', instructions: 'Report source evidence.' },
+                onEvent(event: any) { events.push(event); } }, store);
+            const tool = await started;
+            if (scenario === 'slow read loop') {
+                clock.advance(210_000);
+                const read = await call(tool, 1, 'read', { path: 'README.md' });
+                assert.equal(read.status, 'completed');
+                assert.match(read.output, /Research time is low/);
+                assert.ok(events.some(event => event.kind === 'provider-event' &&
+                    event.summary === 'Guided Research deadline submission cue delivered after read'));
+                clock.advance(30_000);
+                const denied = await call(tool, 2, 'read', { path: 'README.md' });
+                assert.equal(denied.status, 'failed');
+                assert.match(denied.output, /investigation closed/);
+                assert.equal((await store.readPhaseArchive(project, runId)).records.filter(
+                    record => record.kind === 'tool-result').length, 1);
+                clock.advance(30_000);
+            } else clock.advance(270_000);
+            await assert.rejects(handle.result, /deadline exceeded/);
+            await assert.rejects(handle.planningContext);
+            assert.equal(disposed, true);
+            const records = (await new AgentStore().readPhaseArchive(project, runId)).records;
+            assert.equal(records.some(record => record.kind === 'finding'), false);
+            const failure = records.find(record => record.recordId === 'research-incomplete');
+            assert.ok(failure);
+            assert.deepEqual(JSON.parse(failure.excerpt!), { reason: 'deadline exceeded', elapsedMs: 270_000 });
+            assert.equal(await readFile(join(project, 'README.md'), 'utf8'), 'stable source\n');
+            assert.equal(await readFile(join(workspace.root, 'README.md'), 'utf8'), 'stable source\n');
+        }
     } finally { await workspace?.dispose(); await rm(base, { recursive: true, force: true }); }
 });

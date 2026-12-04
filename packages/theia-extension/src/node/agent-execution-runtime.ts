@@ -1743,6 +1743,7 @@ export class AgentExecutionRuntime {
     private async settle(active: Active, result: Promise<void>, retryAdapter?: AgentExecutionAdapter,
         request?: AgentExecutionRequest): Promise<void> {
         let failed = false;
+        let guidedResearchFailure: string | undefined;
         let capacityExhausted = false;
         let capacityFailure = false;
         let compactionFailed = false;
@@ -1751,6 +1752,9 @@ export class AgentExecutionRuntime {
             try { await result; } catch (caught) { error = caught; }
             if (!error) break;
             failed = true;
+            if (request?.executionStrategy === 'guided' && error instanceof Error &&
+                /^Guided Research (?:incomplete|blocked):/u.test(error.message))
+                guidedResearchFailure = error.message.slice(0, 240);
             capacityFailure = isModelCapacityFailure(error);
             compactionFailed = /cannot be compacted safely|cannot be compacted/u.test(String(error));
             if (!retryAdapter || retryAdapter.id !== 'pi-local-work' || !request ||
@@ -1955,6 +1959,7 @@ export class AgentExecutionRuntime {
             active.budgetExhausted ? 'Work observation budget exhausted; review candidate and start a fresh approved segment' :
             validationMissing ? 'Required validation did not pass' :
             status === 'completed' ? 'Agent run completed' : active.stopping ? 'Agent run stopped' :
+                guidedResearchFailure ? guidedResearchFailure :
                 capacityExhausted ? 'Model capacity retries exhausted' :
                 compactionFailed ? 'Context could not be compacted; inspect candidate and tool evidence before another run' :
                 capacityFailure ? 'Model capacity stopped execution; inspect candidate and tool evidence before another run' :

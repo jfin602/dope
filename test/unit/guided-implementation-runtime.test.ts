@@ -18,7 +18,7 @@ import { projectInspectorArchive } from '../../packages/theia-extension/lib/brow
 
 const execute = promisify(execFile);
 
-for (const scenario of ['passing', 'recall', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued',
+for (const scenario of ['passing', 'research-prose', 'recall', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued',
     'archive-failure', 'reset-failure', 'reset-recovery', 'validation-failure',
     'validation-repair', 'archive-ahead', 'archive-missing', 'candidate-missing',
     'candidate-changed',
@@ -53,8 +53,10 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             }
             requests.push(payload);
             const turn = requests.length;
-            if (turn <= 5) assert.deepEqual(payload.tools.map((item: any) => item.function.name).sort(),
-                ['plan_submit', 'read', 'research_submit']);
+            if (turn <= 3) assert.deepEqual(payload.tools.map((item: any) => item.function.name).sort(),
+                scenario === 'research-prose' && turn === 3 ? ['research_submit'] : ['read', 'research_submit']);
+            if (turn === 4 || turn === 5) assert.deepEqual(payload.tools.map((item: any) => item.function.name).sort(),
+                ['plan_submit', 'read']);
             providerOrder.push(`turn-${turn}`);
             if (scenario === 'queued' && turn === 8 || scenario === 'cancelled' && turn === 6)
                 await stepTwoHeld;
@@ -69,8 +71,9 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 tool_calls: [{ index: 0, id, type: 'function',
                     function: { name, arguments: JSON.stringify(args) } }] });
             const delta = turn === 1 ? tool('read', 'research-read', { path: 'README.md' }) :
+                turn === 2 && scenario === 'research-prose' ? { role: 'assistant', content: 'Plan: keep reading.' } :
                 turn === 2 ? tool('research_submit', 'research-findings', { findings: [{
-                    observationId: 'research-tool-1', quote: 'stable source',
+                    observationId: 'research-tool-1',
                     summary: 'README.md establishes the source baseline.' }] }) :
                 turn === 4 ? tool('plan_submit', 'plan-submit', { steps: [
                     step('inspect-source', 1, 'Inspect README baseline'),
@@ -99,7 +102,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             response.end('data: ' + JSON.stringify({ id: `guided-${turn}`,
                 object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
                     choices: [{ index: 0, delta,
-                    finish_reason: [1, 2, 4].includes(turn) || turn === 8 &&
+                    finish_reason: (turn === 1 || turn === 2 && scenario !== 'research-prose' || turn === 4) || turn === 8 &&
                         scenario === 'recall-continuation' || turn === 9 &&
                         scenario === 'validation-repair' || turn === 6 &&
                         !['blocked', 'empty'].includes(scenario) ?
@@ -249,6 +252,15 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
         const ended = await runtime.waitForRun(root, started.id);
         const session = await store.readWorkSession(root, started.id);
         const archive = (await store.readPhaseArchive(root, started.id, { limit: 50 })).records;
+        if (scenario === 'research-prose') {
+            assert.equal(ended.status, 'failed');
+            assert.match(ended.outcome?.summary ?? '', /Guided Research incomplete: no valid research_submit after handoff/);
+            assert.equal(requests.length, 3);
+            assert.equal(archive.some(record => record.kind === 'finding' || record.phase === 'planning'), false);
+            assert.ok(archive.some(record => record.recordId === 'research-incomplete'));
+            assert.equal(await readFile(join(root, 'README.md'), 'utf8'), 'stable source\n');
+            return;
+        }
         if (['reset-recovery', 'recall-continuation', 'validation-repair', 'archive-ahead', 'archive-missing',
             'candidate-missing', 'candidate-changed', 'uncertain-effect', 'denied-recovery', 'inflight-recovery',
             'rule-recovery-drift', 'source-recovery-drift'].includes(scenario)) {
@@ -340,7 +352,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 /Inspect README baseline|Inspect README\.md|Report its source baseline\.|Research settled|Planning settled|plan_submit/);
             if (scenario === 'recall-continuation') {
                 assert.match(JSON.stringify(continuationRequests[1].messages),
-                    /README\.md establishes the source baseline/);
+                    /research-tool-1.*stable source/);
                 assert.doesNotMatch(JSON.stringify(continuationRequests[1].messages),
                     /Research settled|Planning settled|plan_submit/);
                 assert.ok((await store.readPhaseArchive(root, continued.id, { limit: 50 })).records
@@ -436,7 +448,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             JSON.stringify(lastObservation?.kind === 'context' ? lastObservation.observation.counts : lastObservation));
         if (scenario === 'recall') {
             const actual = JSON.stringify(requests[6].messages);
-            assert.match(actual, /README\.md establishes the source baseline/);
+            assert.match(actual, /research-tool-1.*stable source/);
             assert.doesNotMatch(actual, /Research settled|Planning settled|plan_submit/);
             const receipt = archive.find(record => record.recordId.startsWith('recall-'));
             assert.equal(receipt?.kind, 'tool-result');

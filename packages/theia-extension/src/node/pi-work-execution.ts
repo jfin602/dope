@@ -245,7 +245,10 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
         private readonly mcp?: WorkMCPObservationAuthority,
         private readonly direct?: (request: AgentExecutionRequest) => {
             journal: DirectWorkJournal; unsaved(path: string): Promise<boolean>;
-            refresh(path: string): Promise<boolean> }) {}
+            refresh(path: string): Promise<boolean> },
+        private readonly researchClock: { now(): number; setTimeout(callback: () => void, ms: number): ReturnType<typeof setTimeout>;
+            clearTimeout(timer: ReturnType<typeof setTimeout>): void } = {
+            now: () => performance.now(), setTimeout, clearTimeout }) {}
 
     async start(request: AgentExecutionRequest): Promise<AgentExecutionHandle> {
         return this.startInternal(request);
@@ -257,6 +260,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
             capturePlan(): Promise<{ hash: string; recordId: string }> }> }> {
         if (request.executionStrategy !== 'guided' || !request.runId || !request.acceptedTask || request.stepProgress)
             throw new Error('Guided Research requires a sealed accepted task and run');
+        const researchStartedAt = this.researchClock.now();
         const run = await store.readRun(request.projectRoot, request.runId);
         const task = await store.readTask(request.projectRoot, request.taskId);
         if (!run || !task || run.taskId !== request.taskId ||
@@ -266,7 +270,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
             task.objective !== request.acceptedTask.objective ||
             task.instructions !== request.acceptedTask.instructions)
             throw new Error('Guided Research accepted task or run owner changed');
-        return this.startInternal(request, store) as Promise<AgentExecutionHandle & {
+        return this.startInternal(request, store, undefined, undefined, researchStartedAt) as Promise<AgentExecutionHandle & {
             planningContext: Promise<{ host: PiRuntimeHost; contextId: string; release(): void;
                 capturePlan(): Promise<{ hash: string; recordId: string }> }> }>;
     }
@@ -327,9 +331,10 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
 
     private async startInternal(request: AgentExecutionRequest, researchStore?: AgentStore,
         implementationStore?: AgentStore, guidedPlan?: { hash: string; steps: GuidedPlanStep[];
-            ruleDigests?: { path: string; digest: string }[] }): Promise<AgentExecutionHandle> {
+            ruleDigests?: { path: string; digest: string }[] }, guidedResearchStartedAt?: number): Promise<AgentExecutionHandle> {
         if (this.disposed || !request.prompt?.trim() ||
             request.connectionId !== request.registrationId) throw new Error('Invalid Pi Work request');
+        const researchStartedAt = researchStore ? guidedResearchStartedAt ?? this.researchClock.now() : 0;
         const strategy = request.executionStrategy ?? 'standard';
         const stepped = strategy === 'guided' && !researchStore;
         if (!['standard', 'guided'].includes(strategy) ||
@@ -446,7 +451,20 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
         let preserveResearch = false;
         let researchReleased = false;
         let researchSubmitted = false;
-        let emptyResearchRetries = 0;
+        let researchHandoffOffered = false;
+        let researchTimedOut = false;
+        let investigationClosed = false;
+        const researchElapsed = () => Math.max(0, this.researchClock.now() - researchStartedAt);
+        const researchDeadline = researchStore ? this.researchClock.setTimeout(() => {
+            researchTimedOut = true;
+            investigationClosed = true;
+            abort.abort();
+            host.dispose();
+            wake();
+        }, Math.max(0, 270_000 - researchElapsed())) : undefined;
+        const researchInvestigationCutoff = researchStore ? this.researchClock.setTimeout(() => {
+            investigationClosed = true;
+        }, Math.max(0, 240_000 - researchElapsed())) : undefined;
         const researchObservations = new Map<string, { path: string; sourceHash: string; contextId: string }>();
         const researchFindings: { observationId: string; summary: string }[] = [];
         const pendingMessages: { id: string; text: string }[] = [];
@@ -557,6 +575,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 if (recoveryContext && Buffer.byteLength(recoveryContext, 'utf8') > 12_000)
                     throw new Error('Checked Work instruction context exceeds Pi budget');
                 for (;;) {
+                if (researchTimedOut || researchStore && researchElapsed() >= 270_000)
+                    throw new Error('Guided Research incomplete: deadline exceeded');
                 if (++turnCount > 32) throw new Error('Work turn budget exhausted; review saved effects and start a fresh approved segment');
                 let currentCard: ReturnType<typeof composeWorkStepCard> | undefined;
                 if (stepped) {
@@ -632,12 +652,22 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         !Array.isArray(raw.arguments) ? Object.keys(raw.arguments).filter(key => /^[A-Za-z][A-Za-z0-9]{0,40}$/u.test(key)).slice(0, 8) : [],
                         argumentType: Array.isArray(raw.arguments) ? 'array' : typeof raw.arguments,
                         ...(raw.piCallIdHash ? { piCallIdHash: raw.piCallIdHash } : {}) }) });
+                    if (researchTimedOut || researchStore && researchElapsed() >= 270_000)
+                        throw new Error('Guided Research incomplete: deadline exceeded');
                     if (cancelled || this.disposed) throw new Error('Pi Work stopped');
                     if (!Number.isSafeInteger(raw.id) || raw.id < 1 || seenTools.has(raw.id))
                         throw new Error('Invalid Pi Work tool event');
                     seenTools.add(raw.id);
                     if (researchStore && researchSubmitted) throw new Error('Research already submitted');
-                    if (++count > 32) {
+                    if (researchStore && raw.name !== 'research_submit' &&
+                        (researchHandoffOffered || investigationClosed || researchElapsed() >= 240_000)) {
+                        investigationClosed = true;
+                        rawOutput = 'Research investigation closed; call research_submit with a retained read ID or finish incomplete.';
+                        observe('failed', { stage: 'research-deadline', effectExecuted: false });
+                        return { status: 'failed' as const, output: rawOutput };
+                    }
+                    count++;
+                    if (!researchStore && count > 32) {
                         budgetExhausted = true;
                         const feedback = 'WORK_TOOL_BUDGET_EXHAUSTED: This Work segment used its 32 reviewed tool calls. Review saved effects and start a fresh approved segment.';
                         rawOutput = feedback;
@@ -1159,6 +1189,11 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                                     researchReadResult.output = `Research observation ID: ${saved.record.recordId}\n${researchReadResult.output}`;
                             }
                         }
+                        if (researchReadResult && researchElapsed() >= 210_000) {
+                            researchReadResult.output += '\nResearch time is low. Submit concise findings now with research_submit; Planning can read unresolved API details.';
+                            request.onEvent({ kind: 'provider-event', summary:
+                                'Guided Research deadline submission cue delivered after read' });
+                        }
                     }
                   }
                   };
@@ -1216,6 +1251,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     await accepted;
                 }
                 flushReasoning();
+                if (researchTimedOut || researchStore && researchElapsed() >= 270_000)
+                    throw new Error('Guided Research incomplete: deadline exceeded');
                 if (findPathDenied) request.onEvent({ kind: 'authority-denied',
                     summary: 'Pi Work Find path denied' });
                 if (cancelled || denied || answer.modelId !== request.modelId) throw new Error('Pi Work denied or model changed');
@@ -1247,19 +1284,34 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 if (request.workSession && answer.terminal !== true)
                     throw new Error('Pi Work turn did not settle with a terminal answer');
                 if (researchStore) {
-                    if (answer.terminal === true && !answer.text.trim() && !answer.textTruncated &&
-                        !researchSubmitted && researchObservations.size && !denied && !cancelled &&
-                        emptyResearchRetries < 1 && await workspace.fingerprint() === initialFingerprint) {
-                        emptyResearchRetries++;
+                    let settledGrant: ReturnType<typeof parseExecutionGrant>;
+                    try { settledGrant = parseExecutionGrant(request.grant); }
+                    catch { throw new Error('Guided Research blocked: Work authority changed'); }
+                    if (settledGrant.id !== grant.id || settledGrant.revision !== grant.revision ||
+                        JSON.stringify(settledGrant.toolSelection) !== JSON.stringify(selection) ||
+                        request.projectRoot !== workspace.projectRoot || request.executionRoot !== workspace.root ||
+                        request.taskId !== selection.taskId || request.modelId !== selection.modelId)
+                        throw new Error('Guided Research blocked: Work authority changed');
+                    if (answer.terminal !== true || answer.textTruncated || denied || cancelled)
+                        throw new Error('Guided Research incomplete: model turn did not settle safely');
+                    if (await workspace.fingerprint() !== initialFingerprint)
+                        throw new Error('Guided Research blocked: SOURCE_DRIFT');
+                    if (!researchSubmitted) {
+                        if (!researchObservations.size)
+                            throw new Error('Guided Research incomplete: no citable archived source read');
+                        if (researchHandoffOffered)
+                            throw new Error('Guided Research incomplete: no valid research_submit after handoff');
+                        researchHandoffOffered = true;
+                        const sources = [...researchObservations].slice(0, 16).map(([id, source]) =>
+                            `${id}: ${source.path.slice(0, 160)}`).join('\n');
+                        await host.setActiveWorkTools(['research_submit']);
                         request.onEvent({ kind: 'provider-event', summary:
-                            'Empty Guided Research answer; one continuation in the same context' });
-                        turnMessage = { text: 'Research continuation: your last reply was empty. Continue in the same context. Call research_submit with distinct completed read observation IDs and concise relevance summaries; Dope attaches the archived source evidence.' };
+                            'Guided Research submission-only handoff in the same context' });
+                        turnMessage = { text: `Research handoff: investigation is complete. The only available tool is research_submit. Submit concise findings linked to these verified archived reads, or state that evidence is insufficient. Planning can make more read-only API checks later.\n${sources}` };
                         continue;
                     }
-                    if (answer.terminal !== true || answer.textTruncated || !answer.text.trim() || !researchSubmitted ||
-                        !researchFindings.length || denied || cancelled ||
-                        await workspace.fingerprint() !== initialFingerprint)
-                        throw new Error('Guided Research did not settle with sufficient checked findings');
+                    if (!researchFindings.length)
+                        throw new Error('Guided Research incomplete: accepted submission has no findings');
                     for (const [index, finding] of researchFindings.entries()) {
                         const source = researchObservations.get(finding.observationId);
                         if (!source) throw new Error('Research observation became unavailable');
@@ -1272,7 +1324,11 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                             essential: true, at: new Date().toISOString()
                         });
                     }
+                    if (researchTimedOut || researchElapsed() >= 270_000)
+                        throw new Error('Guided Research incomplete: deadline exceeded during archive settlement');
                     preserveResearch = true;
+                    request.onEvent({ kind: 'provider-event', summary:
+                        `Guided Research accepted in ${Math.round(researchElapsed())} ms` });
                     break;
                 }
                 const revisionRequired = implementationStore && /\bPlan Revision Required\b/iu.test(text);
@@ -1346,7 +1402,36 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     turnMessage = { id: next.id, text: `${next.text}\n\nDope Work session continuation. The original model, tool ceiling, sandbox, ExecutionGrant and source basis remain authoritative. ${request.executionMode === 'direct' ? 'Applied-source review remains authoritative.' : 'Candidate review remains authoritative.'}` };
                 }
                 }
-            } finally { if (!preserveResearch) { researchReleased = true; abort.abort();
+            } catch (error) {
+                if (researchStore) {
+                    const terminalError = researchTimedOut ? new Error('Guided Research incomplete: deadline exceeded') :
+                        error instanceof Error && error.message.includes('SOURCE_DRIFT') ?
+                            new Error('Guided Research blocked: SOURCE_DRIFT', { cause: error }) : error;
+                    const reason = researchTimedOut ? 'deadline exceeded' : cancelled ? 'cancelled' :
+                        terminalError instanceof Error && /^Guided Research (?:incomplete|blocked):/u.test(terminalError.message) ?
+                            terminalError.message.slice(0, 200) : error instanceof Error && /archive/iu.test(error.message) ?
+                                'archive settlement failed' : 'provider or authority settlement failed';
+                    const elapsedMs = Math.round(researchElapsed());
+                    request.onEvent({ kind: 'warning', summary:
+                        `Guided Research incomplete after ${elapsedMs} ms: ${reason}` });
+                    let archiveFailure: unknown;
+                    await researchStore.appendPhaseArchive(request.projectRoot, request.runId!, {
+                        recordId: 'research-incomplete', eventId: 'research-incomplete',
+                        phase: 'research', contextId: host.currentWorkContextId!, kind: 'failure',
+                        provenance: 'work', excerpt: JSON.stringify({ reason, elapsedMs }),
+                        essential: true, at: new Date().toISOString()
+                    }).catch(failure => { archiveFailure = failure; });
+                    const settledMs = Math.round(researchElapsed());
+                    if (settledMs >= 300_000) request.onEvent({ kind: 'warning', summary:
+                        `Guided Research deadline overrun: ${settledMs} ms; NOT GREEN` });
+                    if (archiveFailure) throw new Error('Guided Research incomplete: archive failed',
+                        { cause: archiveFailure });
+                    throw terminalError;
+                }
+                throw error;
+            } finally { if (researchDeadline) this.researchClock.clearTimeout(researchDeadline);
+                if (researchInvestigationCutoff) this.researchClock.clearTimeout(researchInvestigationCutoff);
+                if (!preserveResearch) { researchReleased = true; abort.abort();
                 await mcpObservation?.close().catch(() => undefined);
                 unregisterMCP?.();
                 this.factory.release(host); this.active.delete(host); } }
