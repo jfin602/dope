@@ -42,7 +42,7 @@
 .dope-work-inspector-recalledContext { background: var(--theia-charts-yellow); }
 .dope-work-inspector-compactionSummary { background: var(--theia-charts-blue); }
 .dope-work-inspector-requestMetadata { background: var(--theia-disabledForeground); }
-.dope-work-inspector-unclassified { background: var(--theia-charts-red); }
+.dope-work-inspector-unclassified { background: var(--theia-disabledForeground); }
 .dope-work-inspector-unattributed { background: var(--theia-disabledForeground); }
 .dope-work-inspector-archive { margin: 6px 0; border: 1px solid var(--theia-widget-border); padding: 6px; }
 .dope-work-inspector-archive summary { cursor: pointer; }

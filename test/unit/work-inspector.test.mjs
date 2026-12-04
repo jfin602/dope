@@ -218,6 +218,16 @@ test('Inspector renders selected Guided run from read-only service and keeps key
   assert.equal(output.exports.contextCapacity(0, 8192).width, 0);
   assert.equal(output.exports.commonByteWidth(20, 200), 10);
   assert.equal(output.exports.commonByteWidth(20, 0), 0);
+  const compose = output.exports.estimateTokenComposition;
+  assert.equal(compose({ systemInstructions: 20, toolDefinitions: 10, unclassified: 10 }, 40).total, 10);
+  assert.deepEqual(JSON.parse(JSON.stringify(compose({ a: 1, b: 1, c: 1 }, 3, 2).categories)),
+    { a: 1, b: 1, c: 0 });
+  assert.equal(Object.values(compose({ a: 1, b: 1, c: 1 }, 3, 2).categories)
+    .reduce((sum, value) => sum + value, 0), 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(compose({ a: 0, b: 0 }, 0).categories)), {});
+  assert.deepEqual(JSON.parse(JSON.stringify(compose({}, 0, 7).categories)), { unclassified: 7 });
+  assert.equal(compose({ a: 4 }, 8, 4).categories.unclassified, 2);
+  assert.equal(output.exports.contextCapacity(3475, 65536).percent.toFixed(1), '5.3');
   const panel = new ChatPanelWidget();
   panel.panel = { mode: 'work', workspace: 'file:///project', work: { kind: 'run', id: 'run-1' } };
   panel.workController = { handle: 'handle-1', selectedRun: { id: 'run-1', taskId: 'task-1' } };
@@ -242,7 +252,9 @@ test('Inspector renders selected Guided run from read-only service and keeps key
     cardBytes: 10, cardText: 'Safe card', cardHash: 'a'.repeat(64), contextWindow: 4096,
     contextWindowSource: 'sealed-loaded-model', effectiveInputLimit: 3584, reservedOutputTokens: 512,
     overheadMs: 1 };
-  let providerTokens = true;
+  let providerTokens = false;
+  let usageReceived = false;
+  let secondObserved = false;
   const runtime = {
     async readRun(...args) { calls.push(['readRun', ...args]); return run; },
     async readWorkSessionForRun(...args) { calls.push(['readWorkSessionForRun', ...args]); return session; },
@@ -250,9 +262,11 @@ test('Inspector renders selected Guided run from read-only service and keeps key
       nextSequence: archive.length, hasMore: false }; },
     async readTranscript(...args) { calls.push(['readTranscript', ...args]); return { entries: [
       { runId: run.id, kind: 'context', at: '2026-12-03T00:02:00Z', observation },
-      { runId: run.id, kind: 'context-usage', requestIndex: 1,
+      ...(usageReceived ? [{ runId: run.id, kind: 'context-usage', requestIndex: 1,
         measurement: providerTokens ? 'provider-reported' : 'unavailable',
-        ...(providerTokens ? { inputTokens: 42 } : {}) },
+        ...(providerTokens ? { inputTokens: 42 } : {}) }] : []),
+      ...(secondObserved ? [{ runId: run.id, kind: 'context', at: '2026-12-03T00:05:00Z',
+        observation: { ...observation, requestIndex: 2 } }] : []),
       { runId: 'foreign', kind: 'context', at: '2026-12-03T00:02:00Z', observation: { ...observation, requestIndex: 2 } }
     ], nextSequence: 3, hasMore: false, incomplete: false }; },
     async readEvents(...args) { calls.push(['readEvents', ...args]); return { events: [
@@ -267,14 +281,32 @@ test('Inspector renders selected Guided run from read-only service and keeps key
   assert.match(visible, /Guided implementation · active/);
   assert.match(visible, /sealed plan/);
   assert.match(visible, /Recalled finding-1.*stale/);
-  assert.match(visible, /Current 42 tokens/);
+  assert.match(visible, /Current ~25 tokens/);
+  assert.match(visible, /rough bytes ÷ 4/);
   assert.match(visible, /Unique retained archive excerpts/);
   assert.doesNotMatch(visible, /FOREIGN EVENT|Request 2/);
-  const request = widget.node.all().find(node => node.dataset.requestIndex === '1');
-  assert.equal(request.children.find(child => child.className === 'dope-work-inspector-bar')
-    .children[0].style.width, `${100 * 42 / 3584}%`);
+  let request = widget.node.all().find(node => node.dataset.requestIndex === '1');
+  let bar = request.children.find(child => child.className === 'dope-work-inspector-bar');
+  assert.equal(bar.children.length, 5);
+  assert.equal(bar.children[0].style.width, `${100 * 5 / 4096}%`);
+  assert.equal(bar.children.reduce((sum, child) => sum + Number.parseFloat(child.style.width), 0), 100 * 25 / 4096);
+  providerTokens = true;
+  usageReceived = true;
+  widget.dirty = true;
+  await widget.refresh();
+  assert.match(widget.node.textContent, /Current 42 tokens/);
+  assert.match(widget.node.textContent, /remaining context 4,054 tokens/);
+  request = widget.node.all().find(node => node.dataset.requestIndex === '1');
+  bar = request.children.find(child => child.className === 'dope-work-inspector-bar');
+  assert.equal(bar.children.reduce((sum, child) => sum + Number.parseFloat(child.style.width), 0), 100 * 42 / 4096);
+  assert.match(request.attributes['aria-label'], /of 4,096 configured context tokens/);
   request.onclick();
   assert.equal(widget.node.querySelector('[aria-current="true"]').focused, true);
+  secondObserved = true;
+  widget.dirty = true;
+  await widget.refresh();
+  assert.equal(widget.node.all().find(node => node.dataset.requestIndex === '1').attributes['aria-current'], 'true');
+  assert.equal(widget.node.all().filter(node => node.dataset.requestIndex === '2').length, 1);
   widget.node.all().find(node => node.tagName === 'button' && node.textContent === 'Bytes').onclick();
   assert.equal(widget.node.all().find(node => node.dataset.requestIndex === '1').attributes['aria-current'], 'true');
   assert.equal(widget.node.all().find(node => node.dataset.requestIndex === '1')
@@ -284,20 +316,28 @@ test('Inspector renders selected Guided run from read-only service and keeps key
   assert.equal(live.disabled, false);
   live.onclick();
   assert.equal(widget.node.all().find(node => node.textContent === 'Return to live').disabled, true);
+  assert.equal(widget.node.all().find(node => node.dataset.requestIndex === '2').attributes['aria-current'], 'true');
   assert.ok(calls.every(call => call[0].startsWith('read')));
+  secondObserved = false;
   panel.panel.work.id = 'run-standard';
   panel.workController.selectedRun.id = 'run-standard';
-  run = { ...run, id: 'run-standard', executionStrategy: 'standard' };
+  run = { ...run, id: 'run-standard', executionStrategy: 'standard', status: 'failed' };
   session = { segments: [{ runId: 'run-standard', taskId: 'task-1' }] };
   archive = [];
   providerTokens = false;
+  usageReceived = false;
   observation = { ...observation, cardBytes: 0, cardText: undefined, cardHash: undefined,
     counts: { ...observation.counts, card: 0, other: 50 } };
   await widget.refresh();
   assert.match(widget.node.textContent, /Standard Agent · no injected card or artificial steps/);
   assert.match(widget.node.textContent, /No card in this provider request/);
-  assert.match(widget.node.textContent, /Current unavailable/);
+  assert.match(widget.node.textContent, /Current ~25 tokens/);
+  assert.match(widget.node.textContent, /usage unavailable · run failed/);
   assert.match(widget.node.textContent, /Actual outgoing request 100 bytes/);
+  usageReceived = true;
+  widget.dirty = true;
+  await widget.refresh();
+  assert.match(widget.node.textContent, /usage unavailable · run failed/);
   assert.doesNotMatch(widget.node.textContent, /Guided implementation|sealed plan|Recalled finding/);
   assert.equal(widget.node.all().filter(node => node.dataset.requestIndex === '1').length, 1);
   assert.ok(calls.some(call => call[0] === 'readRun' && call[2] === 'run-standard'));
