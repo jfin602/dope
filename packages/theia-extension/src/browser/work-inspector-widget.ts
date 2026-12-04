@@ -8,6 +8,7 @@ import type { PhaseArchiveRecord } from '@dope/agent-core/lib/transcript';
 import { ChatPanelWidget } from './chat-panel-widget';
 import { CHAT_PANEL_ID, chatLauncherIds, workLauncherIds } from './chat-panel-presentation';
 import { archiveBelongsToSegment, chooseWorkInspectorBinding, projectInspectorArchive, type WorkInspectorBinding } from './work-inspector-binding';
+import { updateInspector } from './work-inspector-update';
 
 export const WORK_INSPECTOR_ID = 'dope-work-inspector';
 type Binding = ({ kind: 'run' } & WorkInspectorBinding) | { kind: 'draft'; workspace: string;
@@ -49,6 +50,7 @@ const el = (tag: string, className: string, text?: string): HTMLElement => {
     if (text !== undefined) node.textContent = text;
     return node;
 };
+const keyed = (node: HTMLElement, id: string): HTMLElement => { node.dataset.inspectorKey = id; return node; };
 const text = (value: number | undefined, suffix = ''): string => value === undefined ? 'unavailable' :
     `${value.toLocaleString()}${suffix}`;
 const categoryLabels: Record<string, string> = {
@@ -122,7 +124,7 @@ export class WorkInspectorWidget extends BaseWidget {
     }
     protected override onAfterAttach(msg: unknown): void {
         super.onAfterAttach(msg as never);
-        this.timer = setInterval(() => void this.refresh(), 1200);
+        this.timer = setInterval(() => this.scheduleRefresh(), 1200);
         void this.refresh();
     }
     protected override onBeforeDetach(msg: unknown): void {
@@ -141,6 +143,8 @@ export class WorkInspectorWidget extends BaseWidget {
         if (JSON.stringify(next) !== JSON.stringify(this.binding)) {
             this.binding = next;
             this.generation++;
+            this.content.replaceChildren();
+            this.node.scrollTop = this.node.scrollLeft = 0;
             this.run = undefined; this.session = undefined; this.entries = []; this.events = []; this.archives = [];
             this.archiveCursors.clear();
             this.transcriptCursor = 0; this.eventCursor = 0; this.selectedIndex = undefined;
@@ -219,29 +223,33 @@ export class WorkInspectorWidget extends BaseWidget {
         return [...requests.values()].sort((a, b) => a.observation.requestIndex - b.observation.requestIndex);
     }
     private render(): void {
-        this.content.replaceChildren();
-        if (!this.binding) { this.content.append(el('p', 'dope-work-inspector-empty',
-            'Select a Work run to inspect its context.')); return; }
-        if (this.error) { this.content.append(el('p', 'dope-work-inspector-empty', this.error)); return; }
+        const fresh = el('div', 'dope-work-inspector-content');
+        const finish = () => updateInspector(this.content, fresh, this.node);
+        if (!this.binding) { fresh.append(el('p', 'dope-work-inspector-empty',
+            'Select a Work run to inspect its context.')); finish(); return; }
+        if (this.error) fresh.append(el('p', 'dope-work-inspector-error', this.error));
         if (this.binding.kind === 'draft') {
-            this.content.append(el('p', 'dope-work-inspector-empty',
+            fresh.append(el('p', 'dope-work-inspector-empty',
                 this.binding.strategy === 'guided' ? 'Guided Agent · ready for Research and Planning.' :
                     'Standard Agent · continuous context; no Work Card or steps.'));
-            return;
+            finish(); return;
         }
         const run = this.run, session = this.session;
-        if (!run || !session) { this.content.append(el('p', 'dope-work-inspector-empty', 'Loading Work context…')); return; }
+        if (!run || !session) {
+            if (!this.error) fresh.append(el('p', 'dope-work-inspector-empty', 'Loading Work context…'));
+            finish(); return;
+        }
         const requests = this.requests();
         const selected = this.selectedIndex === undefined ? requests.at(-1) :
             requests.find(request => request.observation.requestIndex === this.selectedIndex);
-        if (this.selectedIndex !== undefined && !selected) this.content.append(el('p', '',
+        if (this.selectedIndex !== undefined && !selected) fresh.append(el('p', '',
             `Request ${this.selectedIndex} detail is unavailable or evicted; return to live for retained requests.`));
-        const head = el('header', 'dope-work-inspector-head');
+        const head = keyed(el('header', 'dope-work-inspector-head'), 'head');
         head.append(el('h2', '', 'Context composition'), el('p', '',
             `Run ${run.id} · ${run.executionStrategy ?? 'standard'} · ${run.status}`));
-        this.content.append(head);
-        const layout = el('div', 'dope-work-inspector-layout');
-        const sequence = el('section', 'dope-work-inspector-sequence');
+        fresh.append(head);
+        const layout = keyed(el('div', 'dope-work-inspector-layout'), 'layout');
+        const sequence = keyed(el('section', 'dope-work-inspector-sequence'), 'sequence');
         sequence.setAttribute('aria-label', 'Work sequence and current card');
         sequence.append(el('h3', '', 'Work sequence'));
         const progress = session.segments.find(segment => segment.runId === run.id)?.stepProgress;
@@ -266,12 +274,16 @@ export class WorkInspectorWidget extends BaseWidget {
             'Guided steps unavailable until the plan is sealed.' :
             'Standard Agent · no injected card or artificial steps.'));
         else {
-            const list = el('ol', 'dope-work-inspector-steps');
+            const list = keyed(el('ol', 'dope-work-inspector-steps'), 'steps');
             for (const [index, step] of progress.steps.entries()) {
                 const state = step.reportedAt ? 'model reported done' : index === progress.activeIndex ?
                     'active' : 'pending';
-                const item = el('li', '', `${index + 1}. ${step.title} · ${state}`);
-                item.append(el('pre', 'dope-work-inspector-card', step.text));
+                const item = keyed(el('li', ''), `step:${step.id}`);
+                const detail = keyed(el('details', 'dope-work-inspector-archive'), `step-detail:${step.id}`);
+                detail.setAttribute('open', '');
+                detail.append(el('summary', '', `${index + 1}. ${step.title} · ${state}`),
+                    el('pre', 'dope-work-inspector-card', step.text));
+                item.append(detail);
                 list.append(item);
             }
             sequence.append(list);
@@ -300,27 +312,36 @@ export class WorkInspectorWidget extends BaseWidget {
             sequence.append(el('p', '', plan ?
                 `${plan.recordId} · ${plan.provenance} · source ${plan.sourceHash ?? plan.sourceRevision ?? 'unknown'} · freshness ${plan.freshness}` :
                 guided.planId ? `Plan ${guided.planId} · record unavailable` : 'Plan not sealed.'));
-            if (plan?.excerpt) sequence.append(el('pre', 'dope-work-inspector-card', plan.excerpt));
+            if (plan?.excerpt) {
+                const detail = keyed(el('details', 'dope-work-inspector-archive'), `plan:${plan.recordId}`);
+                detail.setAttribute('open', '');
+                detail.append(el('summary', '', 'Plan detail'), el('pre', 'dope-work-inspector-card', plan.excerpt));
+                sequence.append(detail);
+            }
             sequence.append(el('h3', '', 'Phase archives'));
             sequence.append(el('p', '', `Unique retained archive excerpts ${projection.uniqueExcerptBytes.toLocaleString()} bytes (measured); separate from provider input totals.`));
             for (const { phase, records } of projection.groups) {
-                const section = el('details', 'dope-work-inspector-archive');
+                const section = keyed(el('details', 'dope-work-inspector-archive'), `phase:${phase}`);
                 section.append(el('summary', '', `${phase === 'research-planning' ? 'Research & Planning' : phase} · ${records.length} records`));
-                const list = el('ol', '');
+                const list = keyed(el('ol', ''), `phase-list:${phase}`);
                 for (const record of records) {
-                    const item = el('li', '', `${record.at} · ${record.kind} · ${record.provenance} · ${record.stepId ?? 'phase'} · ${record.recordId} · source ${record.sourceHash ?? record.sourceRevision ?? 'unknown'} · freshness ${record.freshness}`);
+                    const item = keyed(el('li', ''), `record:${phase}:${record.recordId}`);
+                    const detail = keyed(el('details', 'dope-work-inspector-archive'), `record-detail:${phase}:${record.recordId}`);
+                    detail.setAttribute('open', '');
+                    detail.append(el('summary', '', `${record.at} · ${record.kind} · ${record.provenance} · ${record.stepId ?? 'phase'} · ${record.recordId} · source ${record.sourceHash ?? record.sourceRevision ?? 'unknown'} · freshness ${record.freshness}`));
                     if (record.excerpt && record.recordId !== plan?.recordId)
-                        item.append(el('pre', 'dope-work-inspector-card', record.excerpt));
+                        detail.append(el('pre', 'dope-work-inspector-card', record.excerpt));
                     if (record.recordId.startsWith('recall-') && record.excerpt) {
                         try {
                             const receipt = JSON.parse(record.excerpt) as { category?: string; results?: {
                                 recordId: string; path?: string; freshness: string; provenance: string }[] };
                             if (receipt.category === 'recall' && Array.isArray(receipt.results))
-                                for (const result of receipt.results.slice(0, 3)) item.append(el('p', '',
+                                for (const result of receipt.results.slice(0, 3)) detail.append(el('p', '',
                                     `Recalled ${result.recordId} · ${result.provenance} · ${result.path ?? 'no path'} · ${result.freshness}`));
                         } catch { /* The retained excerpt remains available as evidence. */ }
                     }
-                    if (record.omitted) item.append(el('p', '', `Excerpt ${record.omitted}.`));
+                    if (record.omitted) detail.append(el('p', '', `Excerpt ${record.omitted}.`));
+                    item.append(detail);
                     list.append(item);
                 }
                 if (!list.childElementCount) list.append(el('li', '', 'No retained records.'));
@@ -328,7 +349,7 @@ export class WorkInspectorWidget extends BaseWidget {
             }
         }
         layout.append(sequence);
-        const composition = el('section', 'dope-work-inspector-composition');
+        const composition = keyed(el('section', 'dope-work-inspector-composition'), 'composition');
         composition.setAttribute('aria-label', 'Provider request composition');
         const compositionHeader = el('div', 'dope-work-inspector-composition-header');
         compositionHeader.append(el('h3', '', 'Provider requests'));
@@ -363,7 +384,7 @@ export class WorkInspectorWidget extends BaseWidget {
         live.disabled = this.selectedIndex === undefined;
         live.onclick = () => { this.selectedIndex = undefined; this.render(); };
         composition.append(live);
-        const graph = el('div', 'dope-work-inspector-graph');
+        const graph = keyed(el('div', 'dope-work-inspector-graph'), 'graph');
         graph.setAttribute('role', 'list');
         const markers = this.events.filter(event => /^(?:Step \d+\/\d+ reported done|Pi context |Context compacted|Context compaction failed|Guided )/u.test(event.summary))
             .map(event => ({ at: event.at, summary: event.summary }));
@@ -372,12 +393,14 @@ export class WorkInspectorWidget extends BaseWidget {
         let markerIndex = 0;
         for (const request of requests) {
             while (markerIndex < markers.length && markers[markerIndex].at <= request.at) {
-                graph.append(el('div', 'dope-work-inspector-marker', markers[markerIndex].summary));
+                graph.append(keyed(el('div', 'dope-work-inspector-marker', markers[markerIndex].summary),
+                    `marker:${markers[markerIndex].at}:${markers[markerIndex].summary}`));
                 markerIndex++;
             }
             const o = request.observation;
             const button = document.createElement('button'); button.type = 'button';
             button.className = 'dope-work-inspector-request';
+            button.dataset.inspectorKey = `request:${o.requestIndex}`;
             button.setAttribute('role', 'listitem');
             button.setAttribute('aria-current', selected === request ? 'true' : 'false');
             button.dataset.requestIndex = String(o.requestIndex);
@@ -415,7 +438,8 @@ export class WorkInspectorWidget extends BaseWidget {
             graph.append(button);
         }
         while (markerIndex < markers.length) {
-            graph.append(el('div', 'dope-work-inspector-marker', markers[markerIndex].summary));
+            graph.append(keyed(el('div', 'dope-work-inspector-marker', markers[markerIndex].summary),
+                `marker:${markers[markerIndex].at}:${markers[markerIndex].summary}`));
             markerIndex++;
         }
         if (!requests.length) graph.append(el('p', '', 'Request detail unavailable or not yet captured.'));
@@ -427,10 +451,11 @@ export class WorkInspectorWidget extends BaseWidget {
                 el('p', '', `Actual outgoing request ${text(o.requestBytes, ' bytes')} · observation overhead ${text(o.overheadMs, ' ms')} · input ${estimate.method === 'rough' ? '~' : ''}${text(estimate.total, ' tokens')} (${selected.inputTokens === undefined ? 'rough estimate, provider usage pending or unavailable' : 'provider reported'})`));
             if (!o.details) composition.append(el('p', '', 'Historical request: detailed classification was not captured.'));
             else if (o.detailsTruncated) composition.append(el('p', '', 'Category details capped at 48 entries; byte totals remain complete.'));
-            const detail = el('div', 'dope-work-inspector-categories');
+            const detail = keyed(el('div', 'dope-work-inspector-categories'), `categories:${o.requestIndex}`);
             for (const category of new Set([...Object.keys(o.counts), ...Object.keys(estimate.categories)])) {
                 const value = o.counts[category] ?? 0;
-                const item = el('details', 'dope-work-inspector-category');
+                const item = keyed(el('details', 'dope-work-inspector-category'),
+                    `category:${o.requestIndex}:${category}`);
                 item.append(el('summary', '', `${categoryLabels[category] ?? category} · ${this.unit === 'bytes' ?
                     `${text(value, ' bytes')} · ${o.requestBytes ? (100 * value / o.requestBytes).toFixed(1) : '0.0'}%` :
                     `~${text(estimate.categories[category] ?? 0, ' tokens')} (${estimate.method === 'rough' ? 'rough' : 'provider-calibrated'})`} · ${text(value, ' exact bytes')}`));
@@ -447,10 +472,10 @@ export class WorkInspectorWidget extends BaseWidget {
         if (this.omitted || this.capped) composition.append(el('p', '', this.capped ?
             'Provider request detail was omitted or the 64-request observation limit was reached; current totals are unavailable.' :
             'Some request detail was omitted by retention or transcript limits.'));
-        layout.append(composition); this.content.append(layout);
-        const log = el('details', 'dope-work-inspector-events');
+        layout.append(composition); fresh.append(layout);
+        const log = keyed(el('details', 'dope-work-inspector-events'), 'events');
         log.append(el('summary', '', 'Orchestration events'));
-        const list = el('ol', '');
+        const list = keyed(el('ol', ''), 'event-list');
         const logRows = [
             ...this.events.map(event => ({ at: event.at, message: event.summary })),
             ...this.entries.filter((entry): entry is Extract<AgentTranscriptEntry, { kind: 'message' }> =>
@@ -459,7 +484,8 @@ export class WorkInspectorWidget extends BaseWidget {
         ].sort((a, b) => a.at.localeCompare(b.at));
         for (const event of logRows.slice(-80)) list.append(el('li', '', `${event.at} · ${event.message}`));
         if (!list.childElementCount) list.append(el('li', '', 'No observed transition, reset or compaction events.'));
-        log.append(list); this.content.append(log);
+        log.append(list); fresh.append(log);
+        finish();
     }
 }
 

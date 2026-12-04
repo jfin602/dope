@@ -17,7 +17,7 @@ import { PiRuntimeFactory } from '../../packages/theia-extension/lib/node/pi-run
 import { projectInspectorArchive } from '../../packages/theia-extension/lib/browser/work-inspector-binding.js';
 
 const execute = promisify(execFile);
-const researchSystem = 'Read the files relevant to the task.\nCreate an ordered implementation plan.\nSubmit the plan using plan_submit.\nCite the observation IDs returned by read.\nDo not modify files.';
+const researchSystem = 'Read the files relevant to the task.\nCreate an ordered implementation plan.\nSubmit the plan using plan_submit.\nDo not modify files.';
 const implementationSystem = 'Complete the current Work Step.\nRead relevant files before editing.\nUse the original task and project instructions\nas requirements.\nReport completion or a specific blocker.';
 
 for (const scenario of ['passing', 'plan-prose', 'recall', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued',
@@ -57,44 +57,38 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             const turn = requests.length;
             assert.deepEqual(payload.messages.filter((message: any) => message.role === 'system')
                 .map((message: any) => message.content),
-                [turn <= (scenario === 'plan-prose' ? 5 : 3) ? researchSystem : implementationSystem]);
+                [turn <= (scenario === 'plan-prose' ? 5 : 2) ? researchSystem : implementationSystem]);
             assert.doesNotMatch(JSON.stringify(payload.messages),
                 /Dope Guided implementation; sealed plan|Execute only the active Work Step, not the entire original task/);
-            if (turn <= (scenario === 'plan-prose' ? 5 : 3)) assert.deepEqual(payload.tools.map((item: any) => item.function.name).sort(),
+            if (turn <= (scenario === 'plan-prose' ? 5 : 2)) assert.deepEqual(payload.tools.map((item: any) => item.function.name).sort(),
                 ['plan_submit', 'read']);
             providerOrder.push(`turn-${turn}`);
-            if (scenario === 'queued' && turn === 6 || scenario === 'cancelled' && turn === 4)
+            if (scenario === 'queued' && turn === 5 || scenario === 'cancelled' && turn === 3)
                 await stepTwoHeld;
-            const step = (task: string) => ({ task,
-                context: 'The brokered README read says stable source.',
-                evidenceRefs: ['research-plan-tool-1'],
-                completion: 'Confirm the baseline from current source.',
-                requirementRefs: ['objective', 'instruction-1'],
-                files: [{ path: 'README.md', status: 'observed' }] });
             const tool = (name: string, id: string, args: unknown) => ({ role: 'assistant',
                 tool_calls: [{ index: 0, id, type: 'function',
                     function: { name, arguments: JSON.stringify(args) } }] });
             const delta = turn === 1 ? tool('read', 'research-read', { path: 'README.md' }) :
                 scenario === 'plan-prose' ? { role: 'assistant', content: 'Plan: keep reading.' } :
                 turn === 2 ? tool('plan_submit', 'plan-submit', { steps: [
-                    step('Inspect README baseline'), step('Confirm README baseline')] }) :
-                turn === 4 && scenario === 'recall' ?
+                    'Inspect README baseline', 'Confirm README baseline'] }) :
+                turn === 3 && scenario === 'recall' ?
                     tool('archive_recall', 'requested-recall', { phase: 'research-planning',
                         text: 'stable source', limit: 1 }) :
-                turn === 6 && scenario === 'recall-continuation' ?
+                turn === 5 && scenario === 'recall-continuation' ?
                     tool('archive_recall', 'continued-recall', { phase: 'research-planning',
                         text: 'stable source', limit: 1 }) :
-                turn === 4 && scenario === 'denied' ?
+                turn === 3 && scenario === 'denied' ?
                     tool('write', 'denied-write', { path: '.env', content: 'unsafe' }) :
-                turn === 4 && scenario === 'compaction' ?
+                turn === 3 && scenario === 'compaction' ?
                     tool('read', 'implementation-large-read', { path: 'LARGE.md', limit: 100 }) :
-                turn === 4 && scenario === 'candidate-changed' ?
+                turn === 3 && scenario === 'candidate-changed' ?
                     tool('write', 'implementation-write', { path: 'ARTIFACT.md', content: 'verified\n' }) :
-                turn === 4 && !['blocked', 'empty'].includes(scenario) ?
+                turn === 3 && !['blocked', 'empty'].includes(scenario) ?
                     tool('read', 'implementation-read', { path: 'README.md' }) :
-                turn === 7 && scenario === 'validation-repair' ?
+                turn === 6 && scenario === 'validation-repair' ?
                     tool('write', 'repair-write', { path: 'MISSING.md', content: 'repaired\n' }) :
-                { role: 'assistant', content: turn === 3 ? '' :
+                { role: 'assistant', content:
                     scenario === 'blocked' ? 'STEP_BLOCKED' :
                     scenario === 'empty' ? '' : 'Current step reported done.' };
             response.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -102,9 +96,9 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
                     choices: [{ index: 0, delta,
                     finish_reason: delta.tool_calls ? 'tool_calls' : 'stop' }],
-                ...(scenario === 'compaction' && turn === 4 ? { usage: {
+                ...(scenario === 'compaction' && turn === 3 ? { usage: {
                     prompt_tokens: 3200, completion_tokens: 32, total_tokens: 3232 } } : {}) }) +
-                (scenario === 'compaction' && turn === 4 ?
+                (scenario === 'compaction' && turn === 3 ?
                     '\n\ndata: ' + JSON.stringify({ id: `guided-${turn}`, object: 'chat.completion.chunk',
                         created: 1, model: 'fixture-model', choices: [],
                         usage: { prompt_tokens: 3200, completion_tokens: 32, total_tokens: 3232 } }) : '') +
@@ -206,9 +200,9 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
         }
         const started = await runtime.startWorkSession(root, uri, 'guided-task', grant, false);
         if (scenario === 'cancelled') {
-            for (let n = 0; n < 300 && requests.length < 4; n++)
+            for (let n = 0; n < 300 && requests.length < 3; n++)
                 await new Promise(resolve => setTimeout(resolve, 10));
-            assert.equal(requests.length, 4);
+            assert.equal(requests.length, 3);
             const stopping = runtime.stop(root, started.id);
             releaseStepTwo?.();
             await stopping;
@@ -220,9 +214,9 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             return;
         }
         if (scenario === 'queued') {
-            for (let n = 0; n < 300 && requests.length < 6; n++)
+            for (let n = 0; n < 300 && requests.length < 5; n++)
                 await new Promise(resolve => setTimeout(resolve, 10));
-            assert.equal(requests.length, 6);
+            assert.equal(requests.length, 5);
             await runtime.submitWorkMessage(root, started.id, 'queued-note', 'Confirm the saved result.');
             releaseStepTwo?.();
         }
@@ -314,7 +308,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 await assert.rejects(runtime.continueWorkSession(root, uri, started.id, started.id,
                     'guided-task-2', nextGrant, false, head, false),
                 /Guided recovery required|Work candidate snapshot bytes changed|Corrupt or unsupported phase archive|Owner source changes require reconciliation/u);
-                assert.equal(requests.length, 5, 'rejected recovery made no model request');
+                assert.equal(requests.length, 4, 'rejected recovery made no model request');
                 assert.equal((await store.readWorkSession(root, started.id))?.segments.length, 1);
                 return;
             }
@@ -323,7 +317,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                     'guided-task-2', nextGrant, false, head, false);
                 const failed = await runtime.waitForRun(root, rejected.id);
                 assert.equal(failed.status, 'failed');
-                assert.equal(requests.length, 5);
+                assert.equal(requests.length, 4);
                 assert.ok((await store.readEvents(root, rejected.id, 0, 100)).events
                     .some(event => event.summary === 'Plan Revision Required'));
                 return;
@@ -342,7 +336,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             assert.equal(repaired.validationResults[0]?.status, 'passed');
             assert.equal(repaired.candidateReview?.state, 'ready');
             assert.equal(updated?.status, 'completed');
-            const continuationRequests = requests.slice(scenario === 'validation-repair' ? 6 : 5);
+            const continuationRequests = requests.slice(scenario === 'validation-repair' ? 5 : 4);
             assert.equal(continuationRequests.length,
                 ['validation-repair', 'recall-continuation'].includes(scenario) ? 2 : 1);
             assert.match(JSON.stringify(continuationRequests[0].messages), /Confirm README baseline/);
@@ -392,7 +386,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             return;
         }
         assert.deepEqual(providerErrors, []);
-        assert.equal(requests.length, scenario === 'queued' ? 7 : 6,
+        assert.equal(requests.length, scenario === 'queued' ? 6 : 5,
             JSON.stringify({ ended, events: (await store.readEvents(root, started.id, 0, 100)).events,
                 transcript: (await store.readTranscript(root, started.id, 0, 100)).entries }));
         assert.equal(session?.segments.length, 1);
@@ -427,8 +421,8 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
         if (scenario === 'queued') assert.deepEqual(session?.messages.map(message => message.status), ['delivered']);
         assert.equal(archive.find(record => record.recordId === 'implementation-step-1')?.sequence! <
             archive.find(record => record.recordId === 'implementation-step-2')?.sequence!, true);
-        assert.doesNotMatch(JSON.stringify(requests[5].messages), /Inspect README baseline/);
-        assert.match(JSON.stringify(requests[5].messages), /Confirm README baseline/);
+        assert.doesNotMatch(JSON.stringify(requests[4].messages), /Inspect README baseline/);
+        assert.match(JSON.stringify(requests[4].messages), /Confirm README baseline/);
         const firstObservation = (await store.readTranscript(root, started.id, 0, 100)).entries
             .find(entry => entry.kind === 'context');
         assert.ok(firstObservation?.kind === 'context' && firstObservation.observation.counts.originalTask === 0 &&
@@ -445,7 +439,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             lastObservation.observation.counts.workCard > 0,
             JSON.stringify(lastObservation?.kind === 'context' ? lastObservation.observation.counts : lastObservation));
         if (scenario === 'recall') {
-            const actual = JSON.stringify(requests[4].messages);
+            const actual = JSON.stringify(requests[3].messages);
             assert.match(actual, /research-plan-tool-1.*stable source/);
             assert.doesNotMatch(actual, /plan_submit/);
             const receipt = archive.find(record => record.recordId.startsWith('recall-'));
@@ -459,7 +453,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             assert.ok(compactionRequests.length > 0,
                 JSON.stringify({ context: ended.contextCompactions, requests: requests.length,
                     bytes: requests.map(item => JSON.stringify(item.messages).length),
-                    afterTool: requests[4].messages.map((item: any) =>
+                    afterTool: requests[3].messages.map((item: any) =>
                         ({ role: item.role, bytes: JSON.stringify(item).length,
                             text: JSON.stringify(item).slice(0, 250) })),
                     usage: (await store.readTranscript(root, started.id, 0, 100)).entries
@@ -469,9 +463,9 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 .filter(entry => entry.kind === 'context').map(entry => entry.observation);
             assert.ok(compactedObservations.some(item => item.counts.compactionSummary > 0));
             assert.deepEqual(providerOrder.filter(item => item === 'compact'), ['compact']);
-            assert.ok(providerOrder.indexOf('turn-4') < providerOrder.indexOf('compact'));
-            assert.ok(providerOrder.indexOf('compact') < providerOrder.indexOf('turn-5'));
-            const afterTool = JSON.stringify(requests[4].messages);
+            assert.ok(providerOrder.indexOf('turn-3') < providerOrder.indexOf('compact'));
+            assert.ok(providerOrder.indexOf('compact') < providerOrder.indexOf('turn-4'));
+            const afterTool = JSON.stringify(requests[3].messages);
             assert.equal((afterTool.match(/DOPE WORK STEP/gu) ?? []).length, 1);
             assert.match(afterTool, /Inspect README baseline/);
             assert.doesNotMatch(afterTool,

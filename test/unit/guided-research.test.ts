@@ -13,7 +13,7 @@ import { parseAgentTask } from '../../packages/agent-core/lib/contracts.js';
 import { canTransitionGuidedPhase, parseGuidedPhaseState } from '../../packages/agent-core/lib/work-session.js';
 import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution-workspace.js';
 import { makeWorkToolSelection } from '../../packages/agent-core/lib/work-tool-selection.js';
-import { checkedGuidedPlan, guidedRequirements } from '../../packages/theia-extension/lib/node/guided-plan.js';
+import { checkedGuidedPlan } from '../../packages/theia-extension/lib/node/guided-plan.js';
 import { PiWorkExecutionAdapter } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
 import { PiRuntimeFactory } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
 import { projectInspectorArchive } from '../../packages/theia-extension/lib/browser/work-inspector-binding.js';
@@ -21,11 +21,8 @@ import { projectInspectorArchive } from '../../packages/theia-extension/lib/brow
 const execute = promisify(execFile);
 const at = '2026-12-03T12:00:00Z';
 const acceptedTask = { objective: 'Inspect README.md', instructions: 'Report its source baseline.' };
-const researchSystem = 'Read the files relevant to the task.\nCreate an ordered implementation plan.\nSubmit the plan using plan_submit.\nCite the observation IDs returned by read.\nDo not modify files.';
-const submitted = { steps: [{ task: 'Report README baseline',
-    context: 'The archived README read says stable source.',
-    evidenceRefs: ['research-plan-tool-1'], completion: 'Report the observed baseline.',
-    requirementRefs: ['objective', 'instruction-1'], files: [{ path: 'README.md', status: 'observed' }] }] };
+const researchSystem = 'Read the files relevant to the task.\nCreate an ordered implementation plan.\nSubmit the plan using plan_submit.\nDo not modify files.';
+const submitted = { steps: ['Report README baseline'] };
 
 function controlledClock() {
     let now = 0;
@@ -83,7 +80,7 @@ async function fixture(limit?: number | null) {
         close: async () => { await workspace.dispose(); await rm(base, { recursive: true, force: true }); } };
 }
 
-function mockProvider(mode: 'valid' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'mutation' | 'invalid-ref' |
+function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'mutation' | 'invalid-step' |
     'failed-settlement' | 'cancelled' = 'valid', onRequest?: (turn: number) => void | Promise<void>) {
     const requests: any[] = [];
     const errors: unknown[] = [];
@@ -95,22 +92,26 @@ function mockProvider(mode: 'valid' | 'prose' | 'prose-recovery' | 'plan-recover
             requests.push(body);
             const turn = requests.length;
             await onRequest?.(turn);
-            if (mode === 'failed-settlement' && turn === 3) {
+            if (mode === 'failed-settlement' && turn === 2) {
                 response.writeHead(500); response.end(); return;
             }
-            if (mode === 'cancelled' && turn === 3)
+            if (mode === 'cancelled' && turn === 2)
                 await new Promise(resolve => setTimeout(resolve, 1200));
             assert.deepEqual(body.tools.map((tool: any) => tool.function.name).sort(),
                 ['plan_submit', 'read']);
             assert.deepEqual(body.tools.find((tool: any) => tool.function.name === 'plan_submit')
-                .function.parameters.properties.steps.items.properties.files.items.properties.status,
-                { type: 'string', description: 'observed for an existing file read through Dope; proposed for a new file' });
+                .function.parameters,
+                { additionalProperties: false, properties: { steps: { items: { type: 'string' }, type: 'array' } },
+                    required: ['steps'], type: 'object' });
+            assert.match(body.tools.find((tool: any) => tool.function.name === 'plan_submit')
+                .function.description, /ordered list of implementation steps/);
             assert.deepEqual(body.messages.filter((message: any) => message.role === 'system')
                 .map((message: any) => message.content), [researchSystem]);
             if (turn === 1) {
                 const prompt = JSON.stringify(body.messages);
                 assert.match(prompt, /Research & Planning task: Inspect README\.md/);
-                assert.match(prompt, /instruction-1/);
+                assert.match(prompt, /Task brief: Report its source baseline/);
+                assert.doesNotMatch(prompt, /instruction-1|evidenceRefs|requirementRefs/);
                 assert.doesNotMatch(prompt, /Read README\.md before concluding/);
                 assert.doesNotMatch(prompt, /A final prose answer is not a plan submission|If evidence is insufficient, report incomplete/);
                 assert.doesNotMatch(prompt, /ACCEPTED TASK|Report its source baseline\..*Report its source baseline\./);
@@ -125,15 +126,18 @@ function mockProvider(mode: 'valid' | 'prose' | 'prose-recovery' | 'plan-recover
                 mode === 'mutation' ? { role: 'assistant', tool_calls: [{ index: 0,
                     id: 'write-2', type: 'function', function: { name: 'write',
                     arguments: '{"path":"README.md","content":"changed"}' } }] } :
+                mode === 'post-plan-read' && turn === 3 ?
+                    { role: 'assistant', tool_calls: [{ index: 0,
+                        id: 'late-read', type: 'function', function: { name: 'read',
+                            arguments: '{"path":"README.md"}' } }] } :
                 mode === 'prose' || mode === 'prose-recovery' && turn === 2 ?
                     { role: 'assistant', content: 'Here is a plan in prose.' } :
                 turn === 2 || mode === 'prose-recovery' && turn === 3 ||
                     mode === 'plan-recovery' && turn === 3 ?
                     { role: 'assistant', tool_calls: [{ index: 0,
                     id: 'plan-2', type: 'function', function: { name: 'plan_submit',
-                    arguments: JSON.stringify(mode === 'invalid-ref' ||
-                        mode === 'plan-recovery' && turn === 2 ? { steps: [{
-                        ...submitted.steps[0], evidenceRefs: ['invented'] }] } : submitted) } }] } :
+                    arguments: JSON.stringify(mode === 'invalid-step' ||
+                        mode === 'plan-recovery' && turn === 2 ? { steps: [''] } : submitted) } }] } :
                 { role: 'assistant', content: '' };
             response.writeHead(200, { 'content-type': 'text/event-stream' });
             response.end('data: ' + JSON.stringify({ id: `guided-${turn}`,
@@ -146,7 +150,7 @@ function mockProvider(mode: 'valid' | 'prose' | 'prose-recovery' | 'plan-recover
     return { server, requests, errors };
 }
 
-async function runProvider(mode: 'valid' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'mutation' | 'invalid-ref' |
+async function runProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'mutation' | 'invalid-step' |
     'failed-settlement' | 'cancelled', limit?: number | null,
     clock?: ReturnType<typeof controlledClock>, onRequest?: (turn: number) => void | Promise<void>) {
     const f = await fixture(limit);
@@ -180,9 +184,7 @@ test('one read-only provider context seals a direct-evidence plan once without p
         const handle = await f.adapter.startGuidedResearch(f.request, f.store);
         await handle.result;
         const sealed = await handle.sealedPlan;
-        assert.equal(f.requests.length, 3);
-        console.log('GR4-R2B first mock provider request bytes:',
-            Buffer.byteLength(JSON.stringify(f.requests[0]), 'utf8'));
+        assert.equal(f.requests.length, 2);
         const records = (await new AgentStore().readPhaseArchive(f.project, 'guided-run')).records;
         assert.deepEqual(records.map(record => record.kind), ['tool-result', 'plan']);
         assert.ok(records.every(record => record.phase === 'research-planning'));
@@ -190,11 +192,29 @@ test('one read-only provider context seals a direct-evidence plan once without p
         const plan = JSON.parse(records[1].excerpt!);
         assert.equal(plan.steps[0].id, 'step-1');
         assert.equal(plan.steps[0].position, 1);
-        assert.deepEqual(plan.steps[0].evidenceRefs, ['research-plan-tool-1']);
-        assert.equal(plan.steps[0].rules[0].path, 'AGENTS.md');
+        assert.equal(plan.steps[0].task, submitted.steps[0]);
+        assert.deepEqual(plan.observationRefs, ['research-plan-tool-1']);
+        assert.equal(plan.ruleDigests[0].path, 'AGENTS.md');
+        assert.match(plan.taskHash, /^[a-f0-9]{64}$/);
         assert.match(records[0].sourceHash ?? '', /^[a-f0-9]{64}$/);
         assert.equal(projectInspectorArchive(records, sealed.recordId).groups.length, 3);
         assert.equal(await readFile(join(f.project, 'README.md'), 'utf8'), 'stable source\n');
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
+test('accepted plan_submit ends Research before another model request or denied read',
+    { timeout: 30_000 }, async () => {
+    const f = await runProvider('post-plan-read');
+    try {
+        const handle = await f.adapter.startGuidedResearch(f.request, f.store);
+        await handle.result;
+        await handle.sealedPlan;
+        assert.equal(f.requests.length, 2);
+        assert.equal(f.events.some(event => event.kind === 'work-observation' &&
+            event.phase === 'denied'), false);
+        assert.equal((await f.store.readPhaseArchive(f.project, 'guided-run')).records
+            .filter(record => record.kind === 'plan').length, 1);
         assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
 });
@@ -206,7 +226,7 @@ test('Research final prose gets a bounded same-context plan_submit reminder',
         const handle = await f.adapter.startGuidedResearch(f.request, f.store);
         await handle.result;
         await handle.sealedPlan;
-        assert.equal(f.requests.length, 4);
+        assert.equal(f.requests.length, 3);
         assert.match(JSON.stringify(f.requests[2].messages), /Call plan_submit now/);
         assert.match(JSON.stringify(f.requests[2].messages), /Here is a plan in prose/);
         assert.equal(f.events.some(event => event.kind === 'agent-message'), false);
@@ -223,8 +243,8 @@ test('rejected typed plan gets tool feedback and can be corrected in the same Re
         const handle = await f.adapter.startGuidedResearch(f.request, f.store);
         await handle.result;
         await handle.sealedPlan;
-        assert.equal(f.requests.length, 4);
-        assert.match(JSON.stringify(f.requests[2].messages), /Plan rejected: Forged or foreign Guided evidence reference/);
+        assert.equal(f.requests.length, 3);
+        assert.match(JSON.stringify(f.requests[2].messages), /Plan rejected: Guided plan needs 1–12 nonempty steps/);
         assert.equal(f.events.some(event => event.kind === 'work-observation' &&
             event.toolName === 'plan_submit' && event.phase === 'failed' && event.code === 'INVALID_GUIDED_PLAN'), true);
         assert.equal(f.events.some(event => event.kind === 'work-observation' &&
@@ -236,7 +256,7 @@ test('rejected typed plan gets tool feedback and can be corrected in the same Re
     } finally { await f.close(); }
 });
 
-for (const mode of ['prose', 'mutation', 'invalid-ref', 'failed-settlement'] as const)
+for (const mode of ['prose', 'mutation', 'invalid-step', 'failed-settlement'] as const)
 test(`Guided ${mode} cannot seal or advance`, { timeout: 30_000 }, async () => {
     const f = await runProvider(mode);
     try {
@@ -272,18 +292,37 @@ test('plan archive failure cannot seal or start implementation', { timeout: 30_0
     } finally { await f.close(); }
 });
 
-test('cancellation after typed submission cannot seal a plan', { timeout: 30_000 }, async () => {
+test('cancellation before typed submission cannot seal a plan', { timeout: 30_000 }, async () => {
     const f = await runProvider('cancelled');
     try {
         const handle = await f.adapter.startGuidedResearch(f.request, f.store);
-        for (let attempt = 0; attempt < 300 && f.requests.length < 3; attempt++)
+        for (let attempt = 0; attempt < 300 && f.requests.length < 2; attempt++)
             await new Promise(resolve => setTimeout(resolve, 10));
-        assert.equal(f.requests.length, 3);
+        assert.equal(f.requests.length, 2);
         await handle.cancel();
         await assert.rejects(handle.result);
         await assert.rejects(handle.sealedPlan);
         const records = (await f.store.readPhaseArchive(f.project, 'guided-run')).records;
         assert.equal(records.some(record => record.kind === 'plan'), false);
+    } finally { await f.close(); }
+});
+
+for (const conflict of ['source-drift', 'authority-conflict'] as const)
+test(`${conflict} before submission prevents plan sealing`, { timeout: 30_000 }, async () => {
+    let f: Awaited<ReturnType<typeof runProvider>>;
+    f = await runProvider('valid', undefined, undefined, async turn => {
+        if (turn !== 2) return;
+        if (conflict === 'source-drift')
+            await writeFile(join(f.workspace.root, 'README.md'), 'drifted source\n');
+        else f.request.modelId = 'changed-model';
+    });
+    try {
+        const handle = await f.adapter.startGuidedResearch(f.request, f.store);
+        await assert.rejects(handle.result);
+        await assert.rejects(handle.sealedPlan);
+        const records = (await f.store.readPhaseArchive(f.project, 'guided-run')).records;
+        assert.equal(records.some(record => record.kind === 'plan'), false);
+        assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
 });
 
@@ -295,7 +334,7 @@ test('No limit passes six minutes without a phase timer', { timeout: 30_000 }, a
     try {
         const handle = await f.adapter.startGuidedResearch(f.request, f.store);
         await handle.result;
-        assert.equal(f.requests.length, 3);
+        assert.equal(f.requests.length, 2);
         assert.equal(clock.timers.size, 0);
         assert.match(JSON.stringify(f.requests[0].messages), /Time limit: none/);
         assert.equal((await f.store.readPhaseArchive(f.project, 'guided-run')).records.some(
@@ -312,7 +351,7 @@ test('request-local timing changes without accumulating in Pi history', { timeou
         await handle.result;
         const timing = f.requests.map(body => body.messages.filter((message: any) =>
             String(message.content).startsWith('Elapsed: ')));
-        assert.deepEqual(timing.map(messages => messages.length), [1, 1, 1]);
+        assert.deepEqual(timing.map(messages => messages.length), [1, 1]);
         assert.match(timing[0][0].content, /Elapsed: 0m 0s.*Time limit: 6m.*Remaining: 6m 0s/);
         assert.match(timing[1][0].content, /Elapsed: 0m [1-9]s.*Time limit: 6m.*Remaining: 5m/);
     } finally { await f.close(); }
@@ -331,18 +370,12 @@ test('Guided time limit rejects invalid and unsafe values at task boundary', () 
     assert.equal(parseAgentTask({ ...task, researchPlanLimitMinutes: 6 }).researchPlanLimitMinutes, 6);
 });
 
-test('retained task-sized requirement index remains structurally coverable', () => {
-    const requirements = guidedRequirements({ objective: 'Implement Phase 01',
-        instructions: Array.from({ length: 33 }, (_, index) => `Requirement ${index + 1}`).join('\n') });
-    assert.equal(requirements.length, 34);
-    assert.equal(requirements.at(-1)?.id, 'instruction-33');
-});
 
 for (const minutes of [5, 6]) test(`${minutes} minute limit stops an unsettled provider at its own boundary`,
     { timeout: 30_000 }, async () => {
         const clock = controlledClock();
         const f = await runProvider('cancelled', minutes, clock, turn => {
-            if (turn === 3) clock.advance(minutes * 60_000);
+            if (turn === 2) clock.advance(minutes * 60_000);
         });
         try {
             const handle = await f.adapter.startGuidedResearch(f.request, f.store);
@@ -356,7 +389,7 @@ for (const minutes of [5, 6]) test(`${minutes} minute limit stops an unsettled p
         } finally { await f.close(); }
     });
 
-test('plan validation rejects invented, foreign and unsupported evidence or requirements', async () => {
+test('plan validation accepts plain strings and rejects missing evidence or malformed steps', async () => {
     const f = await fixture();
     try {
         const sourceHash = 'a'.repeat(64);
@@ -367,20 +400,24 @@ test('plan validation rejects invented, foreign and unsupported evidence or requ
             sourceHash, effectId: 'pi-1',
             excerpt: JSON.stringify({ text: 'stable source\n', sourceHash }),
             essential: false, at };
-        const input = { task: acceptedTask, records: [record], rules: [] as { path: string; hash: string }[],
-            executionRoot: f.workspace.root, grant: f.grant, runId: 'guided-run',
-            taskId: 'guided-task', contextId: 'context-1', rootHash: 'b'.repeat(64) };
-        await checkedGuidedPlan(submitted, input);
-        await assert.rejects(checkedGuidedPlan({ steps: [{ ...submitted.steps[0],
-            evidenceRefs: ['invented'] }] }, input), /evidence/);
-        await assert.rejects(checkedGuidedPlan(submitted, { ...input,
-            records: [{ ...record, runId: 'foreign-run' }] }), /evidence/);
-        await assert.rejects(checkedGuidedPlan(submitted, { ...input,
-            records: [{ ...record, projectId: 'foreign-project' }] }), /evidence/);
-        await assert.rejects(checkedGuidedPlan(submitted, { ...input,
-            records: [{ ...record, omitted: 'oversized' as const }] }), /evidence/);
-        await assert.rejects(checkedGuidedPlan({ steps: [{ ...submitted.steps[0],
-            requirementRefs: ['objective'] }] }, input), /requirements/);
+        const input = { task: acceptedTask, records: [record], rules: [] as { path: string; digest: string }[],
+            runId: 'guided-run', taskId: 'guided-task', contextId: 'context-1', rootHash: 'b'.repeat(64) };
+        const plan = await checkedGuidedPlan({ steps: ['  First step.  ', 'Second step.'] }, input);
+        assert.deepEqual(plan.steps, [{ id: 'step-1', position: 1, task: '  First step.  ' },
+            { id: 'step-2', position: 2, task: 'Second step.' }]);
+        assert.deepEqual(plan.observationRefs, ['research-plan-tool-1']);
+        const largeTask = await checkedGuidedPlan(submitted, { ...input,
+            task: { ...acceptedTask, instructions: 'x'.repeat(20_000) } });
+        assert.notEqual(largeTask.taskHash, plan.taskHash);
+        assert.ok(JSON.stringify(largeTask).length < 8192);
+        for (const value of [{ steps: [] }, { steps: [''] }, { steps: [7] },
+            { steps: ['x'.repeat(501)] }, { steps: Array(13).fill('step') },
+            { steps: [{ task: 'obsolete' }] }, { steps: ['fine'], requirementRefs: [] }])
+            await assert.rejects(checkedGuidedPlan(value, input));
+        for (const records of [[], [{ ...record, runId: 'foreign-run' }],
+            [{ ...record, projectId: 'foreign-project' }],
+            [{ ...record, omitted: 'oversized' as const }]])
+            await assert.rejects(checkedGuidedPlan(submitted, { ...input, records }), /evidence/);
     } finally { await f.close(); }
 });
 

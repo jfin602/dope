@@ -85,7 +85,7 @@ test('Inspector binding keeps exact project, handle and run through focus change
   assert.match(source, /readPhaseArchive\(next\.handle, segment\.runId, cursor\)/);
   assert.match(source, /generation !== this\.generation/);
   assert.match(source, /const live = document\.createElement\('button'\)/);
-  assert.match(source, /item\.append\(el\('pre', 'dope-work-inspector-card', record\.excerpt\)\)/);
+  assert.match(source, /detail\.append\(el\('pre', 'dope-work-inspector-card', record\.excerpt\)\)/);
   assert.doesNotMatch(source, /innerHTML|\.start\(|\.stop\(|submitWorkMessage\(/);
 });
 
@@ -204,7 +204,8 @@ test('Inspector renders selected Guided run from read-only service and keeps key
     './chat-panel-widget': { ChatPanelWidget },
     './chat-panel-presentation': { CHAT_PANEL_ID: 'chat', chatLauncherIds: { left: 'left', right: 'right' },
       workLauncherIds: { left: 'work-left', right: 'work-right' } },
-    './work-inspector-binding': { archiveBelongsToSegment, chooseWorkInspectorBinding, projectInspectorArchive }
+    './work-inspector-binding': { archiveBelongsToSegment, chooseWorkInspectorBinding, projectInspectorArchive },
+    './work-inspector-update': { updateInspector: (current, fresh) => current.replaceChildren(...fresh.children) }
   };
   runInNewContext(code, { module: output, exports: output.exports, require: name => modules[name],
     document: { createElement: tag => new Element(tag) }, TextEncoder, setInterval, clearInterval });

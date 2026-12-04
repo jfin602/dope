@@ -20,7 +20,7 @@ import { WorkAgentsRouting } from './work-agents-routing';
 import { WorkDocumentRouting } from './work-document-routing';
 import { verifyRecoveryReads } from './work-recovery';
 import type { AgentStore } from '@dope/agent-core/lib/node/agent-store';
-import { checkedGuidedPlan, guidedRequirements } from './guided-plan';
+import { checkedGuidedPlan } from './guided-plan';
 import type { GuidedPlanStep } from './guided-plan';
 import type { DocumentRead } from './work-document-routing';
 import { lstat } from 'node:fs/promises';
@@ -75,10 +75,9 @@ function composeGuidedStepCard(step: GuidedPlanStep, index: number, planHash: st
     const text = [
         'DOPE WORK STEP (model-reported progress only; no tool authority or success claim)',
         `Task: ${step.task}`,
-        `Context: ${step.context} [${step.evidenceRefs.join(', ')}]`,
         ...(sources.length ? [`Rules: ${sources.map(source =>
             `${source.path} [${source.hash}]: ${source.body.trim()}`).join('\n')}`] : []),
-        `Completion: ${step.completion} Report STEP_BLOCKED if blocked. Dope owns final validation.`
+        'Completion: Report STEP_BLOCKED if blocked. Dope owns final validation.'
     ].join('\n');
     if (Buffer.byteLength(text, 'utf8') > 32_000)
         throw new Error('Guided Work step card exceeds budget');
@@ -298,10 +297,14 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
             priorImplementation.records.length || priorVerification.records.length)
             throw new Error('Guided implementation requires one unconsumed sealed plan');
         const sealed = JSON.parse(plans[0].excerpt) as { hash?: string; steps?: GuidedPlanStep[];
+            taskHash?: string; observationRefs?: string[];
             ruleDigests?: { path: string; digest: string }[] };
         if (!Array.isArray(sealed.steps) || !/^[a-f0-9]{64}$/u.test(sealed.hash ?? '') ||
             plans[0].recordId !== `guided-plan-${sealed.hash!.slice(0, 24)}` ||
-            sha256(JSON.stringify({ requirements: guidedRequirements(request.acceptedTask),
+            sealed.taskHash !== sha256(JSON.stringify(request.acceptedTask)) ||
+            !Array.isArray(sealed.observationRefs) || !Array.isArray(sealed.ruleDigests) ||
+            sha256(JSON.stringify({ taskHash: sealed.taskHash,
+                observationRefs: sealed.observationRefs, ruleDigests: sealed.ruleDigests,
                 steps: sealed.steps })) !== sealed.hash)
             throw new Error('Guided sealed plan identity changed');
         const workspace = this.workspace(request);
@@ -318,14 +321,12 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 step.sourceHash !== steps[index].sourceHash)))
             throw new Error('Guided continuation step identity changed');
         await onPlanReady?.(steps, plans[0].recordId);
-        if (planRunId && (!Array.isArray(sealed.ruleDigests) ||
-            sealed.ruleDigests.some(rule => typeof rule.path !== 'string' ||
+        if (planRunId && (sealed.ruleDigests.some(rule => typeof rule.path !== 'string' ||
                 !/^[a-f0-9]{64}$/u.test(rule.digest))))
             throw new Error('Plan Revision Required: stable rule evidence unavailable');
         return this.startInternal({ ...request, stepProgress: request.stepProgress ?? { activeIndex: 0, steps },
             prompt: 'Execute the current sealed Guided plan step.' }, undefined, store,
-            { hash: sealed.hash!, steps: sealed.steps,
-                ...(planRunId ? { ruleDigests: sealed.ruleDigests } : {}) });
+            { hash: sealed.hash!, steps: sealed.steps, ruleDigests: sealed.ruleDigests });
     }
 
     private async startInternal(request: AgentExecutionRequest, researchStore?: AgentStore,
@@ -495,7 +496,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
             if (!currentRun || currentRun.taskId !== request.taskId ||
                 currentRun.grantId !== grant.id || currentRun.grantRevision !== grant.revision)
                 throw new Error('Guided Research & Planning owner changed before seal');
-            return { records, rules: agents.verifiedSources().map(source => ({ path: source.path, hash: source.hash })),
+            return { records, rules: agents.verifiedSources().map(source =>
+                ({ path: source.path, digest: sha256(source.body) })),
                 projectId: currentRun.projectId };
         };
         const result = (async () => {
@@ -534,10 +536,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 const currentRules = guidedPlan?.ruleDigests ?
                     agents.verifiedSources().map(rule => `${rule.path}:${sha256(rule.body)}`).sort() :
                     agents.verifiedSources().map(rule => `${rule.path}:${rule.hash}`).sort();
-                if (implementationStore && (JSON.stringify(checkedRules) !== JSON.stringify(currentRules) ||
-                    !guidedPlan?.ruleDigests && guidedPlan!.steps.some(step =>
-                        JSON.stringify(step.rules.map(rule => `${rule.path}:${rule.hash}`).sort()) !==
-                        JSON.stringify(currentRules)))) {
+                if (implementationStore && JSON.stringify(checkedRules) !== JSON.stringify(currentRules)) {
                     request.onEvent({ kind: 'warning', summary: 'Plan Revision Required' });
                     throw new Error('Plan Revision Required: applicable rules changed');
                 }
@@ -551,14 +550,13 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 const pointerNotice = documents.notice();
                 if (pointerNotice) request.onEvent({ kind: 'provider-event',
                     summary: `Optional document pointers offered: ${documents.pointers.length}; ${Buffer.byteLength(pointerNotice, 'utf8')} bytes; no document body read` });
-                const requirements = researchStore ? guidedRequirements(request.acceptedTask!) : [];
                 const taskPaths = researchStore ? [...new Set([...acceptedTask.matchAll(/`([^`]+)`|\b([\w.-]+(?:\/[\w.-]+)*\.[a-z0-9]+)\b/giu)]
                     .map(match => match[1] ?? match[2]).filter(path => /^[\w.-]+(?:\/[\w.-]+)*\.[a-z0-9]+$/iu.test(path)))].slice(0, 10) : [];
                 if (researchStore && (!request.acceptedTask!.objective.trim() || !taskPaths.length &&
-                    requirements.some(item => item.text.length > 100)))
+                    request.acceptedTask!.instructions.length > 100))
                     throw new Error('Guided Research & Planning incomplete: task brief lacks usable source references');
                 const researchLead = researchStore ?
-                    `Research & Planning task: ${request.acceptedTask!.objective.trim()}${taskPaths.length ? `; starting paths: ${taskPaths.join(', ')}` : ''}.\nRequirement references: ${requirements.map(item => `${item.id}: ${item.text === request.acceptedTask!.objective.trim() ? '(brief)' : `${item.text.slice(0, 100)}${item.text.length > 100 ? '…' : ''}`}`).join(' | ')}` : '';
+                    `Research & Planning task: ${request.acceptedTask!.objective.trim()}${taskPaths.length ? `; starting paths: ${taskPaths.join(', ')}` : ''}.\nTask brief: ${exactPrefix(request.acceptedTask!.instructions, 1800)}` : '';
                 const implementationPrompt = implementationStore ?
                     `${instructionText ? `Applicable checked project instructions:\n${instructionText}\n\n` : ''}Exact accepted user task:\n${acceptedTask}` : '';
                 const scopedPrompt = implementationStore ? implementationPrompt : researchStore ? researchLead :
@@ -710,13 +708,11 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         const basis = await readResearchPlanBasis();
                         try {
                             await checkedGuidedPlan(raw.arguments, { task: request.acceptedTask!, ...basis,
-                                executionRoot: workspace.root, grant, runId: request.runId!,
+                                runId: request.runId!,
                                 taskId: request.taskId, contextId: host.currentWorkContextId!,
                                 rootHash: sha256(request.projectRoot) });
                         } catch (error) {
-                            rawOutput = `Plan rejected: ${safe(error instanceof Error ? error.message : String(error), 450)}. ` +
-                                'Use at most 8 read observation IDs per step, cover every requirement ID, ' +
-                                'and mark existing cited files observed; reserve proposed for new paths.';
+                            rawOutput = `Plan rejected: ${safe(error instanceof Error ? error.message : String(error), 450)}.`;
                             observe('failed', { stage, code: 'INVALID_GUIDED_PLAN', effectExecuted: false });
                             return { status: 'failed' as const, output: rawOutput };
                         }
@@ -1280,7 +1276,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         planSubmitRetries++;
                         request.onEvent({ kind: 'warning', summary:
                             `Guided Research & Planning final answer lacked plan_submit; retry ${planSubmitRetries}/3` });
-                        turnMessage = { text: 'Your Research & Planning turn ended without a plan_submit call. The previous prose is not a submitted plan. Call plan_submit now with ordered steps, requirement IDs, and actual archived read observation IDs. Do not write another final answer.' };
+                        turnMessage = { text: 'Your Research & Planning turn ended without a plan_submit call. Call plan_submit now with an ordered list of implementation step strings. Do not write another final answer.' };
                         continue;
                     }
                     if (answer.terminal !== true || answer.textTruncated || denied || cancelled ||
@@ -1290,10 +1286,10 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         throw new Error('Guided Research & Planning blocked: SOURCE_DRIFT');
                     const { records, rules, projectId } = await readResearchPlanBasis();
                     const plan = await checkedGuidedPlan(planSubmission, { task: request.acceptedTask!, records,
-                        rules, executionRoot: workspace.root, grant, runId: request.runId!,
+                        rules, runId: request.runId!,
                         taskId: request.taskId, contextId: host.currentWorkContextId!,
                         projectId, rootHash: sha256(request.projectRoot) });
-                    for (const ref of new Set(plan.steps.flatMap(step => step.evidenceRefs))) {
+                    for (const ref of plan.observationRefs) {
                         const source = records.find(record => record.recordId === ref)!;
                         const check = await broker.execute({ id: `plan-check-${ref}`, name: 'read',
                             arguments: { path: source.path!, maxBytes: 1, offset: 0,
@@ -1317,9 +1313,9 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         kind: 'plan', provenance: 'model-visible',
                         ...(workspace.head ? { sourceRevision: workspace.head } : {}),
                         sourceHash: initialFingerprint,
-                        excerpt: JSON.stringify({ hash: plan.hash, requirements: plan.requirements,
-                            steps: plan.steps, ruleDigests: agents.verifiedSources().map(source =>
-                                ({ path: source.path, digest: sha256(source.body) })) }),
+                        excerpt: JSON.stringify({ hash: plan.hash, taskHash: plan.taskHash,
+                            observationRefs: plan.observationRefs, steps: plan.steps,
+                            ruleDigests: plan.ruleDigests }),
                         essential: true, at: new Date().toISOString()
                     });
                     if (saved.duplicate) throw new Error('Guided plan was already sealed');

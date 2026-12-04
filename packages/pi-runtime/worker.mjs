@@ -54,8 +54,9 @@ let compactionPending;
 let turnGeneratedText = false;
 let workRecoveryAnchor;
 let workGuidedPhase;
+let workPlanSubmitted = false;
 const GUIDED_SYSTEM_PROMPTS = Object.freeze({
-  'research-planning': 'Read the files relevant to the task.\nCreate an ordered implementation plan.\nSubmit the plan using plan_submit.\nCite the observation IDs returned by read.\nDo not modify files.',
+  'research-planning': 'Read the files relevant to the task.\nCreate an ordered implementation plan.\nSubmit the plan using plan_submit.\nDo not modify files.',
   implementation: 'Complete the current Work Step.\nRead relevant files before editing.\nUse the original task and project instructions\nas requirements.\nReport completion or a specific blocker.'
 });
 let workRuleCard;
@@ -343,13 +344,7 @@ const WORK_TOOLS = {
     path: Type.Optional(Type.String()), symbol: Type.Optional(Type.String()),
     kind: Type.Optional(Type.String()), text: Type.Optional(Type.String()),
     offset: Type.Optional(Type.Number()), limit: Type.Optional(Type.Number()) },
-  plan_submit: { steps: Type.Array(Type.Object({
-    task: Type.String(), context: Type.String(), evidenceRefs: Type.Array(Type.String()),
-    completion: Type.String(), requirementRefs: Type.Array(Type.String()),
-    files: Type.Array(Type.Object({ path: Type.String(), status: Type.String({
-      description: 'observed for an existing file read through Dope; proposed for a new file'
-    }) }, { additionalProperties: false }))
-  }, { additionalProperties: false })) }
+  plan_submit: { steps: Type.Array(Type.String()) }
 };
 const WORK_CATALOG_REVISION = 10;
 const PI_WORK_SCHEMA_HASHES = Object.freeze({
@@ -362,7 +357,7 @@ const PI_WORK_SCHEMA_HASHES = Object.freeze({
 });
 const WORK_ADAPTER_SCHEMA_HASHES = Object.freeze({
   run_validation: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884',
-  plan_submit: 'a3a323a60a573a00d6faf0569c68147d81f6a09f43028578ab23bc373c7d1018',
+  plan_submit: 'e62a92b65ffa033fa220cdb3727d70846a78dc631be5ce614ccabed410399153',
   archive_recall: '6a92af7366e6c26cf3812bf54292f7668130055d5bda188feda93d7bc30f30bf'
 });
 const WORK_REGISTRATION_HASHES = Object.freeze({ ...PI_WORK_SCHEMA_HASHES, ...WORK_ADAPTER_SCHEMA_HASHES });
@@ -679,7 +674,9 @@ function workTools() {
   const adapters = [...Object.entries(WORK_TOOLS).filter(([name]) => selectedWorkToolNames.includes(name)),
     ...mcpChatTools.map(tool => [tool.name, {}])].map(([name, properties]) => ({
     name, label: name, description: mcpChatTools.find(tool => tool.name === name)?.description ??
-      (name === 'run_validation' ?
+      (name === 'plan_submit' ?
+        'Submit an ordered list of implementation steps. Each step is one string.' :
+        name === 'run_validation' ?
         'Run an exact Start Work target by targetId (validation-1, validation-2, etc.) in a fingerprint-verified disposable snapshot. The result is diagnostic; Dope runs independent final validation.' :
         name === 'archive_recall' ?
         'Search this authorized Guided Work archive by phase, step, file path, symbol, evidence kind, or text. Returns bounded source-labeled excerpts and record references; stale source must be reread.' :
@@ -706,6 +703,8 @@ function workTools() {
         // the effect; Pi can correct its request without ending the run.
         if (!['completed', 'failed', 'denied'].includes(result.status))
           throw new Error(`Dope Work tool ${result.status}`);
+        if (name === 'plan_submit' && result.status === 'completed' &&
+            workGuidedPhase === 'research-planning') workPlanSubmitted = true;
         return { content: [{ type: 'text', text: `status: ${result.status}\n${result.output ||
           (result.status === 'denied' ? 'Work authority denied this call.' : '')}` }] };
       } finally { signal?.removeEventListener('abort', onAbort); pendingTools.delete(id); }
@@ -1428,6 +1427,7 @@ export async function dispatch(message) {
       compactionRecord = undefined;
       compactionRejected = false;
       compactionPending = undefined;
+      workPlanSubmitted = false;
       if (workMode && workTurnCount >= 32) throw new Error('Pi Work turn budget exhausted; start a fresh approved segment');
       if (!session || !workMode || typeof message.prompt !== 'string' || !message.prompt.trim() ||
           Buffer.byteLength(message.prompt, 'utf8') > 32_000) throw new Error('Invalid Pi Work turn');
@@ -1601,6 +1601,12 @@ export async function dispatch(message) {
             ...(findId === undefined ? {} : { toolId: findId, modelText: findText[0].text }) });
         }
       });
+      const finishTurn = session.agent.finishTurn;
+      session.agent.finishTurn = async (turn, signal) => {
+        const decision = await finishTurn?.(turn, signal);
+        return workPlanSubmitted && workGuidedPhase === 'research-planning' ?
+          { action: 'end' } : decision;
+      };
       try { await session.prompt(message.prompt, { expandPromptTemplates: false,
         ...(message.messageId ? { preflightResult: disposition => {
           if (disposition !== 'started') throw new Error('Pi Work message was not started');
@@ -1608,6 +1614,7 @@ export async function dispatch(message) {
           emitWork('message_accepted', { messageId: message.messageId });
         } } : {}) }); }
       finally {
+        session.agent.finishTurn = finishTurn;
         flushReasoning(); unsubscribe();
         while (workPendingObservations.length) workObservationEmit('context_usage',
           { requestIndex: workPendingObservations.shift().requestIndex, measurement: 'unavailable' });
@@ -1615,7 +1622,9 @@ export async function dispatch(message) {
       }
       if (compactionRejected) throw new Error('Pi Work context cannot be compacted safely; retry with a shorter task');
       const assistant = [...session.messages].reverse().find(item => item.role === 'assistant');
-      if (!piSettled || !assistant || assistant.stopReason !== 'stop' || pendingTools.size)
+      if (!piSettled || !assistant ||
+          assistant.stopReason !== 'stop' && !(workPlanSubmitted && assistant.stopReason === 'toolUse') ||
+          pendingTools.size)
         throw new Error('Pi Work turn failed');
       const fullText = assistant.content.filter(item => item.type === 'text').map(item => item.text).join('');
       return { text: fullText.slice(0, 65536), textTruncated: fullText.length > 65536,
