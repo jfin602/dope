@@ -1,5 +1,7 @@
 # Guided Research handoff recovery
 
+> **SUPERSEDED FOR FORWARD EXECUTION (2026-12-03):** [ADR 0064](../../../decisions/0064-guided-agent-execution.md) / [GA1–GA8](../../../planning/p15/guided-agent-contract.md) now require a single Research & Planning phase and one plan_submit directly citing archived observations. Do not execute the old separate Research-to-Planning handoff route or rewrite its prompts/receipts. Preserve actual completed changes and useful phase-first/read-only/source-evidence/deadline repairs where applicable; inspect local source, do not assume authored or executed status from this historical README. A separately assessed correction removes research_submit and intermediate findings gate, and independently tests the merged phase with a real local model. No new prompts, Run, version or qualification change by this amendment.
+
 **Status: four prompts authored, not run.** These manual prompts follow the six owner-stopped Meteor Dodge attempts recorded in [the handoff report](../qualification/live-meteor-dodge-01/research-phase-handoff-2026-12-03.md). They do not replace or revise the executed p15b P1–P9 prompts or their source-bound receipts. Current authoring anchor: HEAD `2f6ecd4c`, coherent `0.15.16`, with owner-dirty product and qualification work. Recheck actual source and ownership at each execution.
 
 | Order | Prompt | Scope | Evidence tier |
