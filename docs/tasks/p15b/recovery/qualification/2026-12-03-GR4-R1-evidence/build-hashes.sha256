@@ -1,0 +1,7 @@
+82dd4afaaeca55bc5ba3512651cd9713ceb7f63ac19b583a2f5413287f3fc417  packages/theia-extension/src/node/pi-work-execution.ts
+d7b2de6a07b1360bbfeeebcb81f2957c8a9374440a39554480ac3be7cd99ac5e  packages/theia-extension/lib/node/pi-work-execution.js
+9f818a38d68706b884b37dc8dec3a38d4094a64bd6b4e519f68e3bcebb90ac44  packages/pi-runtime/worker.mjs
+a3b4d91602beb6edd0895e4f3dcf95474a81317a066bc4864b6ca61292d1fbca  packages/agent-core/src/work-tool-selection.ts
+3b1202a99b5e9fa568698728dbabd9dc51dda24684401e98dec2f14463e69405  packages/agent-core/lib/work-tool-selection.js
+6e955edee276cae0bdd8afb76c46926a8c7e9993dcdd5ff599e2ef78ac2aa80c  apps/browser/lib/backend/main.js
+91a0becbe372b285802ac7ba9c0baf1424780ac2f19bcd48be9ec9cda16b6cba  apps/browser/lib/frontend/bundle.js

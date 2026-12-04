@@ -27,7 +27,7 @@ export function guidedRequirements(task: { objective: string; instructions: stri
 export async function checkedGuidedPlan(value: unknown, input: {
     task: { objective: string; instructions: string }; records: PhaseArchiveRecord[];
     rules: readonly { path: string; hash: string }[]; executionRoot: string;
-    grant: ExecutionGrant;
+    grant: ExecutionGrant; runId: string; taskId: string; contextId: string;
 }): Promise<{ steps: GuidedPlanStep[]; requirements: ReturnType<typeof guidedRequirements>;
     hash: string; recordId: string }> {
     const requirements = guidedRequirements(input.task);
@@ -37,23 +37,18 @@ export async function checkedGuidedPlan(value: unknown, input: {
     if (!Array.isArray(steps) || !steps.length || steps.length > 12 ||
         Buffer.byteLength(JSON.stringify(value), 'utf8') > 7600)
         throw new Error('Guided plan exceeds bounded step/archive limit');
-    const findings = new Map(input.records.filter(record => record.phase === 'research' &&
-        record.kind === 'finding' && record.provenance === 'model-visible' &&
-        record.essential && !record.omitted && record.contextId)
-        .map(record => [record.recordId, record]));
-    const observations = new Map(input.records.filter(record => record.phase === 'research' &&
+    const observations = new Map(input.records.filter(record => record.phase === 'research-planning' &&
         record.kind === 'tool-result' && record.provenance === 'broker' && record.path &&
-        record.sourceHash && !record.omitted).map(record => [record.recordId, record]));
-    const ruleIds = new Set(input.rules.map(rule => `${rule.path}:${rule.hash}`));
+        record.sourceHash && record.excerpt && !record.omitted &&
+        record.runId === input.runId && record.taskId === input.taskId &&
+        record.contextId === input.contextId).map(record => [record.recordId, record]));
     const requirementIds = new Set(requirements.map(requirement => requirement.id));
     const covered = new Set<string>();
-    const ids = new Set<string>();
+    const sealedSteps: GuidedPlanStep[] = [];
     for (const [index, step] of steps.entries()) {
         if (!step || typeof step !== 'object' || Array.isArray(step) ||
             Object.keys(step).sort().join(',') !==
-                'completion,context,evidenceRefs,files,id,position,requirementRefs,rules,task' ||
-            !/^[a-z][a-z0-9-]{0,39}$/u.test(step.id) || ids.has(step.id) ||
-            step.position !== index + 1 ||
+                'completion,context,evidenceRefs,files,requirementRefs,task' ||
             !bounded(step.task, 500) || !bounded(step.context, 900) ||
             !bounded(step.completion, 500) ||
             !Array.isArray(step.evidenceRefs) || !step.evidenceRefs.length ||
@@ -62,31 +57,24 @@ export async function checkedGuidedPlan(value: unknown, input: {
             !Array.isArray(step.requirementRefs) || !step.requirementRefs.length ||
             step.requirementRefs.length > 24 ||
             new Set(step.requirementRefs).size !== step.requirementRefs.length ||
-            !Array.isArray(step.rules) || step.rules.length !== ruleIds.size ||
             !Array.isArray(step.files) || step.files.length > 16)
             throw new Error('Malformed, duplicate or partial Guided plan');
-        ids.add(step.id);
         const observed = new Set<string>();
         for (const ref of step.evidenceRefs) {
-            const finding = findings.get(ref);
-            const source = finding && observations.get(finding.effectId ?? '');
-            if (!finding || !source || finding.runId !== source.runId ||
-                finding.contextId !== source.contextId || finding.path !== source.path ||
-                finding.sourceHash !== source.sourceHash)
+            const source = observations.get(ref);
+            if (!source)
                 throw new Error('Forged or foreign Guided evidence reference');
+            try {
+                const page = JSON.parse(source.excerpt!) as { text?: unknown; sourceHash?: unknown };
+                if (typeof page.text !== 'string' || !page.text.trim() ||
+                    page.sourceHash !== source.sourceHash) throw new Error('Invalid source observation');
+            } catch { throw new Error('Guided evidence excerpt unavailable'); }
             observed.add(source.path!);
         }
         for (const ref of step.requirementRefs) {
             if (!requirementIds.has(ref)) throw new Error('Unknown original requirement reference');
             covered.add(ref);
         }
-        const seenRules = new Set<string>();
-        for (const rule of step.rules) {
-            if (!rule || Object.keys(rule).sort().join(',') !== 'hash,path' ||
-                !ruleIds.has(`${rule.path}:${rule.hash}`)) throw new Error('Guided rule identity changed');
-            seenRules.add(`${rule.path}:${rule.hash}`);
-        }
-        if (seenRules.size !== ruleIds.size) throw new Error('Guided plan omits applicable rules');
         const seenPaths = new Set<string>();
         for (const file of step.files) {
             if (!file || Object.keys(file).sort().join(',') !== 'path,status' ||
@@ -102,8 +90,12 @@ export async function checkedGuidedPlan(value: unknown, input: {
             if (file.status === 'observed' ? !exists || !observed.has(file.path) : exists)
                 throw new Error('Guided observed/proposed file claim conflicts with source');
         }
+        sealedSteps.push({ id: `step-${index + 1}`, position: index + 1,
+            task: step.task, context: step.context, evidenceRefs: step.evidenceRefs,
+            rules: input.rules.map(rule => ({ ...rule })), completion: step.completion,
+            requirementRefs: step.requirementRefs, files: step.files });
     }
     if (covered.size !== requirementIds.size) throw new Error('Guided plan omits original requirements');
-    const hash = digest(JSON.stringify({ requirements, steps }));
-    return { steps: steps as GuidedPlanStep[], requirements, hash, recordId: `guided-plan-${hash.slice(0, 24)}` };
+    const hash = digest(JSON.stringify({ requirements, steps: sealedSteps }));
+    return { steps: sealedSteps, requirements, hash, recordId: `guided-plan-${hash.slice(0, 24)}` };
 }

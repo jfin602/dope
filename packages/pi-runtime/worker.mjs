@@ -321,15 +321,12 @@ function isolatedExtension() {
 // Dope operations; the SDK's raw shell operations are never selected.
 const WORK_TOOLS = {
   run_validation: { targetId: Type.String() },
-  research_submit: { findings: Type.Array(Type.Object({ observationId: Type.String(),
-    summary: Type.String() }, { additionalProperties: false }), { minItems: 1, maxItems: 16 }) },
   archive_recall: { phase: Type.Optional(Type.String()), stepId: Type.Optional(Type.String()),
     path: Type.Optional(Type.String()), symbol: Type.Optional(Type.String()),
     kind: Type.Optional(Type.String()), text: Type.Optional(Type.String()),
     offset: Type.Optional(Type.Number()), limit: Type.Optional(Type.Number()) },
-  plan_submit: { steps: Type.Array(Type.Object({ id: Type.String(), position: Type.Number(),
+  plan_submit: { steps: Type.Array(Type.Object({
     task: Type.String(), context: Type.String(), evidenceRefs: Type.Array(Type.String()),
-    rules: Type.Array(Type.Object({ path: Type.String(), hash: Type.String() }, { additionalProperties: false })),
     completion: Type.String(), requirementRefs: Type.Array(Type.String()),
     files: Type.Array(Type.Object({ path: Type.String(), status: Type.Union([
       Type.Literal('observed'), Type.Literal('proposed')]) }, { additionalProperties: false }))
@@ -346,8 +343,7 @@ const PI_WORK_SCHEMA_HASHES = Object.freeze({
 });
 const WORK_ADAPTER_SCHEMA_HASHES = Object.freeze({
   run_validation: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884',
-  research_submit: 'bf484cd820c3e9977d588d80958a5237e9bf3e292de8f38355b30765bfb04099',
-  plan_submit: '0c53ab84f0113059b72f74c80d201d523eb1a3fb548520c8a3310f58c40621cf',
+  plan_submit: '755bebf8bd4a1d4dd29b8f742eb0651f77eb5f449b270b9f9ed983ebc9c627ff',
   archive_recall: '6a92af7366e6c26cf3812bf54292f7668130055d5bda188feda93d7bc30f30bf'
 });
 const WORK_REGISTRATION_HASHES = Object.freeze({ ...PI_WORK_SCHEMA_HASHES, ...WORK_ADAPTER_SCHEMA_HASHES });

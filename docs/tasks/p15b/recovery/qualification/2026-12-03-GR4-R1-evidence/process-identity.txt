@@ -1,0 +1,14 @@
+observed_utc=2026-12-04T02:36:16Z
+pid=216487
+Thu Dec  3 20:34:30 2026       01:45 /home/jfin/.local/share/fnm/node-versions/v24.21.0/installation/bin/node /home/jfin/dev/dope/apps/browser/lib/backend/main.js --plugins=local-dir:../../plugins
+cwd=/home/jfin/dev/dope/apps/browser
+exe=/home/jfin/.local/share/fnm/node-versions/v24.21.0/installation/bin/node
+State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+LISTEN 0      511        127.0.0.1:3000      0.0.0.0:*    users:(("MainThread",pid=216487,fd=24))
+e9a4a12b090f77b1c21d47bca88dc6f365d3dfb5
+777d6a15c065391bc1802662903b83ef243e4b87
+ M docs/decisions/0063-sequential-local-pi-work-steps.md
+ M docs/ui/work-conversational-session-contract.md
+ M packages/theia-extension/src/browser/work-inspector.css
+?? docs/tasks/p15b/recovery/qualification/2026-12-03-GR4-R1-evidence/build-hashes.sha256
+?? docs/tasks/p15b/recovery/qualification/2026-12-03-GR4-R1-evidence/process-identity.txt

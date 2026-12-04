@@ -18,7 +18,7 @@
 .dope-work-inspector-request { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; color: inherit; background: var(--theia-editor-background); border: 1px solid var(--theia-widget-border); padding: 6px; cursor: pointer; }
 .dope-work-inspector-request[aria-current="true"] { outline: 2px solid var(--theia-focusBorder); outline-offset: -2px; }
 .dope-work-inspector-request > span:first-child { min-width: 260px; flex: 1; }
-.dope-work-inspector-bar { display: flex; flex: 1; min-width: 100px; height: 14px; overflow: hidden; border: 1px solid var(--theia-widget-border); background: var(--theia-editor-background); }
+.dope-work-inspector-bar { display: flex; flex: 1; min-width: 100px; height: 14px; overflow: hidden; border: 1px solid var(--theia-widget-border); background: color-mix(in srgb, var(--theia-disabledForeground) 28%, var(--theia-editor-background)); }
 .dope-work-inspector-bar span { display: block; height: 100%; }
 .dope-work-inspector-instructions { background: var(--theia-charts-blue); }
 .dope-work-inspector-tools { background: var(--theia-charts-green); }

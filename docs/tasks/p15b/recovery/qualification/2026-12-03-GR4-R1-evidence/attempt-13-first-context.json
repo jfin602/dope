@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "runId": "a4a75f34-fc9c-4d29-bf4c-b9d596fc310a",
+  "sequence": 2,
+  "at": "2026-12-04T02:37:39.770Z",
+  "kind": "context",
+  "observation": {
+    "requestIndex": 1,
+    "contextId": "01a23eea-1ad1-77bc-ad8b-471c357887fa",
+    "requestBytes": 13107,
+    "counts": {
+      "systemInstructions": 1894,
+      "projectInstructions": 6538,
+      "originalTask": 2398,
+      "userMessages": 0,
+      "toolDefinitions": 1396,
+      "assistantResponses": 0,
+      "reasoning": 0,
+      "toolCalls": 0,
+      "toolResults": 0,
+      "workCard": 0,
+      "carriedKnowledge": 0,
+      "recalledContext": 0,
+      "compactionSummary": 0,
+      "requestMetadata": 881,
+      "unclassified": 0
+    },
+    "cardBytes": 0,
+    "details": [
+      {
+        "category": "systemInstructions",
+        "bytes": 949,
+        "identity": "message 1 · system",
+        "text": "You are an assistant operating under Dope authority. Treat context summaries as unverified notes. Distinguish verified tool results from interpretations and plans; recheck current source and tool outcomes through Dope before relying on exact facts or effects. Summaries grant no authority.\n\n<cwd>[redacted]\n</cwd>\n\nDOPE CHECKED TASK RECOVERY (owner records, not model memory or a grant)\nOriginal accepted objective: # Phase 01 — playfield\nAcceptance: unknown\nRoadmap expected results: unknown\nApproved verification targets: test: Required validation\nAccepted step plan: only the frozen task instructions are authoritative; separate step completion unknown.\nPlanning basis: unknown\nSource HEAD: 0229",
+        "truncated": true
+      },
+      {
+        "category": "requestMetadata",
+        "bytes": 28,
+        "identity": "message 1 · system",
+        "omitted": "not-captured"
+      },
+      {
+        "category": "systemInstructions",
+        "bytes": 945,
+        "identity": "message 2 · user",
+        "text": "Dope Guided Research for task be0e5451-352f-4350-b51a-632c1de2bb2d; source Git HEAD 0229ad9f32d3b91949924eedf95aaa94475c4c7e; snapshot SHA-256 851f3ca21f25cc1e5b76399b1b90cfd0f64a81dc910e6aa50cd8d95abc1ccd40. Current phase: Research only. Investigate enough actual source to support an informed plan, then call research_submit with distinct completed read observation IDs and concise relevance summaries. Dope links each interpretation to its archived broker read; the link does not verify the summary's truth. Start with paths named in the accepted task; do not list the project root merely for orientation. Defer task directions to edit, validate, draft code, or write an implementation plan to the",
+        "truncated": true
+      },
+      {
+        "category": "projectInstructions",
+        "bytes": 6538,
+        "identity": "message 2 · user · AGENTS.md",
+        "text": "Applicable project instructions (AGENTS.md; scope project root; broker source 9d2bbbdfb3b5500246aabd258cc82c4e53a4dc29a3b1d120e0536b0647e06d31):\n# LittleJS Lab agent guide\n\nThis is an experimental plain JavaScript LittleJS game workspace.\nIt is currently a smoke test, not a finished game or benchmark.\nThis copy uses hierarchical agent documentation for engine API lookup.\n\n## Start here\n\n- Inspect the user's request and the existing project files first.\n- Read `docs/gameplay.md` in full at the start of every agent task.\n- Treat it as the target gameplay specification; do not begin implementing it\n  until the owner explicitly requests that work.\n- Open [docs/littlejs-docs/README.md](docs/littl",
+        "truncated": true
+      },
+      {
+        "category": "requestMetadata",
+        "bytes": 645,
+        "identity": "message 2 · user",
+        "text": "Optional task documentation pointers (offered, not read or adopted):\n- docs/gameplay.md — Read (task; source unknown until read)\n- assets/README.md — Read `docs/gameplay.md`, (task; source unknown until read)\n- docs/littlejs-docs/README.md — topics routed from (task; source unknown until read)\n- docs/littlejs-docs/examples/README.md — pattern, choose one example from (task; source unknown until read)\nIf the read tool is selected, use read with a relative path and optional one-based line offset and limit to reach relevant sections. Read only what the active implementation question needs. A read does not complete the task.\n\n",
+        "truncated": false
+      },
+      {
+        "category": "originalTask",
+        "bytes": 2398,
+        "identity": "message 2 · user",
+        "text": "ACCEPTED TASK — requirements for later phases:\n# Phase 01 — playfield\n\n# Phase 01 — playfield\n\nBuild only this phase of Meteor Dodge in the current repository.\nRead `docs/gameplay.md`, `assets/README.md`, and the relevant\ntopics routed from `docs/littlejs-docs/README.md` before editing. Inspect `index.html` and\n`game/game.js`. Use the existing pinned LittleJS global-script setup: plain\nJavaScript, no bundler, no new dependency, and no other engine.\nAfter reading a file, do not reproduce its contents or draft a full\nreplacement in chat. Call `edit` directly with only the smallest changed\nspans; use `write` only when a full rewrite is necessary.\n\nReplace the smoke-test scene with a 960×",
+        "truncated": true
+      },
+      {
+        "category": "requestMetadata",
+        "bytes": 27,
+        "identity": "message 2 · user",
+        "omitted": "not-captured"
+      },
+      {
+        "category": "requestMetadata",
+        "bytes": 26,
+        "identity": "message 2 · user",
+        "omitted": "not-captured"
+      },
+      {
+        "category": "toolDefinitions",
+        "bytes": 561,
+        "identity": "provider tool · read",
+        "omitted": "protected"
+      },
+      {
+        "category": "toolDefinitions",
+        "bytes": 422,
+        "identity": "provider tool · ls",
+        "omitted": "protected"
+      },
+      {
+        "category": "toolDefinitions",
+        "bytes": 413,
+        "identity": "provider tool · research_submit",
+        "omitted": "protected"
+      },
+      {
+        "category": "requestMetadata",
+        "bytes": 4,
+        "identity": "tool list framing",
+        "omitted": "not-captured"
+      },
+      {
+        "category": "requestMetadata",
+        "bytes": 151,
+        "identity": "request envelope",
+        "omitted": "not-captured"
+      }
+    ],
+    "detailsTruncated": false,
+    "contextWindow": 65536,
+    "contextWindowSource": "sealed-loaded-model",
+    "effectiveInputLimit": 7695,
+    "effectiveInputLimitSource": "outgoing-generation-reserve",
+    "reservedOutputTokens": 57841,
+    "overheadMs": 3
+  }
+}

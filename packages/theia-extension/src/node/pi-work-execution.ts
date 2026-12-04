@@ -27,7 +27,7 @@ import { lstat } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseWorkToolSelection, WORK_TOOL_REGISTRY, WORK_TOOL_CATALOG_REVISION,
-    WORK_PI_VERSION, GUIDED_RESEARCH_SUBMIT_SCHEMA_HASH, GUIDED_PLAN_SUBMIT_SCHEMA_HASH,
+    WORK_PI_VERSION, GUIDED_PLAN_SUBMIT_SCHEMA_HASH,
     GUIDED_ARCHIVE_RECALL_SCHEMA_HASH,
     workToolRegistration } from '@dope/agent-core/lib/work-tool-selection';
 

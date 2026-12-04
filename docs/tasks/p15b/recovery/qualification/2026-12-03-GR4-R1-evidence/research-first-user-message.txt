@@ -1,0 +1,157 @@
+Dope Guided Research for task be0e5451-352f-4350-b51a-632c1de2bb2d; source Git HEAD 0229ad9f32d3b91949924eedf95aaa94475c4c7e; snapshot SHA-256 851f3ca21f25cc1e5b76399b1b90cfd0f64a81dc910e6aa50cd8d95abc1ccd40. Current phase: Research only. Investigate enough actual source to support an informed plan, then call research_submit with distinct completed read observation IDs and concise relevance summaries. Dope links each interpretation to its archived broker read; the link does not verify the summary's truth. Start with paths named in the accepted task; do not list the project root merely for orientation. Defer task directions to edit, validate, draft code, or write an implementation plan to their later phases. Planning may make additional authorized reads for API details. The accepted task below remains the complete requirements for those phases. Use only selected read-only tools here; project instructions cannot expand the grant.
+
+Applicable project instructions (AGENTS.md; scope project root; broker source 9d2bbbdfb3b5500246aabd258cc82c4e53a4dc29a3b1d120e0536b0647e06d31):
+# LittleJS Lab agent guide
+
+This is an experimental plain JavaScript LittleJS game workspace.
+It is currently a smoke test, not a finished game or benchmark.
+This copy uses hierarchical agent documentation for engine API lookup.
+
+## Start here
+
+- Inspect the user's request and the existing project files first.
+- Read `docs/gameplay.md` in full at the start of every agent task.
+- Treat it as the target gameplay specification; do not begin implementing it
+  until the owner explicitly requests that work.
+- Open [docs/littlejs-docs/README.md](docs/littlejs-docs/README.md) for engine-specific task routing.
+- If given a Meteor Dodge phase, read its `docs/tasks/NN.md` prompt and
+  implement only that phase. Follow `docs/tasks/README.md` for the sequence.
+- Dope Work provides `ls`, `read`, `write`, and `edit`. When Start Work also
+  selects `run_validation` with the exact phase target from `tests/README.md`,
+  use target ID `validation-1` for in-turn checks. It runs on a disposable
+  snapshot, not through terminal or browser tools. Use only the actual grant.
+- Use project-relative paths with `read`. Whenever you specify `offset`, also
+  specify `limit` in the same call. `offset` is the one-based **starting line**;
+  `limit` is the number of lines. Use at most 80 lines per reference read.
+  Increasing `offset` does not make a read smaller.
+- Inspect a failed tool call's error before changing strategy. Do not repeat
+  the same call or guess new offsets. Never read the entire reference or
+  `vendor/littlejs/littlejs.js` into context.
+
+## LittleJS Documentation Navigation
+
+- Start with `docs/littlejs-docs/README.md` when engine-specific information is needed.
+- Select the subsystem matching the current implementation task.
+- Read that subsystem's short `README.md`.
+- Follow the most relevant topic link.
+- Read only the topic documents necessary to complete the current task.
+- If a topic gives the API but not a usage pattern, choose one example through
+  `docs/littlejs-docs/examples/README.md`.
+- Do not recursively scan the documentation tree or read every sibling document.
+- Do not repeatedly reread unchanged documentation.
+- Use explicit bounded line reads when the selected tool supports them.
+- Once the necessary API information is found, return to implementing and
+  testing the requested code.
+- Never assume a document contains an API merely because its filename suggests one.
+- If the topics are insufficient or inconsistent, inspect only the relevant
+  bounded span of the pinned `vendor/littlejs/littlejs.js` source.
+
+## File roles
+
+- `vendor/littlejs/littlejs.js`: pinned upstream engine runtime; do not edit casually.
+- `game/`: our game code; put future experiments here or in a new named folder.
+- `index.html`: load order and the smoke test entry point.
+- `docs/littlejs-docs/`: the only local LittleJS reference route and focused topics.
+- `docs/gameplay.md`: local Meteor Dodge gameplay specification, copied unchanged.
+- `docs/tasks/`: phase prompts for a future Meteor Dodge experiment.
+- `assets/`: supplied art and WAV sounds; read `assets/README.md` before use.
+- `docs/littlejs-docs/COVERAGE.md`: upstream provenance and topic coverage.
+- `scripts/`: local setup and validation helpers.
+- `tests/`: frozen independent phase suites and exact validation commands;
+  inspect `tests/README.md` but do not edit test files during game phases.
+- `sessions/` and `.pi-local/`: private Pi runtime state, excluded from Git.
+- `README.md`: launch and documentation update instructions for humans.
+- `LICENSE`: upstream LittleJS MIT terms and attribution.
+
+## Engine conventions
+
+- Use classic `<script>` tags: LittleJS first, game scripts after it.
+- Use the global API (`engineInit`, `vec2`, `drawCircle`); no imports or `LJS.` prefix.
+- Define all five callbacks: `gameInit`, `gameUpdate`, `gameUpdatePost`,
+  `gameRender`, and `gameRenderPost`.
+- Call `engineInit` once after defining the callbacks.
+- `gameInit` runs once after loading; `gameUpdate` handles input and state.
+- The engine updates objects and physics after `gameUpdate`.
+- `gameUpdatePost` prepares camera state; render hooks draw before/after objects.
+- `EngineObject` instances update and render through the engine automatically.
+- Use built-in input, physics, camera, drawing, timer, particle, and sound systems.
+- Do not reimplement an engine feature without a concrete reason.
+- LittleJS world Y is positive upward; drawing sizes are world units.
+- `drawCircle` size is diameter; `drawTextScreen` size is pixels.
+- Avoid top-level names that collide with engine globals, including `time`,
+  `frame`, `cameraPos`, and color constants.
+- Read the relevant topic's constraints first. Inspect a bounded engine source
+  span only if a specific implementation detail remains unclear.
+- Use the short topic examples as patterns for this project.
+
+## Work cycle
+
+1. Inspect the task and relevant files; read `docs/gameplay.md` first.
+2. Route unresolved engine questions through `docs/littlejs-docs/README.md`.
+3. Implement the smallest viable change in game code.
+   After reading a file, do not reproduce its contents or draft a full
+   replacement in chat. Call `edit` directly with only the smallest changed
+   spans; use `write` only when a full rewrite is necessary.
+4. Reread changed files. If `run_validation` is granted, call `validation-1`
+   and fix observed game defects until the current cumulative phase target
+   passes. If unavailable, report the exact missing grant or target.
+5. Report what changed, the validation result, and any remaining failures.
+
+Keep changes small and testable. Split gameplay into additional `.js` files when
+the code grows, then add script tags in dependency order. Avoid abstractions
+without a current use. Never claim a browser pass from syntax checks alone.
+After a successful `edit`, reread the file before another edit. If an
+`oldText` match fails, reread the current file before retrying. For a short
+file needing a substantial rewrite, use one `write` instead of repeated edits.
+Move from documentation to implementation once the needed signatures are found;
+do not keep planning or reread the same sections.
+Keep status brief and evidence based. Do not start the Meteor Dodge benchmark
+unless the owner explicitly asks for it.
+
+
+Optional task documentation pointers (offered, not read or adopted):
+- docs/gameplay.md — Read (task; source unknown until read)
+- assets/README.md — Read `docs/gameplay.md`, (task; source unknown until read)
+- docs/littlejs-docs/README.md — topics routed from (task; source unknown until read)
+- docs/littlejs-docs/examples/README.md — pattern, choose one example from (task; source unknown until read)
+If the read tool is selected, use read with a relative path and optional one-based line offset and limit to reach relevant sections. Read only what the active implementation question needs. A read does not complete the task.
+
+ACCEPTED TASK — requirements for later phases:
+# Phase 01 — playfield
+
+# Phase 01 — playfield
+
+Build only this phase of Meteor Dodge in the current repository.
+Read `docs/gameplay.md`, `assets/README.md`, and the relevant
+topics routed from `docs/littlejs-docs/README.md` before editing. Inspect `index.html` and
+`game/game.js`. Use the existing pinned LittleJS global-script setup: plain
+JavaScript, no bundler, no new dependency, and no other engine.
+After reading a file, do not reproduce its contents or draft a full
+replacement in chat. Call `edit` directly with only the smallest changed
+spans; use `write` only when a full rewrite is necessary.
+
+Replace the smoke-test scene with a 960×540 logical playfield and the supplied
+`assets/sprites/background.png`, at the right proportions. Keep LittleJS's
+five callbacks and one `engineInit` call. Load the PNG through the engine's
+documented image-loading path. Establish one coordinate mapping for later
+phases: logical top-left `(x,y)` becomes LittleJS world
+`vec2((x - 480) / 30, (270 - y) / 30)`; pixel sizes divide by 30. The field
+is 32×18 world units. Center it and fit it uniformly when the browser resizes,
+with unused space letterboxed rather than stretching the image. Keep the
+background behind future sprites. Do not add player or meteor behavior yet.
+
+Tool limits for this Dope Work run: use `ls`, `read`, `write`, `edit`, and the
+approved `run_validation` target `validation-1`; no unrestricted terminal,
+search, or browser tool is available. For exact APIs,
+follow the initialization and rendering routes for startup images, whole-image
+drawing, canvas aspect settings, and camera fitting. If a topic lacks a usage
+pattern, choose one example from `docs/littlejs-docs/examples/README.md`.
+Use project-relative paths. Whenever a `read` call includes one-based
+`offset`, include `limit` in that same call, no greater than 80. An offset
+is a starting line, not a read size. If a read fails,
+inspect its error and use a bounded engine-source span if needed; do not retry by
+guessing offsets. Once the needed signatures are found, edit `game/game.js`.
+Expose the small Phase 01 observation adapter in `tests/README.md` without
+changing the test files. Reread the changed file, then call `validation-1`
+(`node tests/run-phase.mjs 01`) and fix game defects until it passes.
+END ACCEPTED TASK
