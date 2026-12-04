@@ -17,8 +17,8 @@ import { PiRuntimeFactory } from '../../packages/theia-extension/lib/node/pi-run
 import { projectInspectorArchive } from '../../packages/theia-extension/lib/browser/work-inspector-binding.js';
 
 const execute = promisify(execFile);
-const researchSystem = 'Read relevant source. If an API detail is uncertain, read its linked topic. Once you have enough evidence, call plan_submit with a short ordered list of self-contained implementation steps. Include necessary task details in each step. Do not modify files.';
-const implementationSystem = 'Complete only the current Work Step using applicable project instructions and approved tools. Read relevant files before editing. Report completion or a specific blocker.';
+const researchSystem = 'Read relevant source, then call plan_submit with short ordered implementation steps. Each step will be the sole task in a fresh context: include its relevant requirement, target file, exact values or API shape learned here, dependencies, and observable completion condition. If an API detail remains uncertain, direct that step to read the relevant source before editing. Do not modify files.';
+const implementationSystem = 'Complete only the current Work Step using applicable project instructions and approved tools. Check relevant APIs before editing. A successful edit tool result proves only that the edit applied; reread the resulting source and check it against the API and step before reporting completion. Report a specific blocker if needed.';
 const steps = ['STEP_ONE_SENTINEL Inspect README baseline', 'STEP_TWO_SENTINEL Confirm README baseline'];
 
 for (const scenario of ['passing', 'attempt-20-handoff', 'startup-failure', 'plan-prose', 'recall', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued',
@@ -483,6 +483,13 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
         assert.equal(archive.find(record => record.recordId === 'implementation-step-1')?.sequence! <
             archive.find(record => record.recordId === 'implementation-step-2')?.sequence!, true);
         const firstStepRequest = requests[2].messages.find((message: any) => message.role === 'user');
+        for (const request of requests.slice(0, 2)) {
+            const payload = JSON.stringify(request.messages);
+            assert.equal((payload.match(/ORIGINAL_OBJECTIVE_SENTINEL/g) ?? []).length, 1);
+            assert.equal((payload.match(/ORIGINAL_ONLY_SENTINEL/g) ?? []).length, 1);
+            assert.equal((payload.match(/Read README\.md before concluding\./g) ?? []).length, 0);
+            assert.equal((payload.match(/sole task in a fresh context/g) ?? []).length, 1);
+        }
         assert.equal(Array.isArray(firstStepRequest?.content), true);
         assert.equal(firstStepRequest.content.map((part: { text: string }) => part.text).join('')
             .endsWith(steps[0]), true);

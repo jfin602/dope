@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { build } from 'esbuild';
 import puppeteer from 'puppeteer';
-import { lockedWorkMode, workConversationTimeline, workSegmentReviewEnabled, workTurnDisplay } from '../../packages/theia-extension/lib/browser/work-conversation-presentation.js';
+import { lockedWorkMode, workComposerMode, workConversationTimeline, workSegmentReviewEnabled,
+    workTurnDisplay } from '../../packages/theia-extension/lib/browser/work-conversation-presentation.js';
 
 test('a saved final answer freezes its Work turn until a new message starts', () => {
     const at = (second: number) => `2026-11-29T00:00:${String(second).padStart(2, '0')}.000Z`;
@@ -18,6 +19,22 @@ test('a saved final answer freezes its Work turn until a new message starts', ()
     assert.deepEqual(workTurnDisplay(run, entries, session), { startedAt: at(27) });
     entries.push({ runId: 'run', kind: 'message', at: at(31), text: 'Next answer' });
     assert.deepEqual(workTurnDisplay(run, entries, session), { startedAt: at(27), answeredAt: at(31) });
+});
+
+test('a Guided step answer stays in the same active Work turn until the run settles', () => {
+    const at = (second: number) => `2026-12-04T00:00:0${second}.000Z`;
+    const run: any = { id: 'guided', status: 'running', executionStrategy: 'guided',
+        createdAt: at(0), startedAt: at(0) };
+    const entries: any[] = [{ runId: 'guided', kind: 'message', at: at(1), text: 'Step 1 done' }];
+    const session: any = { status: 'running', segments: [{ runId: 'guided', startedAt: at(0),
+        executionStrategy: 'guided', guided: { phase: 'implementation', stepIndex: 1, status: 'active' },
+        stepProgress: { activeIndex: 1, steps: [{}, {}] } }], messages: [] };
+    assert.deepEqual(workTurnDisplay(run, entries, session), { startedAt: at(0) });
+    assert.equal(workComposerMode(run, session, workTurnDisplay(run, entries, session)), 'running');
+    run.status = 'completed';
+    assert.deepEqual(workTurnDisplay(run, entries, session), { startedAt: at(0), answeredAt: at(1) });
+    session.status = 'completed';
+    assert.equal(workComposerMode(run, session, workTurnDisplay(run, entries, session)), 'terminal');
 });
 
 test('locked Work wording distinguishes applied Direct edits, held Isolated candidates, and unknown evidence', () => {
@@ -87,9 +104,9 @@ test('dockable Work panel owns the conversation, history navigation and theme-sa
     assert.match(widget, /runDetailsBody\.append\(segments\)/);
     assert.match(widget, /runDetailsBody\.append\(activity\)/);
     assert.match(frontend, /id: 'dope\.work\.refresh'/);
-    assert.match(widget, /session\.segments\.at\(-1\)\?\.runId === run\.id/);
-    const runningComposer = widget.split("if (run.status === 'running' && !turn.answeredAt &&")[1]
-        ?.split("if (run.status === 'running' && turn.answeredAt &&")[0] ?? '';
+    assert.match(widget, /const composerMode = workComposerMode\(run, session, turn\)/);
+    const runningComposer = widget.split("if (composerMode === 'running')")[1]
+        ?.split("if (composerMode === 'continuation')")[0] ?? '';
     assert.match(runningComposer, /this\.compactElapsedClock\(turn\.startedAt, undefined, true\)/);
     assert.match(runningComposer, /toolbar\.append\(timer, modelPicker, stop\)/);
     assert.match(runningComposer, /this\.composerActionButton\(\(\) => void controller\.stopSession\(\), 'stop', 'Stop Work'/);
@@ -108,7 +125,9 @@ test('dockable Work panel owns the conversation, history navigation and theme-sa
     assert.doesNotMatch(css, /\.dope-work-change-file \{[^}]*background:/s);
     assert.match(runningComposer, /if \(this\.workSteerOpen\) \{/);
     assert.doesNotMatch(runningComposer, /Finish Work|Queue for this run/);
-    assert.match(widget, /if \(run\.status === 'running' && turn\.answeredAt &&[\s\S]*?prompt\.setAttribute\('aria-label', 'New Work prompt'\)/);
+    assert.match(widget, /if \(composerMode === 'continuation'\)[\s\S]*?prompt\.setAttribute\('aria-label', 'New Work prompt'\)/);
+    assert.match(runningComposer, /currentSegment\?\.guided[\s\S]*?Implementation · Step/);
+    assert.match(widget, /const composerMode = workComposerMode\(run, session, turn\)/);
     assert.match(widget, /toolbar\.append\(modelPicker, sendButton\)/);
     assert.match(css, /\.dope-work-running-composer \.dope-work-steer-input-wrap \{ flex-direction: row/);
     assert.match(widget, /shouldSendChatInput\(event\)/);
@@ -171,6 +190,28 @@ test('submitted Work opens in the normal transcript and then yields to saved evi
                 retry: guided.textContent?.includes('retry 1/3'),
                 progress: guided.textContent?.includes('Generating plan…'),
                 final: guided.querySelectorAll('.dope-work-final-answer').length };
+            const activeSession = { status: 'running', messages: [], segments: [{ runId: 'guided-step',
+                startedAt: '2026-11-25T00:00:00.000Z', prompt, executionStrategy: 'guided',
+                guided: { phase: 'implementation', stepIndex: 1, status: 'active' },
+                stepProgress: { activeIndex: 1, steps: [{ title: 'First' }, { title: 'Second' }] } }] };
+            const activeRun = { id: 'guided-step', status: 'running', executionStrategy: 'guided',
+                startedAt: '2026-11-25T00:00:00.000Z' };
+            const stepAnswer = [{ runId: 'guided-step', sequence: 1,
+                at: '2026-11-25T00:00:01.000Z', kind: 'message', text: 'Step 1 done' }];
+            const active = (window as any).DopeWork.renderWorkConversation(undefined, stepAnswer,
+                activeSession, prompt, undefined, [activeRun], activeRun);
+            const mode = (window as any).DopeWork.workComposerMode(activeRun, activeSession,
+                (window as any).DopeWork.workTurnDisplay(activeRun, stepAnswer, activeSession));
+            const activeState = { mode, promptCount: active.querySelectorAll('[aria-label="Work request"]').length,
+                answerCount: active.querySelectorAll('.dope-work-final-answer').length,
+                activity: active.querySelector('.dope-work-run-activity summary')?.textContent?.trim(),
+                clockRunning: active.querySelector('.dope-work-run-activity .dope-elapsed-time')?.getAttribute('data-running') };
+            activeRun.status = 'completed'; activeSession.status = 'completed';
+            const settled = (window as any).DopeWork.renderWorkConversation(undefined, stepAnswer,
+                activeSession, prompt, undefined, [activeRun], activeRun);
+            const terminalState = { mode: (window as any).DopeWork.workComposerMode(activeRun, activeSession,
+                (window as any).DopeWork.workTurnDisplay(activeRun, stepAnswer, activeSession)),
+                activity: settled.querySelector('.dope-work-run-activity summary')?.textContent?.trim() };
             return { before, after: {
                 label: host.querySelector('section')?.getAttribute('aria-label'),
                 promptCount: host.querySelectorAll('[aria-label="Work request"]').length,
@@ -178,7 +219,7 @@ test('submitted Work opens in the normal transcript and then yields to saved evi
                 startingNote: host.textContent?.includes('Starting Work…'),
                 activity: host.querySelector('.dope-work-run-activity summary')?.textContent?.trim(),
                 clockRunning: host.querySelector('.dope-work-run-activity .dope-elapsed-time')?.getAttribute('data-running') },
-                guidedState };
+                guidedState, activeState, terminalState };
         });
         assert.deepEqual(result.before, {
             label: 'Saved Work conversation', prompt: '<script>My Work request</script>',
@@ -194,6 +235,13 @@ test('submitted Work opens in the normal transcript and then yields to saved evi
         assert.deepEqual({ planError: result.guidedState.planError, retry: result.guidedState.retry,
             progress: result.guidedState.progress, final: result.guidedState.final },
         { planError: true, retry: true, progress: true, final: 0 });
+        assert.equal(result.activeState.mode, 'running');
+        assert.equal(result.activeState.promptCount, 1);
+        assert.equal(result.activeState.answerCount, 1);
+        assert.match(result.activeState.activity ?? '', /^Working/);
+        assert.equal(result.activeState.clockRunning, 'true');
+        assert.equal(result.terminalState.mode, 'terminal');
+        assert.match(result.terminalState.activity ?? '', /^Finished/);
     } finally { await browser.close(); }
 });
 

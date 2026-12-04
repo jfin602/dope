@@ -32,7 +32,8 @@ import { WorkListOrganization, workRowKey, type WorkTree } from './work-list-org
 import type { WorkRow } from './work-selection-controller';
 import { restoreWorkScroll, workDisclosureKeydown } from './work-transcript-presentation';
 import { reuseWorkTranscript } from './work-panel-update';
-import { lockedWorkMode, renderWorkConversation, workSegmentReviewEnabled, workTurnDisplay } from './work-conversation-presentation';
+import { lockedWorkMode, renderWorkConversation, workComposerMode, workSegmentReviewEnabled,
+    workTurnDisplay } from './work-conversation-presentation';
 import { formatRunElapsed, formatRunElapsedCompact } from './run-elapsed';
 import type { AgentRuntimeService } from '@dope/contracts/lib/agent-runtime-service';
 import type { AgentRun, AgentTask } from '@dope/agent-core';
@@ -2726,6 +2727,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     const values = document.createElement('p');
                     const currentSegment = session.segments.find(segment => segment.runId === run.id);
                     const turn = workTurnDisplay(run, controller.transcript, session);
+                    const composerMode = workComposerMode(run, session, turn);
                     const sealedMode = lockedWorkMode(run, currentSegment,
                         controller.selectedTask?.id === run.taskId ? controller.selectedTask : undefined);
                     values.textContent = `Model: ${currentSegment?.connectionId ?? session.connectionId} / ` +
@@ -2742,12 +2744,20 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     ceiling.textContent = 'Reviewed permissions: ' + EFFECT_KINDS.map(kind =>
                         `${kind} ${(currentSegment?.permissions ?? session.permissionCeiling)[kind] ? 'allowed' : 'denied'}`).join(' · ');
                     config.append(label, values, ceiling); lockedConfig = config;
-                    if (run.status === 'running' && !turn.answeredAt &&
-                        session.segments.at(-1)?.runId === run.id &&
-                        ['running', 'awaiting-input'].includes(session.status)) {
+                    if (composerMode === 'running') {
                         const form = document.createElement('form');
                         form.className = 'dope-work-conversation-composer dope-work-running-composer dope-chat-composer';
                         form.setAttribute('aria-label', 'Work message composer');
+                        if (currentSegment?.guided) {
+                            const phase = document.createElement('p');
+                            phase.className = 'dope-work-detail'; phase.setAttribute('role', 'status');
+                            const guided = currentSegment.guided;
+                            phase.textContent = guided.phase === 'research-planning' ? 'Research & Planning active' :
+                                guided.phase === 'implementation' ?
+                                    `Implementation · Step ${(guided.stepIndex ?? 0) + 1}/${currentSegment.stepProgress?.steps.length ?? '?'} active` :
+                                    'Verification active';
+                            form.append(phase);
+                        }
                         const send = async () => {
                             const text = (this.workMessageDraft || controller.sessionRetryText).trim();
                             if (!text || controller.sessionBusy) return;
@@ -2805,8 +2815,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                         }
                         conversationComposer = form;
                     }
-                    if (run.status === 'running' && turn.answeredAt &&
-                        session.segments.at(-1)?.runId === run.id) {
+                    if (composerMode === 'continuation') {
                         const form = document.createElement('form');
                         form.className = 'dope-work-conversation-composer dope-chat-composer';
                         form.setAttribute('aria-label', 'Work message composer');
@@ -2841,8 +2850,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                         }
                         conversationComposer = form;
                     }
-                    if (['completed', 'stopped', 'recovery-required'].includes(session.status) &&
-                        session.segments.at(-1)?.runId === run.id) {
+                    if (composerMode === 'terminal') {
                         {
                             const form = document.createElement('form');
                             form.className = 'dope-work-conversation-composer dope-chat-composer';

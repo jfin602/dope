@@ -35,7 +35,7 @@ export function workConversationTimeline(entries: readonly AgentTranscriptEntry[
     ].sort((a, b) => a.at.localeCompare(b.at));
 }
 
-/** A persistent Work session can be idle after a final answer while its run is still open. */
+/** Standard Work may be idle after an answer; Guided step answers do not settle the run. */
 export function workTurnDisplay(run: AgentRun, entries: readonly AgentTranscriptEntry[],
     session?: WorkSession): { startedAt: string; answeredAt?: string } {
     const segment = session?.segments.find(item => item.runId === run.id);
@@ -49,7 +49,22 @@ export function workTurnDisplay(run: AgentRun, entries: readonly AgentTranscript
     const answer = [...entries].reverse().find(entry => entry.runId === run.id && entry.kind === 'message' &&
         entry.at >= startedAt);
     const pending = messages.some(message => message.status === 'queued' || message.status === 'delivering');
-    return { startedAt, ...(answer && !pending ? { answeredAt: answer.at } : {}) };
+    const guidedRunning = run.status === 'running' &&
+        (segment?.executionStrategy ?? run.executionStrategy) === 'guided';
+    return { startedAt, ...(answer && !pending && !guidedRunning ? { answeredAt: answer.at } : {}) };
+}
+
+export function workComposerMode(run: AgentRun, session: WorkSession,
+    turn: ReturnType<typeof workTurnDisplay>): 'running' | 'continuation' | 'terminal' | undefined {
+    const segment = session.segments.at(-1);
+    if (segment?.runId !== run.id) return undefined;
+    if (run.status === 'running') {
+        if (turn.answeredAt) return 'continuation';
+        if ((segment.executionStrategy ?? run.executionStrategy) === 'guided' ||
+            ['running', 'awaiting-input'].includes(session.status)) return 'running';
+    }
+    if (['completed', 'stopped', 'recovery-required'].includes(session.status)) return 'terminal';
+    return undefined;
 }
 
 /** Render Work conversation evidence, including a just-submitted prompt awaiting its run. */

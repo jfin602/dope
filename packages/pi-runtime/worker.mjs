@@ -56,8 +56,8 @@ let workRecoveryAnchor;
 let workGuidedPhase;
 let workPlanSubmitted = false;
 const GUIDED_SYSTEM_PROMPTS = Object.freeze({
-  'research-planning': 'Read relevant source. If an API detail is uncertain, read its linked topic. Once you have enough evidence, call plan_submit with a short ordered list of self-contained implementation steps. Include necessary task details in each step. Do not modify files.',
-  implementation: 'Complete only the current Work Step using applicable project instructions and approved tools. Read relevant files before editing. Report completion or a specific blocker.'
+  'research-planning': 'Read relevant source, then call plan_submit with short ordered implementation steps. Each step will be the sole task in a fresh context: include its relevant requirement, target file, exact values or API shape learned here, dependencies, and observable completion condition. If an API detail remains uncertain, direct that step to read the relevant source before editing. Do not modify files.',
+  implementation: 'Complete only the current Work Step using applicable project instructions and approved tools. Check relevant APIs before editing. A successful edit tool result proves only that the edit applied; reread the resulting source and check it against the API and step before reporting completion. Report a specific blocker if needed.'
 });
 // Attempt 19 emitted 9,291 reasoning characters over 191 seconds after its last read.
 // Normal observed tool intervals were at most 21 seconds; require both sustained
@@ -684,7 +684,7 @@ function workTools() {
     ...mcpChatTools.map(tool => [tool.name, {}])].map(([name, properties]) => ({
     name, label: name, description: mcpChatTools.find(tool => tool.name === name)?.description ??
       (name === 'plan_submit' ?
-        'Submit ordered, self-contained implementation steps as strings. Include the requirements, exact values, paths, constraints and expected behavior each step needs to stand alone.' :
+        'Submit ordered implementation steps as strings. Each step is the sole task in a fresh context: state its relevant requirement, target file, exact values or API shape found during Research, dependencies, and observable completion condition. If an API detail is uncertain, direct the step to read its source before editing.' :
         name === 'run_validation' ?
         'Run an exact Start Work target by targetId (validation-1, validation-2, etc.) in a fingerprint-verified disposable snapshot. The result is diagnostic; Dope runs independent final validation.' :
         name === 'archive_recall' ?
