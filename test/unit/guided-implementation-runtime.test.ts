@@ -26,7 +26,7 @@ for (const scenario of ['passing', 'attempt-20-handoff', 'startup-failure', 'pla
     'candidate-changed',
     'uncertain-effect', 'denied-recovery', 'inflight-recovery', 'rule-recovery-drift',
     'source-recovery-drift', 'compaction', 'source-drift',
-    'cancelled', 'denied'] as const)
+    'cancelled', 'denied', 'direct-guard-denied'] as const)
 test(`Guided Work ${scenario} retains phase and validation truth`,
     { timeout: 40_000 }, async () => {
     const root = await mkdtemp(join(tmpdir(), 'dope-guided-runtime-'));
@@ -80,6 +80,9 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                         text: 'stable source', limit: 1 }) :
                 turn === 3 && scenario === 'denied' ?
                     tool('write', 'denied-write', { path: '.env', content: 'unsafe' }) :
+                turn === 3 && scenario === 'direct-guard-denied' ?
+                    tool('edit', 'denied-edit', { path: 'README.md', edits: [
+                        { oldText: 'stable source', newText: 'changed source' }] }) :
                 turn === 3 && scenario === 'compaction' ?
                     tool('read', 'implementation-large-read', { path: 'LARGE.md', limit: 100 }) :
                 turn === 3 && scenario === 'candidate-changed' ?
@@ -174,6 +177,8 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
         { async inventory() { return inventory; } } as any, new Map([['local', adapter]]));
     if (scenario === 'attempt-20-handoff') runtime.registerEditorGuard(root,
         async () => false, async () => true);
+    if (scenario === 'direct-guard-denied') runtime.registerEditorGuard(root,
+        async () => { throw new Error('private editor detail'); }, async () => true);
     try {
         await writeFile(join(root, 'README.md'), 'stable source\n');
         if (scenario === 'compaction') await writeFile(join(root, 'LARGE.md'),
@@ -189,7 +194,8 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             createdAt: new Date(Date.now() - 2000).toISOString(),
             objective: 'Inspect README.md', instructions: 'Report its source baseline.',
             projectRoot: '.', executionStrategy: 'guided',
-            ...(scenario === 'attempt-20-handoff' ? { executionMode: 'direct' as const } : {}),
+            ...(['attempt-20-handoff', 'direct-guard-denied'].includes(scenario) ?
+                { executionMode: 'direct' as const } : {}),
             modelPolicy: { kind: 'exact', connectionId: 'local', modelId: model.id }, controls: {},
             authority: { profile: 'phase-8b-project' }, origin: { kind: 'direct' },
             reviewPolicy: { kind: 'required' },
@@ -202,8 +208,10 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             taskId: 'guided-task', acceptedAt: new Date().toISOString(),
             toolSelection: makeWorkToolSelection({ projectUri: uri, taskId: 'guided-task',
                 grantRevision: 0, connectionId: 'local', modelId: model.id,
-                grantId: 'guided-grant', executionMode: scenario === 'attempt-20-handoff' ? 'direct' : 'isolated' },
-                scenario === 'attempt-20-handoff' ? ['read', 'ls', 'write', 'edit', 'run_validation'] : ['read', 'write']) });
+                grantId: 'guided-grant', executionMode:
+                    ['attempt-20-handoff', 'direct-guard-denied'].includes(scenario) ? 'direct' : 'isolated' },
+                scenario === 'attempt-20-handoff' ? ['read', 'ls', 'write', 'edit', 'run_validation'] :
+                    scenario === 'direct-guard-denied' ? ['read', 'edit'] : ['read', 'write']) });
         if (scenario === 'archive-failure') {
             const append = store.appendPhaseArchive.bind(store);
             (store as any).appendPhaseArchive = async (...args: any[]) => {
@@ -234,7 +242,8 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             await runtime.submitWorkMessage(root, started.id, 'queued-note', 'Confirm the saved result.');
             releaseStepTwo?.();
         }
-        if (scenario === 'blocked' || scenario === 'empty' || scenario === 'denied') {
+        if (scenario === 'blocked' || scenario === 'empty' || scenario === 'denied' ||
+            scenario === 'direct-guard-denied') {
             for (let n = 0; n < 300; n++) {
                 const state = await store.readWorkSession(root, started.id);
                 if (state?.status === 'awaiting-input') break;
@@ -245,9 +254,14 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             assert.equal(held?.status, 'awaiting-input');
             assert.equal(held.segments[0].stepProgress?.activeIndex, 0);
             assert.equal(records.filter(record => record.phase === 'implementation' &&
-                record.kind === 'failure').length, scenario === 'denied' ? 2 : 1);
+                record.kind === 'failure').length,
+                scenario === 'denied' || scenario === 'direct-guard-denied' ? 2 : 1);
             assert.equal(records.filter(record => record.phase === 'implementation' &&
                 record.kind === 'status').length, 0);
+            if (scenario === 'direct-guard-denied') {
+                assert.equal(await readFile(join(root, 'README.md'), 'utf8'), 'stable source\n');
+                assert.match(JSON.stringify(records), /EDITOR_GUARD_UNAVAILABLE/);
+            }
             await runtime.stop(root, started.id);
             await runtime.waitForRun(root, started.id);
             return;

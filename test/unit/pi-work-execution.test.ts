@@ -959,6 +959,125 @@ test('Pi Work returns broker denials to the model and permits a corrected tool c
     }
 });
 
+test('Direct edit guard denial and exact follow-up have truthful model and terminal feedback', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'dope-pi-direct-feedback-'));
+    let workspace: ExecutionWorkspace | undefined;
+    const observations: any[] = [];
+    let reply: any;
+    let success: any;
+    let editorUnavailable = true;
+    const original = 'engineInit(gameInit, gameUpdate, gameUpdatePost, gameRender, gameRenderPost);';
+    const replacement = "engineInit(gameInit, gameUpdate, gameUpdatePost, gameRender, gameRenderPost, ['assets/sprites/background.png']);";
+    try {
+        await writeFile(join(project, 'game.js'), `${original}\n`);
+        await execute('git', ['init', '-q', project]);
+        await execute('git', ['add', 'game.js'], { cwd: project });
+        await execute('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'basis'], { cwd: project });
+        const head = (await execute('git', ['rev-parse', 'HEAD'], { cwd: project })).stdout.trim();
+        workspace = await ExecutionWorkspace.create(project);
+        const grant = selectedGrant(project, 'direct-feedback-grant', 'direct-feedback-task', 'model',
+            ['edit'], 'direct');
+        const journal = await DirectWorkJournal.create(project, head, 'direct-feedback-task',
+            'direct-feedback-run', grant);
+        workspace.bindDirectBasis(journal);
+        const host: any = { async start() {}, async runWork(_prompt: string,
+            tool: (call: any) => Promise<any>) {
+            reply = await brokerCall(tool, { id: 1, name: 'edit', arguments: { path: 'game.js',
+                edits: [{ oldText: original, newText: replacement }] } });
+            assert.deepEqual(journal.changes, []);
+            assert.equal(await readFile(join(project, 'game.js'), 'utf8'), `${original}\n`);
+            assert.equal(await readFile(join(workspace!.root, 'game.js'), 'utf8'), `${original}\n`);
+            editorUnavailable = false;
+            success = await brokerCall(tool, { id: 2, name: 'edit', arguments: { path: 'game.js',
+                edits: [{ oldText: original, newText: replacement }] } });
+            return { modelId: 'model', text: 'Edit reported.', terminal: true };
+        }, dispose() {} };
+        const adapter = new PiWorkExecutionAdapter({ async bind() {
+            return { endpoint: 'http://127.0.0.1:9/v1', registryRevision: 1 };
+        }, async assertWorkSelection() {} } as any,
+        { create: () => host, release() {} } as any, () => workspace!, () => [], undefined,
+        () => ({ journal, unsaved: async () => {
+            if (editorUnavailable) throw new Error('private editor detail');
+            return false;
+        },
+            refresh: async () => true }));
+        const handle = await adapter.start({ projectRoot: project, executionRoot: workspace.root,
+            executionMode: 'direct', grant, taskId: 'direct-feedback-task', runId: 'direct-feedback-run',
+            connectionId: 'local', registrationId: 'local', modelId: 'model',
+            prompt: 'Edit game source.', onEvent: event => observations.push(event) });
+        await handle.result;
+        assert.equal(reply.status, 'denied');
+        assert.match(reply.output, /^EDITOR_GUARD_UNAVAILABLE:/);
+        const terminal = observations.filter(event => event.kind === 'work-observation' &&
+            event.toolId === 'pi-1' && event.phase === 'denied');
+        assert.equal(terminal.length, 1);
+        assert.equal(terminal[0].code, 'EDITOR_GUARD_UNAVAILABLE');
+        assert.equal(terminal[0].brokerInvoked, true);
+        assert.equal(terminal[0].effectExecuted, false);
+        assert.equal(success.status, 'completed');
+        assert.match(success.output, /^Successfully edited game\.js/);
+        const completed = observations.filter(event => event.kind === 'work-observation' &&
+            event.toolId === 'pi-2' && event.phase === 'completed');
+        assert.equal(completed.length, 1);
+        assert.equal(completed[0].effectExecuted, true);
+        assert.equal(journal.changes.filter(change => change.result === 'completed').length, 1);
+        assert.equal(await readFile(join(project, 'game.js'), 'utf8'), `${replacement}\n`);
+        assert.equal(await readFile(join(workspace.root, 'game.js'), 'utf8'), `${replacement}\n`);
+        assert.doesNotMatch(JSON.stringify(observations), /private editor detail/);
+    } finally { await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
+});
+
+test('Direct edit applied without a model mirror stops with a truthful terminal observation', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'dope-pi-direct-mirror-'));
+    let workspace: ExecutionWorkspace | undefined;
+    const observations: any[] = [];
+    try {
+        await writeFile(join(project, 'game.js'), 'engineInit();\n');
+        await execute('git', ['init', '-q', project]);
+        await execute('git', ['add', 'game.js'], { cwd: project });
+        await execute('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'basis'], { cwd: project });
+        const head = (await execute('git', ['rev-parse', 'HEAD'], { cwd: project })).stdout.trim();
+        workspace = await ExecutionWorkspace.create(project);
+        const grant = selectedGrant(project, 'mirror-grant', 'mirror-task', 'model', ['edit'], 'direct');
+        const journal = await DirectWorkJournal.create(project, head, 'mirror-task', 'mirror-run', grant);
+        workspace.bindDirectBasis(journal);
+        const exactEdit = journal.exactEdit.bind(journal);
+        (journal as any).exactEdit = async (...args: any[]) => {
+            const change = await (exactEdit as any)(...args);
+            await rm(join(workspace!.root, 'game.js'));
+            await symlink('/tmp', join(workspace!.root, 'game.js'));
+            return change;
+        };
+        const host: any = { async start() {}, async runWork(_prompt: string,
+            tool: (call: any) => Promise<any>) {
+            await assert.rejects(brokerCall(tool, { id: 1, name: 'edit', arguments: { path: 'game.js',
+                edits: [{ oldText: 'engineInit();', newText: 'engineInit(true);' }] } }),
+                /source review/);
+            return { modelId: 'model', text: 'Review required.', terminal: true };
+        }, dispose() {} };
+        const adapter = new PiWorkExecutionAdapter({ async bind() {
+            return { endpoint: 'http://127.0.0.1:9/v1', registryRevision: 1 };
+        }, async assertWorkSelection() {} } as any,
+        { create: () => host, release() {} } as any, () => workspace!, () => [], undefined,
+        () => ({ journal, unsaved: async () => false, refresh: async () => true }));
+        const handle = await adapter.start({ projectRoot: project, executionRoot: workspace.root,
+            executionMode: 'direct', grant, taskId: 'mirror-task', runId: 'mirror-run',
+            connectionId: 'local', registrationId: 'local', modelId: 'model',
+            prompt: 'Edit game source.', onEvent: event => observations.push(event) });
+        await assert.rejects(handle.result, /denied/);
+        const terminal = observations.filter(event => event.kind === 'work-observation' &&
+            event.toolId === 'pi-1' && event.phase === 'failed');
+        assert.equal(terminal.length, 1);
+        assert.equal(terminal[0].code, 'FILE_EFFECT_REVIEW_REQUIRED');
+        assert.equal(terminal[0].effectExecuted, true);
+        assert.match(JSON.parse(terminal[0].detail).rawOutput, /^APPLIED_REVIEW_REQUIRED:/);
+        assert.equal(journal.changes.filter(change => change.result === 'completed').length, 1);
+        assert.equal(await readFile(join(project, 'game.js'), 'utf8'), 'engineInit(true);\n');
+    } finally { await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
+});
+
 test('Pi Work native read ranges return candidate content and retain emitted reasoning', async () => {
     const parent = await mkdtemp(join(tmpdir(), 'dope-pi-work-recovery-'));
     const project = join(parent, 'project');

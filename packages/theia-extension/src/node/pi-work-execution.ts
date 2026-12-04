@@ -994,22 +994,25 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         brokerInvoked = true;
                         const response = await broker.executePiFileOperation(operation, abort.signal);
                         rawOutput = response.output;
-                        const uncertain = response.output.startsWith('DIRECT_EDIT_APPLIED_MODEL_VIEW_UNAVAILABLE') ||
-                            response.output.startsWith('DIRECT_EDIT_RECONCILE_REQUIRED') ||
-                            response.output.startsWith('RECONCILE_CANDIDATE');
+                        const appliedButUnavailable = response.output.startsWith('APPLIED_REVIEW_REQUIRED:');
+                        const effectUncertain = response.output.startsWith('EFFECT_UNCERTAIN:');
+                        const uncertain = appliedButUnavailable || effectUncertain;
                         const recoverable = /^(?:MISSING_FILE|EXISTING_TARGET|EDIT_MATCH_CONFLICT|STALE_SOURCE|SOURCE_CONFLICT):/u
                             .exec(response.output)?.[0].slice(0, -1);
                         const lockDenied = response.output.startsWith('CHANGE_LOCKED:');
+                        const brokerCode = (operation.kind === 'write' || operation.kind === 'edit') &&
+                            response.status !== 'completed' ? /^([A-Z][A-Z0-9_]+):/u.exec(response.output)?.[1] : undefined;
                         modelOutput = operation.kind === 'read' && response.status === 'completed' ?
                             response.output : safe(response.output, 16384, true);
                         observe(response.status === 'completed' ? 'completed' : recoverable ? 'recoverable' :
                             response.status === 'denied' ? 'denied' : response.status === 'cancelled' ? 'cancelled' : 'failed', {
-                            stage, code: lockDenied ? 'CHANGE_LOCKED' : uncertain ? 'FILE_EFFECT_REVIEW_REQUIRED' : recoverable,
+                            stage, code: lockDenied ? 'CHANGE_LOCKED' : uncertain ? 'FILE_EFFECT_REVIEW_REQUIRED' :
+                                recoverable ?? brokerCode,
                             detail: JSON.stringify({ ...(response.status === 'completed' ? { path: operation.path } : {}), kind: operation.kind,
                                 outputBytes: Buffer.byteLength(response.output, 'utf8'),
                                 ...(recoverable || lockDenied ? { feedback: response.output.slice(0, 240) } : {}) }),
-                            ...(response.output.startsWith('DIRECT_EDIT_RECONCILE_REQUIRED') ? {} : {
-                                effectExecuted: response.output.startsWith('DIRECT_EDIT_APPLIED_MODEL_VIEW_UNAVAILABLE') ||
+                            ...(effectUncertain ? {} : {
+                                effectExecuted: appliedButUnavailable ||
                                     response.status === 'completed' &&
                                     (operation.kind === 'write' || operation.kind === 'edit') }) });
                         if (uncertain) {

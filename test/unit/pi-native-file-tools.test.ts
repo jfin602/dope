@@ -115,3 +115,160 @@ for (const mode of ['isolated', 'direct'] as const) test(`selected Pi file adapt
         assert.equal(await readFile(competing, 'utf8'), 'owner replacement\n');
     } finally { await workspace?.dispose(); await rm(root, { recursive: true, force: true }); }
 });
+
+test('attempt 23 exact engineInit edit reaches the Direct Work broker', { timeout: 60_000 }, async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dope-attempt-23-edit-'));
+    let workspace: ExecutionWorkspace | undefined;
+    const original = 'engineInit(gameInit, gameUpdate, gameUpdatePost, gameRender, gameRenderPost);';
+    const replacement = "engineInit(gameInit, gameUpdate, gameUpdatePost, gameRender, gameRenderPost, ['assets/sprites/background.png']);";
+    try {
+        await mkdir(join(root, 'game'));
+        await writeFile(join(root, 'game/game.js'), `${original}\n`);
+        await exec('git', ['init', '-q', root]);
+        await exec('git', ['add', 'game/game.js'], { cwd: root });
+        await exec('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'fixture'], { cwd: root });
+        const head = (await exec('git', ['rev-parse', 'HEAD'], { cwd: root })).stdout.trim();
+        workspace = await ExecutionWorkspace.create(root);
+        const taskId = 'attempt-23-task', runId = 'attempt-23-run';
+        const grant = createDefaultExecutionGrant({ id: 'attempt-23-grant', revision: 1, taskId,
+            acceptedAt: new Date().toISOString(), toolSelection: makeWorkToolSelection({
+                projectUri: pathToFileURL(root).href, taskId, grantRevision: 1,
+                connectionId: 'local', modelId: 'model', grantId: 'attempt-23-grant',
+                executionMode: 'direct' }, ['read', 'ls', 'write', 'edit']) });
+        const journal = await DirectWorkJournal.create(root, head, taskId, runId, grant);
+        workspace.bindDirectBasis(journal);
+        const request: any = { projectRoot: root, executionRoot: workspace.root, executionMode: 'direct',
+            grant, taskId, runId, connectionId: 'local', registrationId: 'local', modelId: 'model',
+            prompt: 'Edit game source', onEvent() {} };
+        const direct = { journal, unsaved: async () => false, refresh: async () => true };
+        const call = (id: string, oldText: string, req = request) => brokerPiFileOperation(req, workspace!, direct,
+            { id, kind: 'edit', path: 'game/game.js', edits: [{ oldText, newText: replacement }] },
+            new AbortController().signal);
+        const malformed = await call('pi-14', 'gameRender and gameRenderPost');
+        assert.equal(malformed.status, 'failed');
+        assert.match(malformed.output, /^EDIT_MATCH_CONFLICT:/);
+        assert.equal(journal.changes.length, 0);
+        const unchanged = async () => {
+            assert.equal(journal.changes.length, 0);
+            assert.equal(await readFile(join(root, 'game/game.js'), 'utf8'), `${original}\n`);
+            assert.equal(await readFile(join(workspace!.root, 'game/game.js'), 'utf8'), `${original}\n`);
+        };
+        await unchanged();
+        const denied = await call('stale', original, { ...request, executionRoot: `${workspace.root}-stale` });
+        assert.equal(denied.status, 'denied');
+        assert.match(denied.output, /^DIRECT_BINDING_CHANGED:/);
+        await unchanged();
+        const noOwner = await brokerPiFileOperation(request, workspace, undefined,
+            { id: 'no-owner', kind: 'edit', path: 'game/game.js', edits: [
+                { oldText: original, newText: replacement }] }, new AbortController().signal);
+        assert.equal(noOwner.status, 'denied');
+        assert.match(noOwner.output, /^DIRECT_OWNER_UNAVAILABLE:/);
+        await unchanged();
+        const badGrant = await call('bad-grant', original, { ...request, grant: { ...grant,
+            toolSelection: { ...grant.toolSelection, grantId: 'other' } } });
+        assert.equal(badGrant.status, 'denied');
+        assert.match(badGrant.output, /^FILE_AUTHORITY_CHANGED:/);
+        await unchanged();
+        const staleRun = await call('stale-run', original, { ...request, runId: 'other-run' });
+        assert.equal(staleRun.status, 'denied');
+        assert.match(staleRun.output, /^FILE_AUTHORITY_CHANGED:/);
+        await unchanged();
+        const scoped = await call('scoped', original, { ...request, reservedPaths: ['game/game.js'] });
+        assert.equal(scoped.status, 'denied');
+        assert.match(scoped.output, /^FILE_PATH_DENIED:/);
+        await unchanged();
+        const malformedInput = await brokerPiFileOperation(request, workspace, direct,
+            { id: 'malformed', kind: 'edit', path: 'game/game.js' } as any,
+            new AbortController().signal);
+        assert.equal(malformedInput.status, 'denied');
+        assert.match(malformedInput.output, /^FILE_OPERATION_INVALID:/);
+        await unchanged();
+        const emptyEdits = await brokerPiFileOperation(request, workspace, direct,
+            { id: 'empty-edits', kind: 'edit', path: 'game/game.js', edits: [] },
+            new AbortController().signal);
+        assert.equal(emptyEdits.status, 'denied');
+        assert.match(emptyEdits.output, /^FILE_OPERATION_INVALID:/);
+        await unchanged();
+        const badPath = await brokerPiFileOperation(request, workspace, direct,
+            { id: 'bad-path', kind: 'edit', path: '../escape', edits: [
+                { oldText: original, newText: replacement }] }, new AbortController().signal);
+        assert.equal(badPath.status, 'denied');
+        assert.match(badPath.output, /^UNSAFE_CANDIDATE_PATH:/);
+        await unchanged();
+        await symlink('/tmp', join(workspace.root, 'game/escape'));
+        const symlinkPath = await brokerPiFileOperation(request, workspace, direct,
+            { id: 'symlink-path', kind: 'edit', path: 'game/escape/file.js', edits: [
+                { oldText: original, newText: replacement }] }, new AbortController().signal);
+        assert.equal(symlinkPath.status, 'denied');
+        assert.match(symlinkPath.output, /^UNSAFE_CANDIDATE_PATH:/);
+        await rm(join(workspace.root, 'game/escape'));
+        await unchanged();
+        const stopped = new AbortController(); stopped.abort();
+        const cancelled = await brokerPiFileOperation(request, workspace, direct,
+            { id: 'cancelled', kind: 'edit', path: 'game/game.js', edits: [
+                { oldText: original, newText: replacement }] }, stopped.signal);
+        assert.equal(cancelled.status, 'cancelled');
+        assert.match(cancelled.output, /^WORK_STOPPED:/);
+        await unchanged();
+        const guardFailure = await brokerPiFileOperation(request, workspace, { ...direct,
+            unsaved: async () => { throw new Error('secret editor path /private/file'); } },
+        { id: 'guard', kind: 'edit', path: 'game/game.js', edits: [
+            { oldText: original, newText: replacement }] }, new AbortController().signal);
+        assert.equal(guardFailure.status, 'denied');
+        assert.match(guardFailure.output, /^EDITOR_GUARD_UNAVAILABLE:/);
+        assert.doesNotMatch(guardFailure.output, /secret|\/private/);
+        await unchanged();
+        const active = journal.assertActive.bind(journal);
+        (journal as any).assertActive = async () => { throw new Error('Direct Work source identity changed'); };
+        const staleSource = await call('stale-source', original);
+        (journal as any).assertActive = active;
+        assert.equal(staleSource.status, 'denied');
+        assert.match(staleSource.output, /^SOURCE_AUTHORITY_CHANGED:/);
+        await unchanged();
+        (journal as any).assertActive = async () => { throw new Error('Direct Work journal requires reconciliation'); };
+        const pendingJournal = await call('pending-journal', original);
+        (journal as any).assertActive = active;
+        assert.equal(pendingJournal.status, 'denied');
+        assert.match(pendingJournal.output, /^JOURNAL_RECONCILE_REQUIRED:/);
+        await unchanged();
+        const locked = await brokerPiFileOperation(request, workspace, { ...direct,
+            journal: { ...journal, changes: journal.changes, matches: journal.matches.bind(journal),
+                exactEdit: async () => { throw new Error('CHANGE_LOCKED: /private/secret'); } } as any },
+        { id: 'locked', kind: 'edit', path: 'game/game.js', edits: [
+            { oldText: original, newText: replacement }] }, new AbortController().signal);
+        assert.equal(locked.status, 'denied');
+        assert.match(locked.output, /^CHANGE_LOCKED:/);
+        assert.doesNotMatch(locked.output, /\/private|secret/);
+        await unchanged();
+        const unknown = await brokerPiFileOperation(request, workspace, { ...direct,
+            journal: { ...journal, changes: journal.changes, matches: journal.matches.bind(journal),
+                exactEdit: async () => { throw new Error('secret unknown failure /private/file'); } } as any },
+        { id: 'unknown', kind: 'edit', path: 'game/game.js', edits: [
+            { oldText: original, newText: replacement }] }, new AbortController().signal);
+        assert.equal(unknown.status, 'denied');
+        assert.match(unknown.output, /^DIRECT_OPERATION_REVIEW_REQUIRED:/);
+        assert.doesNotMatch(unknown.output, /secret|\/private/);
+        await unchanged();
+        const result = await call('pi-12', original);
+        assert.equal(result.status, 'completed', JSON.stringify(result));
+        assert.match(result.output, /^Successfully edited game\/game\.js/);
+        assert.equal(journal.changes.filter(change => change.result === 'completed').length, 1);
+        assert.equal(await readFile(join(root, 'game/game.js'), 'utf8'), `${replacement}\n`);
+        assert.equal(await readFile(join(workspace.root, 'game/game.js'), 'utf8'), `${replacement}\n`);
+        const appliedWithoutMirror = await brokerPiFileOperation(request, workspace, { ...direct,
+            journal: { ...journal, changes: journal.changes, matches: journal.matches.bind(journal),
+                exactEdit: async (...args: any[]) => {
+                    const change = await (journal.exactEdit as any)(...args);
+                    await rm(join(workspace!.root, 'game/game.js'));
+                    await symlink('/tmp', join(workspace!.root, 'game/game.js'));
+                    return change;
+                } } as any },
+        { id: 'mirror', kind: 'edit', path: 'game/game.js', edits: [
+            { oldText: replacement, newText: original }] }, new AbortController().signal);
+        assert.equal(appliedWithoutMirror.status, 'failed');
+        assert.match(appliedWithoutMirror.output, /^APPLIED_REVIEW_REQUIRED:/);
+        assert.equal(journal.changes.filter(change => change.result === 'completed').length, 2);
+        assert.equal(await readFile(join(root, 'game/game.js'), 'utf8'), `${original}\n`);
+    } finally { await workspace?.dispose(); await rm(root, { recursive: true, force: true }); }
+});
