@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -18,12 +19,12 @@ import { projectInspectorArchive } from '../../packages/theia-extension/lib/brow
 
 const execute = promisify(execFile);
 const researchSystem = 'Read relevant source, then call plan_submit with 2–12 ordered, distinct, self-contained code-change steps that divide the accepted task into manageable deliverables. Each step is the sole task in a fresh context: name a concrete workspace change, its target file, relevant requirements and exact values or API shape, and how to check the result. Include necessary source reads within the step that makes the change. Do not bundle the whole task into one step or add standalone read, inspect, validation, or no-op steps. If two meaningful changes are impossible, report planning incomplete. Dope owns final Verification. Do not modify files during Research & Planning.';
-const implementationSystem = 'Implement this code change. Complete only the active step using applicable project instructions and approved tools. Read only what you need, make the named edit, inspect the result, and report completion only after doing the work. A tool receipt alone does not prove the result. If you cannot make the change, report a specific blocker.';
+const implementationSystem = 'Implement this code change. Complete only the active step using applicable project instructions and approved tools. Archive paths below are historical pointers, not current file contents. Use archive_recall when a listed path is likely to help; reread current source if recall is stale, incomplete, or insufficient. If no path looks relevant, discover current source with approved ls/read/find tools as selected. Request the exact accepted task only when the step needs clarification. Read only what you need, make the named edit, inspect the result, and report completion only after doing the work. A tool receipt alone does not prove the result. If you cannot make the change, report a specific blocker.';
 const attempt28Step = 'Update `game/game.js` to replace the smoke-test scene with a 960×540 logical playfield using `assets/sprites/background.png`. The implementation will use `engineInit` with the background image in `imageSources`, set up the camera to fit the 32x18 world units (representing 960x540 pixels) and handle resizing with letterboxing, and draw the background using `tile(..., 0)` at the correct position. Check result by running `node tests/run-phase.mjs 01`.';
 const steps = ['STEP_ONE_SENTINEL Write ARTIFACT.md with verified baseline; check the saved file.',
     'STEP_TWO_SENTINEL Write RESULT.md with confirmed baseline; check the saved file.'];
 
-for (const scenario of ['passing', 'attempt-20-handoff', 'startup-failure', 'plan-prose', 'one-step-plan', 'recall', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued', 'no-edit', 'no-op',
+for (const scenario of ['passing', 'attempt-20-handoff', 'startup-failure', 'foreign-index', 'plan-prose', 'one-step-plan', 'recall', 'recall-stale', 'task-recall', 'task-recall-long', 'task-recall-forged', 'task-recall-budget', 'task-recall-wrong-owner', 'task-recall-cancelled', 'empty-index', 'duplicate-path', 'filtered-index', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued', 'no-edit', 'no-op',
     'archive-failure', 'reset-failure', 'reset-recovery', 'validation-failure',
     'validation-repair', 'archive-ahead', 'archive-missing', 'candidate-missing',
     'candidate-changed',
@@ -58,16 +59,25 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             }
             requests.push(payload);
             const turn = requests.length;
-            assert.deepEqual(payload.messages.filter((message: any) => message.role === 'system')
-                .map((message: any) => message.content),
-                [scenario === 'one-step-plan' || turn <= (scenario === 'plan-prose' ? 5 : 2) ?
-                    researchSystem : implementationSystem]);
+            const system = payload.messages.filter((message: any) => message.role === 'system')
+                .map((message: any) => message.content);
+            if (scenario === 'one-step-plan' || turn <= (scenario === 'plan-prose' ? 5 : 2))
+                assert.deepEqual(system, [researchSystem]);
+            else {
+                assert.equal(system.length, 1);
+                assert.ok(system[0].startsWith(implementationSystem));
+                assert.match(system[0], /Archived file paths \(historical pointers\):/);
+                if (scenario === 'empty-index') assert.match(system[0], /None retained; use approved source-discovery tools/);
+                else assert.match(system[0], /Research & Planning: README\.md/);
+                assert.doesNotMatch(system[0], /stable source|ORIGINAL_ONLY_SENTINEL/);
+            }
             assert.doesNotMatch(JSON.stringify(payload.messages),
                 /Dope Guided implementation; sealed plan|Execute only the active Work Step, not the entire original task/);
             if (scenario === 'one-step-plan' || turn <= (scenario === 'plan-prose' ? 5 : 2)) assert.deepEqual(payload.tools.map((item: any) => item.function.name).sort(),
                 scenario === 'attempt-20-handoff' ? ['ls', 'plan_submit', 'read'] : ['plan_submit', 'read']);
             providerOrder.push(`turn-${turn}`);
-            if (scenario === 'queued' && turn === 4 || scenario === 'cancelled' && turn === 3)
+            if (scenario === 'queued' && turn === 4 ||
+                (scenario === 'cancelled' || scenario === 'task-recall-cancelled') && turn === 3)
                 await stepTwoHeld;
             const tool = (name: string, id: string, args: unknown) => ({ role: 'assistant',
                 tool_calls: [{ index: 0, id, type: 'function',
@@ -79,10 +89,17 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                     { role: 'assistant', content: 'Plan: keep reading.' } :
                 turn === 2 ? tool('plan_submit', 'plan-submit',
                     { steps: scenario === 'one-step-plan' ? [attempt28Step] : steps }) :
-                turn === 3 && scenario === 'recall' ?
+                turn === 3 && (scenario === 'task-recall' || scenario === 'task-recall-long') ?
+                    tool('archive_recall', 'accepted-task-recall', { request: 'accepted-task' }) :
+                turn === 3 && scenario.startsWith('task-recall-') ?
+                    tool('archive_recall', 'invalid-task-recall', scenario === 'task-recall-forged' ?
+                        { request: 'accepted-task', path: 'README.md' } : { request: 'accepted-task' }) :
+                turn === 3 && ['empty-index', 'duplicate-path'].includes(scenario) ? tool('read', 'current-source-discovery',
+                    { path: 'README.md' }) :
+                turn === 3 && ['recall', 'recall-stale'].includes(scenario) ?
                     tool('archive_recall', 'requested-recall', { phase: 'research-planning',
-                        text: 'stable source', limit: 1 }) :
-                turn === 4 && scenario === 'recall' ?
+                        text: scenario === 'recall-stale' ? 'stale fixture' : 'stable source', limit: 1 }) :
+                turn === 4 && ['recall', 'recall-stale', 'task-recall', 'task-recall-long', 'empty-index', 'duplicate-path'].includes(scenario) ?
                     write('ARTIFACT.md', 'verified\n') :
                 turn === 5 && scenario === 'recall-continuation' ?
                     tool('archive_recall', 'continued-recall', { phase: 'research-planning',
@@ -110,14 +127,14 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                     write('ARTIFACT.md', 'verified\n') :
                 turn === 6 && scenario === 'recall-continuation' ?
                     write('RESULT.md', 'confirmed\n') :
-                turn === 6 && scenario === 'recall' ?
+                turn === 6 && ['recall', 'recall-stale', 'task-recall', 'task-recall-long', 'empty-index', 'duplicate-path'].includes(scenario) ?
                     write('RESULT.md', 'confirmed\n') :
-                turn === 5 && !['blocked', 'empty', 'recall', 'no-op'].includes(scenario) ?
+                turn === 5 && !['blocked', 'empty', 'recall', 'recall-stale', 'task-recall', 'task-recall-long', 'empty-index', 'duplicate-path', 'no-op'].includes(scenario) ?
                     write('RESULT.md', 'confirmed\n') :
                 turn === 7 && scenario === 'validation-repair' ?
                     tool('write', 'repair-write', { path: 'MISSING.md', content: 'repaired\n' }) :
                 { role: 'assistant', content:
-                    scenario === 'blocked' ? 'STEP_BLOCKED' :
+                    scenario === 'blocked' || ['task-recall-forged', 'task-recall-budget', 'task-recall-wrong-owner'].includes(scenario) ? 'STEP_BLOCKED' :
                     scenario === 'empty' ? '' : 'Current step reported done.' };
             response.writeHead(200, { 'content-type': 'text/event-stream' });
             response.end('data: ' + JSON.stringify({ id: `guided-${turn}`,
@@ -190,6 +207,52 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             return (start as any)(request, ...rest);
         };
     }
+    if (scenario === 'empty-index') {
+        const start = adapter.startGuidedImplementation.bind(adapter);
+        (adapter as any).startGuidedImplementation = async (request: any, ...rest: any[]) => {
+            const read = store.readPhaseArchive.bind(store);
+            (store as any).readPhaseArchive = (root: string, runId: string, query: any) =>
+                query?.afterSequence !== undefined ? Promise.resolve({ records: [],
+                    nextSequence: query.afterSequence, hasMore: false }) : read(root, runId, query);
+            return (start as any)(request, ...rest);
+        };
+    }
+    if (scenario === 'foreign-index') {
+        const start = adapter.startGuidedImplementation.bind(adapter);
+        (adapter as any).startGuidedImplementation = (request: any, ...rest: any[]) =>
+            (start as any)({ ...request, guidedRecallRunIds: ['foreign-run', request.runId] }, ...rest);
+    }
+    if (scenario === 'filtered-index') {
+        const start = adapter.startGuidedImplementation.bind(adapter);
+        (adapter as any).startGuidedImplementation = async (request: any, ...rest: any[]) => {
+            const common = { phase: 'research-planning' as const, contextId: 'fixture-context',
+                provenance: 'broker' as const, essential: false, at: new Date().toISOString(),
+                sourceHash: 'a'.repeat(64) };
+            for (const [recordId, kind, path, omitted] of [
+                ['fixture-duplicate', 'tool-result', 'README.md', undefined],
+                ['fixture-protected', 'tool-result', '.env', 'protected'],
+                ['fixture-omitted', 'tool-result', 'OMITTED.md', 'oversized'],
+                ['fixture-failed', 'failure', 'FAILED.md', undefined],
+                ['fixture-unknown', 'tool-result', undefined, undefined]
+            ] as const) await store.appendPhaseArchive(request.projectRoot, request.runId, {
+                ...common, recordId, eventId: recordId, kind, ...(path ? { path } : {}),
+                ...(omitted ? { omitted } : {}), excerpt: 'historical fixture'
+            });
+            return (start as any)(request, ...rest);
+        };
+    }
+    if (scenario === 'recall-stale') {
+        const start = adapter.startGuidedImplementation.bind(adapter);
+        (adapter as any).startGuidedImplementation = async (request: any, ...rest: any[]) => {
+            await store.appendPhaseArchive(request.projectRoot, request.runId, {
+                recordId: 'fixture-stale', eventId: 'fixture-stale', phase: 'research-planning',
+                contextId: 'fixture-context', kind: 'tool-result', provenance: 'broker',
+                path: 'README.md', sourceHash: 'a'.repeat(64), effectId: 'fixture-stale',
+                excerpt: 'stale fixture', essential: false, at: new Date().toISOString()
+            });
+            return (start as any)(request, ...rest);
+        };
+    }
     if (scenario === 'rule-recovery-drift') {
         const start = adapter.startGuidedImplementation.bind(adapter);
         (adapter as any).startGuidedImplementation = async (request: any, ...rest: any[]) => {
@@ -218,7 +281,9 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
         await store.createTask(root, { version: 1, id: 'guided-task',
             createdAt: new Date(Date.now() - 2000).toISOString(),
             objective: 'ORIGINAL_OBJECTIVE_SENTINEL Inspect README.md',
-            instructions: 'Report its source baseline. ORIGINAL_ONLY_SENTINEL.',
+            instructions: 'Report its source baseline. ORIGINAL_ONLY_SENTINEL.' +
+                (scenario === 'task-recall-long' ? ' LONG_TASK_SENTINEL'.repeat(500) :
+                    scenario === 'task-recall-budget' ? ' LONG_TASK_SENTINEL'.repeat(900) : ''),
             projectRoot: '.', executionStrategy: 'guided',
             ...(['attempt-20-handoff', 'direct-guard-denied'].includes(scenario) ?
                 { executionMode: 'direct' as const } : {}),
@@ -238,7 +303,17 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                     ['attempt-20-handoff', 'direct-guard-denied'].includes(scenario) ? 'direct' : 'isolated' },
                 scenario === 'attempt-20-handoff' ? ['read', 'ls', 'write', 'edit', 'run_validation'] :
                     scenario === 'direct-guard-denied' ? ['read', 'edit'] :
-                    scenario === 'no-op' ? ['read', 'edit'] : ['read', 'write']) });
+                scenario === 'no-op' ? ['read', 'edit'] : ['read', 'write']) });
+        if (scenario === 'task-recall-wrong-owner') {
+            const readTask = store.readTask.bind(store);
+            (store as any).readTask = async (root: string, taskId: string) => {
+                const task = await readTask(root, taskId);
+                if (requests.length >= 3 && task?.id === 'guided-task') {
+                    return { ...task, instructions: 'FORGED_TASK_SENTINEL' };
+                }
+                return task;
+            };
+        }
         if (scenario === 'archive-failure') {
             const append = store.appendPhaseArchive.bind(store);
             (store as any).appendPhaseArchive = async (...args: any[]) => {
@@ -248,7 +323,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             };
         }
         const started = await runtime.startWorkSession(root, uri, 'guided-task', grant, false);
-        if (scenario === 'cancelled') {
+        if (scenario === 'cancelled' || scenario === 'task-recall-cancelled') {
             for (let n = 0; n < 300 && requests.length < 3; n++)
                 await new Promise(resolve => setTimeout(resolve, 10));
             assert.equal(requests.length, 3);
@@ -260,6 +335,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             assert.ok(['cancelled', 'interrupted'].includes(ended.status));
             assert.equal(records.filter(record => record.phase === 'implementation' &&
                 record.kind === 'status').length, 0);
+            assert.equal(records.some(record => record.recordId.startsWith('recall-')), false);
             return;
         }
         if (scenario === 'queued') {
@@ -270,6 +346,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             releaseStepTwo?.();
         }
         if (scenario === 'blocked' || scenario === 'empty' || scenario === 'no-edit' || scenario === 'no-op' || scenario === 'denied' ||
+            ['task-recall-forged', 'task-recall-budget', 'task-recall-wrong-owner'].includes(scenario) ||
             scenario === 'direct-guard-denied') {
             for (let n = 0; n < 300; n++) {
                 const state = await store.readWorkSession(root, started.id);
@@ -278,11 +355,17 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             }
             const held = await store.readWorkSession(root, started.id);
             const records = (await store.readPhaseArchive(root, started.id, { limit: 50 })).records;
-            assert.equal(held?.status, 'awaiting-input');
+            assert.equal(held?.status, scenario.startsWith('task-recall-') ?
+                'recovery-required' : 'awaiting-input');
             assert.equal(held.segments[0].stepProgress?.activeIndex, 0);
-            assert.equal(records.filter(record => record.phase === 'implementation' &&
-                record.kind === 'failure').length,
+            if (!scenario.startsWith('task-recall-')) assert.equal(records.filter(record =>
+                record.phase === 'implementation' && record.kind === 'failure').length,
                 scenario === 'denied' || scenario === 'direct-guard-denied' ? 2 : 1);
+            if (scenario.startsWith('task-recall-')) {
+                assert.equal(records.some(record => record.recordId.startsWith('recall-')), false);
+                assert.doesNotMatch(JSON.stringify(requests.slice(2)), /"category":"accepted-task"|FORGED_TASK_SENTINEL/);
+                assert.equal((await runtime.waitForRun(root, started.id)).status, 'failed');
+            }
             assert.equal(records.filter(record => record.phase === 'implementation' &&
                 record.kind === 'status').length, 0);
             if (scenario === 'direct-guard-denied') {
@@ -294,8 +377,17 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 assert.match(records.find(record => record.kind === 'failure')?.excerpt ?? '',
                     /No effective workspace edit in this step/);
             }
-            await runtime.stop(root, started.id);
-            await runtime.waitForRun(root, started.id);
+            if (scenario === 'no-edit') {
+                const read = records.find(record => record.recordId === 'implementation-tool-1');
+                assert.equal(read?.path, 'README.md');
+                assert.match(read?.sourceHash ?? '', /^[a-f0-9]{64}$/);
+            }
+            if (scenario === 'denied') assert.equal(records.find(record =>
+                record.recordId === 'implementation-tool-1')?.path, undefined);
+            if (!scenario.startsWith('task-recall-')) {
+                await runtime.stop(root, started.id);
+                await runtime.waitForRun(root, started.id);
+            }
             return;
         }
         const ended = await runtime.waitForRun(root, started.id);
@@ -313,6 +405,12 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             assert.doesNotMatch(JSON.stringify(ended), /private-fixture-secret/);
             assert.deepEqual((await store.readWorkSession(root, started.id))?.segments[0].guided,
                 session?.segments[0].guided);
+            return;
+        }
+        if (scenario === 'foreign-index') {
+            assert.equal(ended.status, 'failed');
+            assert.equal(requests.length, 2);
+            assert.equal(archive.some(record => record.phase === 'implementation'), false);
             return;
         }
         if (scenario === 'plan-prose' || scenario === 'one-step-plan') {
@@ -470,7 +568,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             return;
         }
         assert.deepEqual(providerErrors, []);
-        assert.equal(requests.length, scenario === 'recall' ? 7 : 6,
+        assert.equal(requests.length, ['recall', 'recall-stale', 'task-recall', 'task-recall-long', 'empty-index', 'duplicate-path'].includes(scenario) ? 7 : 6,
             JSON.stringify({ ended, events: (await store.readEvents(root, started.id, 0, 100)).events,
                 transcript: (await store.readTranscript(root, started.id, 0, 100)).entries }));
         assert.equal(session?.segments.length, 1);
@@ -534,9 +632,21 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
         assert.equal(Array.isArray(firstStepRequest?.content), true);
         assert.equal(firstStepRequest.content.map((part: { text: string }) => part.text).join('')
             .endsWith(steps[0]), true);
-        assert.equal(requests.slice(2).every(request =>
+        assert.equal(requests.slice(2, ['task-recall', 'task-recall-long'].includes(scenario) ? 3 : undefined).every(request =>
             !/ORIGINAL_OBJECTIVE_SENTINEL|ORIGINAL_ONLY_SENTINEL/.test(JSON.stringify(request.messages))), true);
-        const secondStepRequest = requests[scenario === 'recall' ? 5 : 4];
+        const secondStepRequest = requests[['recall', 'recall-stale', 'task-recall', 'task-recall-long', 'empty-index', 'duplicate-path'].includes(scenario) ? 5 : 4];
+        const secondSystem = secondStepRequest.messages.find((message: any) => message.role === 'system')?.content;
+        if (scenario === 'empty-index') assert.match(secondSystem, /None retained; use approved source-discovery tools/);
+        else {
+            assert.match(secondSystem, /Research & Planning: README\.md/);
+            assert.match(secondSystem, /Implementation step-1: ARTIFACT\.md/);
+            if (scenario === 'duplicate-path')
+                assert.equal((secondSystem.match(/README\.md/g) ?? []).length, 1);
+            if (scenario === 'filtered-index') {
+                assert.equal((secondSystem.match(/README\.md/g) ?? []).length, 1);
+                assert.doesNotMatch(secondSystem, /\.env|OMITTED\.md|FAILED\.md|historical fixture/);
+            }
+        }
         assert.doesNotMatch(JSON.stringify(secondStepRequest.messages), /Write ARTIFACT\.md/);
         assert.match(JSON.stringify(secondStepRequest.messages), /Write RESULT\.md/);
         assert.doesNotMatch(JSON.stringify(secondStepRequest.messages),
@@ -574,6 +684,32 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             const observed = (await store.readTranscript(root, started.id, 0, 100)).entries
                 .filter(entry => entry.kind === 'context').map(entry => entry.observation);
             assert.ok(observed.some(item => (item.counts.recalledContext ?? 0) > 0));
+        }
+        if (scenario === 'recall-stale') {
+            const toolText = requests[3].messages.find((message: any) => message.role === 'tool')?.content;
+            const result = JSON.parse(toolText.slice(toolText.indexOf('{')));
+            assert.equal(result.results[0].freshness, 'stale');
+            assert.equal(result.results[0].excerpt, undefined);
+        }
+        if (scenario === 'task-recall' || scenario === 'task-recall-long') {
+            const task = (await store.readTask(root, 'guided-task'))!;
+            const taskHash = createHash('sha256').update(JSON.stringify({ objective: task.objective,
+                instructions: task.instructions })).digest('hex');
+            const toolText = requests[3].messages.find((message: any) => message.role === 'tool')?.content;
+            assert.ok(typeof toolText === 'string' && toolText.startsWith('status: completed\n'));
+            const delivered = JSON.parse(toolText.slice(toolText.indexOf('{')));
+            assert.equal(delivered.category, 'accepted-task');
+            assert.equal(delivered.objective, task.objective);
+            assert.equal(delivered.instructions, task.instructions);
+            assert.equal(delivered.taskHash, taskHash);
+            assert.equal(delivered.complete, true);
+            assert.equal((JSON.stringify(requests[4].messages).match(/ORIGINAL_ONLY_SENTINEL/g) ?? []).length, 1);
+            assert.doesNotMatch(JSON.stringify(requests[2].messages), /ORIGINAL_ONLY_SENTINEL|LONG_TASK_SENTINEL/);
+            assert.doesNotMatch(JSON.stringify(secondStepRequest.messages), /ORIGINAL_ONLY_SENTINEL|LONG_TASK_SENTINEL/);
+            const receipt = archive.find(record => record.recordId.startsWith('recall-'));
+            assert.match(receipt?.excerpt ?? '', /"complete":true/);
+            assert.doesNotMatch(receipt?.excerpt ?? '', /ORIGINAL_ONLY_SENTINEL|LONG_TASK_SENTINEL/);
+            if (scenario === 'task-recall-long') assert.ok(Buffer.byteLength(task.instructions) > 8192);
         }
         if (scenario === 'compaction') {
             assert.ok(compactionRequests.length > 0,

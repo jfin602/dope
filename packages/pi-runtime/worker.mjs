@@ -54,10 +54,11 @@ let compactionPending;
 let turnGeneratedText = false;
 let workRecoveryAnchor;
 let workGuidedPhase;
+let workArchiveIndex;
 let workPlanSubmitted = false;
 const GUIDED_SYSTEM_PROMPTS = Object.freeze({
   'research-planning': 'Read relevant source, then call plan_submit with 2–12 ordered, distinct, self-contained code-change steps that divide the accepted task into manageable deliverables. Each step is the sole task in a fresh context: name a concrete workspace change, its target file, relevant requirements and exact values or API shape, and how to check the result. Include necessary source reads within the step that makes the change. Do not bundle the whole task into one step or add standalone read, inspect, validation, or no-op steps. If two meaningful changes are impossible, report planning incomplete. Dope owns final Verification. Do not modify files during Research & Planning.',
-  implementation: 'Implement this code change. Complete only the active step using applicable project instructions and approved tools. Read only what you need, make the named edit, inspect the result, and report completion only after doing the work. A tool receipt alone does not prove the result. If you cannot make the change, report a specific blocker.'
+  implementation: 'Implement this code change. Complete only the active step using applicable project instructions and approved tools. Archive paths below are historical pointers, not current file contents. Use archive_recall when a listed path is likely to help; reread current source if recall is stale, incomplete, or insufficient. If no path looks relevant, discover current source with approved ls/read/find tools as selected. Request the exact accepted task only when the step needs clarification. Read only what you need, make the named edit, inspect the result, and report completion only after doing the work. A tool receipt alone does not prove the result. If you cannot make the change, report a specific blocker.'
 });
 // Attempt 19 emitted 9,291 reasoning characters over 191 seconds after its last read.
 // Normal observed tool intervals were at most 21 seconds; require both sustained
@@ -348,7 +349,12 @@ function isolatedExtension() {
     sourceInfo: { path, source: 'dope', scope: 'temporary', origin: 'top-level' },
     handlers: new Map([['session_before_compact', [beforeNativeCompaction]],
       ['before_agent_start', [event => workMode && workGuidedPhase ?
-        { systemPrompt: GUIDED_SYSTEM_PROMPTS[workGuidedPhase] } :
+        { systemPrompt: GUIDED_SYSTEM_PROMPTS[workGuidedPhase] +
+          (workGuidedPhase === 'implementation' ? `\n\nArchived file paths (historical pointers):\n${
+            workArchiveIndex?.entries.length ? workArchiveIndex.entries.map(entry =>
+              `${entry.phase === 'research-planning' ? 'Research & Planning' : `Implementation ${entry.stepId}`}: ${entry.path}`).join('\n') :
+              'None retained; use approved source-discovery tools.'}${workArchiveIndex?.omittedCount ?
+              `\n${workArchiveIndex.omittedCount} additional paths omitted.` : ''}` : '') } :
         workMode && workRecoveryAnchor ?
           { systemPrompt: `${event.systemPrompt}\n\n${workRecoveryAnchor}` } : undefined]],
       ['context', [event => {
@@ -365,7 +371,8 @@ function isolatedExtension() {
 // Dope operations; the SDK's raw shell operations are never selected.
 const WORK_TOOLS = {
   run_validation: { targetId: Type.String() },
-  archive_recall: { phase: Type.Optional(Type.String()), stepId: Type.Optional(Type.String()),
+  archive_recall: { request: Type.Optional(Type.Literal('accepted-task')),
+    phase: Type.Optional(Type.String()), stepId: Type.Optional(Type.String()),
     path: Type.Optional(Type.String()), symbol: Type.Optional(Type.String()),
     kind: Type.Optional(Type.String()), text: Type.Optional(Type.String()),
     offset: Type.Optional(Type.Number()), limit: Type.Optional(Type.Number()) },
@@ -383,7 +390,7 @@ const PI_WORK_SCHEMA_HASHES = Object.freeze({
 const WORK_ADAPTER_SCHEMA_HASHES = Object.freeze({
   run_validation: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884',
   plan_submit: 'e62a92b65ffa033fa220cdb3727d70846a78dc631be5ce614ccabed410399153',
-  archive_recall: '6a92af7366e6c26cf3812bf54292f7668130055d5bda188feda93d7bc30f30bf'
+  archive_recall: '711d2b48d4bd84adb24580c80dbb0724364e1062cf22a8c37dce7270c0a0519e'
 });
 const WORK_REGISTRATION_HASHES = Object.freeze({ ...PI_WORK_SCHEMA_HASHES, ...WORK_ADAPTER_SCHEMA_HASHES });
 const PI_WORK_DEFINITIONS = Object.freeze(Object.fromEntries([
@@ -704,7 +711,7 @@ function workTools() {
         name === 'run_validation' ?
         'Run an exact Start Work target by targetId (validation-1, validation-2, etc.) in a fingerprint-verified disposable snapshot. The result is diagnostic; Dope runs independent final validation.' :
         name === 'archive_recall' ?
-        'Search this authorized Guided Work archive by phase, step, file path, symbol, evidence kind, or text. Returns bounded source-labeled excerpts and record references; stale source must be reread.' :
+        'Search this authorized Guided Work archive by phase, step, file path, symbol, evidence kind, or text. Returns bounded source-labeled excerpts; stale source must be reread. For the complete saved accepted task only, call with {request:"accepted-task"} and no other fields.' :
         'Dope Work tool'),
     parameters: Type.Object(properties, { additionalProperties: false }),
     async execute(piToolCallId, params, signal) {
@@ -937,6 +944,7 @@ async function dispose() {
   turnGeneratedText = false;
   workRecoveryAnchor = undefined;
   workGuidedPhase = undefined;
+  workArchiveIndex = undefined;
   workRuleCard = undefined;
   workTiming = undefined;
   workRuleCardIndex = undefined;
@@ -1109,6 +1117,7 @@ export async function dispatch(message) {
       workExpectedStepIndex = message.nextStepIndex;
       workExpectedTaskSource = workRuleCardSources?.[0];
       workRuleCard = undefined; workRuleCardIndex = undefined;
+      workArchiveIndex = undefined;
       workTiming = undefined;
       workRuleCardHash = undefined; workRuleCardSources = undefined;
       workPromptParts = undefined;
@@ -1514,6 +1523,24 @@ export async function dispatch(message) {
         throw new Error('Pi Work step card missing');
       if (!workTurnCount) workRecoveryAnchor = message.recoveryContext;
       workGuidedPhase = message.guidedPhase;
+      if (message.guidedPhase === 'implementation') {
+        const index = message.archiveIndex;
+        if (!index || !Number.isSafeInteger(index.stepIndex) ||
+            index.stepIndex !== workRuleCardIndex || !Array.isArray(index.entries) ||
+            index.entries.length > 30 || !Number.isSafeInteger(index.omittedCount) ||
+            index.omittedCount < 0 || index.omittedCount > 10_240 ||
+            Buffer.byteLength(JSON.stringify(index), 'utf8') > 2048 ||
+            index.entries.some(entry => !entry ||
+              !['research-planning', 'implementation'].includes(entry.phase) ||
+              entry.phase === 'implementation' && !/^[a-z][a-z0-9-]{0,39}$/.test(entry.stepId) ||
+              entry.phase === 'research-planning' && entry.stepId !== undefined ||
+              typeof entry.path !== 'string' || !/^[^\\/:\x00-\x1f\x7f]+(?:\/[^\\/:\x00-\x1f\x7f]+)*$/.test(entry.path) ||
+              entry.path.split('/').some(part => ['.', '..', '.git', '.dope', '.env'].includes(part.toLowerCase()))))
+          throw new Error('Invalid Guided archive path index');
+        if (workArchiveIndex && JSON.stringify(workArchiveIndex) !== JSON.stringify(index))
+          throw new Error('Guided archive path index changed within step');
+        workArchiveIndex = index;
+      } else if (message.archiveIndex !== undefined) throw new Error('Unexpected Guided archive path index');
       if (message.timing !== undefined && (!Number.isSafeInteger(message.timing?.elapsedMs) ||
           message.timing.elapsedMs < 0 ||
           (message.timing.limitMinutes !== null && (!Number.isSafeInteger(message.timing.limitMinutes) ||
