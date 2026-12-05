@@ -453,6 +453,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
         let turnCount = 0;
         let budgetExhausted = false;
         let activeStepIndex = request.stepProgress?.activeIndex ?? 0;
+        let stepStartFingerprint = initialFingerprint;
+        let stepEdited = false;
         const seenTools = new Set<number>();
         let lastPiSequence = 0;
         let pendingReasoning = '';
@@ -1023,6 +1025,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                             throw new Error('Pi file effect requires source review');
                         }
                         if (response.status === 'completed' && (operation.kind === 'write' || operation.kind === 'edit')) {
+                            if (implementationStore) stepEdited = true;
                             documents?.activeStepActivity();
                             agents.invalidate(operation.path);
                             request.onEvent({ kind: 'file-changed',
@@ -1347,9 +1350,13 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     truncated: answer.textTruncated === true, redacted: false });
                 const revisionRequired = implementationStore && /\bPlan Revision Required\b/iu.test(text);
                 if (revisionRequired) request.onEvent({ kind: 'warning', summary: 'Plan Revision Required' });
+                const noEffectiveEdit = Boolean(implementationStore) &&
+                    (!stepEdited || fingerprint === stepStartFingerprint);
+                if (noEffectiveEdit && text.trim() && text.trim() !== 'STEP_BLOCKED' && !stepEffectFailed)
+                    request.onEvent({ kind: 'warning', summary: 'Guided step made no effective workspace edit' });
                 const stepBlocked = stepped &&
                     (!text.trim() || text.trim() === 'STEP_BLOCKED' || answer.textTruncated === true ||
-                        stepEffectFailed || Boolean(revisionRequired));
+                        stepEffectFailed || Boolean(revisionRequired) || noEffectiveEdit);
                 if (implementationStore && stepBlocked) await implementationStore.appendPhaseArchive(
                     request.projectRoot, request.runId!, {
                         recordId: `implementation-step-${activeStepIndex + 1}-attempt-${turnCount}`,
@@ -1359,7 +1366,9 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         provenance: 'work', excerpt: revisionRequired ? 'Plan Revision Required' :
                             answer.textTruncated ? 'Truncated model response' :
                             stepEffectFailed ? 'Tool effect failed or was denied' :
-                            text.trim() === 'STEP_BLOCKED' ? 'STEP_BLOCKED' : 'Empty model response',
+                            text.trim() === 'STEP_BLOCKED' ? 'STEP_BLOCKED' :
+                            noEffectiveEdit ? 'No effective workspace edit in this step' :
+                            'Empty model response',
                         essential: true, at: new Date().toISOString()
                     });
                 if (stepped && !stepBlocked && activeStepIndex < request.stepProgress!.steps.length) {
@@ -1378,6 +1387,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     }
                     await request.workSession!.onStepReported!(activeStepIndex, step.id);
                     activeStepIndex++;
+                    stepStartFingerprint = fingerprint;
+                    stepEdited = false;
                 }
                 if (!request.workSession) {
                     break;

@@ -23,7 +23,8 @@ export function recordContextRequest(prior: readonly WorkContextUtilization[], r
         peakFullUtilization: current?.peakFullUtilization, peakInputTokens: current?.peakInputTokens,
         peakRequestIndex: current?.peakRequestIndex, peakAt: current?.peakAt,
         peakEffectiveInputLimit: current?.peakEffectiveInputLimit, peakContextWindow: current?.peakContextWindow,
-        minimumHeadroom: current?.minimumHeadroom, compactions: current?.compactions ?? []
+        minimumHeadroom: current?.minimumHeadroom, observedCompactions: current?.observedCompactions ?? 0,
+        compactions: current?.compactions ?? []
     };
     return index < 0 ? [...prior, next] : prior.map((item, position) => position === index ? next : item);
 }

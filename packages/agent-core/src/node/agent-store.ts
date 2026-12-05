@@ -1393,6 +1393,7 @@ export class AgentStore implements AgentTranscriptStorage {
                         item.unavailableRequests > newer.unavailableRequests ||
                         (item.highestInputTokens ?? 0) > (newer.highestInputTokens ?? 0) ||
                         (item.peakUtilization ?? 0) > (newer.peakUtilization ?? 0) ||
+                        item.observedCompactions > newer.observedCompactions ||
                         (item.compactions?.length ?? 0) > (newer.compactions?.length ?? 0);
                 }))
                 throw new Error('Immutable AgentRun evidence changed');

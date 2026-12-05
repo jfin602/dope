@@ -341,11 +341,31 @@ test('Inspector renders selected Guided run from read-only service and keeps key
   live.onclick();
   assert.equal(widget.node.all().find(node => node.textContent === 'Return to live').disabled, true);
   assert.equal(widget.node.all().find(node => node.dataset.requestIndex === '2').attributes['aria-current'], 'true');
+  run = { ...run, contextUtilization: [{ contextId: 'context-1', phase: 'implementation', stepIndex: 0,
+    contextWindow: 4096, reservedOutputTokens: 512, effectiveInputLimit: 3584,
+    observedRequests: 70, reportedRequests: 69, unavailableRequests: 1,
+    lastRequestIndex: 70, lastAt: '2026-12-03T00:06:00Z', currentInputTokens: 3000,
+    currentMeasurement: 'provider-reported', highestInputTokens: 3200,
+    peakUtilization: 100 * 3200 / 3584, peakFullUtilization: 100 * 3200 / 4096,
+    peakInputTokens: 3200, peakRequestIndex: 68, peakAt: '2026-12-03T00:05:30Z',
+    peakEffectiveInputLimit: 3584, peakContextWindow: 4096, minimumHeadroom: 384,
+    observedCompactions: 1, compactions: [{ at: '2026-12-03T00:05:00Z', result: 'succeeded',
+      reason: 'threshold', beforeEstimate: 3100, afterEstimate: 900 }] }] };
+  widget.dirty = true;
+  await widget.refresh();
+  assert.match(widget.node.textContent, /#68.*context peak/);
+  assert.match(widget.node.textContent, /#70.*latest observed/);
+  assert.match(widget.node.textContent, /Minimum effective headroom: 384 tokens/);
+  assert.match(widget.node.textContent, /Compactions: 1 observed/);
+  assert.equal(widget.node.all().find(node => node.dataset.requestIndex === '2').attributes['aria-current'], 'false');
+  widget.node.all().find(node => node.tagName === 'button' && node.textContent === 'Bytes').onclick();
+  assert.doesNotMatch(widget.node.textContent, /#70.*latest observed/);
+  widget.node.all().find(node => node.tagName === 'button' && node.textContent === 'Tokens').onclick();
   assert.ok(calls.every(call => call[0].startsWith('read')));
   secondObserved = false;
   panel.panel.work.id = 'run-standard';
   panel.workController.selectedRun.id = 'run-standard';
-  run = { ...run, id: 'run-standard', executionStrategy: 'standard', status: 'failed' };
+  run = { ...run, id: 'run-standard', executionStrategy: 'standard', status: 'failed', contextUtilization: undefined };
   session = { segments: [{ runId: 'run-standard', taskId: 'task-1' }] };
   archive = [];
   providerTokens = false;

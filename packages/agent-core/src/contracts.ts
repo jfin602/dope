@@ -134,6 +134,7 @@ export interface WorkContextUtilization {
     highestInputTokens?: number; peakUtilization?: number; peakFullUtilization?: number;
     peakInputTokens?: number; peakRequestIndex?: number; peakAt?: string;
     peakEffectiveInputLimit?: number; peakContextWindow?: number; minimumHeadroom?: number;
+    observedCompactions: number;
     compactions: { at: string; result: 'succeeded' | 'failed'; reason: 'threshold' | 'overflow' | 'manual';
         beforeEstimate?: number; afterEstimate?: number }[];
 }
@@ -541,11 +542,11 @@ export function parseAgentRun(value: unknown): AgentRun {
             'effectiveInputLimit', 'observedRequests', 'reportedRequests', 'unavailableRequests', 'lastRequestIndex', 'lastAt',
             'currentInputTokens', 'currentMeasurement', 'highestInputTokens', 'peakUtilization',
             'peakFullUtilization', 'peakInputTokens', 'peakRequestIndex', 'peakAt', 'peakEffectiveInputLimit',
-            'peakContextWindow', 'minimumHeadroom', 'compactions']);
+            'peakContextWindow', 'minimumHeadroom', 'observedCompactions', 'compactions']);
         const optional = (key: string) => value[key] === undefined ? {} : { [key]: integer(value[key]) };
         const percent = (key: string) => value[key] === undefined ? {} : (() => {
-            const n = Number(value[key]);
-            if (!Number.isFinite(n) || n < 0 || n > 1_000_000) throw new Error('Invalid context utilization');
+            const n = value[key];
+            if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) throw new Error('Invalid context utilization');
             return { [key]: n };
         })();
         if (typeof value.contextId !== 'string' || !/^[A-Za-z0-9-]{8,80}$/u.test(value.contextId))
@@ -564,6 +565,7 @@ export function parseAgentRun(value: unknown): AgentRun {
             ...optional('peakRequestIndex'),
             ...(value.peakAt === undefined ? {} : { peakAt: timestamp(value.peakAt) }),
             ...optional('peakEffectiveInputLimit'), ...optional('peakContextWindow'), ...optional('minimumHeadroom'),
+            observedCompactions: integer(value.observedCompactions),
             compactions: array(value.compactions, 32, entry => {
                 const c = record(entry, ['at', 'result', 'reason', 'beforeEstimate', 'afterEstimate']);
                 return { at: timestamp(c.at), result: select(c.result, ['succeeded', 'failed'] as const),

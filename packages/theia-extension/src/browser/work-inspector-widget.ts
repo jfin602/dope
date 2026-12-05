@@ -242,7 +242,8 @@ export class WorkInspectorWidget extends BaseWidget {
         const requests = this.requests();
         const latestObservedIndex = Math.max(requests.at(-1)?.observation.requestIndex ?? 0,
             ...(run.contextUtilization ?? []).map(item => item.lastRequestIndex));
-        const selected = this.selectedIndex === undefined ? requests.at(-1) :
+        const selected = this.selectedIndex === undefined ? requests.at(-1)?.observation.requestIndex === latestObservedIndex ?
+            requests.at(-1) : undefined :
             requests.find(request => request.observation.requestIndex === this.selectedIndex);
         if (this.selectedIndex !== undefined && !selected) fresh.append(el('p', '',
             `Request ${this.selectedIndex} detail is unavailable or evicted; return to live for retained requests.`));
@@ -258,6 +259,11 @@ export class WorkInspectorWidget extends BaseWidget {
         prompts.setAttribute('aria-label', 'Work prompts and instructions');
         prompts.append(el('h3', '', 'Work prompts and instructions'));
         information.append(el('h3', '', 'Work status'));
+        const elapsed = run.startedAt ? Math.max(0, Date.parse(run.endedAt ?? new Date().toISOString()) -
+            Date.parse(run.startedAt)) : undefined;
+        information.append(el('p', '', `Run ${run.status} · elapsed ${elapsed === undefined ? 'unavailable' :
+            `${Math.floor(elapsed / 60_000)}m ${Math.floor(elapsed / 1000) % 60}s`} · validation ${run.validationResults?.length ?
+                `${run.validationResults.length} results recorded` : 'pending or unavailable'}`));
         const summary = keyed(el('section', 'dope-work-inspector-summary'), 'summary');
         const progress = session.segments.find(segment => segment.runId === run.id)?.stepProgress;
         const guided = session.segments.find(segment => segment.runId === run.id)?.guided;
@@ -321,7 +327,8 @@ export class WorkInspectorWidget extends BaseWidget {
                 current.setAttribute('aria-label', 'Redacted Work Step captured from the provider request');
                 promptCard.append(current);
             } else promptCard.append(el('p', '', selected ? 'No card in this provider request.' :
-                'No provider request observed for this run.'));
+                latestObservedIndex > 64 ? 'Latest request detail is not retained after request 64.' :
+                    'No provider request observed for this run.'));
         }
         prompts.append(promptCard);
         const knowledge = keyed(el('details', 'dope-work-inspector-archive'),
@@ -411,14 +418,14 @@ export class WorkInspectorWidget extends BaseWidget {
         summary.append(el('h3', '', 'Context summary'));
         if (!run.contextUtilization?.length) summary.append(el('p', '',
             'Persistent per-context measurements unavailable for this historical run. Retained requests may be incomplete.'));
-        else for (const context of run.contextUtilization) {
+        else for (const [contextIndex, context] of run.contextUtilization.entries()) {
             const label = context.phase === 'research-planning' ? 'Research & Planning' :
                 context.phase === 'implementation' ? `Implementation${context.stepIndex === undefined ? '' : ` step ${context.stepIndex + 1}`}` :
                     context.phase === 'verification' ? 'Verification' : 'Standard Agent';
             const block = keyed(el('div', 'dope-work-inspector-context-summary'), `context:${context.contextId}`);
             block.append(el('strong', '', `${label} — Context ${context.contextId.slice(0, 8)}`),
                 el('p', '', `Current: ${context.currentMeasurement === 'provider-reported' ? text(context.currentInputTokens, ' tokens') :
-                    context.currentMeasurement === 'pending' ? 'provider usage pending' : 'provider usage unavailable'} · ` +
+                    context.currentMeasurement === 'pending' && run.status === 'running' ? 'provider usage pending' : 'provider usage unavailable'} · ` +
                     `Peak: ${text(context.peakInputTokens, ' tokens')} at request ${text(context.peakRequestIndex)}${context.peakAt ? ` · ${context.peakAt}` : ''}`),
                 el('p', '', `Highest reported input: ${text(context.highestInputTokens, ' tokens')} · ` +
                     `Peak effective input: ${context.peakUtilization === undefined ? 'unavailable' : `${context.peakUtilization.toFixed(1)}%`} ` +
@@ -428,7 +435,8 @@ export class WorkInspectorWidget extends BaseWidget {
                     `configured window ${text(context.contextWindow, ' tokens')} · reserved output ${text(context.reservedOutputTokens, ' tokens')} · ` +
                     `effective input limit ${text(context.effectiveInputLimit, ' tokens')}`),
                 el('p', '', `Requests: ${context.observedRequests} observed, ${context.reportedRequests} provider reported, ` +
-                    `${context.unavailableRequests} unavailable · Compactions: ${context.compactions.length} observed`));
+                    `${context.unavailableRequests} unavailable · Compactions: ${context.observedCompactions} observed${context.observedCompactions > context.compactions.length ? ` (latest ${context.compactions.length} shown)` : ''} · ` +
+                    `new context boundaries before this: ${contextIndex} observed`));
             if (context.compactions.length) block.append(el('p', '', context.compactions.map(item =>
                 `${item.at} ${item.result} (${item.reason}; before ~${text(item.beforeEstimate)} → after ~${text(item.afterEstimate)} tokens)`).join(' · ')));
             summary.append(block);
@@ -533,6 +541,8 @@ export class WorkInspectorWidget extends BaseWidget {
             const item = keyed(el('div', 'dope-work-inspector-request dope-work-inspector-compact',
                 `${row.label} · category detail not retained after request 64`), `compact:${row.index}`);
             item.setAttribute('role', 'listitem');
+            item.setAttribute('aria-current', String(this.selectedIndex === undefined &&
+                row.index === latestObservedIndex));
             const bar = el('span', 'dope-work-inspector-bar');
             if (row.tokens !== undefined && row.window) {
                 const filled = el('span', 'dope-work-inspector-unclassified');

@@ -96,15 +96,19 @@ test('connected Inspector keeps reading state through live mock telemetry and er
       phase.open = true; source.open = true;
       const plan = widget.node.querySelector('[data-inspector-key="plan:plan-1"]');
       const step = widget.node.querySelector('[data-inspector-key="step-detail:step-1"]');
+      const promptCard = widget.node.querySelector('[data-inspector-key="request-card:22"]');
+      const knowledge = widget.node.querySelector('[data-inspector-key="knowledge:22"]');
       const closed = widget.node.querySelector('[data-inspector-key="phase:implementation"]');
       const prompts = widget.node.querySelector('.dope-work-inspector-prompts');
       const sequence = widget.node.querySelector('.dope-work-inspector-sequence');
       const initialLayout = { stepCollapsed: !step.open, planCollapsed: !plan.open,
+        cardCollapsed: !promptCard.open, knowledgeCollapsed: !knowledge.open,
         promptAtBottom: Math.abs(prompts.getBoundingClientRect().bottom - sequence.getBoundingClientRect().bottom) < 16,
         graphHeight: widget.node.querySelector('.dope-work-inspector-graph').clientHeight,
         graphFill: Math.abs(widget.node.querySelector('.dope-work-inspector-composition').getBoundingClientRect().bottom -
           widget.node.querySelector('.dope-work-inspector-graph').getBoundingClientRect().bottom) < 20 };
       plan.open = false; step.open = false; closed.open = false;
+      promptCard.open = true;
       const archiveScroll = source.querySelector('pre');
       archiveScroll.scrollTop = 90;
       archiveScroll.scrollLeft = 30;
@@ -133,6 +137,7 @@ test('connected Inspector keeps reading state through live mock telemetry and er
         phaseOpen: phase.open, sourceOpen: source.open, categoryOpen: category.open,
         newSourceVisible: !!phase.querySelector('[data-inspector-key="record-detail:research-planning:source-2"]'),
         planClosed: !plan.open, stepClosed: !step.open, otherPhaseClosed: !closed.open,
+        cardOpen: promptCard.open, knowledgeClosed: !knowledge.open,
         graphTop: graph.scrollTop, graphLeft: graph.scrollLeft,
         archiveTop: archiveScroll.scrollTop, archiveLeft: archiveScroll.scrollLeft,
         selected: selection.toString(), focused: document.activeElement === request,
@@ -171,12 +176,15 @@ test('connected Inspector keeps reading state through live mock telemetry and er
     assert.equal(result.after.liveCount, 32);
     assert.equal(result.initialLayout.stepCollapsed, true);
     assert.equal(result.initialLayout.planCollapsed, true);
+    assert.equal(result.initialLayout.cardCollapsed, true);
+    assert.equal(result.initialLayout.knowledgeCollapsed, true);
     assert.equal(result.initialLayout.promptAtBottom, true);
     assert.equal(result.initialLayout.graphFill, true);
     assert.ok(result.initialLayout.graphHeight > 280);
     assert.equal(result.after.sideGraphFill, true);
     for (const field of ['phaseSame', 'sourceSame', 'categorySame', 'requestSame', 'graphSame',
       'phaseOpen', 'sourceOpen', 'categoryOpen', 'newSourceVisible', 'planClosed', 'stepClosed', 'otherPhaseClosed',
+      'cardOpen', 'knowledgeClosed',
       'focused', 'historical', 'unitPreserved', 'errorPreserved', 'recovered', 'runReset',
       'anchorHeld', 'bottomFollowed']) assert.equal(result.after[field], true, field);
     assert.equal(result.after.graphTop, result.before.graphTop);

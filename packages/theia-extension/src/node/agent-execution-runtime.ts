@@ -615,7 +615,8 @@ export class AgentExecutionRuntime {
             if (observation.kind === 'context-compaction') {
                 if (active.lastContextId) await this.update(active, run => ({ ...run,
                     contextUtilization: (run.contextUtilization ?? []).map(item => item.contextId === active.lastContextId ?
-                        { ...item, compactions: [...item.compactions, { at: new Date().toISOString(),
+                        { ...item, observedCompactions: item.observedCompactions + 1,
+                            compactions: [...item.compactions, { at: new Date().toISOString(),
                             result: observation.result, reason: observation.reason,
                             ...(observation.beforeEstimate === undefined ? {} : { beforeEstimate: observation.beforeEstimate }),
                             ...(observation.afterEstimate === undefined ? {} : { afterEstimate: observation.afterEstimate })

@@ -23,9 +23,9 @@ import { projectInspectorArchive } from '../../packages/theia-extension/lib/brow
 
 const execute = promisify(execFile);
 const at = '2026-12-03T12:00:00Z';
-const acceptedTask = { objective: 'Inspect README.md', instructions: 'Report its source baseline.' };
-const researchSystem = 'Read relevant source, then call plan_submit with short ordered implementation steps. Each step will be the sole task in a fresh context: include its relevant requirement, target file, exact values or API shape learned here, dependencies, and observable completion condition. If an API detail remains uncertain, direct that step to read the relevant source before editing. Do not modify files.';
-const submitted = { steps: ['Report README baseline'] };
+const acceptedTask = { objective: 'Update README.md', instructions: 'Add its source baseline.' };
+const researchSystem = 'Read relevant source, then call plan_submit with short ordered code-change steps. Each step is the sole task in a fresh context: name a concrete workspace change, its target file, relevant requirements and exact values or API shape, and how to check the result. Include necessary source reads within the step that makes the change. Do not submit standalone read, inspect, or validation steps; Dope owns final Verification. Do not modify files during Research & Planning.';
+const submitted = { steps: ['Edit README.md to add the stable source baseline; read relevant lines first and check the saved text.'] };
 
 function controlledClock() {
     let now = 0;
@@ -83,7 +83,7 @@ async function fixture(limit?: number | null, task = acceptedTask) {
         close: async () => { await workspace.dispose(); await rm(base, { recursive: true, force: true }); } };
 }
 
-function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'mutation' | 'invalid-step' |
+function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'read-only-step' | 'mutation' | 'invalid-step' |
     'failed-settlement' | 'cancelled' | 'overgen-recovery' | 'overgen-repeat' = 'valid',
     onRequest?: (turn: number) => void | Promise<void>, task = acceptedTask) {
     const requests: any[] = [];
@@ -108,12 +108,12 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
                 { additionalProperties: false, properties: { steps: { items: { type: 'string' }, type: 'array' } },
                     required: ['steps'], type: 'object' });
             assert.match(body.tools.find((tool: any) => tool.function.name === 'plan_submit')
-                .function.description, /sole task in a fresh context.*requirement, target file, exact values or API shape.*dependencies, and observable completion condition.*read its source before editing/);
+                .function.description, /sole task in a fresh context.*concrete workspace change.*target file.*requirements and exact values or API shape.*check the result.*necessary reads within the change step.*No standalone read, inspect, or validation steps/);
             assert.deepEqual(body.messages.filter((message: any) => message.role === 'system')
                 .map((message: any) => message.content), [researchSystem]);
             if (turn === 1) {
                 const prompt = JSON.stringify(body.messages);
-                assert.match(prompt, /Research & Planning task: Inspect README\.md/);
+                assert.match(prompt, /Research & Planning task: Update README\.md/);
                 assert.match(prompt, /Exact accepted instructions:/);
                 assert.equal(prompt.includes(task.instructions), true);
                 assert.doesNotMatch(prompt, /instruction-1|evidenceRefs|requirementRefs/);
@@ -150,10 +150,11 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
                     { role: 'assistant', content: 'Here is a plan in prose.' } :
                 turn === 2 || mode === 'overgen-recovery' && turn === 4 ||
                     mode === 'prose-recovery' && turn === 3 ||
-                    mode === 'plan-recovery' && turn === 3 ?
+                    (mode === 'plan-recovery' || mode === 'read-only-step') && turn === 3 ?
                     { role: 'assistant', tool_calls: [{ index: 0,
                     id: 'plan-2', type: 'function', function: { name: 'plan_submit',
-                    arguments: JSON.stringify(mode === 'invalid-step' ||
+                    arguments: JSON.stringify(mode === 'read-only-step' && turn === 2 ?
+                        { steps: ['Read README.md and inspect the existing source.'] } : mode === 'invalid-step' ||
                         mode === 'plan-recovery' && turn === 2 ? { steps: [''] } : submitted) } }] } :
                 { role: 'assistant', content: '' };
             response.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -233,7 +234,7 @@ test('first Research provider request carries the complete long accepted instruc
         'Final requirement: preserve café, 東京, and 🧭 exactly.';
     assert.ok(Buffer.byteLength(instructions, 'utf8') > 1800);
     const f = await runProvider('valid', undefined, undefined, undefined,
-        { objective: 'Inspect README.md', instructions });
+        { objective: 'Update README.md', instructions });
     try {
         const handle = await f.adapter.startGuidedResearch(f.request, f.store);
         await handle.result;
@@ -248,7 +249,7 @@ test('first Research provider request carries the complete long accepted instruc
 test('over-bound Research task stops before any provider request or plan seal',
     { timeout: 30_000 }, async () => {
     const f = await runProvider('valid', undefined, undefined, undefined,
-        { objective: 'Inspect README.md', instructions: `Read README.md. ${'🧭'.repeat(9000)}` });
+        { objective: 'Update README.md', instructions: `Read README.md. ${'🧭'.repeat(9000)}` });
     try {
         const handle = await f.adapter.startGuidedResearch(f.request, f.store);
         await assert.rejects(handle.result, /complete accepted task exceeds bounded Pi Work context/);
@@ -358,6 +359,23 @@ test('rejected typed plan gets tool feedback and can be corrected in the same Re
         assert.equal(f.events.some(event => event.kind === 'agent-message'), false);
         assert.equal((await f.store.readPhaseArchive(f.project, 'guided-run')).records
             .filter(record => record.kind === 'plan').length, 1);
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
+test('read-only step is rejected before seal and corrected in the same Research context',
+    { timeout: 30_000 }, async () => {
+    const f = await runProvider('read-only-step');
+    try {
+        const handle = await f.adapter.startGuidedResearch(f.request, f.store);
+        await handle.result;
+        await handle.sealedPlan;
+        assert.equal(f.requests.length, 3);
+        assert.match(JSON.stringify(f.requests[2].messages), /Plan rejected: Guided step 1 is read-only; make a concrete workspace change/);
+        const records = (await f.store.readPhaseArchive(f.project, 'guided-run')).records;
+        assert.equal(records.filter(record => record.kind === 'plan').length, 1);
+        assert.equal(JSON.parse(records.find(record => record.kind === 'plan')!.excerpt!).steps[0].task,
+            submitted.steps[0]);
         assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
 });
@@ -510,9 +528,15 @@ test('plan validation accepts plain strings and rejects missing evidence or malf
             essential: false, at };
         const input = { task: acceptedTask, records: [record], rules: [] as { path: string; digest: string }[],
             runId: 'guided-run', taskId: 'guided-task', contextId: 'context-1', rootHash: 'b'.repeat(64) };
-        const plan = await checkedGuidedPlan({ steps: ['  First step.  ', 'Second step.'] }, input);
-        assert.deepEqual(plan.steps, [{ id: 'step-1', position: 1, task: '  First step.  ' },
-            { id: 'step-2', position: 2, task: 'Second step.' }]);
+        const plan = await checkedGuidedPlan({ steps: ['  Edit first file.  ', 'Modify second file.'] }, input);
+        assert.deepEqual(plan.steps, [{ id: 'step-1', position: 1, task: '  Edit first file.  ' },
+            { id: 'step-2', position: 2, task: 'Modify second file.' }]);
+        const readThenEdit = await checkedGuidedPlan({ steps: [
+            'Read the API in docs, then edit README.md to add its exact value; check the result.'] }, input);
+        assert.equal(readThenEdit.steps.length, 1);
+        for (const step of ['Read README.md to understand the code.',
+            'Inspect game/game.js and index.html.', 'Run validation using node tests/run-phase.mjs 01.'])
+            await assert.rejects(checkedGuidedPlan({ steps: [step] }, input), /Guided step 1 is read-only/);
         assert.deepEqual(plan.observationRefs, ['research-plan-tool-1']);
         const largeTask = await checkedGuidedPlan(submitted, { ...input,
             task: { ...acceptedTask, instructions: 'x'.repeat(20_000) } });

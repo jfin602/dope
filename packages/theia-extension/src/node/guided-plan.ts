@@ -20,6 +20,11 @@ export async function checkedGuidedPlan(value: unknown, input: {
         submitted.some(step => typeof step !== 'string' || !step.trim() ||
             Buffer.byteLength(step, 'utf8') > 500))
         throw new Error('Guided plan needs 1–12 nonempty steps of at most 500 bytes each');
+    const readOnlyIndex = submitted.findIndex(step =>
+        /^(?:read|inspect|review|examine|check|verify|validate|test|run (?:validation|tests)|list|search|report|confirm|summarize|investigate|explore)\b/iu.test(step.trim()) &&
+        !/\b(?:edit|modify|implement|update|create|add|remove|replace|fix|refactor|write|delete|rename)\b/iu.test(step));
+    if (readOnlyIndex >= 0)
+        throw new Error(`Guided step ${readOnlyIndex + 1} is read-only; make a concrete workspace change in each step, put necessary reads and checks inside the edit step, and leave final Verification to Dope`);
     const observations = input.records.filter(record => {
         if (record.phase !== 'research-planning' || record.kind !== 'tool-result' ||
             record.provenance !== 'broker' || !record.path || !record.sourceHash ||
