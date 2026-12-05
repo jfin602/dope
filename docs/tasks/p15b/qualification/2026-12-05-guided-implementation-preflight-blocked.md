@@ -1,0 +1,30 @@
+# Guided Agent Implementation and Verification: preflight block (2026-12-05)
+
+## Verdict and stop
+
+**BLOCKED before a new Work run.** The requested live qualification requires the complete exact original task in the first Implementation provider request and after each step reset. Current Dope source, compiled code, approved ADR 0064/GA4, and focused provider-payload assertions deliberately omit the original task from fresh Implementation contexts. Starting a benchmark would repeat a known failure of this required criterion. The browser backend was also not listening on `127.0.0.1:3000`, so the active application/build could not be verified. No new benchmark clone, Work run, model request, tool effect, source repair, retry, commit, version change, phase runner, or Phase 15 closeout occurred.
+
+## Preflight identity and evidence
+
+- Dope HEAD `f818ce01382912b2353189d0dde3dba6aa1fc93d`, product manifests `0.15.16`; `git status --porcelain=v1 -uall` was empty before this receipt. The latest commit adds archive-recall routing and retains the step-only Implementation prompt.
+- Files inspected: `BOOT.md`, `AGENTS.md`, `docs/workflow.md`, ADR 0064, GA1–GA8, `docs/tasks/p15b/README.md`, the latest scoped Research & Planning PASS [attempt 22](2026-12-04-guided-simplified-plan-live-attempt-22.md), the [attempt 29 failure](2026-12-05-guided-implementation-live-attempt-29.md), `packages/theia-extension/src/node/pi-work-execution.ts`, `packages/pi-runtime/worker.mjs`, and `test/unit/guided-implementation-runtime.test.ts`.
+- Current source `pi-work-execution.ts` SHA-256 `a4cecdfdad9540e49504a8163e6f9a8c539b46b3521c1a2e39d08da4cf2ac25b`; focused test SHA-256 `827c61cf4fbfdf2478b42da3dcf8e8f7f4f385a7e1e4453d26cf4fd5b1d8bc46`; Pi worker SHA-256 `5d8c03c9ebc3a035e316ef702ea55c1221c3163d65e98a127555fbf17b8dcb97`.
+- On-disk compiled `pi-work-execution.js` SHA-256 `058f9e01fa7cab817751c1529ddcb7ba7401d67ad5f814c285d9d661b20e8d30`; on-disk browser backend `main.js` SHA-256 `411d6dfad4fe2b2fe1ec891629ebf72a332167c0deb44cdee225d474be7da8cf`. The compiled adapter also constructs Implementation prompts from checked instructions plus the active plan step. These file hashes do not prove an active served build. A port check showed no listener on 3000, and an HTTP request failed with connection refused. No build or focused test was run during this preflight.
+- `lms ps --json` showed loaded `gemma-4-a4b-98e-v7-coderx-it`, Q4_K_M, 65,536-token context, parallel 1, idle, and tool-use support. Reasoning Off and Dope UI selection were not verified because no new Work setup occurred.
+- The previously qualified clean benchmark baseline was LittleJS HEAD `0229ad9f32d3b91949924eedf95aaa94475c4c7e`, with Prompt 01 `docs/tasks/01.md` SHA-256 `7a51161dbe90e0a9b69faf55cc26dff64889473fff21898e0543e5421da8c814` and protected `tests/run-phase.mjs` SHA-256 `a2de7fb5dcef615a1d838016d8b12348e81042796cb43bd8fcf15693930044ea` in attempt 22. These are historical identities; no fresh clone was made or rehashed.
+
+## Exact blocking conflict
+
+The supplied qualification, sections 4 and 6, requires the complete original task in every fresh Implementation context. In current source, `implementationPrompt` at `packages/theia-extension/src/node/pi-work-execution.ts:624-625` concatenates checked instructions and `guidedPlan!.steps[index].task`. The initial context categories at lines 638-643 contain project instructions and `workCard` only; the reset path at lines 1526-1534 rebuilds the same two categories. Compiled JavaScript at lines 643-659 and 1603 retains that behavior. The Pi worker's Implementation direction says to request the exact task through `archive_recall` only if the step needs clarification. ADR 0064 explicitly excludes the original task from the initial Implementation request; GA4 requires no automatic original-task injection. The focused test at `test/unit/guided-implementation-runtime.test.ts:653-675` asserts the original objective is absent in the second-step request and Inspector `originalTask` count is zero.
+
+This is an intentional orchestration and qualification-contract mismatch, not a demonstrated model, provider, broker, archive, or step-progression defect. Attempt 29 already observed the same omission in a real provider request, then stopped normally. The new archive-recall path permits model-requested task retrieval but does not satisfy the supplied automatic full-task criterion. Under the user-supplied criterion, the first Implementation request would fail even if Research & Planning and all broker actions succeeded.
+
+The separate service block means the latest running Dope application/Pi build identity cannot presently be established. The loaded LM Studio model alone does not prove the Dope runtime is ready.
+
+## Qualification and performance scope
+
+Phase and active Work Step: **preflight; none**. No model plan was submitted in this preflight; attempt 22 and attempt 29 plans remain historical, not a plan for this run. Provider requests, input/output tokens, peak active context, tool calls, repeated reads, archive recall, file changes, and elapsed phase durations for a new run are **zero or not applicable**. No Inspector observation or Work transcript exists for a new run. Research & Planning, Implementation, step resets, archive recall, final Verification, approved `validation-1` / `node tests/run-phase.mjs 01`, and actual game behavior were not exercised. No final validation exit status exists for this preflight.
+
+Targeted next decision: reconcile the supplied full-task Implementation criterion with ADR 0064/GA4 before authorizing another live qualification. If the full task is required automatically, a separate source/contract change and provider-payload check are needed. If step-only contexts remain intended, the qualification criterion must be revised explicitly. Restore and identify the active browser backend before a later run. This receipt makes neither change and preserves every previous attempt.
+
+PHASE_VERDICT: BLOCKED

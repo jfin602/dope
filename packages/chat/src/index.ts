@@ -95,7 +95,8 @@ export interface ChatExecution {
     toolFailure?: { stage: string; requestId?: number; toolId?: number; toolName?: string;
         lastConfirmed?: { requestId: number; toolId: number; toolName: string; outcome: string };
         brokerResultAcknowledged: boolean; elapsedMs?: number;
-        failureOrigin?: 'tool_budget' | 'model_call_budget' | 'generation_budget' | 'operation_policy' | 'attempted_tool' |
+        failureOrigin?: 'tool_budget' | 'model_call_budget' | 'generation_budget' | 'operation_policy' |
+            'overgeneration' | 'repetition' | 'attempted_tool' |
             'missing_final_assistant' | 'response_aborted' | 'provider_failure' |
             'invalid_final_tool_call' | 'invalid_final_assistant';
         toolStarts?: number; toolAcknowledgements?: number;

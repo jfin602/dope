@@ -18,7 +18,7 @@ import { checkedGuidedPlan } from '../../packages/theia-extension/lib/node/guide
 import { PiWorkExecutionAdapter } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
 import { PiRuntimeFactory, PiRuntimeHost } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
 import { GUIDED_GENERATION_MIN_BYTES, GUIDED_GENERATION_MIN_MS,
-    guidedGenerationOvergenerated } from '../../packages/pi-runtime/worker.mjs';
+    guidedGenerationOvergenerated, guidedGenerationRepetition } from '../../packages/pi-runtime/worker.mjs';
 import { projectInspectorArchive } from '../../packages/theia-extension/lib/browser/work-inspector-binding.js';
 
 const execute = promisify(execFile);
@@ -86,7 +86,8 @@ async function fixture(limit?: number | null, task = acceptedTask) {
 }
 
 function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'read-only-step' | 'one-step-recovery' | 'one-step-uncorrected' | 'mutation' | 'invalid-step' |
-    'failed-settlement' | 'cancelled' | 'overgen-recovery' | 'overgen-repeat' = 'valid',
+    'failed-settlement' | 'cancelled' | 'overgen-recovery' | 'overgen-repeat' |
+    'repeat-recovery' | 'repeat-repeat' = 'valid',
     onRequest?: (turn: number) => void | Promise<void>, task = acceptedTask) {
     const requests: any[] = [];
     const errors: unknown[] = [];
@@ -127,18 +128,26 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
             }
             if (turn === 2) assert.match(JSON.stringify(body.messages),
                 /Source observation ID: research-plan-tool-1/);
-            if (mode.startsWith('overgen-') && (turn === 2 || mode === 'overgen-repeat' && turn === 3)) {
-                await new Promise(resolve => setTimeout(resolve, 1400));
+            if ((mode.startsWith('overgen-') || mode.startsWith('repeat-')) &&
+                (turn === 2 || (mode === 'overgen-repeat' || mode === 'repeat-repeat') && turn === 3)) {
+                if (mode.startsWith('overgen-')) await new Promise(resolve => setTimeout(resolve, 1400));
+                const content = mode.startsWith('overgen-') ?
+                    Array.from({ length: 1000 }, (_, index) => `entry-${index}\n`).join('').slice(0, 6500) :
+                    '/n'.repeat(800);
                 response.writeHead(200, { 'content-type': 'text/event-stream' });
                 response.write('data: ' + JSON.stringify({ id: `guided-${turn}`,
                     object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
-                    choices: [{ index: 0, delta: { role: 'assistant', content: 'x'.repeat(6500) },
+                    choices: [{ index: 0, delta: { role: 'assistant', content: content.slice(0, 800) },
+                        finish_reason: null }] }) + '\n\n');
+                response.write('data: ' + JSON.stringify({ id: `guided-${turn}`,
+                    object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
+                    choices: [{ index: 0, delta: { content: content.slice(800) },
                         finish_reason: null }] }) + '\n\n');
                 return;
             }
-            if (mode.startsWith('overgen-') && turn === 3)
-                assert.doesNotMatch(JSON.stringify(body.messages), /x{100}/);
-            const delta = turn === 1 || mode === 'overgen-recovery' && turn === 3 ? { role: 'assistant', tool_calls: [{ index: 0,
+            if ((mode.startsWith('overgen-') || mode.startsWith('repeat-')) && turn === 3)
+                assert.doesNotMatch(JSON.stringify(body.messages), /entry-0|(?:\/n){100}/);
+            const delta = turn === 1 || (mode === 'overgen-recovery' || mode === 'repeat-recovery') && turn === 3 ? { role: 'assistant', tool_calls: [{ index: 0,
                 id: 'read-1', type: 'function', function: { name: 'read',
                     arguments: '{"path":"README.md"}' } }] } :
                 mode === 'mutation' ? { role: 'assistant', tool_calls: [{ index: 0,
@@ -150,7 +159,7 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
                             arguments: '{"path":"README.md"}' } }] } :
                 mode === 'prose' || mode === 'prose-recovery' && turn === 2 ?
                     { role: 'assistant', content: 'Here is a plan in prose.' } :
-                turn === 2 || mode === 'overgen-recovery' && turn === 4 ||
+                turn === 2 || (mode === 'overgen-recovery' || mode === 'repeat-recovery') && turn === 4 ||
                     mode === 'prose-recovery' && turn === 3 ||
                     (mode === 'plan-recovery' || mode === 'read-only-step' ||
                         mode === 'one-step-recovery') && turn === 3 ?
@@ -173,7 +182,8 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
 }
 
 async function runProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'read-only-step' | 'one-step-recovery' | 'one-step-uncorrected' | 'mutation' | 'invalid-step' |
-    'failed-settlement' | 'cancelled' | 'overgen-recovery' | 'overgen-repeat', limit?: number | null,
+    'failed-settlement' | 'cancelled' | 'overgen-recovery' | 'overgen-repeat' |
+    'repeat-recovery' | 'repeat-repeat', limit?: number | null,
     clock?: ReturnType<typeof controlledClock>, onRequest?: (turn: number) => void | Promise<void>,
     task = acceptedTask) {
     const f = await fixture(limit, task);
@@ -291,6 +301,54 @@ test('generation guard needs sustained output and time without a tool call', () 
         GUIDED_GENERATION_MIN_BYTES, false), true);
 });
 
+test('repetition guard catches long literal, character, and phrase loops but not ordinary repeated terms', () => {
+    assert.deepEqual(guidedGenerationRepetition('Source read. ' + '/n'.repeat(512)),
+        { patternChars: 2, repeatedChars: 1024 });
+    assert.deepEqual(guidedGenerationRepetition('x'.repeat(1024)),
+        { patternChars: 1, repeatedChars: 1024 });
+    const phrase = 'Read the source, then submit the plan. ';
+    assert.deepEqual(guidedGenerationRepetition(phrase.repeat(30)),
+        { patternChars: phrase.length, repeatedChars: 1024 });
+    assert.equal(guidedGenerationRepetition('/n'.repeat(511)), undefined);
+    assert.equal(guidedGenerationRepetition('─'.repeat(200)), undefined);
+    assert.equal(guidedGenerationRepetition(Array.from({ length: 300 },
+        (_, index) => `Read source ${index}; check the current file. `).join('')), undefined);
+});
+
+test('one repeated stream recovers in a fresh Research context without carrying the loop',
+    { timeout: 30_000 }, async () => {
+    const f = await runProvider('repeat-recovery');
+    try {
+        const handle = await f.adapter.startGuidedResearch(f.request, f.store);
+        await handle.result;
+        await handle.sealedPlan;
+        assert.equal(f.requests.length, 4);
+        assert.equal(f.events.filter(event => event.summary?.includes('Research repetition:')).length, 1);
+        assert.equal(f.events.filter(event => event.summary?.includes('fresh Pi context')).length, 1);
+        assert.equal((await f.store.readPhaseArchive(f.project, 'guided-run')).records
+            .filter(record => record.kind === 'plan').length, 1);
+        assert.equal(await readFile(join(f.project, 'README.md'), 'utf8'), 'stable source\n');
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
+test('second repeated stream ends Research incomplete with no plan or source change',
+    { timeout: 30_000 }, async () => {
+    const f = await runProvider('repeat-repeat');
+    try {
+        const handle = await f.adapter.startGuidedResearch(f.request, f.store);
+        await assert.rejects(handle.result, /repetition/);
+        await assert.rejects(handle.sealedPlan);
+        assert.equal(f.requests.length, 3);
+        assert.equal(f.events.filter(event => event.summary?.includes('Research repetition:')).length, 2);
+        const records = (await f.store.readPhaseArchive(f.project, 'guided-run')).records;
+        assert.equal(records.some(record => record.kind === 'plan'), false);
+        assert.match(records.at(-1)?.excerpt ?? '', /repetition/);
+        assert.equal(await readFile(join(f.project, 'README.md'), 'utf8'), 'stable source\n');
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
 test('one overgeneration recovers in a fresh Research context and seals only a settled plan',
     { timeout: 30_000 }, async () => {
     const f = await runProvider('overgen-recovery', null);
@@ -306,7 +364,7 @@ test('one overgeneration recovers in a fresh Research context and seals only a s
         const records = (await f.store.readPhaseArchive(f.project, 'guided-run')).records;
         assert.equal(records.filter(record => record.kind === 'tool-result').length, 2);
         assert.equal(records.filter(record => record.kind === 'plan').length, 1);
-        assert.equal(records.some(record => record.kind === 'decision' && /x{100}/.test(record.excerpt ?? '')), false);
+        assert.equal(records.some(record => record.kind === 'decision' && /entry-0/.test(record.excerpt ?? '')), false);
         assert.equal(await readFile(join(f.project, 'README.md'), 'utf8'), 'stable source\n');
         assert.deepEqual(f.errors, []);
     } finally { await f.close(); }

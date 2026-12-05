@@ -69,6 +69,18 @@ export function guidedGenerationOvergenerated(elapsedMs, outputBytes, toolCallSt
   return !toolCallStarted && elapsedMs >= GUIDED_GENERATION_MIN_MS &&
     outputBytes >= GUIDED_GENERATION_MIN_BYTES;
 }
+export function guidedGenerationRepetition(output) {
+  const tail = output.slice(-2048);
+  for (let patternChars = 1; patternChars <= 512; patternChars++) {
+    const repeatedChars = Math.max(1024, patternChars * 4);
+    if (tail.length < repeatedChars) continue;
+    let index = tail.length - 1;
+    const start = tail.length - repeatedChars + patternChars;
+    while (index >= start && tail[index] === tail[index - patternChars]) index--;
+    if (index < start) return { patternChars, repeatedChars };
+  }
+  return undefined;
+}
 let workRuleCard;
 let workRuleCardIndex;
 let workRuleCardHash;
@@ -1565,7 +1577,9 @@ export async function dispatch(message) {
       let guardedGenerations = 0;
       let generationStartedAt = 0;
       let generationBytes = 0;
+      let generationTail = '';
       let generationToolCall = false;
+      let guardOrigin = 'overgeneration';
       let generationTimer;
       const emitWork = (kind, extra = {}) => {
         if (++sequence > 512) throw new Error('Pi Work event limit exceeded');
@@ -1574,13 +1588,17 @@ export async function dispatch(message) {
       const clearGenerationTimer = () => { if (generationTimer) clearTimeout(generationTimer); generationTimer = undefined; };
       const checkGeneration = () => {
         if (workGuidedPhase !== 'research-planning' || !generationStartedAt ||
-            !guidedGenerationOvergenerated(performance.now() - generationStartedAt,
-              generationBytes, generationToolCall) || workPlanSubmitted) return;
+            generationToolCall || workPlanSubmitted) return;
+        const repetition = guidedGenerationRepetition(generationTail);
+        if (!repetition && !guidedGenerationOvergenerated(performance.now() - generationStartedAt,
+              generationBytes, false)) return;
         clearGenerationTimer();
         generationToolCall = true; // Claim once before Pi's asynchronous abort settles.
         guardedGenerations++;
-        emitWork('overgeneration', { durationMs: Math.floor(performance.now() - generationStartedAt),
-          outputBytes: generationBytes, attempt: guardedGenerations });
+        guardOrigin = repetition ? 'repetition' : 'overgeneration';
+        emitWork(guardOrigin, { durationMs: Math.floor(performance.now() - generationStartedAt),
+          outputBytes: generationBytes, attempt: guardedGenerations,
+          ...(repetition ?? {}) });
         void session.abort();
       };
       workObservationEmit = (kind, extra) => { if (sequence < 480) emitWork(kind, extra); };
@@ -1603,6 +1621,7 @@ export async function dispatch(message) {
           clearGenerationTimer();
           generationStartedAt = performance.now();
           generationBytes = 0;
+          generationTail = '';
           generationToolCall = false;
           generationTimer = setTimeout(checkGeneration, GUIDED_GENERATION_MIN_MS);
         }
@@ -1612,6 +1631,7 @@ export async function dispatch(message) {
           if ((update?.type === 'thinking_delta' || update?.type === 'text_delta') &&
               typeof update.delta === 'string') {
             generationBytes += Buffer.byteLength(update.delta, 'utf8');
+            generationTail = (generationTail + update.delta).slice(-2048);
             checkGeneration();
           }
         }
@@ -1710,17 +1730,17 @@ export async function dispatch(message) {
           if (guardedGenerations !== attempt + 1 || attempt === 1 ||
               !session.isIdle || pendingTools.size || workPlanSubmitted ||
               workGuidedPhase !== 'research-planning')
-            throw new WorkerOriginError('model_generation', 'overgeneration');
+            throw new WorkerOriginError('model_generation', guardOrigin);
           const previous = session;
           let next;
           try { next = await createAgentSession({ ...workSessionOptions,
             sessionManager: SessionManager.inMemory(workSessionOptions.cwd),
             tools: previous.getActiveToolNames() }); }
-          catch { throw new WorkerOriginError('model_generation', 'overgeneration'); }
+          catch { throw new WorkerOriginError('model_generation', guardOrigin); }
           if (JSON.stringify(next.session.getActiveToolNames().slice().sort()) !==
               JSON.stringify(previous.getActiveToolNames().slice().sort())) {
             next.session.dispose();
-            throw new WorkerOriginError('model_generation', 'overgeneration');
+            throw new WorkerOriginError('model_generation', guardOrigin);
           }
           unsubscribe();
           session = next.session;
@@ -1731,7 +1751,7 @@ export async function dispatch(message) {
           emitWork('context_reset', { contextId: session.sessionId });
           unsubscribe = session.subscribe(observeWork);
         }
-        if (guardedGenerations > 1) throw new WorkerOriginError('model_generation', 'overgeneration');
+        if (guardedGenerations > 1) throw new WorkerOriginError('model_generation', guardOrigin);
       }
       finally {
         clearGenerationTimer();

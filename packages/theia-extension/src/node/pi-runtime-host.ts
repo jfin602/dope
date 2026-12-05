@@ -19,7 +19,7 @@ export type PiWorkEvent = { type: 'work'; sequence: number;
     kind: 'agent_start' | 'turn_start' | 'turn_end' | 'agent_end' | 'agent_settled' |
         'tool_execution_start' | 'tool_execution_end' | 'reasoning' | 'reasoning_omitted' |
         'compaction_succeeded' | 'compaction_failed' | 'message_accepted' |
-        'context_request' | 'context_request_compact' | 'context_usage' | 'context_omitted' | 'overgeneration' | 'context_reset';
+        'context_request' | 'context_request_compact' | 'context_usage' | 'context_omitted' | 'overgeneration' | 'repetition' | 'context_reset';
     messageId?: string;
     toolName?: string; toolId?: number; modelText?: string;
     isError?: boolean; aborted?: boolean; text?: string; truncated?: boolean;
@@ -28,7 +28,8 @@ export type PiWorkEvent = { type: 'work'; sequence: number;
     summarizationTokensReported?: number;
     observation?: WorkContextObservation; metric?: ContextRequestMetric; requestIndex?: number;
     measurement?: 'provider-reported' | 'unavailable'; inputTokens?: number; outputTokens?: number;
-    outputBytes?: number; attempt?: number; contextId?: string };
+    outputBytes?: number; attempt?: number; patternChars?: number; repeatedChars?: number;
+    contextId?: string };
 const validContextObservation = (value: unknown): value is WorkContextObservation => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
     const x = value as Partial<WorkContextObservation>;
@@ -140,7 +141,8 @@ export type PiWorkerFailureCode = 'session_init' | 'provider_http' | 'provider_c
 export interface PiToolFailureDetail { stage: PiWorkerFailureCode; requestId?: number;
     toolId?: number; toolName?: string; lastConfirmed?: { requestId: number;
         toolId: number; toolName: string; outcome: string }; brokerResultAcknowledged: boolean;
-    elapsedMs?: number; failureOrigin?: 'tool_budget' | 'model_call_budget' | 'attempted_tool' |
+    elapsedMs?: number; failureOrigin?: 'tool_budget' | 'model_call_budget' | 'overgeneration' |
+        'repetition' | 'attempted_tool' |
         'missing_final_assistant' | 'response_aborted' | 'provider_failure' |
         'invalid_final_tool_call' | 'invalid_final_assistant';
     toolStarts?: number; toolAcknowledgements?: number;
@@ -165,7 +167,7 @@ const workerFailureCodes = new Set<PiWorkerFailureCode>(['session_init', 'provid
     'session_closed_with_pending_tool', 'tool_protocol_unknown',
     'continuation_unavailable', 'continuation_expired', 'continuation_result_invalid',
     'continuation_pi_rejected', 'continuation_model_drift']);
-const failureOrigins = new Set(['tool_budget', 'model_call_budget', 'generation_budget', 'overgeneration', 'operation_policy', 'attempted_tool',
+const failureOrigins = new Set(['tool_budget', 'model_call_budget', 'generation_budget', 'overgeneration', 'repetition', 'operation_policy', 'attempted_tool',
     'missing_final_assistant', 'response_aborted', 'provider_failure',
     'invalid_final_tool_call', 'invalid_final_assistant']);
 const boundedCount = (value: unknown): value is number =>
@@ -632,17 +634,26 @@ export class PiRuntimeHost {
                             Object.keys(event).some(key => !['type', 'sequence', 'kind', 'toolName', 'toolId', 'modelText', 'isError', 'aborted', 'text', 'truncated', 'messageId',
                                 'reason', 'durationMs', 'tokensBeforeEstimate', 'tokensAfterEstimate', 'summaryBytes', 'summarizationTokensReported',
                                 'observation', 'metric', 'requestIndex', 'measurement', 'inputTokens', 'outputTokens',
-                                'outputBytes', 'attempt', 'contextId'].includes(key)) ||
+                                'outputBytes', 'attempt', 'patternChars', 'repeatedChars', 'contextId'].includes(key)) ||
                             !['agent_start', 'turn_start', 'turn_end', 'agent_end', 'agent_settled',
                                 'tool_execution_start', 'tool_execution_end', 'reasoning', 'reasoning_omitted',
                                 'compaction_succeeded', 'compaction_failed', 'message_accepted',
                                 'context_request', 'context_request_compact', 'context_usage', 'context_omitted',
-                                'overgeneration', 'context_reset'].includes(event.kind) ||
+                                'overgeneration', 'repetition', 'context_reset'].includes(event.kind) ||
                             (event.kind === 'overgeneration' ?
                                 !Number.isSafeInteger(event.durationMs) || event.durationMs! < 75_000 ||
                                 !Number.isSafeInteger(event.outputBytes) || event.outputBytes! < 6_000 ||
                                 ![1, 2].includes(event.attempt ?? 0) :
-                                event.outputBytes !== undefined || event.attempt !== undefined) ||
+                                event.kind === 'repetition' ?
+                                    !Number.isSafeInteger(event.durationMs) || event.durationMs! < 0 ||
+                                    !Number.isSafeInteger(event.outputBytes) || event.outputBytes! < 1024 ||
+                                    ![1, 2].includes(event.attempt ?? 0) ||
+                                    !Number.isSafeInteger(event.patternChars) || event.patternChars! < 1 || event.patternChars! > 512 ||
+                                    !Number.isSafeInteger(event.repeatedChars) ||
+                                    event.repeatedChars !== Math.max(1024, event.patternChars! * 4) :
+                                    event.outputBytes !== undefined || event.attempt !== undefined) ||
+                            (event.kind !== 'repetition' &&
+                                (event.patternChars !== undefined || event.repeatedChars !== undefined)) ||
                             (event.kind === 'context_reset' ?
                                 typeof event.contextId !== 'string' ||
                                 !/^[A-Za-z0-9-]{8,80}$/u.test(event.contextId) ||
@@ -692,7 +703,7 @@ export class PiRuntimeHost {
                                 (event.durationMs === undefined || event.tokensBeforeEstimate === undefined ||
                                     event.summaryBytes === undefined) :
                                 event.reason !== undefined ||
-                                event.kind !== 'overgeneration' && event.durationMs !== undefined ||
+                                !['overgeneration', 'repetition'].includes(event.kind) && event.durationMs !== undefined ||
                                 event.tokensBeforeEstimate !== undefined || event.tokensAfterEstimate !== undefined ||
                                 event.summaryBytes !== undefined || event.summarizationTokensReported !== undefined))
                             throw new Error('Invalid Pi Work event');

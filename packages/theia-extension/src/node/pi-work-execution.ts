@@ -212,6 +212,8 @@ export function piWorkObservation(event: PiWorkEvent):
             return { kind: 'provider-event', summary: 'Pi context observation' };
         case 'overgeneration': return { kind: 'warning', summary:
             `Guided Research overgeneration: ${event.outputBytes} streamed bytes over ${event.durationMs} ms (generation ${event.attempt}/2)` };
+        case 'repetition': return { kind: 'warning', summary:
+            `Guided Research repetition: ${event.repeatedChars} repeated characters, pattern ${event.patternChars} characters (${event.outputBytes} streamed bytes; generation ${event.attempt}/2)` };
         case 'context_reset': return { kind: 'provider-event', summary:
             `Guided Research continuation in fresh Pi context ${event.contextId}` };
         case 'agent_start': return { kind: 'status', summary: 'Pi session started' };
@@ -1545,8 +1547,10 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
             } catch (error) {
                 if (researchStore) {
                     const terminalError = researchExpired() ? new Error('Guided Research & Planning incomplete: deadline exceeded') :
-                        (error as { toolFailure?: { failureOrigin?: string } })?.toolFailure?.failureOrigin === 'overgeneration' ?
-                            new Error('Guided Research & Planning incomplete: overgeneration', { cause: error }) :
+                        ['overgeneration', 'repetition'].includes(
+                            (error as { toolFailure?: { failureOrigin?: string } })?.toolFailure?.failureOrigin ?? '') ?
+                            new Error(`Guided Research & Planning incomplete: ${
+                                (error as { toolFailure: { failureOrigin: string } }).toolFailure.failureOrigin}`, { cause: error }) :
                         error instanceof Error && error.message.includes('SOURCE_DRIFT') ?
                             new Error('Guided Research & Planning blocked: SOURCE_DRIFT', { cause: error }) : error;
                     const reason = researchExpired() ? 'deadline exceeded' : cancelled ? 'cancelled' :
