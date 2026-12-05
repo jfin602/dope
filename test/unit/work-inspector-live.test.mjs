@@ -97,6 +97,13 @@ test('connected Inspector keeps reading state through live mock telemetry and er
       const plan = widget.node.querySelector('[data-inspector-key="plan:plan-1"]');
       const step = widget.node.querySelector('[data-inspector-key="step-detail:step-1"]');
       const closed = widget.node.querySelector('[data-inspector-key="phase:implementation"]');
+      const prompts = widget.node.querySelector('.dope-work-inspector-prompts');
+      const sequence = widget.node.querySelector('.dope-work-inspector-sequence');
+      const initialLayout = { stepCollapsed: !step.open, planCollapsed: !plan.open,
+        promptAtBottom: Math.abs(prompts.getBoundingClientRect().bottom - sequence.getBoundingClientRect().bottom) < 16,
+        graphHeight: widget.node.querySelector('.dope-work-inspector-graph').clientHeight,
+        graphFill: Math.abs(widget.node.querySelector('.dope-work-inspector-composition').getBoundingClientRect().bottom -
+          widget.node.querySelector('.dope-work-inspector-graph').getBoundingClientRect().bottom) < 20 };
       plan.open = false; step.open = false; closed.open = false;
       const archiveScroll = source.querySelector('pre');
       archiveScroll.scrollTop = 90;
@@ -154,10 +161,20 @@ test('connected Inspector keeps reading state through live mock telemetry and er
       await widget.refresh();
       after.runReset = !widget.node.querySelector('[data-request-index="2"]') &&
         !widget.node.querySelector('[data-inspector-key="phase:research-planning"]').open;
-      return { before: { graphTop: before.graphTop, graphLeft: before.graphLeft,
+      document.querySelector('#host').style.width = '480px';
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      after.sideGraphFill = Math.abs(widget.node.querySelector('.dope-work-inspector-composition').getBoundingClientRect().bottom -
+        widget.node.querySelector('.dope-work-inspector-graph').getBoundingClientRect().bottom) < 20;
+      return { initialLayout, before: { graphTop: before.graphTop, graphLeft: before.graphLeft,
         archiveTop: before.archiveTop, archiveLeft: before.archiveLeft, selected: before.selected }, after };
     }, { widgetCode, updateCode, bindingCode });
     assert.equal(result.after.liveCount, 32);
+    assert.equal(result.initialLayout.stepCollapsed, true);
+    assert.equal(result.initialLayout.planCollapsed, true);
+    assert.equal(result.initialLayout.promptAtBottom, true);
+    assert.equal(result.initialLayout.graphFill, true);
+    assert.ok(result.initialLayout.graphHeight > 280);
+    assert.equal(result.after.sideGraphFill, true);
     for (const field of ['phaseSame', 'sourceSame', 'categorySame', 'requestSame', 'graphSame',
       'phaseOpen', 'sourceOpen', 'categoryOpen', 'newSourceVisible', 'planClosed', 'stepClosed', 'otherPhaseClosed',
       'focused', 'historical', 'unitPreserved', 'errorPreserved', 'recovered', 'runReset',

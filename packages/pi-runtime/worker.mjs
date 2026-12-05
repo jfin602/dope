@@ -183,9 +183,19 @@ const roadmapResultShape = output => {
         ` Remaining: ${format(Math.max(0, workTiming.limitMinutes * 60 - elapsed))}.`}` });
       options = { ...options, body: JSON.stringify(body) };
     }
-    if (workMode && workObservationEmit && body) {
-      if (workObservationIndex < 64) {
-        const requestIndex = ++workObservationIndex;
+    if (workMode && workObservationEmit && body && workObservationIndex < 100_000) {
+      const requestIndex = ++workObservationIndex;
+      if (requestIndex === 65) workObservationEmit('context_omitted');
+      const reserve = Number.isSafeInteger(body.max_completion_tokens) ? body.max_completion_tokens : body.max_tokens;
+      const contextWindow = session?.model?.contextWindow;
+      const metric = { requestIndex, contextId: session?.sessionId,
+        ...(workGuidedPhase ? { phase: workGuidedPhase } : {}),
+        ...(workRuleCardIndex === undefined ? {} : { stepIndex: workRuleCardIndex }),
+        ...(Number.isSafeInteger(contextWindow) ? { contextWindow } : {}),
+        ...(Number.isSafeInteger(reserve) && reserve >= 0 ? { reservedOutputTokens: reserve } : {}),
+        ...(Number.isSafeInteger(contextWindow) && Number.isSafeInteger(reserve) && reserve >= 0 ?
+          { effectiveInputLimit: Math.max(0, contextWindow - reserve) } : {}) };
+      if (requestIndex <= 64) {
         try {
           const observation = observeWorkRequest(body, String(options.body), session?.sessionId,
             requestIndex, workRuleCard, workRuleCardHash, workRuleCardSources, workRuleCardIndex,
@@ -198,11 +208,12 @@ const roadmapResultShape = output => {
                     .map(part => part.text).join('') : '') === workPromptParts?.map(part => part.text).join('')) });
           observedRequestIndex = requestIndex;
           workPendingObservations.push({ requestIndex, compaction: !!compactionPending });
-          workObservationEmit('context_request', { observation });
+          workObservationEmit('context_request', { observation, metric });
         } catch { workObservationEmit('context_omitted'); }
-      } else if (workObservationIndex === 64) {
-        workObservationIndex++;
-        workObservationEmit('context_omitted');
+      } else {
+        observedRequestIndex = requestIndex;
+        workPendingObservations.push({ requestIndex, compaction: !!compactionPending });
+        workObservationEmit('context_request_compact', { metric });
       }
     }
     trace('model-request', { messages: body?.messages?.length, tools: body?.tools?.length,

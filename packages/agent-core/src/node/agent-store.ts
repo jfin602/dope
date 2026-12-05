@@ -1323,7 +1323,7 @@ export class AgentStore implements AgentTranscriptStorage {
         const run = checked(value, parseAgentRun);
         if (run.status !== 'pending' || run.changedFiles.length || run.validationResults.length || run.changeSummary || run.outcome || run.finalGit || run.commandEvidence?.length ||
             run.candidateDelta || run.candidateFingerprint || run.authorityDecision || run.appliedFiles?.length || run.capacityRetries ||
-            run.contextCompactions?.length || run.documentReads?.length && !run.resumedFrom)
+            run.contextCompactions?.length || run.contextUtilization?.length || run.documentReads?.length && !run.resumedFrom)
             throw new Error('New agent run must be empty and pending');
         const task = await this.readTask(root, run.taskId);
         if (!task || task.projectId !== run.projectId || !same(task.modelPolicy, run.requestedPolicy) ||
@@ -1384,7 +1384,17 @@ export class AgentStore implements AgentTranscriptStorage {
                 current.validationResults.some((item, index) => !same(item, next.validationResults[index])) ||
                 current.commandEvidence?.some((item, index) => !same(item, next.commandEvidence?.[index])) ||
                 current.documentReads?.some((item, index) => !same(item, next.documentReads?.[index])) ||
-                current.contextCompactions?.some((item, index) => !same(item, next.contextCompactions?.[index])))
+                current.contextCompactions?.some((item, index) => !same(item, next.contextCompactions?.[index])) ||
+                current.contextUtilization?.some((item, index) => {
+                    const newer = next.contextUtilization?.[index];
+                    return !newer || item.contextId !== newer.contextId ||
+                        item.observedRequests > newer.observedRequests ||
+                        item.reportedRequests > newer.reportedRequests ||
+                        item.unavailableRequests > newer.unavailableRequests ||
+                        (item.highestInputTokens ?? 0) > (newer.highestInputTokens ?? 0) ||
+                        (item.peakUtilization ?? 0) > (newer.peakUtilization ?? 0) ||
+                        (item.compactions?.length ?? 0) > (newer.compactions?.length ?? 0);
+                }))
                 throw new Error('Immutable AgentRun evidence changed');
             await this.atomic(join(dir, 'run.json'), next);
         });

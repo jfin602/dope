@@ -74,7 +74,9 @@ test('Inspector binding keeps exact project, handle and run through focus change
   assert.match(source, /onActivateRequest/);
   assert.match(source, /aria-current/);
   assert.match(source, /Return to live/);
-  assert.match(css, /@container \(max-width: 720px\)/);
+  assert.match(css, /@container \(max-width: 560px\)/);
+  assert.doesNotMatch(css, /max-height:\s*280px/);
+  assert.match(css, /dope-work-inspector-graph \{[^}]*flex:\s*1/);
   assert.match(css, /--theia-focusBorder/);
   assert.match(css, /dope-work-inspector-recall/);
   assert.match(css, /dope-work-inspector-archive/);

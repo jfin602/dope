@@ -117,6 +117,7 @@ export interface AgentRun {
     /** Factual broker outcome only; never a Criterion or Gate award. */
     mcpObservations?: WorkMCPObservationReceipt[];
     contextCompactions?: { result: 'succeeded' | 'failed'; reason: 'threshold' | 'overflow' | 'manual' }[];
+    contextUtilization?: WorkContextUtilization[];
     resumedFrom?: { runId: string; candidateFingerprint: string };
     candidateReview?: CandidateReview;
     reviewDecision?: CandidateReviewDecision;
@@ -124,6 +125,17 @@ export interface AgentRun {
     recovery?: { adapterId: string; handle: string }; outcome?: { code: 'authority-denied' | 'provider-error' |
         'validation-failed' | 'capacity-exhausted' | 'cancelled' | 'interrupted' | 'other'; summary: string };
     capacityRetries?: number;
+}
+export interface WorkContextUtilization {
+    contextId: string; phase?: 'research-planning' | 'implementation' | 'verification'; stepIndex?: number;
+    contextWindow?: number; reservedOutputTokens?: number; effectiveInputLimit?: number;
+    observedRequests: number; reportedRequests: number; unavailableRequests: number;
+    lastRequestIndex: number; lastAt?: string; currentInputTokens?: number; currentMeasurement: 'pending' | 'provider-reported' | 'unavailable';
+    highestInputTokens?: number; peakUtilization?: number; peakFullUtilization?: number;
+    peakInputTokens?: number; peakRequestIndex?: number; peakAt?: string;
+    peakEffectiveInputLimit?: number; peakContextWindow?: number; minimumHeadroom?: number;
+    compactions: { at: string; result: 'succeeded' | 'failed'; reason: 'threshold' | 'overflow' | 'manual';
+        beforeEstimate?: number; afterEstimate?: number }[];
 }
 export interface WorkDocumentRead {
     path: string; section?: string; question: string; sourceHash: string;
@@ -461,7 +473,7 @@ export function parseAgentRun(value: unknown): AgentRun {
     const x = record(value, ['version', 'id', 'taskId', 'status', 'grantId', 'grantRevision', 'requestedPolicy',
         'projectRoot', 'projectId', 'toolSelection', 'createdAt', 'startedAt', 'endedAt', 'provenance', 'basis', 'acceptedDirty',
         'changedFiles', 'validationResults', 'changeSummary', 'finalGit', 'commandEvidence', 'recovery', 'outcome',
-        'validationBasis', 'candidateDelta', 'candidateFingerprint', 'resumedFrom', 'candidateReview', 'reviewDecision', 'authorityDecision', 'appliedFiles', 'executionWorkspace', 'capacityRetries', 'taskContract', 'documentReads', 'mcpObservations', 'contextCompactions', 'executionMode', 'executionStrategy', 'researchPlanLimitMinutes', 'directJournal', 'directApplied', 'directReverts']);
+        'validationBasis', 'candidateDelta', 'candidateFingerprint', 'resumedFrom', 'candidateReview', 'reviewDecision', 'authorityDecision', 'appliedFiles', 'executionWorkspace', 'capacityRetries', 'taskContract', 'documentReads', 'mcpObservations', 'contextCompactions', 'contextUtilization', 'executionMode', 'executionStrategy', 'researchPlanLimitMinutes', 'directJournal', 'directApplied', 'directReverts']);
     if (projectPath(x.projectRoot, true) !== '.') throw new Error('Invalid project root');
     const status = parseAgentRunStatus(x.status);
     if (x.researchPlanLimitMinutes !== undefined &&
@@ -523,6 +535,42 @@ export function parseAgentRun(value: unknown): AgentRun {
         const compact = record(item, ['result', 'reason']);
         return { result: select(compact.result, ['succeeded', 'failed'] as const),
             reason: select(compact.reason, ['threshold', 'overflow', 'manual'] as const) };
+    });
+    const contextUtilization = x.contextUtilization === undefined ? undefined : array(x.contextUtilization, 32, item => {
+        const value = record(item, ['contextId', 'phase', 'stepIndex', 'contextWindow', 'reservedOutputTokens',
+            'effectiveInputLimit', 'observedRequests', 'reportedRequests', 'unavailableRequests', 'lastRequestIndex', 'lastAt',
+            'currentInputTokens', 'currentMeasurement', 'highestInputTokens', 'peakUtilization',
+            'peakFullUtilization', 'peakInputTokens', 'peakRequestIndex', 'peakAt', 'peakEffectiveInputLimit',
+            'peakContextWindow', 'minimumHeadroom', 'compactions']);
+        const optional = (key: string) => value[key] === undefined ? {} : { [key]: integer(value[key]) };
+        const percent = (key: string) => value[key] === undefined ? {} : (() => {
+            const n = Number(value[key]);
+            if (!Number.isFinite(n) || n < 0 || n > 1_000_000) throw new Error('Invalid context utilization');
+            return { [key]: n };
+        })();
+        if (typeof value.contextId !== 'string' || !/^[A-Za-z0-9-]{8,80}$/u.test(value.contextId))
+            throw new Error('Invalid context identity');
+        return { contextId: value.contextId,
+            ...(value.phase === undefined ? {} : { phase: select(value.phase,
+                ['research-planning', 'implementation', 'verification'] as const) }),
+            ...optional('stepIndex'), ...optional('contextWindow'), ...optional('reservedOutputTokens'),
+            ...optional('effectiveInputLimit'), observedRequests: integer(value.observedRequests),
+            reportedRequests: integer(value.reportedRequests), unavailableRequests: integer(value.unavailableRequests),
+            lastRequestIndex: integer(value.lastRequestIndex),
+            ...(value.lastAt === undefined ? {} : { lastAt: timestamp(value.lastAt) }),
+            currentMeasurement: select(value.currentMeasurement, ['pending', 'provider-reported', 'unavailable'] as const),
+            ...optional('currentInputTokens'), ...optional('highestInputTokens'),
+            ...percent('peakUtilization'), ...percent('peakFullUtilization'), ...optional('peakInputTokens'),
+            ...optional('peakRequestIndex'),
+            ...(value.peakAt === undefined ? {} : { peakAt: timestamp(value.peakAt) }),
+            ...optional('peakEffectiveInputLimit'), ...optional('peakContextWindow'), ...optional('minimumHeadroom'),
+            compactions: array(value.compactions, 32, entry => {
+                const c = record(entry, ['at', 'result', 'reason', 'beforeEstimate', 'afterEstimate']);
+                return { at: timestamp(c.at), result: select(c.result, ['succeeded', 'failed'] as const),
+                    reason: select(c.reason, ['threshold', 'overflow', 'manual'] as const),
+                    ...(c.beforeEstimate === undefined ? {} : { beforeEstimate: integer(c.beforeEstimate) }),
+                    ...(c.afterEstimate === undefined ? {} : { afterEstimate: integer(c.afterEstimate) }) };
+            }) };
     });
     if (taskContract && (taskContract.sourceKind === 'folder' !== Boolean(folder) ||
         taskContract.taskId !== x.taskId || taskContract.grant.id !== x.grantId ||
@@ -604,6 +652,7 @@ export function parseAgentRun(value: unknown): AgentRun {
         ...(documentReads === undefined ? {} : { documentReads }),
         ...(mcpObservations === undefined ? {} : { mcpObservations }),
         ...(contextCompactions === undefined ? {} : { contextCompactions }),
+        ...(contextUtilization === undefined ? {} : { contextUtilization }),
         createdAt: timestamp(x.createdAt), ...(startedAt ? { startedAt } : {}), ...(endedAt ? { endedAt } : {}),
         ...(executionWorkspace === undefined ? {} : { executionWorkspace: {
             id: id(executionWorkspace.id), basisHead: id(executionWorkspace.basisHead) } }),

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AGENT_SCHEMA_VERSION, checkEffect, createBlockedProposedAction, isModelCapacityFailure, parseAgentTask, parseExecutionGrant, parseWorkMCPObservationReceipt, projectPath, sourceBasisId, verifiedNoEffectWorkSegment } from '@dope/agent-core';
+import { AGENT_SCHEMA_VERSION, checkEffect, createBlockedProposedAction, isModelCapacityFailure, parseAgentTask, parseExecutionGrant, parseWorkMCPObservationReceipt, projectPath, sourceBasisId, verifiedNoEffectWorkSegment, recordContextRequest, recordContextUsage } from '@dope/agent-core';
 import type { AgentExecutionAdapter, AgentExecutionEvent, AgentExecutionHandle, AgentModelPolicy, AgentRun,
     AgentRunEvent, AgentTask, ExecutionGrant, ExecutionProvenance, AgentExecutionRequest, AgentTranscriptInput,
     WorkDocumentRead, WorkSession, WorkStepProgress, FolderBasis } from '@dope/agent-core';
@@ -48,6 +48,8 @@ interface Active {
     commands: Map<string, { command: string; started: number }>;
     transcriptCommands: Set<string>; lastMessage?: string; transcriptAt?: string; transcriptIncomplete?: boolean;
     workCalls: Map<string, { name: string; phase: string }>;
+    contextRequests: Map<number, import('@dope/agent-core').ContextRequestMetric>;
+    lastContextId?: string;
     workSessionId?: string;
     lockPolicy?: NonNullable<WorkSession['lockPolicy']>;
     releaseLockProcess?: () => void;
@@ -488,7 +490,7 @@ export class AgentExecutionRuntime {
     private observed(active: Active, observation: AgentExecutionEvent): void {
         if ((active.stopping && observation?.kind !== 'mcp-observation') || active.denied || !active.run ||
             ['completed', 'cancelled', 'failed', 'interrupted'].includes(active.run.status)) return;
-        if (!observation || !['context-request', 'context-usage', 'context-omitted', 'reasoning', 'observation-gap', 'work-observation', 'work-model-result', 'mcp-observation', 'agent-message', 'command-started', 'command-completed',
+        if (!observation || !['context-request', 'context-request-summary', 'context-usage', 'context-omitted', 'context-compaction', 'reasoning', 'observation-gap', 'work-observation', 'work-model-result', 'mcp-observation', 'agent-message', 'command-started', 'command-completed',
             'file-changed', 'status', 'warning', 'authority-denied', 'provider-event'].includes(observation.kind)) {
             active.denied = true;
             void this.serial(active, () => this.event(active, 'authority', 'Invalid adapter observation')).catch(() => {});
@@ -578,16 +580,46 @@ export class AgentExecutionRuntime {
             active.commands.set(observation.commandId, { command: observation.command && observation.command.length <= 160 ?
                 observation.command : '', started: Date.now() });
         void this.serial(active, async () => {
-            if (observation.kind === 'context-request') {
-                try { await this.transcript(active, { kind: 'context', at: '', observation: observation.observation }); }
-                catch { await this.transcript(active, { kind: 'marker', at: '', code: 'observation-omitted' }); }
+            if (observation.kind === 'context-request' || observation.kind === 'context-request-summary') {
+                const metric = observation.kind === 'context-request' ? observation.metric ?? {
+                    requestIndex: observation.observation.requestIndex, contextId: observation.observation.contextId,
+                    stepIndex: observation.observation.stepIndex,
+                    contextWindow: observation.observation.contextWindow,
+                    reservedOutputTokens: observation.observation.reservedOutputTokens,
+                    effectiveInputLimit: observation.observation.effectiveInputLimit } : observation.metric;
+                const timedMetric = { ...metric, at: new Date().toISOString() };
+                active.contextRequests.set(metric.requestIndex, timedMetric);
+                active.lastContextId = metric.contextId;
+                if (observation.kind === 'context-request') {
+                    try { await this.transcript(active, { kind: 'context', at: '', observation: observation.observation }); }
+                    catch { await this.transcript(active, { kind: 'marker', at: '', code: 'observation-omitted' }); }
+                }
+                await this.update(active, run => ({ ...run, contextUtilization:
+                    recordContextRequest(run.contextUtilization ?? [], timedMetric) }));
                 return;
             }
             if (observation.kind === 'context-usage') {
-                await this.transcript(active, { kind: 'context-usage', at: '',
+                const metric = active.contextRequests.get(observation.requestIndex);
+                if (metric) {
+                    await this.update(active, run => ({ ...run, contextUtilization: recordContextUsage(
+                        run.contextUtilization ?? [], metric.contextId, metric, new Date().toISOString(),
+                        observation.measurement, observation.inputTokens) }));
+                    active.contextRequests.delete(observation.requestIndex);
+                }
+                if (observation.requestIndex <= 64) await this.transcript(active, { kind: 'context-usage', at: '',
                     requestIndex: observation.requestIndex, measurement: observation.measurement,
                     ...(observation.inputTokens === undefined ? {} : { inputTokens: observation.inputTokens }),
                     ...(observation.outputTokens === undefined ? {} : { outputTokens: observation.outputTokens }) });
+                return;
+            }
+            if (observation.kind === 'context-compaction') {
+                if (active.lastContextId) await this.update(active, run => ({ ...run,
+                    contextUtilization: (run.contextUtilization ?? []).map(item => item.contextId === active.lastContextId ?
+                        { ...item, compactions: [...item.compactions, { at: new Date().toISOString(),
+                            result: observation.result, reason: observation.reason,
+                            ...(observation.beforeEstimate === undefined ? {} : { beforeEstimate: observation.beforeEstimate }),
+                            ...(observation.afterEstimate === undefined ? {} : { afterEstimate: observation.afterEstimate })
+                        }].slice(-32) } : item) }));
                 return;
             }
             if (observation.kind === 'context-omitted') {
@@ -989,7 +1021,7 @@ export class AgentExecutionRuntime {
             finished: new Promise(resolve => { releaseFinished = resolve; }), releaseFinished: () => releaseFinished(),
             tail: Promise.resolve(), sequence: 0, observations: 0,
             stopping: false, denied: false, interruptionFailed: false, commands: new Map(), transcriptCommands: new Set(),
-            workCalls: new Map() };
+            workCalls: new Map(), contextRequests: new Map() };
         this.active.set(root, active);
         try {
             const existing = await this.store.listRuns(root);

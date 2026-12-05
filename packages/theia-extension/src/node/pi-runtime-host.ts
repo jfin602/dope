@@ -7,6 +7,7 @@ import { WORK_TOOL_REGISTRY, WORK_TOOL_CATALOG_REVISION, WORK_PI_VERSION,
     GUIDED_PLAN_SUBMIT_SCHEMA_HASH,
     GUIDED_ARCHIVE_RECALL_SCHEMA_HASH } from '@dope/agent-core/lib/work-tool-selection';
 import type { WorkContextObservation } from '@dope/agent-core/lib/transcript';
+import type { ContextRequestMetric } from '@dope/agent-core/lib/context-utilization';
 
 export interface PiRuntimeDiagnostics {
     version: string;
@@ -18,14 +19,14 @@ export type PiWorkEvent = { type: 'work'; sequence: number;
     kind: 'agent_start' | 'turn_start' | 'turn_end' | 'agent_end' | 'agent_settled' |
         'tool_execution_start' | 'tool_execution_end' | 'reasoning' | 'reasoning_omitted' |
         'compaction_succeeded' | 'compaction_failed' | 'message_accepted' |
-        'context_request' | 'context_usage' | 'context_omitted' | 'overgeneration' | 'context_reset';
+        'context_request' | 'context_request_compact' | 'context_usage' | 'context_omitted' | 'overgeneration' | 'context_reset';
     messageId?: string;
     toolName?: string; toolId?: number; modelText?: string;
     isError?: boolean; aborted?: boolean; text?: string; truncated?: boolean;
     reason?: 'threshold' | 'overflow' | 'manual'; durationMs?: number;
     tokensBeforeEstimate?: number; tokensAfterEstimate?: number; summaryBytes?: number;
     summarizationTokensReported?: number;
-    observation?: WorkContextObservation; requestIndex?: number;
+    observation?: WorkContextObservation; metric?: ContextRequestMetric; requestIndex?: number;
     measurement?: 'provider-reported' | 'unavailable'; inputTokens?: number; outputTokens?: number;
     outputBytes?: number; attempt?: number; contextId?: string };
 const validContextObservation = (value: unknown): value is WorkContextObservation => {
@@ -69,6 +70,21 @@ const validContextObservation = (value: unknown): value is WorkContextObservatio
         (x.reservedOutputTokens === undefined || Number.isSafeInteger(x.reservedOutputTokens) &&
             x.reservedOutputTokens >= 0 && x.reservedOutputTokens <= x.contextWindow!) &&
         Number.isSafeInteger(x.overheadMs) && x.overheadMs! >= 0 && x.overheadMs! <= 10_000;
+};
+const validContextMetric = (value: unknown): value is ContextRequestMetric => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    const x = value as Partial<ContextRequestMetric>;
+    return Object.keys(x).every(key => ['requestIndex', 'contextId', 'phase', 'stepIndex',
+        'contextWindow', 'reservedOutputTokens', 'effectiveInputLimit'].includes(key)) &&
+        Number.isSafeInteger(x.requestIndex) && x.requestIndex! >= 1 && x.requestIndex! <= 100_000 &&
+        typeof x.contextId === 'string' && /^[A-Za-z0-9-]{8,80}$/u.test(x.contextId) &&
+        (x.phase === undefined || ['research-planning', 'implementation', 'verification'].includes(x.phase)) &&
+        (x.stepIndex === undefined || Number.isSafeInteger(x.stepIndex) && x.stepIndex >= 0 && x.stepIndex < 16) &&
+        (x.contextWindow === undefined || Number.isSafeInteger(x.contextWindow) && x.contextWindow >= 2048) &&
+        (x.reservedOutputTokens === undefined || Number.isSafeInteger(x.reservedOutputTokens) &&
+            x.reservedOutputTokens >= 0) &&
+        (x.effectiveInputLimit === undefined || Number.isSafeInteger(x.effectiveInputLimit) &&
+            x.effectiveInputLimit >= 0 && x.effectiveInputLimit <= (x.contextWindow ?? 0));
 };
 export interface PiContextRecord { originalSha256: string; compactedSha256: string; tokensBefore: number }
 export interface PiTokenUsage { inputTokens?: number; outputTokens?: number; totalTokens?: number;
@@ -613,12 +629,12 @@ export class PiRuntimeHost {
                             event.sequence !== (pending.lastWorkSequence ?? 0) + 1 || event.sequence > 512 ||
                             Object.keys(event).some(key => !['type', 'sequence', 'kind', 'toolName', 'toolId', 'modelText', 'isError', 'aborted', 'text', 'truncated', 'messageId',
                                 'reason', 'durationMs', 'tokensBeforeEstimate', 'tokensAfterEstimate', 'summaryBytes', 'summarizationTokensReported',
-                                'observation', 'requestIndex', 'measurement', 'inputTokens', 'outputTokens',
+                                'observation', 'metric', 'requestIndex', 'measurement', 'inputTokens', 'outputTokens',
                                 'outputBytes', 'attempt', 'contextId'].includes(key)) ||
                             !['agent_start', 'turn_start', 'turn_end', 'agent_end', 'agent_settled',
                                 'tool_execution_start', 'tool_execution_end', 'reasoning', 'reasoning_omitted',
                                 'compaction_succeeded', 'compaction_failed', 'message_accepted',
-                                'context_request', 'context_usage', 'context_omitted',
+                                'context_request', 'context_request_compact', 'context_usage', 'context_omitted',
                                 'overgeneration', 'context_reset'].includes(event.kind) ||
                             (event.kind === 'overgeneration' ?
                                 !Number.isSafeInteger(event.durationMs) || event.durationMs! < 75_000 ||
@@ -629,10 +645,14 @@ export class PiRuntimeHost {
                                 typeof event.contextId !== 'string' ||
                                 !/^[A-Za-z0-9-]{8,80}$/u.test(event.contextId) ||
                                 event.contextId === this.workContextId : event.contextId !== undefined) ||
-                            (event.kind === 'context_request' ? !validContextObservation(event.observation) :
-                                event.observation !== undefined) ||
+                            (event.kind === 'context_request' ? !validContextObservation(event.observation) ||
+                                !validContextMetric(event.metric) || event.metric!.requestIndex !== event.observation!.requestIndex ||
+                                event.metric!.contextId !== event.observation!.contextId :
+                                event.kind === 'context_request_compact' ? event.observation !== undefined ||
+                                    !validContextMetric(event.metric) :
+                                    event.observation !== undefined || event.metric !== undefined) ||
                             (event.kind === 'context_usage' ? !Number.isSafeInteger(event.requestIndex) ||
-                                event.requestIndex! < 1 || event.requestIndex! > 64 ||
+                                event.requestIndex! < 1 || event.requestIndex! > 100_000 ||
                                 !['provider-reported', 'unavailable'].includes(event.measurement ?? '') ||
                                 ['inputTokens', 'outputTokens'].some(key => {
                                     const value = event[key as 'inputTokens' | 'outputTokens'];

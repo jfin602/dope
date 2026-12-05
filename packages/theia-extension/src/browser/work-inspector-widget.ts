@@ -240,6 +240,8 @@ export class WorkInspectorWidget extends BaseWidget {
             finish(); return;
         }
         const requests = this.requests();
+        const latestObservedIndex = Math.max(requests.at(-1)?.observation.requestIndex ?? 0,
+            ...(run.contextUtilization ?? []).map(item => item.lastRequestIndex));
         const selected = this.selectedIndex === undefined ? requests.at(-1) :
             requests.find(request => request.observation.requestIndex === this.selectedIndex);
         if (this.selectedIndex !== undefined && !selected) fresh.append(el('p', '',
@@ -251,14 +253,19 @@ export class WorkInspectorWidget extends BaseWidget {
         const layout = keyed(el('div', 'dope-work-inspector-layout'), 'layout');
         const sequence = keyed(el('section', 'dope-work-inspector-sequence'), 'sequence');
         sequence.setAttribute('aria-label', 'Work sequence and current card');
-        sequence.append(el('h3', '', 'Work sequence'));
+        const information = keyed(el('div', 'dope-work-inspector-information'), 'information');
+        const prompts = keyed(el('section', 'dope-work-inspector-prompts'), 'prompts');
+        prompts.setAttribute('aria-label', 'Work prompts and instructions');
+        prompts.append(el('h3', '', 'Work prompts and instructions'));
+        information.append(el('h3', '', 'Work status'));
+        const summary = keyed(el('section', 'dope-work-inspector-summary'), 'summary');
         const progress = session.segments.find(segment => segment.runId === run.id)?.stepProgress;
         const guided = session.segments.find(segment => segment.runId === run.id)?.guided;
-        if (guided) sequence.append(el('p', '', `Guided ${guided.phase === 'research-planning' ?
+        if (guided) information.append(el('p', '', `Guided ${guided.phase === 'research-planning' ?
             'Research & Planning' : guided.phase} · ${guided.status} · context ${guided.contextIndex + 1}`));
         if (guided?.phase === 'research-planning' && guided.status === 'settled' &&
             this.archives.some(record => record.phase === 'research-planning' && record.kind === 'plan'))
-            sequence.append(el('p', '', 'Plan sealed · Implementation context not started.'));
+            information.append(el('p', '', 'Plan sealed · Implementation context not started.'));
         if (guided) {
             const limit = session.segments.find(segment => segment.runId === run.id)?.researchPlanLimitMinutes ??
                 run.researchPlanLimitMinutes ?? null;
@@ -270,70 +277,85 @@ export class WorkInspectorWidget extends BaseWidget {
             })() : entered ? Math.max(0, Date.parse(run.endedAt ?? new Date().toISOString()) - Date.parse(entered.at)) : undefined;
             const elapsedSeconds = elapsedMs === undefined ? undefined : Math.floor(elapsedMs / 1000);
             const format = (seconds: number) => `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-            sequence.append(el('p', '', `Research & Planning elapsed: ${elapsedSeconds === undefined ? 'unavailable' : format(elapsedSeconds)} · Time limit: ${limit === null ? 'No limit' : `${limit}m`}${limit !== null && elapsedSeconds !== undefined && guided.phase === 'research-planning' ?
+            information.append(el('p', '', `Research & Planning elapsed: ${elapsedSeconds === undefined ? 'unavailable' : format(elapsedSeconds)} · Time limit: ${limit === null ? 'No limit' : `${limit}m`}${limit !== null && elapsedSeconds !== undefined && guided.phase === 'research-planning' ?
                 ` · Remaining: ${format(Math.max(0, limit * 60 - elapsedSeconds))}` : ''}`));
         }
-        if (!progress) sequence.append(el('p', '', guided ?
+        if (!progress) information.append(el('p', '', guided ?
             'Guided steps unavailable until the plan is sealed.' :
             'Standard Agent · no injected card or artificial steps.'));
         else {
+            information.append(el('p', '', `Step ${Math.min(progress.activeIndex + 1, progress.steps.length)} of ${progress.steps.length} · validation ${run.validationResults?.length ? 'recorded' : 'pending or unavailable'}`));
             const list = keyed(el('ol', 'dope-work-inspector-steps'), 'steps');
             for (const [index, step] of progress.steps.entries()) {
                 const state = step.reportedAt ? 'model reported done' : index === progress.activeIndex ?
                     'active' : 'pending';
                 const item = keyed(el('li', ''), `step:${step.id}`);
                 const detail = keyed(el('details', 'dope-work-inspector-archive'), `step-detail:${step.id}`);
-                detail.setAttribute('open', '');
                 detail.append(el('summary', '', `${index + 1}. ${step.title} · ${state}`),
                     el('pre', 'dope-work-inspector-card', step.text));
                 item.append(detail);
                 list.append(item);
             }
-            sequence.append(list);
+            prompts.append(el('h3', '', 'Work steps'), list);
         }
-        sequence.append(el('h3', '', 'Work Step or card in selected request'));
+        information.append(summary);
+        const promptCard = keyed(el('details', 'dope-work-inspector-archive'),
+            `request-card:${selected?.observation.requestIndex ?? 'none'}`);
+        promptCard.append(el('summary', '', 'Injected Work Step or card in selected request'));
         if (selected?.observation.cardText) {
             const estimate = estimateTokenComposition(selected.observation.counts,
                 selected.observation.requestBytes, selected.inputTokens);
-            sequence.append(el('p', '', `SHA-256 ${selected.observation.cardHash} · ${text(selected.observation.cardBytes, ' bytes')} · ~${text(estimate.categories.workCard, ' category tokens')} (${estimate.method === 'rough' ? 'rough' : 'provider-calibrated'})`));
+            promptCard.append(el('p', '', `SHA-256 ${selected.observation.cardHash} · ${text(selected.observation.cardBytes, ' bytes')} · ~${text(estimate.categories.workCard, ' category tokens')} (${estimate.method === 'rough' ? 'rough' : 'provider-calibrated'})`));
             const card = el('pre', 'dope-work-inspector-card', selected.observation.cardText);
             card.setAttribute('aria-label', 'Redacted card captured from the provider request');
-            sequence.append(card);
-            if (selected.observation.cardTruncated) sequence.append(el('p', '', 'Card detail truncated at 32 KiB.'));
-            if (selected.observation.sources?.length) sequence.append(el('p', '',
+            promptCard.append(card);
+            if (selected.observation.cardTruncated) promptCard.append(el('p', '', 'Card detail truncated at 32 KiB.'));
+            if (selected.observation.sources?.length) promptCard.append(el('p', '',
                 `Applicable sources: ${selected.observation.sources.join(' · ')}`));
         } else {
             const step = selected?.observation.details?.find(detail =>
                 detail.category === 'workCard' && detail.text);
             if (step?.text) {
-                sequence.append(el('p', '', 'Current Work Step in provider request.'));
+                promptCard.append(el('p', '', 'Current Work Step in provider request.'));
                 const current = el('pre', 'dope-work-inspector-card', step.text);
                 current.setAttribute('aria-label', 'Redacted Work Step captured from the provider request');
-                sequence.append(current);
-            } else sequence.append(el('p', '', selected ? 'No card in this provider request.' :
+                promptCard.append(current);
+            } else promptCard.append(el('p', '', selected ? 'No card in this provider request.' :
                 'No provider request observed for this run.'));
         }
-        sequence.append(el('h3', '', 'Carried knowledge'));
-        sequence.append(el('p', '', selected?.observation.knowledgeText ?? 'No carried knowledge observed in this request.'));
-        if (selected?.observation.knowledgeText) sequence.append(el('p', '',
+        prompts.append(promptCard);
+        const knowledge = keyed(el('details', 'dope-work-inspector-archive'),
+            `knowledge:${selected?.observation.requestIndex ?? 'none'}`);
+        knowledge.append(el('summary', '', 'Carried knowledge'));
+        knowledge.append(el('p', '', selected?.observation.knowledgeText ?? 'No carried knowledge observed in this request.'));
+        if (selected?.observation.knowledgeText) knowledge.append(el('p', '',
             'Workspace fingerprint and delta are verified receipts; prior step completion is model reported.'));
+        prompts.append(knowledge);
+        prompts.append(el('h3', '', 'Applicable instructions'));
+        const instructions = selected?.observation.details?.filter(detail =>
+            ['systemInstructions', 'projectInstructions'].includes(detail.category));
+        if (instructions?.length) for (const [index, instruction] of instructions.entries()) {
+            const detail = keyed(el('details', 'dope-work-inspector-archive'), `instruction:${selected!.observation.requestIndex}:${index}`);
+            detail.append(el('summary', '', `${categoryLabels[instruction.category]} · ${instruction.identity}`),
+                el('pre', 'dope-work-inspector-card', instruction.text ?? 'Content protected or unavailable.'));
+            prompts.append(detail);
+        }
         if (guided) {
             const planId = guided.planId ?? this.archives.find(record =>
                 record.phase === 'research-planning' && record.kind === 'plan')?.recordId;
             const projection = projectInspectorArchive(this.archives, planId, guided.phase);
             const plan = projection.plan;
-            sequence.append(el('h3', '', 'Sealed plan'));
-            sequence.append(el('p', '', plan ?
+            prompts.append(el('h3', '', 'Sealed plan'));
+            prompts.append(el('p', '', plan ?
                 `${plan.recordId} · ${plan.provenance} · source ${plan.sourceHash ?? plan.sourceRevision ?? 'unknown'} · freshness ${plan.freshness}` :
                 guided.planId ? `Plan ${guided.planId} · record unavailable` : 'Plan not sealed.'));
             if (plan?.excerpt) {
                 const detail = keyed(el('details', 'dope-work-inspector-archive'), `plan:${plan.recordId}`);
-                detail.setAttribute('open', '');
                 detail.append(el('summary', '', 'Plan detail'), el('pre', 'dope-work-inspector-card', plan.excerpt));
-                sequence.append(detail);
+                prompts.append(detail);
             }
-            sequence.append(el('h3', '', 'Phase archives'));
-            sequence.append(el('p', '', `Unique retained archive excerpts ${projection.uniqueExcerptBytes.toLocaleString()} bytes (measured); separate from provider input totals.`));
+            information.append(el('h3', '', 'Phase archives and recall'));
+            information.append(el('p', '', `Unique retained archive excerpts ${projection.uniqueExcerptBytes.toLocaleString()} bytes (measured); separate from provider input totals.`));
             for (const { phase, records } of projection.groups) {
                 const section = keyed(el('details', 'dope-work-inspector-archive'), `phase:${phase}`);
                 section.append(el('summary', '', `${phase === 'research-planning' ? 'Research & Planning' : phase} · ${records.length} records`));
@@ -341,7 +363,6 @@ export class WorkInspectorWidget extends BaseWidget {
                 for (const record of records) {
                     const item = keyed(el('li', ''), `record:${phase}:${record.recordId}`);
                     const detail = keyed(el('details', 'dope-work-inspector-archive'), `record-detail:${phase}:${record.recordId}`);
-                    detail.setAttribute('open', '');
                     detail.append(el('summary', '', `${record.at} · ${record.kind} · ${record.provenance} · ${record.stepId ?? 'phase'} · ${record.recordId} · source ${record.sourceHash ?? record.sourceRevision ?? 'unknown'} · freshness ${record.freshness}`));
                     if (record.excerpt && record.recordId !== plan?.recordId)
                         detail.append(el('pre', 'dope-work-inspector-card', record.excerpt));
@@ -359,9 +380,10 @@ export class WorkInspectorWidget extends BaseWidget {
                     list.append(item);
                 }
                 if (!list.childElementCount) list.append(el('li', '', 'No retained records.'));
-                section.append(list); sequence.append(section);
+                section.append(list); information.append(section);
             }
         }
+        sequence.append(information, prompts);
         layout.append(sequence);
         const composition = keyed(el('section', 'dope-work-inspector-composition'), 'composition');
         composition.setAttribute('aria-label', 'Provider request composition');
@@ -386,18 +408,43 @@ export class WorkInspectorWidget extends BaseWidget {
         const cumulativeBytes = requests.reduce((sum, request) => sum + request.observation.requestBytes, 0);
         const latestEstimate = latest && estimateTokenComposition(latest.observation.counts,
             latest.observation.requestBytes, latest.inputTokens);
-        composition.append(el('p', 'dope-work-inspector-totals', this.unit === 'tokens' ?
+        summary.append(el('h3', '', 'Context summary'));
+        if (!run.contextUtilization?.length) summary.append(el('p', '',
+            'Persistent per-context measurements unavailable for this historical run. Retained requests may be incomplete.'));
+        else for (const context of run.contextUtilization) {
+            const label = context.phase === 'research-planning' ? 'Research & Planning' :
+                context.phase === 'implementation' ? `Implementation${context.stepIndex === undefined ? '' : ` step ${context.stepIndex + 1}`}` :
+                    context.phase === 'verification' ? 'Verification' : 'Standard Agent';
+            const block = keyed(el('div', 'dope-work-inspector-context-summary'), `context:${context.contextId}`);
+            block.append(el('strong', '', `${label} — Context ${context.contextId.slice(0, 8)}`),
+                el('p', '', `Current: ${context.currentMeasurement === 'provider-reported' ? text(context.currentInputTokens, ' tokens') :
+                    context.currentMeasurement === 'pending' ? 'provider usage pending' : 'provider usage unavailable'} · ` +
+                    `Peak: ${text(context.peakInputTokens, ' tokens')} at request ${text(context.peakRequestIndex)}${context.peakAt ? ` · ${context.peakAt}` : ''}`),
+                el('p', '', `Highest reported input: ${text(context.highestInputTokens, ' tokens')} · ` +
+                    `Peak effective input: ${context.peakUtilization === undefined ? 'unavailable' : `${context.peakUtilization.toFixed(1)}%`} ` +
+                    `of ${text(context.peakEffectiveInputLimit, ' tokens')} · full window: ${context.peakFullUtilization === undefined ? 'unavailable' : `${context.peakFullUtilization.toFixed(1)}%`} ` +
+                    `of ${text(context.peakContextWindow, ' tokens')}`),
+                el('p', '', `Minimum effective headroom: ${text(context.minimumHeadroom, ' tokens')} · ` +
+                    `configured window ${text(context.contextWindow, ' tokens')} · reserved output ${text(context.reservedOutputTokens, ' tokens')} · ` +
+                    `effective input limit ${text(context.effectiveInputLimit, ' tokens')}`),
+                el('p', '', `Requests: ${context.observedRequests} observed, ${context.reportedRequests} provider reported, ` +
+                    `${context.unavailableRequests} unavailable · Compactions: ${context.compactions.length} observed`));
+            if (context.compactions.length) block.append(el('p', '', context.compactions.map(item =>
+                `${item.at} ${item.result} (${item.reason}; before ~${text(item.beforeEstimate)} → after ~${text(item.afterEstimate)} tokens)`).join(' · ')));
+            summary.append(block);
+        }
+        summary.append(el('p', 'dope-work-inspector-totals', this.unit === 'tokens' ?
             `Current ${this.capped || !latestEstimate ? 'unavailable' : `${latestEstimate.method === 'rough' ? '~' : ''}${text(latestEstimate.total, ' tokens')}`} · peak ${text(peak, ' tokens')} · cumulative ${text(cumulative, ' tokens')} (provider reported)${known.length < requests.length ? ` · ${requests.length - known.length} pending/unavailable` : ''}` :
             `Current ${text(this.capped ? undefined : latest?.observation.requestBytes, ' bytes')} · peak ${text(peakBytes, ' bytes')} · cumulative ${text(cumulativeBytes, ' bytes')} (serialized request)`));
-        if (latest) composition.append(el('p', '',
+        if (latest) summary.append(el('p', '',
             `Configured context window ${text(latest.observation.contextWindow, ' tokens')} (${latest.observation.contextWindowSource ?? 'historical source unavailable'}) · input consumed ${latestEstimate ? `${latestEstimate.method === 'rough' ? '~' : ''}${text(latestEstimate.total, ' tokens')}` : 'unavailable'} · remaining context ${latestEstimate ? `${latestEstimate.method === 'rough' ? '~' : ''}${text(contextCapacity(latestEstimate.total, latest.observation.contextWindow)?.remaining, ' tokens')}` : 'unavailable'} · reserved generation ${text(latest.observation.reservedOutputTokens, ' tokens')} · applicable input limit ${text(latest.observation.effectiveInputLimit, ' tokens')} (${latest.observation.effectiveInputLimitSource ?? 'source unavailable'})`));
-        if (this.unit === 'tokens') composition.append(el('p', '',
+        if (this.unit === 'tokens') summary.append(el('p', '',
             'Colored categories are estimates: provider input tokens apportioned by serialized bytes when reported; otherwise rough bytes ÷ 4. ~ marks rough totals. No compatible component tokenizer is available.'));
-        else composition.append(el('p', '', `Common byte scale: 0–${text(peakBytes, ' bytes')} (largest displayed request); no byte context capacity.`));
+        else summary.append(el('p', '', `Common byte scale: 0–${text(peakBytes, ' bytes')} (largest displayed request); no byte context capacity.`));
         const live = document.createElement('button'); live.type = 'button'; live.textContent = 'Return to live';
         live.disabled = this.selectedIndex === undefined;
         live.onclick = () => { this.selectedIndex = undefined; this.render(); };
-        composition.append(live);
+        compositionHeader.append(live);
         const graph = keyed(el('div', 'dope-work-inspector-graph'), 'graph');
         graph.setAttribute('role', 'list');
         const markers = this.events.filter(event => /^(?:Step \d+\/\d+ reported done|Pi context |Context compacted|Context compaction failed|Guided )/u.test(event.summary))
@@ -405,6 +452,7 @@ export class WorkInspectorWidget extends BaseWidget {
         if (guided) markers.push(...projectInspectorArchive(this.archives, guided.planId).markers);
         markers.sort((a, b) => a.at.localeCompare(b.at));
         let markerIndex = 0;
+        let lastContextId: string | undefined;
         for (const request of requests) {
             while (markerIndex < markers.length && markers[markerIndex].at <= request.at) {
                 graph.append(keyed(el('div', 'dope-work-inspector-marker', markers[markerIndex].summary),
@@ -412,27 +460,38 @@ export class WorkInspectorWidget extends BaseWidget {
                 markerIndex++;
             }
             const o = request.observation;
+            if (o.contextId !== lastContextId) {
+                const context = run.contextUtilization?.find(item => item.contextId === o.contextId);
+                graph.append(keyed(el('div', 'dope-work-inspector-context-divider',
+                    `Context ${o.contextId.slice(0, 8)}${context?.phase ? ` · ${context.phase}` : ''}${context?.stepIndex === undefined ? '' : ` · step ${context.stepIndex + 1}`}`),
+                    `context-divider:${o.requestIndex}`));
+                lastContextId = o.contextId;
+            }
             const button = document.createElement('button'); button.type = 'button';
             button.className = 'dope-work-inspector-request';
             button.dataset.inspectorKey = `request:${o.requestIndex}`;
             button.setAttribute('role', 'listitem');
-            button.setAttribute('aria-current', selected === request ? 'true' : 'false');
+            button.setAttribute('aria-current', (this.selectedIndex === undefined ?
+                o.requestIndex === latestObservedIndex : selected === request) ? 'true' : 'false');
             button.dataset.requestIndex = String(o.requestIndex);
             const estimate = estimateTokenComposition(o.counts, o.requestBytes, request.inputTokens);
             const limit = o.contextWindow;
             const capacity = this.unit === 'tokens' ? contextCapacity(estimate.total, limit) : undefined;
             const utilized = capacity?.percent;
+            const effective = this.unit === 'tokens' ? contextCapacity(estimate.total, o.effectiveInputLimit) : undefined;
+            const isPeak = run.contextUtilization?.some(item => item.contextId === o.contextId &&
+                item.peakRequestIndex === o.requestIndex);
             const usageStatus = request.measurement === 'pending' && run.status !== 'running' ?
                 `usage unavailable · run ${run.status}` : request.measurement === 'unavailable' ?
                     `usage unavailable · run ${run.status}` : request.measurement;
             button.setAttribute('aria-label', this.unit === 'tokens' ?
-                `Request ${o.requestIndex}, ${estimate.method === 'rough' ? 'approximately ' : ''}${text(estimate.total, ' input tokens')} of ${text(limit, ' configured context tokens')}, ${utilized === undefined ? 'utilization unavailable' : `${utilized.toFixed(1)}% utilized`}, ${usageStatus}` :
+                `Request ${o.requestIndex}, ${estimate.method === 'rough' ? 'approximately ' : ''}${text(estimate.total, ' input tokens')} of ${text(limit, ' configured context tokens')}, ${utilized === undefined ? 'utilization unavailable' : `${utilized.toFixed(1)}% utilized`}, effective input ${effective === undefined ? 'unavailable' : `${effective.percent.toFixed(1)}%`}, ${usageStatus}${isPeak ? ', context peak' : ''}` :
                 `Request ${o.requestIndex}, ${text(o.requestBytes, ' bytes')} on ${text(peakBytes, ' byte')} common scale`);
             button.onclick = () => { this.selectedIndex = o.requestIndex; this.render();
                 this.content.querySelector<HTMLElement>(`[data-request-index="${o.requestIndex}"]`)?.focus(); };
             button.append(el('span', '', this.unit === 'tokens' ?
                 `#${o.requestIndex} — ${estimate.method === 'rough' ? '~' : ''}${text(estimate.total)} / ${text(limit)} tokens · ${utilized === undefined ?
-                    'utilization unavailable' : `${utilized.toFixed(1)}% utilized`} · remaining ${estimate.method === 'rough' ? '~' : ''}${text(capacity?.remaining)}${capacity?.exceeded ? ' · context exceeded' : ''} · ${usageStatus}` :
+                    'utilization unavailable' : `${utilized.toFixed(1)}% utilized`} · effective ${effective === undefined ? 'unavailable' : `${effective.percent.toFixed(1)}%`} · remaining ${estimate.method === 'rough' ? '~' : ''}${text(capacity?.remaining)}${capacity?.exceeded ? ' · context exceeded' : ''} · ${usageStatus}${isPeak ? ' · peak' : ''}` :
                 `#${o.requestIndex} — ${text(o.requestBytes, ' bytes')} · context ${o.contextId.slice(0, 8)} · measured`));
             const bar = el('span', 'dope-work-inspector-bar');
             if (this.unit === 'tokens') {
@@ -451,6 +510,38 @@ export class WorkInspectorWidget extends BaseWidget {
             button.append(bar);
             graph.append(button);
         }
+        const compactRows = (this.unit === 'tokens' ? run.contextUtilization ?? [] : []).flatMap(context => {
+            const rows = [];
+            if (context.peakRequestIndex && context.peakRequestIndex > 64 && context.peakAt)
+                rows.push({ at: context.peakAt, index: context.peakRequestIndex,
+                    label: `#${context.peakRequestIndex} · ${text(context.peakInputTokens, ' provider input tokens')} · context peak ${context.peakUtilization?.toFixed(1) ?? 'unavailable'}% effective input`,
+                    tokens: context.peakInputTokens, window: context.peakContextWindow });
+            if (context.lastRequestIndex > 64 && context.lastAt &&
+                context.lastRequestIndex !== context.peakRequestIndex)
+                rows.push({ at: context.lastAt, index: context.lastRequestIndex,
+                    label: `#${context.lastRequestIndex} · ${context.currentMeasurement === 'provider-reported' ?
+                        text(context.currentInputTokens, ' provider input tokens') : `provider usage ${context.currentMeasurement}`} · latest observed`,
+                    tokens: context.currentInputTokens, window: context.contextWindow });
+            return rows;
+        }).sort((a, b) => a.at.localeCompare(b.at) || a.index - b.index);
+        for (const row of compactRows) {
+            while (markerIndex < markers.length && markers[markerIndex].at <= row.at) {
+                graph.append(keyed(el('div', 'dope-work-inspector-marker', markers[markerIndex].summary),
+                    `marker:${markers[markerIndex].at}:${markers[markerIndex].summary}`));
+                markerIndex++;
+            }
+            const item = keyed(el('div', 'dope-work-inspector-request dope-work-inspector-compact',
+                `${row.label} · category detail not retained after request 64`), `compact:${row.index}`);
+            item.setAttribute('role', 'listitem');
+            const bar = el('span', 'dope-work-inspector-bar');
+            if (row.tokens !== undefined && row.window) {
+                const filled = el('span', 'dope-work-inspector-unclassified');
+                filled.style.width = `${contextCapacity(row.tokens, row.window)?.width ?? 0}%`;
+                filled.title = 'Provider input total; category composition unavailable';
+                bar.append(filled);
+            }
+            item.append(bar); graph.append(item);
+        }
         while (markerIndex < markers.length) {
             graph.append(keyed(el('div', 'dope-work-inspector-marker', markers[markerIndex].summary),
                 `marker:${markers[markerIndex].at}:${markers[markerIndex].summary}`));
@@ -461,10 +552,10 @@ export class WorkInspectorWidget extends BaseWidget {
         if (selected) {
             const o = selected.observation;
             const estimate = estimateTokenComposition(o.counts, o.requestBytes, selected.inputTokens);
-            composition.append(el('h3', '', `Request ${o.requestIndex}`),
+            information.append(el('h3', '', `Selected request ${o.requestIndex}`),
                 el('p', '', `Actual outgoing request ${text(o.requestBytes, ' bytes')} · observation overhead ${text(o.overheadMs, ' ms')} · input ${estimate.method === 'rough' ? '~' : ''}${text(estimate.total, ' tokens')} (${selected.inputTokens === undefined ? 'rough estimate, provider usage pending or unavailable' : 'provider reported'})`));
-            if (!o.details) composition.append(el('p', '', 'Historical request: detailed classification was not captured.'));
-            else if (o.detailsTruncated) composition.append(el('p', '', 'Category details capped at 48 entries; byte totals remain complete.'));
+            if (!o.details) information.append(el('p', '', 'Historical request: detailed classification was not captured.'));
+            else if (o.detailsTruncated) information.append(el('p', '', 'Category details capped at 48 entries; byte totals remain complete.'));
             const detail = keyed(el('div', 'dope-work-inspector-categories'), `categories:${o.requestIndex}`);
             for (const category of new Set([...Object.keys(o.counts), ...Object.keys(estimate.categories)])) {
                 const value = o.counts[category] ?? 0;
@@ -481,10 +572,10 @@ export class WorkInspectorWidget extends BaseWidget {
                 }
                 detail.append(item);
             }
-            composition.append(detail);
+            information.append(detail);
         }
-        if (this.omitted || this.capped) composition.append(el('p', '', this.capped ?
-            'Provider request detail was omitted or the 64-request observation limit was reached; current totals are unavailable.' :
+        if (this.omitted || this.capped) information.append(el('p', '', this.capped ?
+            'Provider request detail was omitted or the 64-request detail limit was reached; graph totals may be incomplete.' :
             'Some request detail was omitted by retention or transcript limits.'));
         layout.append(composition); fresh.append(layout);
         const log = keyed(el('details', 'dope-work-inspector-events'), 'events');
@@ -498,7 +589,7 @@ export class WorkInspectorWidget extends BaseWidget {
         ].sort((a, b) => a.at.localeCompare(b.at));
         for (const event of logRows.slice(-80)) list.append(el('li', '', `${event.at} · ${event.message}`));
         if (!list.childElementCount) list.append(el('li', '', 'No observed transition, reset or compaction events.'));
-        log.append(list); fresh.append(log);
+        log.append(list); information.append(log);
         finish();
     }
 }

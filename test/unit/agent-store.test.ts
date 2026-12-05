@@ -11,6 +11,7 @@ import { createDefaultExecutionGrant } from '../../packages/agent-core/lib/autho
 import { parseWorkSession } from '../../packages/agent-core/lib/work-session.js';
 import { AgentRuntimeBackend } from '../../packages/theia-extension/lib/node/agent-runtime-backend.js';
 import { ChangeLockAuthority } from '../../packages/agent-core/lib/node/change-lock-authority.js';
+import { recordContextRequest, recordContextUsage } from '../../packages/agent-core/lib/context-utilization.js';
 
 const at = '2026-10-05T12:00:00Z';
 const later = '2026-10-05T12:00:01Z';
@@ -29,6 +30,36 @@ async function folders(work: (a: string, b: string) => Promise<void>) {
     const a = join(base, 'a'), b = join(base, 'b');
     try { await mkdir(a); await mkdir(b); await work(a, b); } finally { await rm(base, { recursive: true, force: true }); }
 }
+
+test('per-context provider peaks persist after 64 detailed requests', async () => folders(async (root, sibling) => {
+    const store = new AgentStore(new ChangeLockAuthority(join(sibling, 'registry')));
+    await store.createTask(root, task());
+    const pending = await store.createRun(root, run());
+    const active = await store.updateRun(root, pending, { ...pending, status: 'running', startedAt: later });
+    let summaries: any[] = [];
+    for (let index = 1; index <= 70; index++) {
+        const metric = { requestIndex: index, contextId: index <= 35 ? 'context-one' : 'context-two',
+            phase: index <= 35 ? 'research-planning' : 'implementation', contextWindow: 8192,
+            reservedOutputTokens: index === 70 ? 2048 : 1024,
+            effectiveInputLimit: index === 70 ? 6144 : 7168 } as const;
+        summaries = recordContextRequest(summaries, metric);
+        summaries = recordContextUsage(summaries, metric.contextId, metric, later, index === 69 ? 'unavailable' :
+            'provider-reported', index === 70 ? 5000 : index === 69 ? undefined : index * 20);
+    }
+    const saved = await store.updateRun(root, active, { ...active, contextUtilization: summaries });
+    const reopened = await new AgentStore(new ChangeLockAuthority(join(sibling, 'registry'))).readRun(root, saved.id);
+    assert.equal(reopened?.contextUtilization?.length, 2);
+    assert.equal(reopened.contextUtilization[0].observedRequests, 35);
+    assert.equal(reopened.contextUtilization[1].observedRequests, 35);
+    assert.equal(reopened.contextUtilization[1].peakRequestIndex, 70);
+    assert.equal(reopened.contextUtilization[1].peakInputTokens, 5000);
+    assert.equal(reopened.contextUtilization[1].peakUtilization, 100 * 5000 / 6144);
+    assert.equal(reopened.contextUtilization[1].minimumHeadroom, 1144);
+    assert.equal(reopened.contextUtilization[1].unavailableRequests, 1);
+    assert.equal(reopened.contextUtilization[1].reportedRequests, 34);
+    await assert.rejects(store.updateRun(root, saved, { ...saved, contextUtilization: [] }),
+        /Immutable AgentRun evidence/);
+}));
 
 test('internal Agent records continue under an agent change lock', async () => folders(async (root, sibling) => {
     const locks = new ChangeLockAuthority(join(sibling, 'registry'));

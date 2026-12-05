@@ -9,5 +9,6 @@ export * from './sequence';
 export * from './phase-stack-composer';
 export * from './capacity';
 export * from './transcript';
+export * from './context-utilization';
 export * from './map-impact';
 export * from './work-session';

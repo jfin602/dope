@@ -205,7 +205,7 @@ const safeCommandOutput = (value: string) => value
 export function piWorkObservation(event: PiWorkEvent):
     { kind: 'status' | 'warning' | 'provider-event'; summary: string } {
     switch (event.kind) {
-        case 'context_request': case 'context_usage': case 'context_omitted':
+        case 'context_request': case 'context_request_compact': case 'context_usage': case 'context_omitted':
             return { kind: 'provider-event', summary: 'Pi context observation' };
         case 'overgeneration': return { kind: 'warning', summary:
             `Guided Research overgeneration: ${event.outputBytes} streamed bytes over ${event.durationMs} ms (generation ${event.attempt}/2)` };
@@ -1199,7 +1199,9 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         accepted = request.workSession.onMessageAccepted(turnMessage.id);
                         void accepted.catch(() => { denied = true; host.dispose(); });
                     } else if (event.kind === 'context_request') {
-                        request.onEvent({ kind: 'context-request', observation: event.observation! });
+                        request.onEvent({ kind: 'context-request', observation: event.observation!, metric: event.metric! });
+                    } else if (event.kind === 'context_request_compact') {
+                        request.onEvent({ kind: 'context-request-summary', metric: event.metric! });
                     } else if (event.kind === 'context_usage') {
                         request.onEvent({ kind: 'context-usage', requestIndex: event.requestIndex!,
                             measurement: event.measurement!,
@@ -1207,6 +1209,12 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                             ...(event.outputTokens === undefined ? {} : { outputTokens: event.outputTokens }) });
                     } else if (event.kind === 'context_omitted') {
                         request.onEvent({ kind: 'context-omitted' });
+                    } else if (event.kind === 'compaction_succeeded' || event.kind === 'compaction_failed') {
+                        request.onEvent({ kind: 'context-compaction',
+                            result: event.kind === 'compaction_succeeded' ? 'succeeded' : 'failed',
+                            reason: event.reason!, beforeEstimate: event.tokensBeforeEstimate,
+                            afterEstimate: event.tokensAfterEstimate });
+                        request.onEvent(piWorkObservation(event));
                     } else if (event.kind === 'reasoning') {
                         pendingReasoning += event.text ?? '';
                         const boundary = Math.max(pendingReasoning.lastIndexOf(' '), pendingReasoning.lastIndexOf('\n'));

@@ -5,10 +5,14 @@ import type { WorkContextObservation } from './transcript';
 
 /** Ephemeral provider observations. The runtime decides what bounded subset to persist. */
 export type AgentExecutionEvent =
-    | { kind: 'context-request'; observation: WorkContextObservation }
+    | { kind: 'context-request'; observation: WorkContextObservation;
+        metric?: import('./context-utilization').ContextRequestMetric }
+    | { kind: 'context-request-summary'; metric: import('./context-utilization').ContextRequestMetric }
     | { kind: 'context-usage'; requestIndex: number; measurement: 'provider-reported' | 'unavailable';
         inputTokens?: number; outputTokens?: number }
     | { kind: 'context-omitted' }
+    | { kind: 'context-compaction'; result: 'succeeded' | 'failed'; reason: 'threshold' | 'overflow' | 'manual';
+        beforeEstimate?: number; afterEstimate?: number }
     | { kind: 'mcp-observation'; receipt: WorkMCPObservationReceipt }
     | { kind: 'observation-gap' }
     | { kind: 'reasoning'; text: string }
