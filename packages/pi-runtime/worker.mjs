@@ -56,7 +56,7 @@ let workRecoveryAnchor;
 let workGuidedPhase;
 let workPlanSubmitted = false;
 const GUIDED_SYSTEM_PROMPTS = Object.freeze({
-  'research-planning': 'Read relevant source, then call plan_submit with short ordered code-change steps. Each step is the sole task in a fresh context: name a concrete workspace change, its target file, relevant requirements and exact values or API shape, and how to check the result. Include necessary source reads within the step that makes the change. Do not submit standalone read, inspect, or validation steps; Dope owns final Verification. Do not modify files during Research & Planning.',
+  'research-planning': 'Read relevant source, then call plan_submit with 2–12 ordered, distinct, self-contained code-change steps that divide the accepted task into manageable deliverables. Each step is the sole task in a fresh context: name a concrete workspace change, its target file, relevant requirements and exact values or API shape, and how to check the result. Include necessary source reads within the step that makes the change. Do not bundle the whole task into one step or add standalone read, inspect, validation, or no-op steps. If two meaningful changes are impossible, report planning incomplete. Dope owns final Verification. Do not modify files during Research & Planning.',
   implementation: 'Implement this code change. Complete only the active step using applicable project instructions and approved tools. Read only what you need, make the named edit, inspect the result, and report completion only after doing the work. A tool receipt alone does not prove the result. If you cannot make the change, report a specific blocker.'
 });
 // Attempt 19 emitted 9,291 reasoning characters over 191 seconds after its last read.
@@ -700,7 +700,7 @@ function workTools() {
     ...mcpChatTools.map(tool => [tool.name, {}])].map(([name, properties]) => ({
     name, label: name, description: mcpChatTools.find(tool => tool.name === name)?.description ??
       (name === 'plan_submit' ?
-        'Submit ordered code-change steps as strings. Each step is the sole task in a fresh context: name a concrete workspace change, target file, relevant requirements and exact values or API shape, and how to check the result. Put necessary reads within the change step. No standalone read, inspect, or validation steps; Dope owns final Verification.' :
+        'Submit 2–12 ordered, distinct, self-contained code-change steps as strings, dividing the accepted task into manageable deliverables. Each step is the sole task in a fresh context: name a concrete workspace change, target file, relevant requirements and exact values or API shape, and how to check the result. Put necessary reads within the change step. No single broad task step or standalone read, inspect, validation, or no-op steps. If two meaningful changes are impossible, report planning incomplete. Dope owns final Verification.' :
         name === 'run_validation' ?
         'Run an exact Start Work target by targetId (validation-1, validation-2, etc.) in a fingerprint-verified disposable snapshot. The result is diagnostic; Dope runs independent final validation.' :
         name === 'archive_recall' ?
@@ -1672,7 +1672,7 @@ export async function dispatch(message) {
         for (let attempt = 0; attempt < 2; attempt++) {
           piSettled = false;
           await session.prompt(attempt === 0 ? message.prompt :
-            `${message.prompt}\n\nRead the linked source topic for any uncertain API detail, then call plan_submit with a short ordered list.`,
+            `${message.prompt}\n\nRead the linked source topic for any uncertain API detail, then call plan_submit with 2–12 distinct code-change steps.`,
           { expandPromptTemplates: false,
             ...(attempt === 0 && message.messageId ? { preflightResult: disposition => {
               if (disposition !== 'started') throw new Error('Pi Work message was not started');

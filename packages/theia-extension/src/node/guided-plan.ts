@@ -15,11 +15,15 @@ export async function checkedGuidedPlan(value: unknown, input: {
     if (!value || typeof value !== 'object' || Array.isArray(value) ||
         Object.keys(value).join(',') !== 'steps') throw new Error('Invalid typed Guided plan');
     const submitted = (value as { steps?: unknown }).steps;
-    if (!Array.isArray(submitted) || !submitted.length || submitted.length > 12 ||
+    if (!Array.isArray(submitted) || submitted.length > 12 ||
         Buffer.byteLength(JSON.stringify(value), 'utf8') > 7600 ||
         submitted.some(step => typeof step !== 'string' || !step.trim() ||
             Buffer.byteLength(step, 'utf8') > 500))
-        throw new Error('Guided plan needs 1–12 nonempty steps of at most 500 bytes each');
+        throw new Error('Guided plan needs 2–12 nonempty steps of at most 500 bytes each');
+    if (submitted.length < 2)
+        throw new Error('Guided plan needs 2–12 distinct code-change steps; split the task into concrete changes, or report planning incomplete if it cannot be divided');
+    if (new Set(submitted.map(step => step.trim().toLowerCase())).size !== submitted.length)
+        throw new Error('Guided plan has duplicate steps; submit distinct concrete code changes');
     const readOnlyIndex = submitted.findIndex(step =>
         /^(?:read|inspect|review|examine|check|verify|validate|test|run (?:validation|tests)|list|search|report|confirm|summarize|investigate|explore)\b/iu.test(step.trim()) &&
         !/\b(?:edit|modify|implement|update|create|add|remove|replace|fix|refactor|write|delete|rename)\b/iu.test(step));

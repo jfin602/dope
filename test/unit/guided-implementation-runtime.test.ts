@@ -17,12 +17,13 @@ import { PiRuntimeFactory } from '../../packages/theia-extension/lib/node/pi-run
 import { projectInspectorArchive } from '../../packages/theia-extension/lib/browser/work-inspector-binding.js';
 
 const execute = promisify(execFile);
-const researchSystem = 'Read relevant source, then call plan_submit with short ordered code-change steps. Each step is the sole task in a fresh context: name a concrete workspace change, its target file, relevant requirements and exact values or API shape, and how to check the result. Include necessary source reads within the step that makes the change. Do not submit standalone read, inspect, or validation steps; Dope owns final Verification. Do not modify files during Research & Planning.';
+const researchSystem = 'Read relevant source, then call plan_submit with 2–12 ordered, distinct, self-contained code-change steps that divide the accepted task into manageable deliverables. Each step is the sole task in a fresh context: name a concrete workspace change, its target file, relevant requirements and exact values or API shape, and how to check the result. Include necessary source reads within the step that makes the change. Do not bundle the whole task into one step or add standalone read, inspect, validation, or no-op steps. If two meaningful changes are impossible, report planning incomplete. Dope owns final Verification. Do not modify files during Research & Planning.';
 const implementationSystem = 'Implement this code change. Complete only the active step using applicable project instructions and approved tools. Read only what you need, make the named edit, inspect the result, and report completion only after doing the work. A tool receipt alone does not prove the result. If you cannot make the change, report a specific blocker.';
+const attempt28Step = 'Update `game/game.js` to replace the smoke-test scene with a 960×540 logical playfield using `assets/sprites/background.png`. The implementation will use `engineInit` with the background image in `imageSources`, set up the camera to fit the 32x18 world units (representing 960x540 pixels) and handle resizing with letterboxing, and draw the background using `tile(..., 0)` at the correct position. Check result by running `node tests/run-phase.mjs 01`.';
 const steps = ['STEP_ONE_SENTINEL Write ARTIFACT.md with verified baseline; check the saved file.',
     'STEP_TWO_SENTINEL Write RESULT.md with confirmed baseline; check the saved file.'];
 
-for (const scenario of ['passing', 'attempt-20-handoff', 'startup-failure', 'plan-prose', 'recall', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued', 'no-edit', 'no-op',
+for (const scenario of ['passing', 'attempt-20-handoff', 'startup-failure', 'plan-prose', 'one-step-plan', 'recall', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued', 'no-edit', 'no-op',
     'archive-failure', 'reset-failure', 'reset-recovery', 'validation-failure',
     'validation-repair', 'archive-ahead', 'archive-missing', 'candidate-missing',
     'candidate-changed',
@@ -59,10 +60,11 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             const turn = requests.length;
             assert.deepEqual(payload.messages.filter((message: any) => message.role === 'system')
                 .map((message: any) => message.content),
-                [turn <= (scenario === 'plan-prose' ? 5 : 2) ? researchSystem : implementationSystem]);
+                [scenario === 'one-step-plan' || turn <= (scenario === 'plan-prose' ? 5 : 2) ?
+                    researchSystem : implementationSystem]);
             assert.doesNotMatch(JSON.stringify(payload.messages),
                 /Dope Guided implementation; sealed plan|Execute only the active Work Step, not the entire original task/);
-            if (turn <= (scenario === 'plan-prose' ? 5 : 2)) assert.deepEqual(payload.tools.map((item: any) => item.function.name).sort(),
+            if (scenario === 'one-step-plan' || turn <= (scenario === 'plan-prose' ? 5 : 2)) assert.deepEqual(payload.tools.map((item: any) => item.function.name).sort(),
                 scenario === 'attempt-20-handoff' ? ['ls', 'plan_submit', 'read'] : ['plan_submit', 'read']);
             providerOrder.push(`turn-${turn}`);
             if (scenario === 'queued' && turn === 4 || scenario === 'cancelled' && turn === 3)
@@ -73,8 +75,10 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             const write = (path: string, content: string) =>
                 tool('write', `write-${path}-${turn}`, { path, content });
             const delta = turn === 1 ? tool('read', 'research-read', { path: 'README.md' }) :
-                scenario === 'plan-prose' ? { role: 'assistant', content: 'Plan: keep reading.' } :
-                turn === 2 ? tool('plan_submit', 'plan-submit', { steps }) :
+                scenario === 'plan-prose' || scenario === 'one-step-plan' && turn > 2 ?
+                    { role: 'assistant', content: 'Plan: keep reading.' } :
+                turn === 2 ? tool('plan_submit', 'plan-submit',
+                    { steps: scenario === 'one-step-plan' ? [attempt28Step] : steps }) :
                 turn === 3 && scenario === 'recall' ?
                     tool('archive_recall', 'requested-recall', { phase: 'research-planning',
                         text: 'stable source', limit: 1 }) :
@@ -311,16 +315,26 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 session?.segments[0].guided);
             return;
         }
-        if (scenario === 'plan-prose') {
+        if (scenario === 'plan-prose' || scenario === 'one-step-plan') {
             assert.equal(ended.status, 'failed');
             assert.match(archive.find(record => record.recordId === 'research-planning-incomplete')?.excerpt ?? '',
                 /typed plan or provider settlement unavailable/);
-            assert.equal(requests.length, 5);
-            assert.equal(requests.slice(2).every(request =>
-                JSON.stringify(request.messages).includes('Call plan_submit now')), true);
+            if (scenario === 'plan-prose') {
+                assert.equal(requests.length, 5);
+                assert.equal(requests.slice(2).every(request =>
+                    JSON.stringify(request.messages).includes('Call plan_submit now')), true);
+            }
             assert.equal(archive.some(record => record.kind === 'plan'), false);
+            assert.equal(archive.some(record => record.phase === 'implementation'), false);
             assert.ok(archive.some(record => record.recordId === 'research-planning-incomplete'));
             assert.equal(await readFile(join(root, 'README.md'), 'utf8'), 'stable source\n');
+            if (scenario === 'one-step-plan') {
+                assert.match(JSON.stringify(requests[2]?.messages ?? requests[1].messages), /Plan rejected: Guided plan needs 2–12 distinct code-change steps/);
+                assert.equal(session?.segments[0].guided?.phase, 'research-planning');
+                assert.equal(session?.segments[0].stepProgress, undefined);
+                assert.equal(ended.changedFiles?.length, 0);
+                assert.deepEqual(providerErrors, []);
+            }
             return;
         }
         if (['reset-recovery', 'recall-continuation', 'validation-repair', 'archive-ahead', 'archive-missing',

@@ -85,7 +85,9 @@ test('one Research & Planning context exposes only read and simple plan submissi
                 { steps: { type: 'array', items: { type: 'string' } } });
             turn++;
             const name = turn === 1 ? 'read' : 'plan_submit';
-            const args = turn === 1 ? { path: 'README.md' } : { steps: ['Implement the task.'] };
+            const args = turn === 1 ? { path: 'README.md' } : { steps: [
+                'Update README.md with the source baseline; check the saved text.',
+                'Create STATUS.md with a baseline note; check the saved file.' ] };
             const choices = turn <= 2 ? [
                 { index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0,
                     id: `research-${turn}`, type: 'function',

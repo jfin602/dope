@@ -1296,7 +1296,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         planSubmitRetries++;
                         request.onEvent({ kind: 'warning', summary:
                             `Guided Research & Planning final answer lacked plan_submit; retry ${planSubmitRetries}/3` });
-                        turnMessage = { text: 'Your Research & Planning turn ended without a plan_submit call. Call plan_submit now with an ordered list of implementation step strings. Do not write another final answer.' };
+                        turnMessage = { text: 'Your Research & Planning turn ended without a plan_submit call. Call plan_submit now with 2–12 distinct code-change step strings, or report planning incomplete if the task cannot be divided. Do not write another final answer.' };
                         continue;
                     }
                     if (answer.terminal !== true || answer.textTruncated || denied || cancelled ||
