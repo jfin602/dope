@@ -4,6 +4,8 @@
 
 **CURRENT TASK DELIVERY CORRECTION (2026-12-04):** Research & Planning receives the complete sealed objective and accepted instructions exactly once, including the end of long tasks. Keep phase direction and starting paths concise. If the complete prompt exceeds the existing context bound, stop explicitly before `plan_submit` or Implementation; never truncate the task to fit. The earlier GR4-R2B compact brief and its qualification receipts remain historical evidence.
 
+**NEXT GUIDED PLAN FIX (2026-12-04, PROMPT AUTHORED ONLY):** [Live attempt 28](qualification/2026-12-04-guided-implementation-live-attempt-28.md) stopped after a one-step plan was sealed for a multi-responsibility task. [The decomposition correction prompt](attempt-28-guided-plan-decomposition-fix.txt) targets the Research instruction and trusted plan validator with focused source/mock proof only. It has not been run or qualified; no live retry, version change, or Phase 15/Gate status follows from authoring it.
+
 | Prompt | Target | Responsibility | Gate | Tier | Model | Browser |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [P1](P1-strategy-consolidation.txt) | 0.15.8 | Standard/Guided contracts, removal of A/B and manual input; Guided unavailable until integrated | GA1 foundation | T2 | Sol High | no |
