@@ -311,7 +311,7 @@ test('Pi Find terminal broker JSON precedes its correlated worker model result',
             'commit', '-qm', 'basis'], { cwd: project });
         workspace = await ExecutionWorkspace.create(project);
         const grant = selectedGrant(project, 'find-grant', 'find-task', 'model', ['find']);
-        const host: any = { async start() {}, async runWork(_prompt: string,
+        const host: any = { currentWorkContextId: 'find-context', async start() {}, async runWork(_prompt: string,
             onTool: (call: any) => Promise<any>, stream: (event: any) => void) {
             const result = await brokerCall(onTool, { id: 1, name: 'find',
                 arguments: { pattern: '*.sh', path: 'scripts/' } });
@@ -328,15 +328,15 @@ test('Pi Find terminal broker JSON precedes its correlated worker model result',
             grant, taskId: 'find-task', connectionId: 'local', registrationId: 'local',
             modelId: 'model', prompt: 'Find.', onEvent: event => events.push(event) });
         await run.result;
-        const terminal = events.filter(event => event.kind === 'work-observation' && event.toolId === 'pi-1' &&
+        const terminal = events.filter(event => event.kind === 'work-observation' && event.toolId === 'find-context.pi-1' &&
             ['completed', 'failed', 'recoverable', 'denied', 'cancelled'].includes(event.phase));
         assert.equal(terminal.length, 1);
         assert.deepEqual(JSON.parse(JSON.parse(terminal[0].detail).rawOutput),
             { exists: true, results: ['check.sh'] });
         const position = events.indexOf(terminal[0]);
-        const modelResult = events.find(event => event.kind === 'work-model-result' && event.toolId === 'pi-1');
+        const modelResult = events.find(event => event.kind === 'work-model-result' && event.toolId === 'find-context.pi-1');
         assert.ok(events.indexOf(modelResult) > position);
-        assert.deepEqual(modelResult, { kind: 'work-model-result', toolId: 'pi-1', text: 'check.sh' });
+        assert.deepEqual(modelResult, { kind: 'work-model-result', toolId: 'find-context.pi-1', text: 'check.sh' });
     } finally { await workspace?.dispose(); await rm(project, { recursive: true, force: true }); }
 });
 

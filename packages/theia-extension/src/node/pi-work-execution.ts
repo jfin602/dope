@@ -702,10 +702,13 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 // Pi can issue several tool calls in one model turn. Direct's canonical
                 // journal and its disposable model view form one ordered effect stream.
                 let directToolTail: Promise<void> = Promise.resolve();
+                const contextId = host.currentWorkContextId;
+                const transcriptId = (id: string) => contextId ? `${contextId}.${id}` : id;
                 const answer = await host.runWork(turnMessage.text, raw => {
                   const execute = async () => {
                   let stage = 'request-check';
                   const toolId = Number.isSafeInteger(raw.id) && raw.id > 0 ? `pi-${raw.id}` : 'pi-invalid';
+                  const transcriptToolId = transcriptId(toolId);
                   const isMCP = !!mcpObservation?.descriptors.some(tool => tool.name === raw.name);
                   const toolName = expectedTools.includes(raw.name) ||
                       researchStore && raw.name === 'plan_submit' ||
@@ -735,7 +738,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                               ...(rawOutput === undefined ? {} : { rawOutput }),
                               ...(modelOutput === undefined ? {} : { modelOutput }) }) };
                       }
-                      request.onEvent({ kind: 'work-observation', toolId, toolName, phase,
+                      request.onEvent({ kind: 'work-observation', toolId: transcriptToolId, toolName, phase,
                           brokerInvoked, ...extra });
                   };
                   try {
@@ -1361,7 +1364,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                             request.onEvent(piWorkObservation(event));
                             if (event.kind === 'tool_execution_end' && event.toolName === 'find' &&
                                 event.toolId !== undefined && event.modelText !== undefined)
-                                request.onEvent({ kind: 'work-model-result', toolId: `pi-${event.toolId}`,
+                                request.onEvent({ kind: 'work-model-result',
+                                    toolId: transcriptId(`pi-${event.toolId}`),
                                     text: event.modelText });
                         }
                     }

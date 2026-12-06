@@ -9,6 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { build } from 'esbuild';
+import puppeteer from 'puppeteer';
 import { AgentStore } from '../../packages/agent-core/lib/node/agent-store.js';
 import { createDefaultExecutionGrant } from '../../packages/agent-core/lib/authority.js';
 import { makeWorkToolSelection } from '../../packages/agent-core/lib/work-tool-selection.js';
@@ -24,7 +26,7 @@ const attempt28Step = 'Update `game/game.js` to replace the smoke-test scene wit
 const steps = ['STEP_ONE_SENTINEL Write ARTIFACT.md with verified baseline; check the saved file.',
     'STEP_TWO_SENTINEL Write RESULT.md with confirmed baseline; check the saved file.'];
 
-for (const scenario of ['passing', 'attempt-20-handoff', 'startup-failure', 'foreign-index', 'plan-prose', 'one-step-plan', 'recall', 'recall-stale', 'task-recall', 'task-recall-long', 'task-recall-forged', 'task-recall-budget', 'task-recall-wrong-owner', 'task-recall-cancelled', 'empty-index', 'duplicate-path', 'filtered-index', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued', 'no-edit', 'no-op',
+for (const scenario of ['passing', 'tool-ids', 'attempt-20-handoff', 'startup-failure', 'foreign-index', 'plan-prose', 'one-step-plan', 'recall', 'recall-stale', 'task-recall', 'task-recall-long', 'task-recall-forged', 'task-recall-budget', 'task-recall-wrong-owner', 'task-recall-cancelled', 'empty-index', 'duplicate-path', 'filtered-index', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued', 'no-edit', 'no-op',
     'archive-failure', 'reset-failure', 'reset-recovery', 'validation-failure',
     'validation-repair', 'archive-ahead', 'archive-missing', 'candidate-missing',
     'candidate-changed',
@@ -59,9 +61,10 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             }
             requests.push(payload);
             const turn = requests.length;
+            const researchTurnLimit = scenario === 'plan-prose' ? 5 : scenario === 'tool-ids' ? 3 : 2;
             const system = payload.messages.filter((message: any) => message.role === 'system')
                 .map((message: any) => message.content);
-            if (scenario === 'one-step-plan' || turn <= (scenario === 'plan-prose' ? 5 : 2))
+            if (scenario === 'one-step-plan' || turn <= researchTurnLimit)
                 assert.deepEqual(system, [researchSystem]);
             else {
                 assert.equal(system.length, 1);
@@ -73,8 +76,9 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             }
             assert.doesNotMatch(JSON.stringify(payload.messages),
                 /Dope Guided implementation; sealed plan|Execute only the active Work Step, not the entire original task/);
-            if (scenario === 'one-step-plan' || turn <= (scenario === 'plan-prose' ? 5 : 2)) assert.deepEqual(payload.tools.map((item: any) => item.function.name).sort(),
-                scenario === 'attempt-20-handoff' ? ['ls', 'plan_submit', 'read'] : ['plan_submit', 'read']);
+            if (scenario === 'one-step-plan' || turn <= researchTurnLimit) assert.deepEqual(payload.tools.map((item: any) => item.function.name).sort(),
+                scenario === 'attempt-20-handoff' || scenario === 'tool-ids' ?
+                    ['ls', 'plan_submit', 'read'] : ['plan_submit', 'read']);
             providerOrder.push(`turn-${turn}`);
             if (scenario === 'queued' && turn === 4 ||
                 (scenario === 'cancelled' || scenario === 'task-recall-cancelled') && turn === 3)
@@ -84,7 +88,19 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                     function: { name, arguments: JSON.stringify(args) } }] });
             const write = (path: string, content: string) =>
                 tool('write', `write-${path}-${turn}`, { path, content });
-            const delta = turn === 1 ? tool('read', 'research-read', { path: 'README.md' }) :
+            const delta = scenario === 'tool-ids' ?
+                turn === 1 ? tool('ls', 'research-list', { path: '.' }) :
+                turn === 2 ? tool('read', 'research-read', { path: 'README.md' }) :
+                turn === 3 ? tool('plan_submit', 'plan-submit', { steps: [
+                    'Edit README.md from stable source to checked source; inspect the saved result.',
+                    'Write RESULT.md with the confirmed baseline; inspect the saved result.'
+                ] }) :
+                turn === 4 ? tool('read', 'implementation-read', { path: 'README.md' }) :
+                turn === 5 ? tool('edit', 'implementation-edit', { path: 'README.md', edits: [
+                    { oldText: 'stable source', newText: 'checked source' }] }) :
+                turn === 7 ? write('RESULT.md', 'confirmed\n') :
+                { role: 'assistant', content: 'Current step reported done.' } :
+                turn === 1 ? tool('read', 'research-read', { path: 'README.md' }) :
                 scenario === 'plan-prose' || scenario === 'one-step-plan' && turn > 2 ?
                     { role: 'assistant', content: 'Plan: keep reading.' } :
                 turn === 2 ? tool('plan_submit', 'plan-submit',
@@ -303,7 +319,8 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                     ['attempt-20-handoff', 'direct-guard-denied'].includes(scenario) ? 'direct' : 'isolated' },
                 scenario === 'attempt-20-handoff' ? ['read', 'ls', 'write', 'edit', 'run_validation'] :
                     scenario === 'direct-guard-denied' ? ['read', 'edit'] :
-                scenario === 'no-op' ? ['read', 'edit'] : ['read', 'write']) });
+                scenario === 'no-op' ? ['read', 'edit'] :
+                scenario === 'tool-ids' ? ['read', 'ls', 'edit', 'write'] : ['read', 'write']) });
         if (scenario === 'task-recall-wrong-owner') {
             const readTask = store.readTask.bind(store);
             (store as any).readTask = async (root: string, taskId: string) => {
@@ -433,6 +450,56 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 assert.equal(ended.changedFiles?.length, 0);
                 assert.deepEqual(providerErrors, []);
             }
+            return;
+        }
+        if (scenario === 'tool-ids') {
+            assert.deepEqual(providerErrors, []);
+            assert.equal(ended.validationResults[0]?.status, 'passed');
+            assert.equal(session?.segments[0].stepProgress?.activeIndex, 2);
+            assert.equal(requests.length, 8);
+            const saved = await store.readTranscript(root, started.id, 0, 100);
+            const calls = saved.entries.filter(entry => entry.kind === 'work');
+            const requested = calls.filter(entry => entry.phase === 'requested' &&
+                entry.toolName !== 'plan_submit');
+            assert.deepEqual(requested.map(entry => entry.toolName),
+                ['ls', 'read', 'read', 'edit', 'write']);
+            assert.equal(new Set(requested.map(entry => entry.toolId)).size, 5);
+            assert.deepEqual(requested.map(entry => entry.toolId.split('.').at(-1)),
+                ['pi-1', 'pi-2', 'pi-1', 'pi-2', 'pi-3']);
+            assert.equal(new Set(requested.map(entry => entry.toolId.split('.')[0])).size, 3);
+            for (const entry of requested) assert.equal(calls.filter(call =>
+                call.toolId === entry.toolId && ['completed', 'failed', 'recoverable', 'denied',
+                    'cancelled', 'interrupted'].includes(call.phase)).length, 1);
+            assert.equal(calls.find(entry => entry.toolName === 'edit' && entry.phase === 'completed')?.toolId,
+                requested[3].toolId);
+            const bundle = await build({
+                entryPoints: ['packages/theia-extension/src/browser/work-conversation-presentation.ts'],
+                bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'DopeWork',
+                plugins: [{ name: 'presentation-link-policy', setup(plugin) {
+                    plugin.onResolve({ filter: /chat-panel-presentation$/ }, () =>
+                        ({ path: 'link-policy', namespace: 'test' }));
+                    plugin.onLoad({ filter: /.*/, namespace: 'test' }, () =>
+                        ({ contents: 'export const safeChatLink = () => false;' }));
+                } }]
+            });
+            const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'],
+                executablePath: process.env.CHROME_BIN ?? '/usr/bin/google-chrome' });
+            try {
+                const page = await browser.newPage();
+                await page.setContent('<main id="work"></main>');
+                await page.addScriptTag({ content: bundle.outputFiles[0].text });
+                const cards = await page.evaluate(entries => {
+                    const root = (window as any).DopeWork.renderWorkConversation(undefined, entries);
+                    return [...root.querySelectorAll('.dope-work-tool')].map(node => ({
+                        label: node.querySelector('summary')?.textContent,
+                        status: (node as HTMLElement).dataset.status
+                    }));
+                }, saved.entries);
+                assert.equal(cards.length, 6);
+                assert.deepEqual(cards.map(card => card.status),
+                    ['completed', 'completed', 'completed', 'completed', 'completed', 'completed']);
+                assert.match(cards[4].label ?? '', /edit/i);
+            } finally { await browser.close(); }
             return;
         }
         if (['reset-recovery', 'recall-continuation', 'validation-repair', 'archive-ahead', 'archive-missing',
