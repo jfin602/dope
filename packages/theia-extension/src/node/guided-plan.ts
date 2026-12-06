@@ -5,6 +5,33 @@ export interface GuidedPlanStep { id: string; position: number; task: string }
 
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
 
+const codeIdentifiers = (text: string): Set<string> => {
+    const names = new Set<string>();
+    for (const match of text.matchAll(/\bglobalThis\.([A-Za-z_$][\w$]*)(?![\w$])/gu))
+        if (match[1].length >= 8 && /[A-Z_$]/u.test(match[1])) names.add(match[0]);
+    for (const span of text.matchAll(/`([^`]+)`/gu)) {
+        const value = span[1].replace(/\(\)$/u, '');
+        if (/^[A-Za-z_$][\w$]*$/u.test(value) && value.length >= 8 && /[A-Z_$]/u.test(value))
+            names.add(value);
+    }
+    return names;
+};
+
+const oneEditAway = (left: string, right: string): boolean => {
+    if (Math.abs(left.length - right.length) > 1 || left === right) return false;
+    if (left.length === right.length) {
+        const differences = [...left].flatMap((letter, index) => letter === right[index] ? [] : [index]);
+        return differences.length === 1 || differences.length === 2 &&
+            differences[1] === differences[0] + 1 &&
+            left[differences[0]] === right[differences[1]] &&
+            left[differences[1]] === right[differences[0]];
+    }
+    const [shorter, longer] = left.length < right.length ? [left, right] : [right, left];
+    for (let index = 0; index < longer.length; index++)
+        if (shorter === longer.slice(0, index) + longer.slice(index + 1)) return true;
+    return false;
+};
+
 export async function checkedGuidedPlan(value: unknown, input: {
     task: { objective: string; instructions: string }; records: PhaseArchiveRecord[];
     rules: readonly { path: string; digest: string }[];
@@ -42,6 +69,26 @@ export async function checkedGuidedPlan(value: unknown, input: {
         } catch { return false; }
     });
     if (!observations.length) throw new Error('Guided plan requires retained authorized research evidence');
+    const taskText = `${input.task.objective}\n${input.task.instructions}`;
+    const taskNames = codeIdentifiers(taskText);
+    const reads = observations.map(record => ({ path: record.path!,
+        names: codeIdentifiers((JSON.parse(record.excerpt!) as { text: string }).text) }));
+    for (const [index, step] of submitted.entries()) {
+        const stepPaths = new Set([...step.matchAll(/`([^`]+)`/gu)].map(match => match[1]));
+        for (const name of codeIdentifiers(step)) {
+            if (taskNames.has(name) || reads.some(read => read.names.has(name))) continue;
+            const taskMatches = [...taskNames].filter(candidate => oneEditAway(name, candidate));
+            const matches = taskMatches.length ? taskMatches.map(candidate => ({ candidate, path: 'accepted task' })) :
+                reads.filter(read => stepPaths.has(read.path)).flatMap(read =>
+                    [...read.names].filter(candidate => oneEditAway(name, candidate))
+                        .map(candidate => ({ candidate, path: read.path })));
+            const unique = new Set(matches.map(match => match.candidate));
+            if (unique.size === 1) {
+                const match = matches[0];
+                throw new Error(`Guided step ${index + 1} identifier ${name} differs from ${match.path}'s verified ${match.candidate}; correct the step and resubmit`);
+            }
+        }
+    }
     const steps = submitted.map((task, index) =>
         ({ id: `step-${index + 1}`, position: index + 1, task: task as string }));
     const taskHash = digest(JSON.stringify(input.task));

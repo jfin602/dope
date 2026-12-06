@@ -520,6 +520,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
         let finishRequested = false;
         let planSubmitted = false;
         let planSubmitRetries = 0;
+        let lastTypoSubmission: string | undefined;
+        let identicalTypoRejections = 0;
         let planSubmission: unknown;
         let sealedPlan: { hash: string; recordId: string } | undefined;
         let researchTimedOut = false;
@@ -772,6 +774,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                             raw.contract.schemaHash !== GUIDED_PLAN_SUBMIT_SCHEMA_HASH)
                             throw new Error('Invalid Guided plan submission contract');
                         stage = 'plan-validation';
+                        if (await workspace.fingerprint() !== initialFingerprint)
+                            throw new Error('SOURCE_DRIFT: Guided Research source changed before plan validation');
                         const basis = await readResearchPlanBasis();
                         try {
                             await checkedGuidedPlan(raw.arguments, { task: request.acceptedTask!, ...basis,
@@ -779,8 +783,16 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                                 taskId: request.taskId, contextId: host.currentWorkContextId!,
                                 rootHash: sha256(request.projectRoot) });
                         } catch (error) {
-                            rawOutput = `Plan rejected: ${safe(error instanceof Error ? error.message : String(error), 450)}.`;
+                            const reason = error instanceof Error ? error.message : String(error);
+                            rawOutput = `Plan rejected: ${safe(reason, 450)}.`;
                             observe('failed', { stage, code: 'INVALID_GUIDED_PLAN', effectExecuted: false });
+                            if (/^Guided step \d+ identifier .* differs from /u.test(reason)) {
+                                const submission = JSON.stringify(raw.arguments);
+                                identicalTypoRejections = submission === lastTypoSubmission ? identicalTypoRejections + 1 : 1;
+                                lastTypoSubmission = submission;
+                                if (identicalTypoRejections >= 2)
+                                    throw new Error('Guided Research & Planning incomplete: identical identifier typo rejected twice');
+                            }
                             return { status: 'failed' as const, output: rawOutput };
                         }
                         planSubmission = raw.arguments;
@@ -1214,6 +1226,9 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     throw new Error('Unsupported Pi Work tool');
                   } catch (error) {
                     if (rawOutput === undefined) rawOutput = error instanceof Error ? error.message : String(error);
+                    if (researchStore && identicalTypoRejections >= 2 &&
+                        error instanceof Error && error.message ===
+                            'Guided Research & Planning incomplete: identical identifier typo rejected twice') throw error;
                     if (cancelled || this.disposed) {
                         observe('cancelled', { stage, ...(brokerInvoked ? {} : { effectExecuted: false }) });
                         throw new Error('Pi Work stopped');
@@ -1364,6 +1379,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     throw new Error('Guided Research incomplete: deadline exceeded');
                 if (findPathDenied) request.onEvent({ kind: 'authority-denied',
                     summary: 'Pi Work Find path denied' });
+                if (researchStore && identicalTypoRejections >= 2)
+                    throw new Error('Guided Research & Planning incomplete: identical identifier typo rejected twice');
                 if (cancelled || denied || answer.modelId !== request.modelId) throw new Error('Pi Work denied or model changed');
                 await this.bridge.assertWorkSelection({ connectionId: request.connectionId,
                     modelId: request.modelId, registryRevision: boundRegistryRevision,

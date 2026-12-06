@@ -1,0 +1,33 @@
+# Guided Agent Implementation and Verification: attached-checklist preflight (2026-12-05)
+
+## Verdict
+
+**BLOCKED before a new Work run.** The attached qualification task, SHA-256 `3b07df156ddd52523937c41051eab727e9505e8043ce1d132cbd5141eb9ccae4`, requires the complete original Prompt 01 task in the first Implementation provider request and after every step reset (sections 4 and 6). Current ADR 0064, GA4, source, compiled adapter and focused payload tests deliberately send checked applicable instructions plus only the active submitted step, with the complete accepted task available only through typed on-demand `archive_recall`. The requested PASS condition cannot be met by the current build. Starting a run would knowingly reproduce the material criterion failure recorded in [attempt 29](2026-12-05-guided-implementation-live-attempt-29.md). No new benchmark clone, Work run, model request, grant, source repair, retry, commit, version change, or Phase 15/Gate action occurred.
+
+The [forward checklist](../guided-implementation-verification-live-qualification.md) explicitly replaces the old full-task-in-every-step criterion with the approved step-only and on-demand recall contract. That update does not silently change the attached task's explicit criterion. This is a qualification-contract mismatch, not an observed provider, model, broker, archive, or Verification failure.
+
+## Preflight identity
+
+- Entry and exit HEAD: `ba099a9c871da7f901e9c63cc617803aa77afbd5` (`fix: added repeating-stall guard`). Product manifests: `0.15.16`. Git status was clean at entry; this receipt is the only added path.
+- Read `BOOT.md`, supplied/current `AGENTS.md`, `docs/workflow.md`, ADR 0064, GA1–GA8, p15b routing, the latest successful scoped Research & Planning [attempt 22](2026-12-04-guided-simplified-plan-live-attempt-22.md), [attempt 29](2026-12-05-guided-implementation-live-attempt-29.md), [attempt 30](2026-12-05-guided-implementation-live-attempt-30.md), the earlier [preflight block](2026-12-05-guided-implementation-preflight-blocked.md), the [archive/task recall source/mock receipt](2026-12-05-guided-archive-path-task-recall-source-mock.md), current Implementation source, final Verification settlement/archive source in `agent-execution-runtime.ts`, and focused Guided runtime tests. Historical results remain unchanged.
+- Current source SHA-256: Pi worker `b447a98cfdffb0b0411c634bab70adae4ee49d050c9da9355d2a67f8cc4f28c0`; Pi Work adapter `3f131218cfefd93a110099f77a0a31ec8c82f2aaa54980715cc79869062ee79c`; focused Implementation test `827c61cf4fbfdf2478b42da3dcf8e8f7f4f385a7e1e4453d26cf4fd5b1d8bc46`.
+- On-disk compiled adapter SHA-256 `9108a0960925b914e732bf3067256dea066cc0e3ff808227e35f368248181b33`; browser backend SHA-256 `2f900b1e4f285a55a5f105d34cb8ad2cc7d33b51c2af0049f1931b94a591003a`. The compiled adapter contains the same step-only initial and reset construction. Browser backend PID `796217` runs from `/home/jfin/dev/dope/apps/browser`, started 2026-12-05 16:52:34 CST after the compiled adapter (16:50:28 CST) and backend (16:52:27 CST) were written. HTTP `/` returned 200. These checks establish the served checkout and on-disk build; no new provider request was made to prove the loaded code path dynamically. The commit timestamp is later than process startup, but source and compiled files predate startup and the tree is clean.
+- LM Studio reported `gemma-4-a4b-98e-v7-coderx-it`, GGUF Q4_K_M, 65,536 loaded context tokens, parallel 1, tool-use capable, idle. Reasoning Off, selected Work tools and Dope UI setup were not reverified because no new Work was prepared.
+- The benchmark baseline in attempt 22 is historical: LittleJS HEAD `0229ad9f32d3b91949924eedf95aaa94475c4c7e`, Prompt 01 SHA-256 `7a51161dbe90e0a9b69faf55cc26dff64889473fff21898e0543e5421da8c814`, protected `tests/run-phase.mjs` SHA-256 `a2de7fb5dcef615a1d838016d8b12348e81042796cb43bd8fcf15693930044ea`. No fresh clone or current benchmark hash was created.
+
+## Exact blocking evidence
+
+- The attached task's sections 4 and 6 require the full original task in each fresh Implementation context. Section 10 requires stopping on loss of required context, and PASS requires one uninterrupted run meeting all stated criteria.
+- ADR 0064's decision and GA4 instead require checked instructions, the exact active step and a bounded historical path hint, with no automatic original-task injection. GA6 permits complete accepted-task delivery only after a typed recall request. The current forward checklist uses this same contract.
+- `packages/theia-extension/src/node/pi-work-execution.ts` builds `implementationPrompt` from `instructionText` and `guidedPlan!.steps[index].task` at lines 627–630. Its initial context categories at lines 640–645 contain project instructions and `workCard`, with no `originalTask`. The step reset at lines 1529–1534 reconstructs those categories. The compiled adapter has the same behavior at lines 644, 657–661 and 1601–1604.
+- `packages/pi-runtime/worker.mjs:61` tells the model to request the accepted task only when clarification is needed. `test/unit/guided-implementation-runtime.test.ts:635–675` asserts that the original objective is absent before recall and `originalTask` count is zero after a reset. Source/mock recall checks cover on-demand delivery, not automatic delivery.
+
+No step or phase was active. There is no new submitted plan, provider payload, tool call, source change, archive recall, context reset, Inspector observation or validation output to report. Research & Planning, Implementation and Verification elapsed times, provider requests, token counts, peak context, repeated reads and per-step outcomes are zero or not applicable for this preflight. Historical attempt 22's scoped PASS and attempt 29/30's NOT GREEN results cannot be promoted into this run's evidence.
+
+## Next decision and limits
+
+Use the current forward checklist for a separately directed live qualification if step-only contexts remain intended. If automatic full-task delivery is required, first change the approved contract and implementation in a separate correction, then verify actual provider payloads before a fresh qualification. This observational task made neither change. The browser backend is available now, unlike the earlier blocked preflight, but availability does not resolve the criterion conflict.
+
+No focused tests or acceptance validation were run because the blocking behavior is explicit in source, compiled output and existing assertions. Actual Implementation quality, context progression, natural recall, Prompt 01 deliverables and final Verification remain unobserved.
+
+PHASE_VERDICT: BLOCKED

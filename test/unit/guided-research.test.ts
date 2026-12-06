@@ -28,6 +28,8 @@ const researchSystem = 'Read relevant source, then call plan_submit with 2–12 
 const submitted = { steps: ['Edit README.md to add the stable source baseline; read relevant lines first and check the saved text.',
     'Create STATUS.md with the stable source baseline note; read README.md first and check the saved note.'] };
 const attempt28Step = 'Update `game/game.js` to replace the smoke-test scene with a 960×540 logical playfield using `assets/sprites/background.png`. The implementation will use `engineInit` with the background image in `imageSources`, set up the camera to fit the 32x18 world units (representing 960x540 pixels) and handle resizing with letterboxing, and draw the background using `tile(..., 0)` at the correct position. Check result by running `node tests/run-phase.mjs 01`.';
+const typoStep = 'Update `tests/README.md` to expose `globalThis.__meteorDdodgeTest`; check the adapter.';
+const correctedStep = 'Update `tests/README.md` to expose `globalThis.__meteorDodgeTest`; check the adapter.';
 
 function controlledClock() {
     let now = 0;
@@ -51,9 +53,11 @@ async function fixture(limit?: number | null, task = acceptedTask) {
     const project = join(base, 'project');
     await mkdir(project);
     await writeFile(join(project, 'README.md'), 'stable source\n');
+    await mkdir(join(project, 'tests'));
+    await writeFile(join(project, 'tests/README.md'), 'Adapter: `globalThis.__meteorDodgeTest`.\n');
     await writeFile(join(project, 'AGENTS.md'), 'Read README.md before concluding.\n');
     await execute('git', ['init', '-q', project]);
-    await execute('git', ['add', 'README.md', 'AGENTS.md'], { cwd: project });
+    await execute('git', ['add', 'README.md', 'AGENTS.md', 'tests/README.md'], { cwd: project });
     await execute('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
         'commit', '-qm', 'fixture'], { cwd: project });
     const workspace = await ExecutionWorkspace.create(project);
@@ -85,7 +89,7 @@ async function fixture(limit?: number | null, task = acceptedTask) {
         close: async () => { await workspace.dispose(); await rm(base, { recursive: true, force: true }); } };
 }
 
-function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'read-only-step' | 'one-step-recovery' | 'one-step-uncorrected' | 'mutation' | 'invalid-step' |
+function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'read-only-step' | 'one-step-recovery' | 'one-step-uncorrected' | 'typo-recovery' | 'typo-repeat' | 'mutation' | 'invalid-step' |
     'failed-settlement' | 'cancelled' | 'overgen-recovery' | 'overgen-repeat' |
     'repeat-recovery' | 'repeat-repeat' = 'valid',
     onRequest?: (turn: number) => void | Promise<void>, task = acceptedTask) {
@@ -149,7 +153,7 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
                 assert.doesNotMatch(JSON.stringify(body.messages), /entry-0|(?:\/n){100}/);
             const delta = turn === 1 || (mode === 'overgen-recovery' || mode === 'repeat-recovery') && turn === 3 ? { role: 'assistant', tool_calls: [{ index: 0,
                 id: 'read-1', type: 'function', function: { name: 'read',
-                    arguments: '{"path":"README.md"}' } }] } :
+                    arguments: JSON.stringify({ path: mode.startsWith('typo-') ? 'tests/README.md' : 'README.md' }) } }] } :
                 mode === 'mutation' ? { role: 'assistant', tool_calls: [{ index: 0,
                     id: 'write-2', type: 'function', function: { name: 'write',
                     arguments: '{"path":"README.md","content":"changed"}' } }] } :
@@ -162,13 +166,15 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
                 turn === 2 || (mode === 'overgen-recovery' || mode === 'repeat-recovery') && turn === 4 ||
                     mode === 'prose-recovery' && turn === 3 ||
                     (mode === 'plan-recovery' || mode === 'read-only-step' ||
-                        mode === 'one-step-recovery') && turn === 3 ?
+                        mode === 'one-step-recovery' || mode.startsWith('typo-')) && turn === 3 ?
                     { role: 'assistant', tool_calls: [{ index: 0,
                     id: 'plan-2', type: 'function', function: { name: 'plan_submit',
                     arguments: JSON.stringify(mode === 'read-only-step' && turn === 2 ?
                         { steps: ['Read README.md and inspect the existing source.', submitted.steps[1]] } :
                         mode.startsWith('one-step-') && turn === 2 ? { steps: [attempt28Step] } : mode === 'invalid-step' ||
-                        mode === 'plan-recovery' && turn === 2 ? { steps: [''] } : submitted) } }] } :
+                        mode === 'plan-recovery' && turn === 2 ? { steps: [''] } :
+                        mode.startsWith('typo-') ? { steps: [submitted.steps[0],
+                            mode === 'typo-repeat' || turn === 2 ? typoStep : correctedStep] } : submitted) } }] } :
                 { role: 'assistant', content: '' };
             response.writeHead(200, { 'content-type': 'text/event-stream' });
             response.end('data: ' + JSON.stringify({ id: `guided-${turn}`,
@@ -181,7 +187,7 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
     return { server, requests, errors };
 }
 
-async function runProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'read-only-step' | 'one-step-recovery' | 'one-step-uncorrected' | 'mutation' | 'invalid-step' |
+async function runProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recovery' | 'plan-recovery' | 'read-only-step' | 'one-step-recovery' | 'one-step-uncorrected' | 'typo-recovery' | 'typo-repeat' | 'mutation' | 'invalid-step' |
     'failed-settlement' | 'cancelled' | 'overgen-recovery' | 'overgen-repeat' |
     'repeat-recovery' | 'repeat-repeat', limit?: number | null,
     clock?: ReturnType<typeof controlledClock>, onRequest?: (turn: number) => void | Promise<void>,
@@ -478,6 +484,46 @@ test('uncorrected attempt 28 one-step plan stops without a seal or source effect
     } finally { await f.close(); }
 });
 
+test('attempt 31 identifier typo is rejected, then corrected in the same read-only Research context',
+    { timeout: 30_000 }, async () => {
+    const f = await runProvider('typo-recovery', undefined, undefined, undefined,
+        { objective: 'Update README.md', instructions: 'Document the observation adapter in tests/README.md.' });
+    try {
+        const handle = await f.adapter.startGuidedResearch(f.request, f.store);
+        await handle.result;
+        await handle.sealedPlan;
+        assert.equal(f.requests.length, 3);
+        assert.match(JSON.stringify(f.requests[2].messages),
+            /Plan rejected: Guided step 2 identifier globalThis\.__meteorDdodgeTest differs from tests\/README\.md's verified globalThis\.__meteorDodgeTest/);
+        const records = (await f.store.readPhaseArchive(f.project, 'guided-run')).records;
+        assert.equal(records.filter(record => record.kind === 'plan').length, 1);
+        assert.equal(JSON.parse(records.find(record => record.kind === 'plan')!.excerpt!).steps[1].task, correctedStep);
+        assert.equal(records.some(record => record.phase === 'implementation'), false);
+        assert.equal(f.events.filter(event => event.kind === 'work-observation' &&
+            event.toolName === 'plan_submit' && event.phase === 'failed').length, 1);
+        assert.equal(await readFile(join(f.project, 'tests/README.md'), 'utf8'),
+            'Adapter: `globalThis.__meteorDodgeTest`.\n');
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
+test('identical attempt 31 typo twice stops Research without a plan seal',
+    { timeout: 30_000 }, async () => {
+    const f = await runProvider('typo-repeat', undefined, undefined, undefined,
+        { objective: 'Update README.md', instructions: 'Document the observation adapter in tests/README.md.' });
+    try {
+        const handle = await f.adapter.startGuidedResearch(f.request, f.store);
+        await assert.rejects(handle.result, /identical identifier typo rejected twice/);
+        await assert.rejects(handle.sealedPlan);
+        const records = (await f.store.readPhaseArchive(f.project, 'guided-run')).records;
+        assert.equal(records.some(record => record.kind === 'plan' || record.phase === 'implementation'), false);
+        assert.equal(f.events.some(event => event.kind === 'authority-denied'), false);
+        assert.equal(await readFile(join(f.project, 'tests/README.md'), 'utf8'),
+            'Adapter: `globalThis.__meteorDodgeTest`.\n');
+        assert.deepEqual(f.errors, []);
+    } finally { await f.close(); }
+});
+
 for (const mode of ['prose', 'mutation', 'invalid-step', 'failed-settlement'] as const)
 test(`Guided ${mode} cannot seal or advance`, { timeout: 30_000 }, async () => {
     const f = await runProvider(mode);
@@ -652,6 +698,40 @@ test('plan validation accepts plain strings and rejects missing evidence or malf
             [{ ...record, omitted: 'oversized' as const }]])
             await assert.rejects(checkedGuidedPlan(submitted, { ...input, records }), /evidence/);
     } finally { await f.close(); }
+});
+
+test('identifier guard skips intentional, ambiguous, insufficient, and unverified names', async () => {
+    const sourceHash = 'a'.repeat(64);
+    const record = { version: 1 as const, runId: 'guided-run', taskId: 'guided-task',
+        rootHash: 'b'.repeat(64), sequence: 1, recordId: 'research-plan-tool-1',
+        eventId: 'pi-1', phase: 'research-planning' as const, contextId: 'context-1',
+        kind: 'tool-result' as const, provenance: 'broker' as const, path: 'tests/README.md',
+        sourceHash, excerpt: JSON.stringify({ text: '`globalThis.__meteorDodgeTest`', sourceHash }),
+        essential: false, at };
+    const input = { task: { objective: 'Update adapter', instructions: 'Implement the test adapter.' },
+        records: [record], rules: [], runId: 'guided-run', taskId: 'guided-task',
+        contextId: 'context-1', rootHash: 'b'.repeat(64) };
+    const steps = (name: string) => ({ steps: [submitted.steps[0],
+        `Update \`tests/README.md\` to expose \`${name}\`; check the adapter.`] });
+    await checkedGuidedPlan(steps('globalThis.__meteorDdodgeTest'), { ...input,
+        task: { ...input.task, instructions: 'Use `globalThis.__meteorDdodgeTest` as the new public name.' } });
+    await checkedGuidedPlan(steps('globalThis.__meteorDdodgeTest'), { ...input,
+        records: [{ ...record, excerpt: JSON.stringify({ text: 'No identifier here.', sourceHash }) }] });
+    await checkedGuidedPlan(steps('globalThis.__meteorDodgTest'), { ...input,
+        records: [{ ...record, excerpt: JSON.stringify({ text:
+            '`globalThis.__meteorDodgeTest` and `globalThis.__meteorDodgyTest`', sourceHash }) }] });
+    await checkedGuidedPlan(steps('globalThis.__meteorDdodgeTest'), { ...input,
+        records: [{ ...record, excerpt: JSON.stringify({ text: 'No identifier here.', sourceHash }) },
+            { ...record, recordId: 'model-claim', sequence: 2, provenance: 'model-visible' as const,
+                excerpt: JSON.stringify({ text: '`globalThis.__meteorDodgeTest`', sourceHash }) }] });
+    for (const unverified of [
+        { ...record, recordId: 'foreign', sequence: 2, runId: 'foreign-run' },
+        { ...record, recordId: 'omitted', sequence: 2, omitted: 'oversized' as const },
+        { ...record, recordId: 'wrong-hash', sequence: 2, sourceHash: 'c'.repeat(64) }
+    ]) await checkedGuidedPlan(steps('globalThis.__meteorDdodgeTest'), { ...input,
+        records: [{ ...record, excerpt: JSON.stringify({ text: 'No identifier here.', sourceHash }) },
+            unverified] });
+    await checkedGuidedPlan(steps('globalThis.x'), input);
 });
 
 test('three active phase identities retain four-phase inspection without old progression', () => {
