@@ -552,6 +552,7 @@ export class AgentExecutionRuntime {
         const observedSummary = 'summary' in observation ? observation.summary : '';
         const piSummary = (observedSummary === 'Plan Revision Required' ||
             observedSummary === 'Pi plan_submit failed' ||
+            /^Guided Implementation step-[1-9][0-9]* (?:overgeneration: \d+ streamed bytes over \d+ ms|repetition: \d+ repeated characters, pattern \d+ characters \(\d+ streamed bytes\)|incomplete: (?:overgeneration|repetition))$/u.test(observedSummary) ||
             /^Guided Research & Planning final answer lacked plan_submit; retry [1-3]\/3$/u.test(observedSummary) ||
             /^Pi (?:session (?:started|ended|settled|aborted)|model turn (?:running|ended)|(?:read|write|edit|ls|bash|dope_(?:read|list|edit|process)) (?:started|ended|failed)|Work tool stopped at (?:request-check|request-parse|workspace-check|model-check|candidate-check|broker-execute))$/u
             .test(observedSummary) ||
@@ -1786,6 +1787,7 @@ export class AgentExecutionRuntime {
         request?: AgentExecutionRequest): Promise<void> {
         let failed = false;
         let guidedResearchFailure: string | undefined;
+        let guidedImplementationFailure: string | undefined;
         let guidedStartupFailure: string | undefined;
         let capacityExhausted = false;
         let capacityFailure = false;
@@ -1798,6 +1800,9 @@ export class AgentExecutionRuntime {
             if (request?.executionStrategy === 'guided' && error instanceof Error &&
                 /^Guided Research (?:incomplete|blocked):/u.test(error.message))
                 guidedResearchFailure = error.message.slice(0, 240);
+            if (request?.executionStrategy === 'guided' && error instanceof Error &&
+                /^Guided Implementation step-[1-9][0-9]* incomplete: (?:overgeneration|repetition)$/u.test(error.message))
+                guidedImplementationFailure = error.message;
             if (request?.executionStrategy === 'guided' && error instanceof Error &&
                 error.message.startsWith('Guided Implementation startup failed before provider request:'))
                 guidedStartupFailure = error.message;
@@ -1990,7 +1995,7 @@ export class AgentExecutionRuntime {
         const directSummary = active.directJournal ?
             `Direct Work: ${directChanges.filter(change => change.result === 'applied').length} applied file(s), ` +
             `${directChanges.filter(change => change.result === 'uncertain').length} uncertain file(s); ` +
-            (guidedStartupFailure ?? (active.sourceDriftDenied ? 'SOURCE_DRIFT: frozen Work lock policy or protected inputs changed' :
+            (guidedImplementationFailure ?? guidedStartupFailure ?? (active.sourceDriftDenied ? 'SOURCE_DRIFT: frozen Work lock policy or protected inputs changed' :
                 candidateChanged ? 'source changed before validation' :
                 validationMissing ? 'required validation did not pass' : active.budgetExhausted ?
                     'observation budget exhausted; review applied changes and start a fresh approved segment' : promotionError ?
@@ -2003,7 +2008,8 @@ export class AgentExecutionRuntime {
             promotionError ? 'Candidate promotion failed; inspect applied files' :
             active.denied || promotionBlocked ? 'Execution authority denied' :
             active.budgetExhausted ? 'Work observation budget exhausted; review candidate and start a fresh approved segment' :
-            guidedStartupFailure ? guidedStartupFailure : validationMissing ? 'Required validation did not pass' :
+            guidedImplementationFailure ? guidedImplementationFailure : guidedStartupFailure ? guidedStartupFailure :
+            validationMissing ? 'Required validation did not pass' :
             status === 'completed' ? 'Agent run completed' : active.stopping ? 'Agent run stopped' :
                 guidedResearchFailure ? guidedResearchFailure : guidedStartupFailure ? guidedStartupFailure :
                 capacityExhausted ? 'Model capacity retries exhausted' :

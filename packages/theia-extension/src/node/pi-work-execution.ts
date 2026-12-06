@@ -206,14 +206,16 @@ const safeCommandOutput = (value: string) => value
     .replace(/^.*(?:\bdebug\b|\bchain of thought\b).*$/gimu, '[diagnostic omitted]')
     .replace(secret, '[redacted]').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, ' ');
 /** Pi's structured lifecycle is advisory. Dope's run, validation and review remain authoritative. */
-export function piWorkObservation(event: PiWorkEvent):
+export function piWorkObservation(event: PiWorkEvent, activeStep?: string):
     { kind: 'status' | 'warning' | 'provider-event'; summary: string } {
     switch (event.kind) {
         case 'context_request': case 'context_request_compact': case 'context_usage': case 'context_omitted':
             return { kind: 'provider-event', summary: 'Pi context observation' };
-        case 'overgeneration': return { kind: 'warning', summary:
+        case 'overgeneration': return { kind: 'warning', summary: activeStep ?
+            `Guided Implementation ${activeStep} overgeneration: ${event.outputBytes} streamed bytes over ${event.durationMs} ms` :
             `Guided Research overgeneration: ${event.outputBytes} streamed bytes over ${event.durationMs} ms (generation ${event.attempt}/2)` };
-        case 'repetition': return { kind: 'warning', summary:
+        case 'repetition': return { kind: 'warning', summary: activeStep ?
+            `Guided Implementation ${activeStep} repetition: ${event.repeatedChars} repeated characters, pattern ${event.patternChars} characters (${event.outputBytes} streamed bytes)` :
             `Guided Research repetition: ${event.repeatedChars} repeated characters, pattern ${event.patternChars} characters (${event.outputBytes} streamed bytes; generation ${event.attempt}/2)` };
         case 'context_reset': return { kind: 'provider-event', summary:
             `Guided Research continuation in fresh Pi context ${event.contextId}` };
@@ -1455,7 +1457,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                             if (!reasoningGap) { reasoningGap = true; request.onEvent({ kind: 'observation-gap' }); }
                         } else {
                             flushReasoning();
-                            request.onEvent(piWorkObservation(event));
+                            request.onEvent(piWorkObservation(event, implementationStore ?
+                                guidedPlan!.steps[activeStepIndex].id : undefined));
                             if (event.kind === 'tool_execution_end' && event.toolName === 'find' &&
                                 event.toolId !== undefined && event.modelText !== undefined)
                                 request.onEvent({ kind: 'work-model-result',
@@ -1662,6 +1665,21 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 }
                 }
             } catch (error) {
+                const generationGuard = implementationStore &&
+                    (error as { toolFailure?: { failureOrigin?: string } })?.toolFailure?.failureOrigin;
+                if (generationGuard === 'overgeneration' || generationGuard === 'repetition') {
+                    const stepId = guidedPlan!.steps[activeStepIndex].id;
+                    const reason = `Guided Implementation ${stepId} incomplete: ${generationGuard}`;
+                    await implementationStore!.appendPhaseArchive(request.projectRoot, request.runId!, {
+                        recordId: `implementation-step-${activeStepIndex + 1}-generation-guard-${turnCount}`,
+                        eventId: `step-generation-guard-${turnCount}`, phase: 'implementation',
+                        stepId, contextId: host.currentWorkContextId!, kind: 'failure',
+                        provenance: 'work', excerpt: reason, essential: true,
+                        at: new Date().toISOString()
+                    });
+                    request.onEvent({ kind: 'warning', summary: reason });
+                    throw new Error(reason, { cause: error });
+                }
                 if (researchStore) {
                     const terminalError = researchExpired() ? new Error('Guided Research & Planning incomplete: deadline exceeded') :
                         ['overgeneration', 'repetition'].includes(

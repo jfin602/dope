@@ -1612,7 +1612,7 @@ export async function dispatch(message) {
       };
       const clearGenerationTimer = () => { if (generationTimer) clearTimeout(generationTimer); generationTimer = undefined; };
       const checkGeneration = () => {
-        if (workGuidedPhase !== 'research-planning' || !generationStartedAt ||
+        if (!workGuidedPhase || !generationStartedAt ||
             generationToolCall || workPlanSubmitted) return;
         const repetition = guidedGenerationRepetition(generationTail);
         if (!repetition && !guidedGenerationOvergenerated(performance.now() - generationStartedAt,
@@ -1642,7 +1642,7 @@ export async function dispatch(message) {
         pendingReasoning = '';
       };
       const observeWork = event => {
-        if (event.type === 'turn_start' && workGuidedPhase === 'research-planning') {
+        if (event.type === 'turn_start' && workGuidedPhase) {
           clearGenerationTimer();
           generationStartedAt = performance.now();
           generationBytes = 0;
@@ -1650,7 +1650,7 @@ export async function dispatch(message) {
           generationToolCall = false;
           generationTimer = setTimeout(checkGeneration, GUIDED_GENERATION_MIN_MS);
         }
-        if (event.type === 'message_update' && workGuidedPhase === 'research-planning') {
+        if (event.type === 'message_update' && workGuidedPhase) {
           const update = event.assistantMessageEvent;
           if (update?.type?.startsWith('toolcall_')) generationToolCall = true;
           if ((update?.type === 'thinking_delta' || update?.type === 'text_delta') &&
@@ -1752,6 +1752,8 @@ export async function dispatch(message) {
               emitWork('message_accepted', { messageId: message.messageId });
             } } : {}) });
           if (guardedGenerations === attempt) break;
+          if (workGuidedPhase === 'implementation')
+            throw new WorkerOriginError('model_generation', guardOrigin);
           if (guardedGenerations !== attempt + 1 || attempt === 1 ||
               !session.isIdle || pendingTools.size || workPlanSubmitted ||
               workGuidedPhase !== 'research-planning')

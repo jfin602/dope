@@ -91,9 +91,15 @@ test('dockable Work panel owns the conversation, history navigation and theme-sa
     assert.doesNotMatch(frontend, /AGENT_TRANSCRIPT_ID|AgentTranscriptWidget|openAgentTranscript/);
     assert.match(widget, /renderWorkConversation\(this\.markdown, controller\.transcript/);
     assert.match(widget, /this\.content\.append\(region\);\s*if \(runSteerComposer\) this\.content\.append\(runSteerComposer\);\s*if \(followUpReview\) this\.content\.append\(followUpReview\);/);
-    assert.match(widget, /this\.content\.append\(conversationComposer\);\s*}\s*if \(runDetailsControl && this\.workDetailsOpen\)/);
+    assert.match(widget, /this\.content\.append\(conversationComposer\);\s*}\s*if \(runDetailsControl && \(this\.workDetailsOpen \|\| this\.workSettingsOpen\)\)/);
     assert.match(widget, /region\.append\(backdrop, overlay\)/);
     assert.match(frontend, /id: 'dope\.work\.details'.*icon: codicon\('info'\)/);
+    assert.match(frontend, /id: 'dope\.work\.settings'.*icon: codicon\('gear'\)/);
+    assert.match(frontend, /id: 'dope\.work\.closeSettings'.*icon: codicon\('close'\)/);
+    assert.match(widget, /this\.workSettingsOpen \? 'WORK SETTINGS'/);
+    assert.match(widget, /overlay\.className = 'dope-chat-settings-overlay dope-work-display-settings'/);
+    assert.match(widget, /menu\.setAttribute\('role', 'dialog'\); menu\.setAttribute\('aria-label', 'Work actions'\)/);
+    assert.doesNotMatch(widget, /dope-work-streaming-controls/);
     assert.doesNotMatch(frontend, /dope\.work\.fork/);
     assert.match(widget, /prompt\.placeholder = 'Continue this Work conversation…'/);
     assert.match(widget, /if \(!session\) runSteerComposer = steer/);

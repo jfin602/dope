@@ -1176,10 +1176,6 @@ body.theia-light:not(.dope-dark) {
 .dope-work-transcript { box-sizing: border-box; width: 100%; }
 .dope-chat-content-work .dope-work-scroll { padding: 10px 12px 18px; touch-action: pan-y pinch-zoom; }
 .dope-chat-content-work .dope-work-transcript { max-width: 78ch; }
-.dope-work-streaming-controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
-    margin: 0 0 8px; color: var(--theia-descriptionForeground); font-size: 12px; }
-.dope-work-streaming-controls label { display: inline-flex; align-items: center; gap: 5px; }
-.dope-work-streaming-controls select { max-width: 12em; }
 .dope-work-transcript-status { margin: 0; padding: 7px 14px; border-bottom: 1px solid var(--theia-widget-border); color: var(--theia-descriptionForeground); font-size: 12px; }
 .dope-work-message .dope-chat-message-content :is(h1, h2, h3, h4) { line-height: 1.25; margin: 1.35em 0 .5em; overflow-wrap: anywhere; }
 .dope-work-message .dope-chat-message-content h1 { font-size: 1.6em; }
@@ -1512,7 +1508,8 @@ body.theia-light:not(.dope-dark) {
 .dope-chat-panel button.dope-chat-settings-pull-tab:hover { color: var(--dope-primary, var(--theia-foreground)); }
 @keyframes dope-chat-settings-in { from { transform: translateY(-100%); } to { transform: translateY(0); } }
 @keyframes dope-chat-settings-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .dope-chat-settings-overlay, .dope-chat-settings-backdrop { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .dope-chat-settings-overlay.dope-chat-settings-entering,
+    .dope-chat-settings-backdrop.dope-chat-settings-entering { animation: none; } }
 .dope-chat-settings-section { display: grid; gap: 8px; padding: 0 0 12px; border-bottom: 1px solid var(--theia-widget-border); }
 .dope-chat-settings-section h4 { margin: 0; color: var(--dope-primary, var(--theia-foreground)); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .dope-chat-settings-advanced { min-width: 0; border-bottom: 1px solid var(--theia-widget-border); padding-bottom: 8px; }

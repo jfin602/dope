@@ -19,7 +19,7 @@ export function reuseWorkTranscript(currentShell: HTMLElement, freshShell: HTMLE
     return true;
 }
 
-function patchWorkTranscript(current: Node, fresh: Node): void {
+export function patchWorkTranscript(current: Node, fresh: Node): void {
     if (current.nodeType !== fresh.nodeType || current.nodeName !== fresh.nodeName) {
         current.parentNode?.replaceChild(fresh, current); return;
     }

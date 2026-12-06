@@ -346,6 +346,14 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
             tooltip: 'Run details', group: 'navigation',
             isVisible: (widget?: Widget) => widget instanceof ChatPanelWidget && widget.canOpenWorkDetails,
             onDidChange: ChatPanelWidget.onDidChangeToolbar });
+        registry.registerItem({ id: 'dope.work.settings', command: 'dope.work.settings', icon: codicon('gear'),
+            tooltip: 'Work settings', group: 'navigation',
+            isVisible: (widget?: Widget) => widget instanceof ChatPanelWidget && widget.canOpenWorkSettings && !widget.isWorkSettingsOpen,
+            onDidChange: ChatPanelWidget.onDidChangeToolbar });
+        registry.registerItem({ id: 'dope.work.closeSettings', command: 'dope.work.settings', icon: codicon('close'),
+            tooltip: 'Close Work settings', group: 'navigation',
+            isVisible: (widget?: Widget) => widget instanceof ChatPanelWidget && widget.isWorkSettingsOpen,
+            onDidChange: ChatPanelWidget.onDidChangeToolbar });
         registry.registerItem({ id: 'dope.chat.aiCenter', command: 'dope.chat.aiCenter', icon: codicon('sparkle'),
             tooltip: 'AI Center', group: 'navigation',
             isVisible: (widget?: Widget) => widget instanceof ChatPanelWidget && widget.canShowChatSelectorActions,
@@ -403,6 +411,10 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
         commands.registerCommand({ id: 'dope.work.details', label: 'Run details' }, {
             execute: (widget?: Widget) => { if (widget instanceof ChatPanelWidget) widget.toggleWorkDetails(); },
             isEnabled: (widget?: Widget) => widget instanceof ChatPanelWidget && widget.canOpenWorkDetails
+        });
+        commands.registerCommand({ id: 'dope.work.settings', label: 'Work settings' }, {
+            execute: (widget?: Widget) => { if (widget instanceof ChatPanelWidget) widget.toggleWorkSettings(); },
+            isEnabled: (widget?: Widget) => widget instanceof ChatPanelWidget && widget.canOpenWorkSettings
         });
         commands.registerCommand({ id: 'dope.chat.aiCenter', label: 'AI Center' }, {
             execute: (widget?: Widget) => { if (widget instanceof ChatPanelWidget) widget.openAICenterFromToolbar(); },
