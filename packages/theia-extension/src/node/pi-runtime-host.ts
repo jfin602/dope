@@ -44,6 +44,9 @@ const validContextObservation = (value: unknown): value is WorkContextObservatio
             'card,history,instructions,knowledge,other,recall,tools'].includes(Object.keys(x.counts).sort().join(',')) ||
             Object.keys(x.counts).sort().join(',') === ['systemInstructions', 'projectInstructions', 'originalTask',
                 'userMessages', 'toolDefinitions', 'assistantResponses', 'reasoning', 'toolCalls', 'toolResults',
+                'workCard', 'carriedKnowledge', 'oldContext', 'recalledContext', 'compactionSummary', 'requestMetadata', 'unclassified'].sort().join(',') ||
+            Object.keys(x.counts).sort().join(',') === ['systemInstructions', 'projectInstructions', 'originalTask',
+                'userMessages', 'toolDefinitions', 'assistantResponses', 'reasoning', 'toolCalls', 'toolResults',
                 'workCard', 'carriedKnowledge', 'recalledContext', 'compactionSummary', 'requestMetadata', 'unclassified'].sort().join(',')) &&
         Object.values(x.counts).every(count => Number.isSafeInteger(count) && count >= 0) &&
         (x.details === undefined || Array.isArray(x.details) && x.details.length <= 48 &&
@@ -126,7 +129,7 @@ type Pending = { resolve(value: unknown): void; reject(error: Error): void; time
     onEvent?: (event: { type: 'delta'; text: string } | { type: 'reset' } |
         { type: 'activity'; kind: 'thinking' | 'provisional'; text: string } | PiWorkEvent) => void;
     onTool?: (call: { id: number; name: string; arguments: unknown;
-        piCallIdHash?: string; argumentError?: boolean;
+        piCallIdHash?: string; argumentError?: boolean; recoveryPreflight?: boolean;
         contract?: { revision: number; schemaHash: string; piVersion: string } }) => Promise<unknown> };
 
 export type PiWorkerFailureCode = 'session_init' | 'provider_http' | 'provider_connection' |
@@ -167,7 +170,10 @@ const workerFailureCodes = new Set<PiWorkerFailureCode>(['session_init', 'provid
     'session_closed_with_pending_tool', 'tool_protocol_unknown',
     'continuation_unavailable', 'continuation_expired', 'continuation_result_invalid',
     'continuation_pi_rejected', 'continuation_model_drift']);
-const failureOrigins = new Set(['tool_budget', 'model_call_budget', 'generation_budget', 'overgeneration', 'repetition', 'operation_policy', 'attempted_tool',
+const failureOrigins = new Set(['tool_budget', 'model_call_budget', 'generation_budget', 'overgeneration', 'repetition',
+    'old_context_too_large', 'old_context_contains_accepted_task', 'recovery_edit_unselected',
+    'recovery_verified_read_unavailable', 'recovery_tool_effect_uncertain', 'recovery_source_stale',
+    'recovery_next_call_not_edit', 'operation_policy', 'attempted_tool',
     'missing_final_assistant', 'response_aborted', 'provider_failure',
     'invalid_final_tool_call', 'invalid_final_assistant']);
 const boundedCount = (value: unknown): value is number =>
@@ -533,7 +539,7 @@ export class PiRuntimeHost {
                     event?: { type: 'delta'; text: string } | { type: 'reset' } |
                         { type: 'activity'; kind: 'thinking' | 'provisional'; text: string } | PiWorkEvent;
                     tool?: { id: number; name: string; arguments: unknown;
-                        piCallIdHash?: string; argumentError?: boolean;
+                        piCallIdHash?: string; argumentError?: boolean; recoveryPreflight?: boolean;
                         contract?: { revision: number; schemaHash: string; piVersion: string } } };
                 const pending = this.pending.get(record.id);
                 if (!pending) throw new PiWorkerFailure(this.toolReplyRequestIds.has(record.id) ?
@@ -567,6 +573,9 @@ export class PiRuntimeHost {
                         record.tool.piCallIdHash !== undefined &&
                             !/^[a-f0-9]{64}$/u.test(record.tool.piCallIdHash) ||
                         record.tool.argumentError !== undefined && typeof record.tool.argumentError !== 'boolean')
+                        throw new PiWorkerFailure('tool_reply_invalid');
+                    if (record.tool.recoveryPreflight !== undefined &&
+                        (record.tool.recoveryPreflight !== true || record.tool.name !== 'read' || !this.workSessionTools))
                         throw new PiWorkerFailure('tool_reply_invalid');
                     if (!offeredToolNames.has(record.tool.name) && !this.mcpToolNames.has(record.tool.name))
                         throw new PiWorkerFailure('model_tool_call_invalid');

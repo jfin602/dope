@@ -58,6 +58,7 @@ const categoryLabels: Record<string, string> = {
     originalTask: 'Original Task', userMessages: 'User Messages', toolDefinitions: 'Tool Definitions',
     assistantResponses: 'Assistant Responses', reasoning: 'Reasoning', toolCalls: 'Tool Calls',
     toolResults: 'Tool Results', workCard: 'Work Step / Card', carriedKnowledge: 'Carried Knowledge',
+    oldContext: 'OLD CONTEXT — previous attempt for this step',
     recalledContext: 'Recalled Context', compactionSummary: 'Compaction Summary',
     requestMetadata: 'Request Metadata', unclassified: 'Unclassified'
 };

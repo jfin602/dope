@@ -93,7 +93,7 @@ Confirm that the new inference context contains:
 Confirm that:
 
 - Research & Planning context is archived rather than replayed.
-- The original task, future steps, full plan, previous context and unselected archive bodies are absent before a specific recall request.
+- The original task, future steps, full plan, previous context and unselected archive bodies are absent before a specific recall request, except for the narrow same-step overgeneration recovery below.
 - Listed paths come from successful, retained, broker-verified Research reads or earlier Implementation file operations in this authorized Work/continuation; duplicate, protected, omitted, failed, foreign and pathless records are not presented as available files. Named step paths are preferred, and a capped list reports omissions.
 - The first active Work Step matches the first sealed plan step.
 - Obsolete instructions and administrative submission requirements are absent.
@@ -102,6 +102,8 @@ Confirm that:
 - The agent begins actual implementation work.
 
 Record initial Implementation context composition and size.
+
+If an Implementation generation hits the overgeneration guard, inspect the actual next provider request before any edit. It may carry only completed prior messages and brokered calls/results from this step plus the interrupted draft labeled `OLD CONTEXT — previous attempt for this step`; the draft is unfinished and non-authoritative. The current checked instructions and exact active step appear once outside OLD CONTEXT. A selected `edit`, relevant current brokered read and settled effects must be verified first; otherwise expect a specific retained blocker. With those checks passing, the separate current instruction requires `edit` as the next model-initiated broker call. Check that a different call, answer, second guard, stale or oversized context cannot advance the step, that no effect is replayed, and that only an effective successful edit receives protected lint. Inspector must attribute only sent OLD CONTEXT bytes to `oldContext`, not `originalTask`. This exception never carries prior-step, foreign-run or unselected archive bodies and is source/mock evidence until separately qualified live.
 
 ## 5. Qualify step-following behavior
 

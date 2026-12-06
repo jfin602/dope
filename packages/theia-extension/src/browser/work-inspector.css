@@ -45,6 +45,7 @@
 .dope-work-inspector-toolResults { background: var(--theia-charts-purple); }
 .dope-work-inspector-workCard { background: var(--theia-charts-red); }
 .dope-work-inspector-carriedKnowledge { background: var(--theia-charts-orange); }
+.dope-work-inspector-oldContext { background: var(--theia-charts-blue); }
 .dope-work-inspector-recalledContext { background: var(--theia-charts-yellow); }
 .dope-work-inspector-compactionSummary { background: var(--theia-charts-blue); }
 .dope-work-inspector-requestMetadata { background: var(--theia-disabledForeground); }

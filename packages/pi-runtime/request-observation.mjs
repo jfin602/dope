@@ -23,7 +23,7 @@ const bounded = (value, limit) => {
 
 export const CONTEXT_CATEGORIES = Object.freeze(['systemInstructions', 'projectInstructions', 'originalTask',
   'userMessages', 'toolDefinitions', 'assistantResponses', 'reasoning', 'toolCalls', 'toolResults',
-  'workCard', 'carriedKnowledge', 'recalledContext', 'compactionSummary', 'requestMetadata', 'unclassified']);
+  'workCard', 'carriedKnowledge', 'oldContext', 'recalledContext', 'compactionSummary', 'requestMetadata', 'unclassified']);
 
 /** Each serialized field is counted once; the remaining JSON envelope is metadata. */
 export function observeWorkRequest(body, raw, contextId, requestIndex, card, cardHash, sources, stepIndex,
@@ -123,6 +123,7 @@ export function observeWorkRequest(body, raw, contextId, requestIndex, card, car
         } else if (provenance.compactionSummary && content.includes(provenance.compactionSummary))
           field('compactionSummary', value, content);
         else if (index === provenance.compactionMessageIndex) field('compactionSummary', value, content);
+        else if (content === provenance.oldContext && provenance.oldContext) field('oldContext', value, content);
         else if (content === provenance.carriedText) field('carriedKnowledge', value, content);
         else if (!originalTaskSeen && !provenance.initialParts && provenance.allowOriginalTask !== false) {
           field('originalTask', value, content); originalTaskSeen = true;

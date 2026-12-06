@@ -552,7 +552,7 @@ export class AgentExecutionRuntime {
         const observedSummary = 'summary' in observation ? observation.summary : '';
         const piSummary = (observedSummary === 'Plan Revision Required' ||
             observedSummary === 'Pi plan_submit failed' ||
-            /^Guided Implementation step-[1-9][0-9]* (?:overgeneration: \d+ streamed bytes \(generation [12]\/2\)|repetition: \d+ repeated characters, pattern \d+ characters \(\d+ streamed bytes\)|incomplete: (?:overgeneration|repetition))$/u.test(observedSummary) ||
+            /^Guided Implementation step-[1-9][0-9]* (?:overgeneration: \d+ streamed bytes \(generation [12]\/2\)|repetition: \d+ repeated characters, pattern \d+ characters \(\d+ streamed bytes\)|incomplete: (?:overgeneration|repetition|old_context_too_large|old_context_contains_accepted_task|recovery_edit_unselected|recovery_verified_read_unavailable|recovery_tool_effect_uncertain|recovery_source_stale|recovery_next_call_not_edit))$/u.test(observedSummary) ||
             /^Guided Research overgeneration: \d+ streamed bytes \(generation [12]\/2\)$/u.test(observedSummary) ||
             /^Guided (?:Research|Implementation step-[1-9][0-9]*) continuation in fresh Pi context [A-Za-z0-9-]{8,80}$/u.test(observedSummary) ||
             /^Guided Research & Planning final answer lacked plan_submit; retry [1-3]\/3$/u.test(observedSummary) ||
@@ -1807,7 +1807,7 @@ export class AgentExecutionRuntime {
                 /^Guided Research (?:incomplete|blocked):/u.test(error.message))
                 guidedResearchFailure = error.message.slice(0, 240);
             if (request?.executionStrategy === 'guided' && error instanceof Error &&
-                /^Guided Implementation step-[1-9][0-9]* incomplete: (?:overgeneration|repetition)$/u.test(error.message))
+                /^Guided Implementation step-[1-9][0-9]* incomplete: (?:overgeneration|repetition|old_context_too_large|old_context_contains_accepted_task|recovery_edit_unselected|recovery_verified_read_unavailable|recovery_tool_effect_uncertain|recovery_source_stale|recovery_next_call_not_edit)$/u.test(error.message))
                 guidedImplementationFailure = error.message;
             if (request?.executionStrategy === 'guided' && error instanceof Error &&
                 error.message.startsWith('Guided Implementation startup failed before provider request:'))

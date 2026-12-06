@@ -187,11 +187,13 @@ function contextObservation(value: unknown): WorkContextObservation {
     const oldKeys = ['instructions', 'tools', 'history', 'knowledge', 'card', 'other'];
     const newKeys = ['systemInstructions', 'projectInstructions', 'originalTask', 'userMessages',
         'toolDefinitions', 'assistantResponses', 'reasoning', 'toolCalls', 'toolResults', 'workCard',
-        'carriedKnowledge', 'recalledContext', 'compactionSummary', 'requestMetadata', 'unclassified'];
+        'carriedKnowledge', 'oldContext', 'recalledContext', 'compactionSummary', 'requestMetadata', 'unclassified'];
     const c = record(x.counts, [...oldKeys, 'recall', ...newKeys]);
     const keys = Object.keys(c);
     if (!(oldKeys.every(key => keys.includes(key)) && keys.every(key => [...oldKeys, 'recall'].includes(key)) ||
-        newKeys.every(key => keys.includes(key)) && keys.length === newKeys.length))
+        (newKeys.every(key => keys.includes(key)) && keys.length === newKeys.length ||
+            newKeys.filter(key => key !== 'oldContext').every(key => keys.includes(key)) &&
+            keys.length === newKeys.length - 1)))
         throw new Error('Invalid Work context categories');
     const counts = Object.fromEntries(Object.entries(c).map(([key, value]) => [key, integer(value)]));
     const details = x.details === undefined ? undefined : (Array.isArray(x.details) && x.details.length <= 48 ?

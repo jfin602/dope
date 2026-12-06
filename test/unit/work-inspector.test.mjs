@@ -58,6 +58,27 @@ test('request composition uses exact outgoing JSON buckets and redacts card befo
       ...observation, cardText: 'password=unredacted' } }), /Unsafe transcript text/);
 });
 
+test('same-step OLD CONTEXT has its own sent-byte category and older observations still load', () => {
+  const old = 'OLD CONTEXT — previous attempt for this step\nInterrupted output (unfinished draft): example';
+  const body = { messages: [{ role: 'user', content: old }] };
+  const observation = observeWorkRequest(body, JSON.stringify(body), 'context-12345678', 1,
+    undefined, undefined, undefined, 0, 8192, { oldContext: old, allowOriginalTask: false });
+  assert.equal(observation.counts.oldContext, Buffer.byteLength(JSON.stringify(old)));
+  assert.equal(observation.counts.originalTask, 0);
+  assert.equal(Object.values(observation.counts).reduce((sum, count) => sum + count, 0), observation.requestBytes);
+  const absent = { messages: [{ role: 'user', content: 'Current step only' }] };
+  assert.equal(observeWorkRequest(absent, JSON.stringify(absent), 'context-12345678', 2,
+    undefined, undefined, undefined, 0, 8192, { oldContext: old, allowOriginalTask: false })
+    .counts.oldContext, 0);
+  assert.equal(prepareAgentTranscriptRecord('run-1', 1,
+    { kind: 'context', at: new Date().toISOString(), observation }).observation.counts.oldContext,
+  observation.counts.oldContext);
+  const { oldContext, ...historicCounts } = observation.counts;
+  assert.equal(prepareAgentTranscriptRecord('run-1', 2, { kind: 'context', at: new Date().toISOString(),
+    observation: { ...observation, counts: historicCounts, details: [],
+      requestBytes: observation.requestBytes - oldContext } }).observation.counts.oldContext, undefined);
+});
+
 test('Inspector binding keeps exact project, handle and run through focus changes', async () => {
   const one = { workspace: 'file:///one', handle: 'handle-one', runId: 'run-1' };
   const two = { workspace: 'file:///two', handle: 'handle-two', runId: 'run-2' };

@@ -837,6 +837,30 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 const contextId = host.currentWorkContextId;
                 const transcriptId = (id: string) => contextId ? `${contextId}.${id}` : id;
                 const answer = await host.runWork(turnMessage.text, raw => {
+                  if (raw.recoveryPreflight) {
+                      if (raw.name !== 'read' || !expectedTools.includes('read') ||
+                          !selectedTools.includes('read'))
+                          return Promise.resolve({ status: 'failed' as const, output: 'Recovery read unavailable' });
+                      return (async () => {
+                          try {
+                              const liveGrant = parseExecutionGrant(request.grant);
+                              if (liveGrant.id !== grant.id || liveGrant.revision !== grant.revision ||
+                                  JSON.stringify(liveGrant.toolSelection) !== JSON.stringify(selection))
+                                  throw new Error('Recovery grant changed');
+                              await this.bridge.assertWorkSelection({ connectionId: request.connectionId,
+                                  modelId: request.modelId, registryRevision: boundRegistryRevision,
+                                  loadedContextTokens: request.selectedLoadedContextTokens }, endpoint);
+                              await workspace.assertActiveBasis(request.projectRoot, request.executionRoot);
+                              await broker.assertActive();
+                              const operation = parsePiFileOperation(raw.id, 'read', raw.arguments, workspace);
+                              const result = await broker.executePiFileOperation(operation, abort.signal);
+                              return { status: result.status === 'completed' ? 'completed' as const : 'failed' as const,
+                                  output: result.output };
+                          } catch {
+                              return { status: 'failed' as const, output: 'Recovery source identity unavailable' };
+                          }
+                      })();
+                  }
                   const execute = async () => {
                   let stage = 'request-check';
                   const toolId = Number.isSafeInteger(raw.id) && raw.id > 0 ? `pi-${raw.id}` : 'pi-invalid';
@@ -1743,7 +1767,10 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 await archiveGuards();
                 const generationGuard = implementationStore &&
                     (error as { toolFailure?: { failureOrigin?: string } })?.toolFailure?.failureOrigin;
-                if (generationGuard === 'overgeneration' || generationGuard === 'repetition') {
+                if (generationGuard && ['overgeneration', 'repetition', 'old_context_too_large',
+                    'old_context_contains_accepted_task', 'recovery_edit_unselected',
+                    'recovery_verified_read_unavailable', 'recovery_tool_effect_uncertain',
+                    'recovery_source_stale', 'recovery_next_call_not_edit'].includes(generationGuard)) {
                     const stepId = guidedPlan!.steps[activeStepIndex].id;
                     const reason = `Guided Implementation ${stepId} incomplete: ${generationGuard}`;
                     await implementationStore!.appendPhaseArchive(request.projectRoot, request.runId!, {

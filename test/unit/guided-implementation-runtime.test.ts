@@ -33,10 +33,13 @@ for (const scenario of ['passing', 'sidecar-overflow', 'tool-ids', 'attempt-20-h
     'uncertain-effect', 'denied-recovery', 'inflight-recovery', 'rule-recovery-drift',
     'source-recovery-drift', 'compaction', 'source-drift',
     'cancelled', 'denied', 'direct-guard-denied', 'guard-repetition',
-    'guard-overgeneration', 'guard-after-edit', 'guard-repeat', 'long-tool'] as const)
+    'guard-overgeneration', 'guard-after-edit', 'guard-repeat', 'guard-no-read',
+    'guard-wrong-call', 'guard-answer', 'guard-oversized', 'guard-input-limit',
+    'guard-stale', 'guard-no-edit',
+    'guard-lint', 'guard-edit-repair', 'long-tool'] as const)
 test(`Guided Work ${scenario} retains phase and validation truth`,
     { timeout: 40_000 }, async () => {
-    const scenarioSteps = ['guard-overgeneration', 'guard-after-edit', 'guard-repeat'].includes(scenario) ?
+    const scenarioSteps = scenario.startsWith('guard-') ?
         ['STEP_ONE_SENTINEL Edit README.md to change stable source to checked source; inspect the saved result.', steps[1]] :
         scenario === 'sidecar-overflow' ?
         [steps[0].replace('verified baseline', 'spawnWidget() verified baseline'), steps[1]] : steps;
@@ -86,12 +89,20 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                     ['ls', 'plan_submit', 'read'] : ['plan_submit', 'read']);
             providerOrder.push(`turn-${turn}`);
             if (scenario.startsWith('guard-') &&
-                (turn === 3 && scenario !== 'guard-after-edit' ||
-                    turn === 4 && (scenario === 'guard-after-edit' || scenario === 'guard-repeat'))) {
+                (turn === 3 && scenario === 'guard-repetition' ||
+                    turn === 3 && scenario === 'guard-no-read' ||
+                    turn === 4 && ['guard-after-edit', 'guard-overgeneration', 'guard-repeat',
+                        'guard-wrong-call', 'guard-answer', 'guard-oversized', 'guard-input-limit', 'guard-stale',
+                        'guard-no-edit', 'guard-lint', 'guard-edit-repair'].includes(scenario) ||
+                    turn === 5 && scenario === 'guard-repeat')) {
+                if (scenario === 'guard-stale') await writeFile(join(root, 'README.md'), 'outside source change\n');
                 const content = scenario === 'guard-repetition' ? '/n'.repeat(800) :
-                    Array.from({ length: 1000 }, (_, index) => `entry-${index}\n`).join('').slice(0, 6500);
+                    scenario === 'guard-oversized' ?
+                        Array.from({ length: 10000 }, (_, index) => `oversized-draft-${index}\n`).join('') :
+                        Array.from({ length: 1000 }, (_, index) => `entry-${index}\n`).join('').slice(0, 6500);
                 response.writeHead(200, { 'content-type': 'text/event-stream' });
-                for (const slice of [content.slice(0, 3999), content.slice(3999, 4000), content.slice(4000)])
+                for (const slice of scenario === 'guard-oversized' ? [content] :
+                    [content.slice(0, 3999), content.slice(3999, 4000), content.slice(4000)])
                     response.write('data: ' + JSON.stringify({ id: `guided-${turn}`,
                         object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
                         choices: [{ index: 0, delta: { role: 'assistant', content: slice },
@@ -130,15 +141,33 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 turn === 2 ? tool('plan_submit', 'plan-submit',
                     { steps: scenario === 'one-step-plan' ? [attempt28Step] : scenarioSteps }) :
                 scenario === 'guard-after-edit' && turn === 3 ? editReadme() :
+                ['guard-overgeneration', 'guard-repeat', 'guard-wrong-call', 'guard-answer',
+                    'guard-oversized', 'guard-input-limit', 'guard-stale', 'guard-no-edit', 'guard-lint',
+                    'guard-edit-repair'].includes(scenario) && turn === 3 ?
+                    tool('read', 'implementation-read', { path: 'README.md' }) :
+                scenario === 'guard-wrong-call' && turn === 5 ? write('RESULT.md', 'wrong\n') :
+                scenario === 'guard-answer' && turn === 5 ?
+                    { role: 'assistant', content: 'I am done without editing.' } :
+                scenario === 'guard-lint' && turn === 5 ? editReadme() :
+                scenario === 'guard-lint' && turn === 6 ?
+                    { role: 'assistant', content: 'Current step reported done.' } :
+                scenario === 'guard-lint' && turn === 7 ? write('RESULT.md', 'confirmed\n') :
+                scenario === 'guard-edit-repair' && turn === 5 ?
+                    tool('edit', 'failed-recovery-edit', { path: 'README.md', edits: [
+                        { oldText: 'missing source', newText: 'checked source' }] }) :
+                scenario === 'guard-edit-repair' && turn === 6 ? editReadme() :
+                scenario === 'guard-edit-repair' && turn === 7 ?
+                    { role: 'assistant', content: 'Current step reported done.' } :
+                scenario === 'guard-edit-repair' && turn === 8 ? write('RESULT.md', 'confirmed\n') :
                 scenario === 'guard-after-edit' && turn === 5 ?
                     tool('read', 'inspect-after-edit', { path: 'README.md' }) :
                 scenario === 'guard-after-edit' && turn === 6 ?
                     { role: 'assistant', content: 'Current step reported done.' } :
                 scenario === 'guard-after-edit' && turn === 7 ? write('RESULT.md', 'confirmed\n') :
-                scenario === 'guard-overgeneration' && turn === 4 ? editReadme() :
-                scenario === 'guard-overgeneration' && turn === 5 ?
+                scenario === 'guard-overgeneration' && turn === 5 ? editReadme() :
+                scenario === 'guard-overgeneration' && turn === 6 ?
                     { role: 'assistant', content: 'Current step reported done.' } :
-                scenario === 'guard-overgeneration' && turn === 6 ? write('RESULT.md', 'confirmed\n') :
+                scenario === 'guard-overgeneration' && turn === 7 ? write('RESULT.md', 'confirmed\n') :
                 turn === 3 && (scenario === 'task-recall' || scenario === 'task-recall-long') ?
                     tool('archive_recall', 'accepted-task-recall', { request: 'accepted-task' }) :
                 turn === 3 && scenario.startsWith('task-recall-') ?
@@ -215,7 +244,9 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
     const model = { id: 'fixture-model', name: 'Fixture', provider: 'dope-local',
         api: 'openai-completions', baseUrl: endpoint, reasoning: false, input: ['text'],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        contextWindow: scenario === 'compaction' ? 4096 : 8192, maxTokens: 512 };
+        contextWindow: scenario === 'compaction' ? 4096 :
+            scenario.startsWith('guard-') && scenario !== 'guard-input-limit' ? 32768 : 8192,
+        maxTokens: 512 };
     const inventory: any = { registry: { version: 1, revision: 1, connections: [{
         version: 1, id: 'local', alias: 'Local', lifecycle: 'enabled',
         config: { type: 'local', runtime: 'lm-studio', endpoint } }], models: [{
@@ -322,7 +353,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
     }
     runtime = new AgentExecutionRuntime(store, { async resolve() { throw new Error('Exact model required'); } } as any,
         { async inventory() { return inventory; } } as any, new Map([['local', adapter]]));
-    if (scenario === 'attempt-20-handoff' || scenario === 'lint-repair-direct') runtime.registerEditorGuard(root,
+    if (scenario === 'attempt-20-handoff' || scenario === 'lint-repair-direct' || scenario === 'guard-stale') runtime.registerEditorGuard(root,
         async () => false, async () => true);
     if (scenario === 'direct-guard-denied') runtime.registerEditorGuard(root,
         async () => { throw new Error('private editor detail'); }, async () => true);
@@ -347,9 +378,11 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 (scenario === 'task-recall-long' ? ' LONG_TASK_SENTINEL'.repeat(500) :
                     scenario === 'task-recall-budget' ? ' LONG_TASK_SENTINEL'.repeat(900) : ''),
             projectRoot: '.', executionStrategy: 'guided',
-            ...(scenario === 'lint-failure' || scenario.startsWith('lint-repair') ?
-                { lintCommand: `grep ${scenario === 'lint-failure' ? 'NEVER' : 'confirmed'} {file}` } : {}),
-            ...(['attempt-20-handoff', 'direct-guard-denied', 'lint-repair-direct'].includes(scenario) ?
+            ...(scenario === 'lint-failure' || scenario.startsWith('lint-repair') ||
+                ['guard-lint', 'guard-edit-repair', 'direct-guard-denied'].includes(scenario) ?
+                { lintCommand: `grep ${scenario === 'lint-failure' ? 'NEVER' :
+                    scenario.startsWith('guard-') ? '.' : 'confirmed'} {file}` } : {}),
+            ...(['attempt-20-handoff', 'direct-guard-denied', 'lint-repair-direct', 'guard-stale'].includes(scenario) ?
                 { executionMode: 'direct' as const } : {}),
             modelPolicy: { kind: 'exact', connectionId: 'local', modelId: model.id }, controls: {},
             authority: { profile: 'phase-8b-project' }, origin: { kind: 'direct' },
@@ -364,11 +397,12 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             toolSelection: makeWorkToolSelection({ projectUri: uri, taskId: 'guided-task',
                 grantRevision: 0, connectionId: 'local', modelId: model.id,
                 grantId: 'guided-grant', executionMode:
-                    ['attempt-20-handoff', 'direct-guard-denied', 'lint-repair-direct'].includes(scenario) ? 'direct' : 'isolated' },
+                    ['attempt-20-handoff', 'direct-guard-denied', 'lint-repair-direct', 'guard-stale'].includes(scenario) ? 'direct' : 'isolated' },
                 scenario === 'attempt-20-handoff' ? ['read', 'ls', 'write', 'edit', 'run_validation'] :
                     scenario === 'direct-guard-denied' ? ['read', 'edit'] :
                 scenario === 'no-op' ? ['read', 'edit'] :
-                ['guard-overgeneration', 'guard-after-edit', 'guard-repeat'].includes(scenario) ? ['read', 'edit', 'write'] :
+                scenario === 'guard-no-edit' ? ['read', 'write'] :
+                scenario.startsWith('guard-') ? ['read', 'edit', 'write'] :
                 scenario.startsWith('lint-repair') ? ['read', 'write', 'edit'] :
                 scenario === 'tool-ids' ? ['read', 'ls', 'edit', 'write'] : ['read', 'write']) });
         if (scenario === 'task-recall-wrong-owner') {
@@ -446,6 +480,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             if (scenario === 'direct-guard-denied') {
                 assert.equal(await readFile(join(root, 'README.md'), 'utf8'), 'stable source\n');
                 assert.match(JSON.stringify(records), /EDITOR_GUARD_UNAVAILABLE/);
+                assert.equal(records.some(record => record.recordId.startsWith('lint-')), false);
             }
             if (scenario === 'no-op') {
                 assert.equal(await readFile(join(root, 'README.md'), 'utf8'), 'stable source\n');
@@ -497,7 +532,26 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
         const ended = await runtime.waitForRun(root, started.id);
         const session = await store.readWorkSession(root, started.id);
         const archive = (await store.readPhaseArchive(root, started.id, { limit: 50 })).records;
-        if (scenario === 'guard-overgeneration' || scenario === 'guard-after-edit') {
+        if (['guard-no-read', 'guard-no-edit', 'guard-wrong-call', 'guard-answer',
+            'guard-oversized', 'guard-input-limit', 'guard-stale'].includes(scenario)) {
+            assert.equal(ended.status, 'failed');
+            assert.equal(session?.segments[0].stepProgress?.activeIndex, 0);
+            const expected = scenario === 'guard-no-read' ? 'recovery_verified_read_unavailable' :
+                scenario === 'guard-no-edit' ? 'recovery_edit_unselected' :
+                ['guard-oversized', 'guard-input-limit'].includes(scenario) ? 'old_context_too_large' :
+                    scenario === 'guard-stale' ? 'recovery_source_stale' : 'recovery_next_call_not_edit';
+            assert.match(scenario === 'guard-stale' ? JSON.stringify(archive) : ended.outcome?.summary ?? '',
+                new RegExp(expected));
+            assert.equal(archive.some(record => record.recordId.startsWith('lint-')), false);
+            assert.equal(archive.some(record => record.recordId === 'implementation-step-1'), false);
+            if (['guard-oversized', 'guard-input-limit'].includes(scenario)) assert.equal(requests.length, 4,
+                'an oversized OLD CONTEXT must not reach the provider');
+            if (scenario === 'guard-wrong-call') assert.equal(archive.some(record =>
+                record.kind === 'tool-result' && record.path === 'RESULT.md'), false);
+            return;
+        }
+        if (scenario === 'guard-overgeneration' || scenario === 'guard-after-edit' ||
+            scenario === 'guard-lint' || scenario === 'guard-edit-repair') {
             assert.notEqual(ended.status, 'failed');
             assert.equal(session?.segments[0].stepProgress?.activeIndex, 2);
             assert.equal(ended.validationResults[0]?.status, 'passed');
@@ -509,22 +563,48 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             assert.equal(JSON.parse(archive.find(record => record.recordId.startsWith('generation-guard-'))!.excerpt!)
                 .outputBytes, 4000);
             assert.equal(archive.filter(record => record.phase === 'implementation' &&
-                record.kind === 'failure').length, 0);
+                record.kind === 'failure').length, scenario === 'guard-edit-repair' ? 1 : 0);
             assert.deepEqual(archive.filter(record => /^implementation-step-[12]$/u.test(record.recordId))
                 .map(record => record.stepId), ['step-1', 'step-2']);
-            const continuation = requests[scenario === 'guard-after-edit' ? 4 : 3];
+            const continuation = requests[4];
             assert.deepEqual(continuation.tools.map((tool: any) => tool.function.name).sort(),
                 requests[2].tools.map((tool: any) => tool.function.name).sort());
             const context = JSON.stringify(continuation.messages);
             assert.match(context, /STEP_ONE_SENTINEL|Read README\.md before concluding/);
             assert.match(context, /DOPE RESEARCH EVIDENCE/);
-            assert.doesNotMatch(context, /entry-0|STEP_TWO_SENTINEL|ORIGINAL_ONLY_SENTINEL/);
+            assert.match(context, /OLD CONTEXT — previous attempt for this step/);
+            assert.match(context, /Interrupted output \(unfinished draft; not an applied change or source authority\):.*entry-0/s);
+            assert.doesNotMatch(context, /STEP_TWO_SENTINEL|ORIGINAL_ONLY_SENTINEL/);
+            assert.equal(context.match(/STEP_ONE_SENTINEL/g)?.length, 1);
             assert.match(context, scenario === 'guard-after-edit' ?
-                /Inspect the current result.*edit tool only if more change is needed/ :
-                /Make the needed change with the selected edit tool/);
+                /Inspect the current result.*Do not repeat an earlier settled edit/ :
+                /Your next action must be an `edit` tool call/);
+            if (scenario === 'guard-overgeneration') {
+                const old = continuation.messages.find((entry: any) => entry.role === 'user' &&
+                    entry.content?.[0]?.text?.startsWith('OLD CONTEXT — previous attempt for this step'))
+                    ?.content[0].text;
+                assert.match(old ?? '', /implementation-read/);
+                assert.match(old ?? '', /"role":"toolResult"/);
+                assert.match(old ?? '', /"toolName":"read"/);
+                assert.match(old ?? '', /sourceHash/);
+                assert.ok(providerOrder.indexOf('turn-5') > providerOrder.indexOf('turn-4'));
+            }
             const transcript = (await store.readTranscript(root, started.id, 0, 100)).entries;
             assert.equal(transcript.filter(entry => entry.kind === 'work' && entry.toolName === 'edit' &&
                 entry.phase === 'completed').length, 1);
+            const observations = transcript.filter(entry => entry.kind === 'context').map(entry => entry.observation);
+            assert.ok(observations.some(observation => observation.counts.oldContext > 0 &&
+                observation.counts.originalTask === 0 &&
+                Object.values(observation.counts).reduce((sum: number, count: any) => sum + count, 0) ===
+                    observation.requestBytes));
+            if (scenario === 'guard-lint') assert.equal(archive.filter(record =>
+                record.recordId.startsWith('lint-') && record.excerpt === '{"status":"passed"}').length, 2);
+            if (scenario === 'guard-edit-repair') {
+                assert.equal(archive.filter(record => record.recordId.startsWith('lint-') &&
+                    record.excerpt === '{"status":"passed"}').length, 2);
+                assert.ok(archive.some(record => record.kind === 'failure' &&
+                    record.excerpt?.includes('EDIT_MATCH_CONFLICT')));
+            }
             assert.equal(await readFile(join(root, 'README.md'), 'utf8'), 'stable source\n');
             assert.deepEqual(providerErrors, []);
             return;
@@ -536,7 +616,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             assert.equal(session?.segments[0].guided?.phase, 'implementation');
             assert.equal(session?.segments[0].stepProgress?.activeIndex, 0);
             assert.match(ended.outcome?.summary ?? '', new RegExp(`Implementation step-1 incomplete: ${origin}`));
-            assert.equal(requests.length, scenario === 'guard-repeat' ? 4 : 3);
+            assert.equal(requests.length, scenario === 'guard-repeat' ? 5 : 3);
             assert.equal(archive.filter(record => record.recordId === 'implementation-step-1').length, 0);
             assert.match(archive.find(record => record.recordId.startsWith('implementation-step-1-generation-guard-'))?.excerpt ?? '',
                 new RegExp(origin));
@@ -547,7 +627,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             assert.equal(transcript.some(entry => entry.kind === 'work' && entry.toolName === 'write' &&
                 entry.phase === 'completed'), false);
             assert.equal(archive.some(record => record.phase === 'implementation' &&
-                record.recordId === 'implementation-tool-1'), false);
+                record.recordId === 'implementation-tool-1'), scenario === 'guard-repeat');
             assert.equal(archive.some(record => record.phase === 'verification' && record.kind === 'validation' &&
                 JSON.parse(record.excerpt ?? '{}').status === 'completed'), false);
             return;

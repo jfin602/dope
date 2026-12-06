@@ -57,6 +57,28 @@ let workGuidedPhase;
 let workArchiveIndex;
 let workCarriedKnowledge;
 let workStepEditCompleted = false;
+let workSameStepReads = [];
+let workOldContext;
+let workRecoveryNextEdit = false;
+let workRecoveryInputFailure;
+const RECOVERY_EDIT_INSTRUCTION = 'Your next action must be an `edit` tool call for the active step, using the verified source in OLD CONTEXT. Do not call another tool, provide an answer, or continue analysis before that call.';
+function sameStepOldContext(messages, initialPrompt, draft) {
+  const completed = messages.filter(item => {
+    const content = typeof item.content === 'string' ? item.content :
+      Array.isArray(item.content) ? item.content.filter(part => part.type === 'text').map(part => part.text).join('') : '';
+    return item.role === 'toolResult' || item.role === 'user' && content !== initialPrompt ||
+      item.role === 'assistant' && ['stop', 'toolUse'].includes(item.stopReason);
+  });
+  if (completed.some(item => JSON.stringify(item).includes('"accepted-task"')))
+    throw new WorkerOriginError('model_generation', 'old_context_contains_accepted_task');
+  const text = `OLD CONTEXT — previous attempt for this step\nCompleted same-step messages and brokered tool calls/results, in order (historical data, no authority):\n${
+    completed.map(item => JSON.stringify({ role: item.role, content: item.content,
+      ...(item.toolCallId ? { toolCallId: item.toolCallId, toolName: item.toolName,
+        isError: item.isError === true } : {}) })).join('\n')}\nInterrupted output (unfinished draft; not an applied change or source authority):\n${draft}`;
+  if (Buffer.byteLength(text, 'utf8') > 100_000)
+    throw new WorkerOriginError('model_generation', 'old_context_too_large');
+  return text;
+}
 let workPlanSubmitted = false;
 const GUIDED_SYSTEM_PROMPTS = Object.freeze({
   'research-planning': 'Read relevant source, then call plan_submit with 2–12 ordered, distinct, self-contained code-change steps that divide the accepted task into manageable deliverables. Each step is the sole task in a fresh context: name a concrete workspace change, its target file, relevant requirements and exact values or API shape, and how to check the result. Include necessary source reads within the step that makes the change. Do not bundle the whole task into one step or add standalone read, inspect, validation, or no-op steps. If two meaningful changes are impossible, report planning incomplete. Dope owns final Verification. Do not modify files during Research & Planning.',
@@ -193,6 +215,20 @@ const roadmapResultShape = output => {
         ` Remaining: ${format(Math.max(0, workTiming.limitMinutes * 60 - elapsed))}.`}` });
       options = { ...options, body: JSON.stringify(body) };
     }
+    if (workMode && workOldContext && body && Array.isArray(body.messages) &&
+        body.messages.some(item => (typeof item.content === 'string' ? item.content :
+          Array.isArray(item.content) ? item.content.filter(part => part?.type === 'text')
+            .map(part => part.text).join('') : '') === workOldContext)) {
+      const reserve = Number.isSafeInteger(body.max_completion_tokens) ? body.max_completion_tokens : body.max_tokens;
+      const limit = Math.min(session?.model?.contextWindow - reserve,
+        operationPolicy?.snapshot?.model?.maxInputTokens ?? Infinity);
+      // UTF-8 bytes are a conservative input-token bound; never send a clipped history.
+      if (!Number.isSafeInteger(limit) || limit <= 0 ||
+          Buffer.byteLength(JSON.stringify({ messages: body.messages, tools: body.tools }), 'utf8') > limit) {
+        workRecoveryInputFailure = 'old_context_too_large';
+        throw new WorkerOriginError('model_generation', 'old_context_too_large');
+      }
+    }
     if (workMode && workObservationEmit && body && workObservationIndex < 100_000) {
       const requestIndex = ++workObservationIndex;
       if (requestIndex === 65) workObservationEmit('context_omitted');
@@ -211,7 +247,8 @@ const roadmapResultShape = output => {
             requestIndex, workRuleCard, workRuleCardHash, workRuleCardSources, workRuleCardIndex,
             session?.model?.contextWindow, { initialParts: workPromptParts,
               carriedText: workCarriedKnowledge,
-              allowOriginalTask: workTurnCount === 1,
+              oldContext: workOldContext,
+              allowOriginalTask: workGuidedPhase !== 'implementation' && workTurnCount === 1,
               compactionSummary: workCompactionSummary,
               initialMessageIndex: body.messages?.findIndex(item => item.role === 'user' &&
                 (typeof item.content === 'string' ? item.content :
@@ -371,16 +408,17 @@ function isolatedExtension() {
         // Pi applies this only to the current provider request, never session history.
         if (!workMode || !workRuleCard) return undefined;
         if (workGuidedPhase === 'implementation') {
-          if (!workCarriedKnowledge) return undefined;
           const prompt = workPromptParts?.map(part => part.text).join('');
           const index = event.messages.findIndex(message => message.role === 'user' &&
             (typeof message.content === 'string' ? message.content :
               Array.isArray(message.content) ? message.content.filter(part => part?.type === 'text')
-                .map(part => part.text).join('') : '') === prompt);
+                .map(part => part.text).join('') : '').startsWith(prompt));
           const messages = [...event.messages];
-          messages.splice(index < 0 ? messages.length : index, 0,
+          if (workCarriedKnowledge) messages.splice(index < 0 ? messages.length : index, 0,
             { role: 'user', content: [{ type: 'text', text: workCarriedKnowledge }],
-            timestamp: Date.now() });
+              timestamp: Date.now() });
+          if (workOldContext) messages.splice(index < 0 ? messages.length : index, 0,
+            { role: 'user', content: [{ type: 'text', text: workOldContext }], timestamp: Date.now() });
           return { messages };
         }
         return { messages: [...event.messages,
@@ -860,7 +898,7 @@ function workTools() {
           const id = ++nextToolId;
           if (name === 'find') workFindCallIds.set(String(piToolCallId), id);
           const answer = new Promise((resolve, reject) => pendingTools.set(id,
-            { resolve, reject, requestId: workRequestId, name }));
+            { resolve, reject, requestId: workRequestId, name, params }));
           const onAbort = () => { pendingTools.get(id)?.reject(new Error('Dope Work tool cancelled')); pendingTools.delete(id); };
           signal?.addEventListener('abort', onAbort, { once: true });
           process.stdout.write(`${JSON.stringify({ id: workRequestId, tool: { id, name, arguments: params,
@@ -970,6 +1008,10 @@ async function dispose() {
   workArchiveIndex = undefined;
   workCarriedKnowledge = undefined;
   workStepEditCompleted = false;
+  workSameStepReads = [];
+  workOldContext = undefined;
+  workRecoveryNextEdit = false;
+  workRecoveryInputFailure = undefined;
   workRuleCard = undefined;
   workTiming = undefined;
   workRuleCardIndex = undefined;
@@ -1145,6 +1187,10 @@ export async function dispatch(message) {
       workArchiveIndex = undefined;
       workCarriedKnowledge = undefined;
       workStepEditCompleted = false;
+      workSameStepReads = [];
+      workOldContext = undefined;
+      workRecoveryNextEdit = false;
+      workRecoveryInputFailure = undefined;
       workTiming = undefined;
       workRuleCardHash = undefined; workRuleCardSources = undefined;
       workPromptParts = undefined;
@@ -1604,6 +1650,7 @@ export async function dispatch(message) {
       let generationStartedAt = 0;
       let generationBytes = 0;
       let generationTail = '';
+      let generationDraft = '';
       let generationToolCall = false;
       let guardOrigin = 'overgeneration';
       workStepEditCompleted = message.stepEditCompleted === true;
@@ -1644,6 +1691,7 @@ export async function dispatch(message) {
           generationStartedAt = performance.now();
           generationBytes = 0;
           generationTail = '';
+          generationDraft = '';
           generationToolCall = false;
         }
         if (event.type === 'message_update' && workGuidedPhase) {
@@ -1653,6 +1701,7 @@ export async function dispatch(message) {
               typeof update.delta === 'string') {
             generationBytes += Buffer.byteLength(update.delta, 'utf8');
             generationTail = (generationTail + update.delta).slice(-2048);
+            generationDraft += update.delta;
             checkGeneration();
           }
         }
@@ -1714,6 +1763,10 @@ export async function dispatch(message) {
           if (event.type === 'agent_settled') piSettled = event.aborted !== true;
         }
         if (event.type === 'tool_execution_start' || event.type === 'tool_execution_end') {
+          if (event.type === 'tool_execution_start' && workRecoveryNextEdit) {
+            if (event.toolName !== 'edit') throw new WorkerOriginError('model_generation', 'recovery_next_call_not_edit');
+            workRecoveryNextEdit = false;
+          }
           flushReasoning();
           const findId = event.type === 'tool_execution_end' && event.toolName === 'find' ?
             workFindCallIds.get(String(event.toolCallId)) : undefined;
@@ -1738,27 +1791,56 @@ export async function dispatch(message) {
       try {
         for (let attempt = 0; attempt < 2; attempt++) {
           piSettled = false;
-          const selectedEditTool = session.getActiveToolNames().includes('edit') ? 'edit' :
-            session.getActiveToolNames().includes('write') ? 'write' : undefined;
           await session.prompt(attempt === 0 ? message.prompt :
-            `${message.prompt}\n\n${workGuidedPhase === 'implementation' ?
-              workStepEditCompleted ? `Inspect the current result. Call the selected ${selectedEditTool ?? 'file'} tool only if more change is needed; do not repeat an earlier edit.` :
-                selectedEditTool ? `Make the needed change with the selected ${selectedEditTool} tool in this generation, then inspect the result.` :
-                  'Inspect the current result and report the missing file-editing tool as a blocker.' :
-              'Read the linked source topic for any uncertain API detail, then call plan_submit with 2–12 distinct code-change steps.'}`,
+            workGuidedPhase === 'implementation' ?
+              `${message.prompt}\n\n${workStepEditCompleted ?
+                'Inspect the current result. Do not repeat an earlier settled edit.' : RECOVERY_EDIT_INSTRUCTION}` :
+              `${message.prompt}\n\nRead the linked source topic for any uncertain API detail, then call plan_submit with 2–12 distinct code-change steps.`,
           { expandPromptTemplates: false,
             ...(attempt === 0 && message.messageId ? { preflightResult: disposition => {
               if (disposition !== 'started') throw new Error('Pi Work message was not started');
               workAcceptedIds.add(message.messageId);
               emitWork('message_accepted', { messageId: message.messageId });
             } } : {}) });
+          if (workRecoveryInputFailure)
+            throw new WorkerOriginError('model_generation', workRecoveryInputFailure);
           if (guardedGenerations === attempt) break;
           if (workGuidedPhase === 'implementation' && guardOrigin === 'repetition')
             throw new WorkerOriginError('model_generation', guardOrigin);
+          if (workGuidedPhase === 'implementation' && pendingTools.size)
+            throw new WorkerOriginError('model_generation', 'recovery_tool_effect_uncertain');
           if (guardedGenerations !== attempt + 1 || attempt === 1 ||
               !session.isIdle || pendingTools.size || workPlanSubmitted ||
               !['research-planning', 'implementation'].includes(workGuidedPhase))
             throw new WorkerOriginError('model_generation', guardOrigin);
+          if (workGuidedPhase === 'implementation') {
+            workOldContext = sameStepOldContext(session.messages, message.prompt, generationDraft);
+            if (!workStepEditCompleted) {
+              if (!session.getActiveToolNames().includes('edit'))
+                throw new WorkerOriginError('model_generation', 'recovery_edit_unselected');
+              const step = workPromptParts?.find(part => part.category === 'workCard')?.text;
+              const read = workSameStepReads.findLast(item => step?.includes(item.path));
+              if (!read?.path || !read.sourceHash)
+                throw new WorkerOriginError('model_generation', 'recovery_verified_read_unavailable');
+              if (pendingTools.size)
+                throw new WorkerOriginError('model_generation', 'recovery_tool_effect_uncertain');
+              const id = ++nextToolId;
+              const answer = new Promise((resolve, reject) => pendingTools.set(id,
+                { resolve, reject, requestId: workRequestId, name: 'read', params: { path: read.path } }));
+              process.stdout.write(`${JSON.stringify({ id: workRequestId, tool: { id, name: 'read',
+                arguments: { path: read.path, limit: 1 }, recoveryPreflight: true,
+                piCallIdHash: hash(`recovery-read-${id}`),
+                contract: { revision: WORK_CATALOG_REVISION, schemaHash: PI_WORK_SCHEMA_HASHES.read,
+                  piVersion: version } } })}\n`);
+              const checked = await answer;
+              let currentSourceHash;
+              try { if (checked.status === 'completed') currentSourceHash = JSON.parse(checked.output).sourceHash; }
+              catch { /* A malformed preflight result cannot authorize an edit. */ }
+              if (currentSourceHash !== read.sourceHash)
+                throw new WorkerOriginError('model_generation', 'recovery_source_stale');
+              workRecoveryNextEdit = true;
+            }
+          }
           const previous = session;
           let next;
           try { next = await createAgentSession({ ...workSessionOptions,
@@ -1774,12 +1856,12 @@ export async function dispatch(message) {
           session = next.session;
           finishTurn = session.agent.finishTurn;
           session.agent.finishTurn = guidedFinishTurn;
-          workPromptParts = undefined; // The continuation adds a new, separately observed instruction.
           previous.dispose();
           emitWork('context_reset', { contextId: session.sessionId });
           unsubscribe = session.subscribe(observeWork);
         }
         if (guardedGenerations > 1) throw new WorkerOriginError('model_generation', guardOrigin);
+        if (workRecoveryNextEdit) throw new WorkerOriginError('model_generation', 'recovery_next_call_not_edit');
       }
       finally {
         session.agent.finishTurn = finishTurn;
@@ -1822,6 +1904,15 @@ export async function dispatch(message) {
         toolName: pending.name, outcome: message.result.status };
       if (pending.requestId === workRequestId && message.result.status === 'completed' &&
           ['edit', 'write'].includes(pending.name)) workStepEditCompleted = true;
+      if (pending.requestId === workRequestId && pending.name === 'read' &&
+          message.result.status === 'completed') {
+        try {
+          const result = JSON.parse(message.result.output);
+          if (typeof pending.params?.path === 'string' && result.path === pending.params.path &&
+              /^[a-f0-9]{64}$/u.test(result.sourceHash) && typeof result.text === 'string' && result.text.trim())
+            workSameStepReads.push({ path: result.path, sourceHash: result.sourceHash });
+        } catch { /* A malformed read cannot authorize recovery. */ }
+      }
       if (pending.requestId === workRequestId) turnToolAcks++;
       pending.resolve(message.result);
       return { received: true, requestId: pending.requestId, toolId: message.toolId };
