@@ -1,6 +1,6 @@
 # Guided Agent — forward live Implementation and Verification qualification
 
-**Updated 2026-12-05 for the approved step-only Implementation contract and on-demand `archive_recall`.** This is the forward checklist for a separately authorized live qualification. The supplied earlier checklist, attempt-29 result and preflight block remain historical evidence; this document does not change their verdicts or authorize a Work run.
+**Updated 2026-12-05 for the bounded Research evidence handoff.** This is the forward checklist for a separately authorized live qualification. Earlier checklists, attempt-29, attempt-32 and preflight receipts remain historical evidence; this document does not change their verdicts or authorize a Work run.
 
 ## Objective
 
@@ -87,16 +87,18 @@ Confirm that the new inference context contains:
 - Applicable checked AGENTS.md instructions.
 - The exact current active Work Step once as its sole task.
 - Approved implementation tools.
-- Concise `archive_recall` guidance and a bounded, path-only list of eligible archived file operations labeled as historical pointers, or an explicit empty-list source-discovery fallback.
+- Concise `archive_recall` guidance and a bounded historical path list.
+- One separate non-authoritative Research evidence message immediately before the active step, containing whole, retained, broker-verified, plan-linked read excerpts whose source identities were rechecked at the step boundary. Each excerpt names its path, archived ID, source identity and freshness status. Record omitted paths/counts and unavailable states.
 
 Confirm that:
 
 - Research & Planning context is archived rather than replayed.
-- The original task, future steps, full plan, previous context and archived file contents are absent before a specific recall request.
+- The original task, future steps, full plan, previous context and unselected archive bodies are absent before a specific recall request.
 - Listed paths come from successful, retained, broker-verified Research reads or earlier Implementation file operations in this authorized Work/continuation; duplicate, protected, omitted, failed, foreign and pathless records are not presented as available files. Named step paths are preferred, and a capped list reports omissions.
 - The first active Work Step matches the first sealed plan step.
 - Obsolete instructions and administrative submission requirements are absent.
 - The provider successfully processes the new context.
+- Inspector attributes the actual serialized sidecar to `carriedKnowledge`, with no duplicate in the next within-step request and a replaced sidecar after the next step reset. Stale or unavailable excerpts stay out of provider input; their paths remain historical pointers.
 - The agent begins actual implementation work.
 
 Record initial Implementation context composition and size.
@@ -141,7 +143,7 @@ At every step transition, confirm that:
 - Useful execution context and tool evidence are durably retained.
 - Dope records the completed step accurately.
 - The next step receives a fresh inference context.
-- The exact next step, applicable checked AGENTS.md and refreshed historical path hint are delivered once; the full original task remains in the saved Work task and is not automatically injected.
+- The exact next step, applicable checked AGENTS.md, refreshed historical path hint and rechecked bounded Research evidence sidecar are delivered; the full original task remains in the saved Work task and is not automatically injected.
 - The active Work Step advances in the original sealed order.
 - Previous Work Cards are not accumulated.
 - Previous inference history is not automatically replayed.
@@ -157,7 +159,7 @@ Do not infer successful implementation solely from a step-completion marker.
 
 ## 7. Qualify archive recall
 
-Observe how the agent uses the path hint, current-source tools and recall to obtain information from earlier Research & Planning and Implementation contexts. If no path looks relevant, observe whether it discovers current source through its selected approved `ls`/`read`/`find` tools.
+Observe how the agent uses the sidecar, path hint, current-source tools and recall to obtain information from earlier Research & Planning and Implementation contexts. If required API detail was never read in Research, observe whether it discovers current source through its selected approved `ls`/`read`/`find` tools.
 
 If the agent uses ordinary `archive_recall` for archived source, confirm that:
 

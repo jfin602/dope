@@ -354,13 +354,14 @@ export class PiRuntimeHost {
         timing?: { elapsedMs: number; limitMinutes: number | null },
         guidedPhase?: 'research-planning' | 'implementation',
         archiveIndex?: { stepIndex: number; entries: { phase: 'research-planning' | 'implementation';
-            stepId?: string; path: string }[]; omittedCount: number }):
+            stepId?: string; path: string }[]; omittedCount: number }, carriedKnowledge?: string):
         Promise<{ text: string; textTruncated?: boolean; terminal: true; modelId: string; usage?: PiTokenUsage; compaction?: PiContextRecord }> {
         try {
             return await this.request({ type: 'work', prompt, ...(recoveryContext ? { recoveryContext } : {}),
                 ...(messageId ? { messageId } : {}), ...(ruleCard ? { ruleCard } : {}),
                 ...(promptParts ? { promptParts } : {}), ...(timing ? { timing } : {}),
-                ...(guidedPhase ? { guidedPhase } : {}), ...(archiveIndex ? { archiveIndex } : {}) }, event => {
+                ...(guidedPhase ? { guidedPhase } : {}), ...(archiveIndex ? { archiveIndex } : {}),
+                ...(carriedKnowledge ? { carriedKnowledge } : {}) }, event => {
                 if (event.type !== 'work') throw new Error('Invalid Pi Work stream event');
                 onEvent?.(event);
             }, onTool);
