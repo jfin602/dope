@@ -17,8 +17,9 @@ export class ReasoningRevealBuffer {
         const limit = this.mode === 'short-chunks' ? 180 : 420;
         while (this.pending) {
             const paragraph = paragraphBoundary(this.pending);
+            const short = this.mode === 'short-chunks' ? shortBoundary(this.pending) : 0;
             const bounded = this.pending.length >= limit ? boundedBoundary(this.pending, limit) : 0;
-            const boundary = paragraph > 0 && paragraph <= limit ? paragraph : bounded || paragraph;
+            const boundary = paragraph > 0 && paragraph <= limit ? paragraph : short || bounded || paragraph;
             if (!boundary) break;
             chunks.push(this.pending.slice(0, boundary));
             this.pending = this.pending.slice(boundary);
@@ -34,6 +35,15 @@ export class ReasoningRevealBuffer {
     }
 
     get bufferedLength(): number { return this.pending.length; }
+}
+
+function shortBoundary(text: string): number {
+    if ((text.match(/^\s*(```|~~~)/gmu) ?? []).length % 2) return 0;
+    const item = /\n(?=\s*(?:[-*+] |\d+[.)] ))/u.exec(text);
+    if (item) return item.index + 1;
+    if (/(?:^|\n)\s*(?:[-*+] |\d+[.)] )/u.test(text)) return 0;
+    const sentence = /[.!?](?:["')\]]*)\s+/u.exec(text);
+    return sentence ? sentence.index + sentence[0].length : 0;
 }
 
 function paragraphBoundary(text: string): number {

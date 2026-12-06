@@ -43,6 +43,18 @@ test('short chunks and live tokens retain order without dropping stream tails', 
     }
 });
 
+test('fragmented sentences and list items reveal at complete Markdown boundaries', () => {
+    const sentence = new ReasoningRevealBuffer('short-chunks');
+    assert.deepEqual(sentence.update('A sentence ends'), []);
+    assert.deepEqual(sentence.update('A sentence ends. Next'), ['A sentence ends. ']);
+    assert.deepEqual(sentence.flush(), ['Next']);
+    const list = new ReasoningRevealBuffer('short-chunks');
+    assert.deepEqual(list.update('- First'), []);
+    assert.deepEqual(list.update('- First item.\n- Sec'), ['- First item.\n']);
+    assert.deepEqual(list.update('- First item.\n- Second item.\n'), []);
+    assert.deepEqual(list.flush(), ['- Second item.\n']);
+});
+
 test('scroll follow stops and resumes only when user returns to the bottom', () => {
     const follow = new ChatScrollFollow();
     follow.select('chat-1');

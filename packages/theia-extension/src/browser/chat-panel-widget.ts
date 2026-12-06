@@ -32,7 +32,7 @@ import { WorkListOrganization, workRowKey, type WorkTree } from './work-list-org
 import type { WorkRow } from './work-selection-controller';
 import { restoreWorkScroll, workDisclosureKeydown } from './work-transcript-presentation';
 import { reuseWorkTranscript } from './work-panel-update';
-import { lockedWorkMode, renderWorkConversation, workComposerMode, workSegmentReviewEnabled,
+import { WorkTranscriptReveal, lockedWorkMode, renderWorkConversation, workComposerMode, workSegmentReviewEnabled,
     workTurnDisplay } from './work-conversation-presentation';
 import { formatRunElapsed, formatRunElapsedCompact } from './run-elapsed';
 import type { AgentRuntimeService } from '@dope/contracts/lib/agent-runtime-service';
@@ -47,6 +47,7 @@ import type { HistoryFocusTarget } from '@dope/contracts/lib/history';
 import { panelFocusTarget } from './history-focus-target';
 import type { ChatPlanningSelection, PlanningSelection } from './chat-planning-selection';
 import { ReasoningRevealBuffer } from './reasoning-reveal';
+import type { ReasoningDisplayMode } from './reasoning-reveal';
 import { copyChatText } from './chat-copy-text';
 
 function appendSkillText(target: HTMLElement, content: string,
@@ -370,6 +371,10 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
     private readonly workDrag = new ChatTranscriptDrag();
     private workPointerId?: number;
     private workScrollKey?: string;
+    private readonly workReveal = new WorkTranscriptReveal();
+    private workDisplayMode: ReasoningDisplayMode = 'paragraphs';
+    private workFadeIn = true;
+    private workRevealTimer?: ReturnType<typeof setTimeout>;
     private workSelectionChanged = false;
     private workDetailsOpen = false;
     private workScrollTop = 0;
@@ -2125,6 +2130,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         const key = work && `${work.kind}:${work.id}`;
         if (key !== this.workScrollKey) {
             this.cancelWorkAnimation?.(); this.workAnimationUntil = 0;
+            if (this.workRevealTimer) clearTimeout(this.workRevealTimer);
+            this.workRevealTimer = undefined; this.workReveal.reset();
             this.workScrollKey = key; this.workFollow.select(key); this.workSelectionChanged = true;
             this.workDetailsOpen = false;
         }
@@ -3014,14 +3021,33 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     }
                     section.append(heading, list); scroll.append(section);
                 }
+                const display = document.createElement('div'); display.className = 'dope-work-streaming-controls';
+                display.dataset.mode = this.workDisplayMode; display.dataset.fade = String(this.workFadeIn);
+                const modeLabel = document.createElement('label'); modeLabel.textContent = 'Display mode ';
+                const mode = document.createElement('select'); mode.setAttribute('aria-label', 'Work display mode');
+                mode.append(new Option('Paragraphs', 'paragraphs'), new Option('Short Chunks', 'short-chunks'),
+                    new Option('Live Tokens', 'live-tokens'));
+                mode.value = this.workDisplayMode;
+                mode.onchange = () => { this.workDisplayMode = mode.value as ReasoningDisplayMode;
+                    this.workReveal.reset(); this.render(); };
+                modeLabel.append(mode);
+                const fadeLabel = document.createElement('label'); fadeLabel.textContent = 'Fade in new text ';
+                const fade = document.createElement('input'); fade.type = 'checkbox'; fade.checked = this.workFadeIn;
+                fade.setAttribute('aria-label', 'Fade in new Work text');
+                fade.onchange = () => { this.workFadeIn = fade.checked; this.render(); };
+                fadeLabel.append(fade); display.append(modeLabel, fadeLabel); scroll.append(display);
                 const conversation = renderWorkConversation(this.markdown, controller.transcript,
                     session?.segments.some(segment => segment.runId === run.id) ? session : undefined,
                     session ? session.segments[0]?.prompt || controller.tasks.find(task => task.id === session.taskId)?.instructions :
                         controller.selectedTask?.instructions || controller.selectedTask?.objective,
                     controller.selectedTask?.id === run.taskId ? controller.steering : undefined,
-                    controller.runs, run, controller.events);
+                    controller.runs, run, controller.events, run.status === 'running' ?
+                        { mode: this.workDisplayMode, fadeIn: this.workFadeIn, reveal: this.workReveal } : undefined);
                 conversation.dataset.color = this.workList.color(key!);
                 scroll.append(conversation);
+                if (this.workReveal.hasQueued && !this.workRevealTimer) this.workRevealTimer = setTimeout(() => {
+                    this.workRevealTimer = undefined; this.render();
+                }, 120);
                 requestAnimationFrame(() => {
                     if (!conversation.isConnected) return;
                     conversation.querySelectorAll<HTMLDetailsElement>(':scope > details.dope-work-run-activity')

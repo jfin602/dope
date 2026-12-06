@@ -5,6 +5,43 @@ import { workCommandLabel, workCommandOutput, workToolCall, workToolOutput, work
     type WorkToolEntry } from './work-transcript-presentation';
 import { formatRunElapsedCompact } from './run-elapsed';
 import { copyChatText } from './chat-copy-text';
+import { ReasoningRevealBuffer, type ReasoningDisplayMode } from './reasoning-reveal';
+import { fadeInNewAnswerText } from './live-answer-fade';
+
+export class WorkTranscriptReveal {
+    private readonly blocks = new Map<string, { source: string; visible: string; queued: string[];
+        buffer: ReasoningRevealBuffer }>();
+    private initialized = false;
+    hasQueued = false;
+
+    show(key: string, source: string, mode: ReasoningDisplayMode, flush: boolean, drain = flush):
+        { text: string; previous: string; changed: boolean; pending: boolean } {
+        let block = this.blocks.get(key);
+        if (!block || block.buffer.mode !== mode || !source.startsWith(block.source)) {
+            block = { source: '', visible: '', queued: [], buffer: new ReasoningRevealBuffer(mode) };
+            this.blocks.set(key, block);
+        }
+        const previous = block.visible;
+        if (!this.initialized) {
+            block.buffer.update(source);
+            block.buffer.flush();
+            block.visible = source;
+        } else {
+            block.queued.push(...block.buffer.update(source));
+            if (flush) block.queued.push(...block.buffer.flush());
+            if (drain) block.visible += block.queued.splice(0).join('');
+            else block.visible += block.queued.shift() ?? '';
+        }
+        block.source = source;
+        this.hasQueued ||= block.queued.length > 0;
+        return { text: block.visible, previous, changed: this.initialized && block.visible !== previous,
+            pending: block.queued.length > 0 || block.buffer.bufferedLength > 0 };
+    }
+
+    finishSnapshot(): void { this.initialized = true; }
+    reset(): void { this.blocks.clear(); this.initialized = false; this.hasQueued = false; }
+    beginSnapshot(): void { this.hasQueued = false; }
+}
 
 export function workSegmentReviewEnabled(text: string, busy: boolean, reviewOpen: boolean,
     targetsBusy: boolean, targetSelected: boolean): boolean {
@@ -70,7 +107,10 @@ export function workComposerMode(run: AgentRun, session: WorkSession,
 /** Render Work conversation evidence, including a just-submitted prompt awaiting its run. */
 export function renderWorkConversation(markdown: MarkdownRenderer, entries: readonly AgentTranscriptEntry[],
     session?: WorkSession, initialPrompt?: string, steering?: AgentSteeringState,
-    runs: readonly AgentRun[] = [], selectedRun?: AgentRun, events: readonly AgentRunEvent[] = []): HTMLElement {
+    runs: readonly AgentRun[] = [], selectedRun?: AgentRun, events: readonly AgentRunEvent[] = [],
+    presentation?: { mode: ReasoningDisplayMode; fadeIn: boolean; reveal: WorkTranscriptReveal }): HTMLElement {
+    if (entries.some(entry => entry.kind === 'marker' && entry.code === 'transcript-incomplete'))
+        presentation = undefined;
     const root = document.createElement('section');
     root.className = 'dope-work-transcript dope-chat-transcript';
     root.setAttribute('aria-label', 'Saved Work conversation');
@@ -104,14 +144,24 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
         root.append(article);
     };
     const answerMessage = (text: string, at?: string, run?: AgentRun, truncated = false,
-        systemGenerated = false): void => {
+        systemGenerated = false, sequence?: number): void => {
         const article = document.createElement('article');
         article.className = 'dope-chat-message dope-chat-message-assistant dope-work-message dope-work-final-answer';
         if (systemGenerated) article.classList.add('dope-chat-message-alert', 'dope-work-system-answer');
         article.setAttribute('aria-label', 'Coding Agent');
         const body = document.createElement('div');
         body.className = 'dope-chat-message-content dope-chat-final-answer';
-        body.append(renderUntrustedMessageMarkdown(markdown, text));
+        const shown = presentation && !systemGenerated && run?.status === 'running' && sequence !== undefined ?
+            presentation.reveal.show(`${run.id}:answer:${sequence}`, text, presentation.mode, true, false) : undefined;
+        const rendered = renderUntrustedMessageMarkdown(markdown, shown?.text ?? text);
+        if (shown?.changed) fadeInNewAnswerText(rendered,
+            (renderUntrustedMessageMarkdown(markdown, shown.previous).textContent ?? '').trimEnd(),
+            presentation!.fadeIn);
+        body.append(rendered);
+        if (shown?.pending) {
+            const dot = document.createElement('span'); dot.className = 'dope-chat-reasoning-generating';
+            dot.setAttribute('role', 'status'); dot.setAttribute('aria-label', 'Answer text buffered'); body.append(dot);
+        }
         article.append(body);
         if (truncated) note('Saved text was truncated.', article);
         const info = document.createElement('div'); info.className = 'dope-chat-response-info'; info.hidden = true;
@@ -157,9 +207,28 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
         initialSegment?.startedAt ?? initialRun?.createdAt);
     const tools = new Map<string, { history: WorkToolEntry[]; node: HTMLDetailsElement; summary: HTMLElement;
         call: HTMLElement; feedback: HTMLElement; output: HTMLElement }>();
-    let reasoningGroup: { runId: string; body: HTMLElement } | undefined;
+    let reasoningGroup: { runId: string; body: HTMLElement; text: string; sequence: number;
+        truncated: boolean } | undefined;
+    const finishReasoning = (flush: boolean): void => {
+        if (!reasoningGroup) return;
+        const group = reasoningGroup;
+        const shown = presentation ? presentation.reveal.show(`${group.runId}:reasoning:${group.sequence}`,
+            group.text, presentation.mode, flush || group.truncated) : undefined;
+        const rendered = renderUntrustedMessageMarkdown(markdown, shown?.text ?? group.text);
+        if (shown?.changed) fadeInNewAnswerText(rendered,
+            (renderUntrustedMessageMarkdown(markdown, shown.previous).textContent ?? '').trimEnd(), presentation!.fadeIn);
+        group.body.append(rendered);
+        if (shown?.pending) {
+            const dot = document.createElement('span'); dot.className = 'dope-chat-reasoning-generating';
+            dot.setAttribute('role', 'status'); dot.setAttribute('aria-label', 'Reasoning text buffered');
+            group.body.append(dot);
+        }
+        if (group.truncated) note('Saved text was truncated.', group.body);
+        reasoningGroup = undefined;
+    };
     let previousRunId = initialSegment?.runId ?? entries[0]?.runId ?? initialRun?.id;
     const activities = new Map<string, HTMLElement>();
+    const contexts = new Map<string, { id: string; stepIndex?: number; number: number }>();
     const answeredRuns = new Set<string>();
     const finishedRuns = new Set<string>();
     const activityFor = (runId: string): HTMLElement => {
@@ -198,7 +267,7 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
         if (!runId || finishedRuns.has(runId)) return;
         finishedRuns.add(runId);
         const run = runs.find(value => value.id === runId);
-        activityFor(runId);
+        if (!answeredRuns.has(runId)) activityFor(runId);
         if (run && run.status !== 'running' && (!answeredRuns.has(runId) ||
             ['cancelled', 'interrupted'].includes(run.status))) {
             const fallback = run.status === 'failed' ? `Agent run failed${run.outcome?.summary ? `: ${run.outcome.summary}` : '.'}` :
@@ -211,19 +280,21 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
     const timeline = workConversationTimeline(entries, session, events.filter(event =>
         event.summary === 'Pi plan_submit failed' ||
         /^Guided Research & Planning final answer lacked plan_submit; retry [1-3]\/3$/u.test(event.summary)), steering);
+    presentation?.reveal.beginSnapshot();
     for (const item of timeline) {
         if ('event' in item) {
+            finishReasoning(true);
             note(item.event.summary, activityFor(item.event.runId));
             continue;
         }
         if ('steering' in item) {
-            reasoningGroup = undefined;
+            finishReasoning(true);
             userMessage(item.steering.request.text, 'Your steering request', item.steering.requestedAt,
                 `Steering · ${item.steering.acknowledgement.status}`);
             continue;
         }
         if ('message' in item) {
-            reasoningGroup = undefined;
+            finishReasoning(true);
             const delivery = item.message.status === 'delivered' ? 'Delivered' :
                 item.message.status === 'abandoned' ? 'Not delivered · recovery required' :
                 item.message.status === 'delivering' ? session?.status === 'recovery-required' ?
@@ -233,6 +304,7 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
         }
         const entry = item.entry;
         if (session && entry.runId !== previousRunId) {
+            finishReasoning(true);
             const previousIndex = segments.findIndex(value => value.runId === previousRunId);
             const nextIndex = segments.findIndex(value => value.runId === entry.runId);
             if (nextIndex > previousIndex) {
@@ -246,23 +318,26 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
                 previousRunId = entry.runId;
             }
         }
-        const activity = activityFor(entry.runId);
         if (entry.kind === 'reasoning') {
             if (!reasoningGroup || reasoningGroup.runId !== entry.runId) {
                 const article = document.createElement('div');
                 article.className = 'dope-work-reasoning';
                 const body = document.createElement('div'); body.className = 'dope-chat-message-content dope-work-reasoning-body';
-                article.append(body); activity.append(article);
-                reasoningGroup = { runId: entry.runId, body };
+                article.append(body); activityFor(entry.runId).append(article);
+                reasoningGroup = { runId: entry.runId, body, text: '', sequence: entry.sequence,
+                    truncated: false };
             }
-            reasoningGroup.body.append(renderUntrustedMessageMarkdown(markdown, entry.text));
-            if (entry.truncated) note('Saved text was truncated.', reasoningGroup.body);
+            reasoningGroup.text += entry.text;
+            reasoningGroup.truncated ||= entry.truncated;
         } else if (entry.kind === 'message') {
-            reasoningGroup = undefined;
+            finishReasoning(true);
+            activityFor(entry.runId);
             answeredRuns.add(entry.runId);
-            answerMessage(entry.text, entry.at, runs.find(run => run.id === entry.runId), entry.truncated);
+            answerMessage(entry.text, entry.at, runs.find(run => run.id === entry.runId), entry.truncated,
+                false, entry.sequence);
+            activities.delete(entry.runId);
         } else if (entry.kind === 'work') {
-            reasoningGroup = undefined;
+            finishReasoning(true);
             const toolKey = `${entry.runId}\u0000${entry.toolId}`;
             let tool = tools.get(toolKey);
             if (!tool) {
@@ -272,7 +347,7 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
                 const call = document.createElement('code'); call.className = 'dope-work-tool-call';
                 const feedback = document.createElement('p'); feedback.className = 'dope-work-tool-feedback';
                 const output = document.createElement('pre'); output.className = 'dope-work-tool-output';
-                node.append(summary, call, feedback, output); activity.append(node);
+                node.append(summary, call, feedback, output); activityFor(entry.runId).append(node);
                 tool = { history: [], node, summary, call, feedback, output };
                 tools.set(toolKey, tool);
             }
@@ -287,7 +362,7 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
             tool.output.textContent = workToolOutput(tool.history) ?? '';
             tool.output.hidden = !tool.output.textContent;
         } else if (entry.kind === 'command') {
-            reasoningGroup = undefined;
+            finishReasoning(true);
             const command = document.createElement('div');
             command.className = `dope-work-command dope-work-command-${entry.status}`;
             const label = document.createElement('div'); label.className = 'dope-work-command-label';
@@ -299,13 +374,29 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
             for (const output of workCommandOutput(entry)) {
                 const block = document.createElement('pre'); block.textContent = output; command.append(block);
             }
-            activity.append(command);
-        } else if (entry.kind === 'marker' && (entry.code === 'transcript-incomplete' || entry.code === 'observation-omitted')) {
-            reasoningGroup = undefined;
+            activityFor(entry.runId).append(command);
+        } else if (entry.kind === 'context') {
+            const prior = contexts.get(entry.runId);
+            if (prior?.id !== entry.observation.contextId || prior.stepIndex !== entry.observation.stepIndex) {
+                finishReasoning(true);
+                const number = (prior?.number ?? 0) + 1;
+                contexts.set(entry.runId, { id: entry.observation.contextId,
+                    stepIndex: entry.observation.stepIndex, number });
+                note(`${entry.observation.stepIndex === undefined ? '' : `Step ${entry.observation.stepIndex + 1} · `}Context ${number}`,
+                    activityFor(entry.runId));
+            }
+        } else if (entry.kind === 'marker' && (entry.code === 'transcript-incomplete' ||
+            entry.code === 'observation-omitted' || entry.code === 'context-omitted')) {
+            finishReasoning(true);
             note(entry.code === 'transcript-incomplete' ? 'Transcript incomplete: recording limit or interrupted write.' :
-                'Some activity was omitted from the saved transcript.', activity);
+                entry.code === 'context-omitted' ? 'Some context evidence was omitted from the saved transcript.' :
+                    'Some activity was omitted from the saved transcript.', activityFor(entry.runId));
+        } else if (entry.kind === 'marker' && entry.code === 'run-ended') {
+            finishReasoning(true);
         }
     }
+    finishReasoning(selectedRun?.status !== 'running');
+    presentation?.reveal.finishSnapshot();
     finishRun(previousRunId);
     const activeResearch = session?.segments?.find(segment => segment.runId === selectedRun?.id)?.guided;
     if (selectedRun?.status === 'running' && activeResearch?.phase === 'research-planning' &&
