@@ -183,7 +183,11 @@ test('submitted Work opens in the normal transcript and then yields to saved evi
                 startedAt: '2026-11-25T00:00:00.000Z' }]);
             host.replaceChildren(saved);
             const guidedRun = { id: 'guided', status: 'running', startedAt: '2026-11-25T00:00:00.000Z' };
-            const guided = (window as any).DopeWork.renderWorkConversation(undefined, [], {
+            const guided = (window as any).DopeWork.renderWorkConversation(undefined, [
+                ...[1, 2, 3, 4].map((number) => ({ runId: 'guided', sequence: number,
+                    at: `2026-11-25T00:00:0${number}.000Z`, kind: 'context',
+                    observation: { contextId: `context-${number}`, stepIndex: number - 1 } }))
+            ], {
                 messages: [], segments: [{ runId: 'guided', startedAt: '2026-11-25T00:00:00.000Z',
                     guided: { phase: 'research-planning', status: 'active' } }]
             }, prompt, undefined, [guidedRun], guidedRun, [
@@ -195,6 +199,8 @@ test('submitted Work opens in the normal transcript and then yields to saved evi
                 planError: guided.textContent?.includes('Pi plan_submit failed'),
                 retry: guided.textContent?.includes('retry 1/3'),
                 progress: guided.textContent?.includes('Generating plan…'),
+                contextNotes: [...guided.querySelectorAll('.dope-work-system')]
+                    .map(node => node.textContent).filter(text => /(?:Step \d+ · )?Context \d+/.test(text ?? '')),
                 final: guided.querySelectorAll('.dope-work-final-answer').length };
             const activeSession = { status: 'running', messages: [], segments: [{ runId: 'guided-step',
                 startedAt: '2026-11-25T00:00:00.000Z', prompt, executionStrategy: 'guided',
@@ -239,8 +245,9 @@ test('submitted Work opens in the normal transcript and then yields to saved evi
         assert.equal(result.after.clockRunning, null);
         assert.match(result.guidedState.activity ?? '', /^Working/);
         assert.deepEqual({ planError: result.guidedState.planError, retry: result.guidedState.retry,
-            progress: result.guidedState.progress, final: result.guidedState.final },
-        { planError: true, retry: true, progress: true, final: 0 });
+            progress: result.guidedState.progress, contextNotes: result.guidedState.contextNotes,
+            final: result.guidedState.final },
+        { planError: true, retry: true, progress: false, contextNotes: [], final: 0 });
         assert.equal(result.activeState.mode, 'running');
         assert.equal(result.activeState.promptCount, 1);
         assert.equal(result.activeState.answerCount, 1);

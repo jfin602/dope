@@ -354,14 +354,16 @@ export class PiRuntimeHost {
         timing?: { elapsedMs: number; limitMinutes: number | null },
         guidedPhase?: 'research-planning' | 'implementation',
         archiveIndex?: { stepIndex: number; entries: { phase: 'research-planning' | 'implementation';
-            stepId?: string; path: string }[]; omittedCount: number }, carriedKnowledge?: string):
+            stepId?: string; path: string }[]; omittedCount: number }, carriedKnowledge?: string,
+        stepEditCompleted?: boolean):
         Promise<{ text: string; textTruncated?: boolean; terminal: true; modelId: string; usage?: PiTokenUsage; compaction?: PiContextRecord }> {
         try {
             return await this.request({ type: 'work', prompt, ...(recoveryContext ? { recoveryContext } : {}),
                 ...(messageId ? { messageId } : {}), ...(ruleCard ? { ruleCard } : {}),
                 ...(promptParts ? { promptParts } : {}), ...(timing ? { timing } : {}),
                 ...(guidedPhase ? { guidedPhase } : {}), ...(archiveIndex ? { archiveIndex } : {}),
-                ...(carriedKnowledge ? { carriedKnowledge } : {}) }, event => {
+                ...(carriedKnowledge ? { carriedKnowledge } : {}),
+                ...(stepEditCompleted === undefined ? {} : { stepEditCompleted }) }, event => {
                 if (event.type !== 'work') throw new Error('Invalid Pi Work stream event');
                 onEvent?.(event);
             }, onTool);
@@ -642,8 +644,8 @@ export class PiRuntimeHost {
                                 'context_request', 'context_request_compact', 'context_usage', 'context_omitted',
                                 'overgeneration', 'repetition', 'context_reset'].includes(event.kind) ||
                             (event.kind === 'overgeneration' ?
-                                !Number.isSafeInteger(event.durationMs) || event.durationMs! < 75_000 ||
-                                !Number.isSafeInteger(event.outputBytes) || event.outputBytes! < 6_000 ||
+                                !Number.isSafeInteger(event.durationMs) || event.durationMs! < 0 ||
+                                !Number.isSafeInteger(event.outputBytes) || event.outputBytes! < 4_000 ||
                                 ![1, 2].includes(event.attempt ?? 0) :
                                 event.kind === 'repetition' ?
                                     !Number.isSafeInteger(event.durationMs) || event.durationMs! < 0 ||

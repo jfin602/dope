@@ -228,7 +228,7 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
     };
     let previousRunId = initialSegment?.runId ?? entries[0]?.runId ?? initialRun?.id;
     const activities = new Map<string, HTMLElement>();
-    const contexts = new Map<string, { id: string; stepIndex?: number; number: number }>();
+    const contexts = new Map<string, { id: string; stepIndex?: number }>();
     const answeredRuns = new Set<string>();
     const finishedRuns = new Set<string>();
     const activityFor = (runId: string): HTMLElement => {
@@ -379,11 +379,8 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
             const prior = contexts.get(entry.runId);
             if (prior?.id !== entry.observation.contextId || prior.stepIndex !== entry.observation.stepIndex) {
                 finishReasoning(true);
-                const number = (prior?.number ?? 0) + 1;
                 contexts.set(entry.runId, { id: entry.observation.contextId,
-                    stepIndex: entry.observation.stepIndex, number });
-                note(`${entry.observation.stepIndex === undefined ? '' : `Step ${entry.observation.stepIndex + 1} · `}Context ${number}`,
-                    activityFor(entry.runId));
+                    stepIndex: entry.observation.stepIndex });
             }
         } else if (entry.kind === 'marker' && (entry.code === 'transcript-incomplete' ||
             entry.code === 'observation-omitted' || entry.code === 'context-omitted')) {
@@ -398,9 +395,6 @@ export function renderWorkConversation(markdown: MarkdownRenderer, entries: read
     finishReasoning(selectedRun?.status !== 'running');
     presentation?.reveal.finishSnapshot();
     finishRun(previousRunId);
-    const activeResearch = session?.segments?.find(segment => segment.runId === selectedRun?.id)?.guided;
-    if (selectedRun?.status === 'running' && activeResearch?.phase === 'research-planning' &&
-        activeResearch.status === 'active') note('Generating plan…', activityFor(selectedRun.id));
     if (session) {
         const lastIndex = segments.findIndex(value => value.runId === previousRunId);
         for (const segment of segments.slice(lastIndex + 1)) {

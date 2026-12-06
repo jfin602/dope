@@ -16,7 +16,7 @@ import { createDefaultExecutionGrant } from '../../packages/agent-core/lib/autho
 import { makeWorkToolSelection } from '../../packages/agent-core/lib/work-tool-selection.js';
 import { AgentExecutionRuntime } from '../../packages/theia-extension/lib/node/agent-execution-runtime.js';
 import { PiWorkExecutionAdapter } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
-import { PiRuntimeFactory, PiRuntimeHost } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
+import { PiRuntimeFactory } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
 import { projectInspectorArchive } from '../../packages/theia-extension/lib/browser/work-inspector-binding.js';
 
 const execute = promisify(execFile);
@@ -33,13 +33,14 @@ for (const scenario of ['passing', 'sidecar-overflow', 'tool-ids', 'attempt-20-h
     'uncertain-effect', 'denied-recovery', 'inflight-recovery', 'rule-recovery-drift',
     'source-recovery-drift', 'compaction', 'source-drift',
     'cancelled', 'denied', 'direct-guard-denied', 'guard-repetition',
-    'guard-overgeneration', 'guard-after-edit', 'long-tool'] as const)
+    'guard-overgeneration', 'guard-after-edit', 'guard-repeat', 'long-tool'] as const)
 test(`Guided Work ${scenario} retains phase and validation truth`,
     { timeout: 40_000 }, async () => {
-    const scenarioSteps = scenario === 'sidecar-overflow' ?
+    const scenarioSteps = ['guard-overgeneration', 'guard-after-edit', 'guard-repeat'].includes(scenario) ?
+        ['STEP_ONE_SENTINEL Edit README.md to change stable source to checked source; inspect the saved result.', steps[1]] :
+        scenario === 'sidecar-overflow' ?
         [steps[0].replace('verified baseline', 'spawnWidget() verified baseline'), steps[1]] : steps;
     const root = await mkdtemp(join(tmpdir(), 'dope-guided-runtime-'));
-    const workerPath = root + '-worker.mjs';
     const store = new AgentStore();
     const requests: any[] = [];
     const compactionRequests: any[] = [];
@@ -85,12 +86,12 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                     ['ls', 'plan_submit', 'read'] : ['plan_submit', 'read']);
             providerOrder.push(`turn-${turn}`);
             if (scenario.startsWith('guard-') &&
-                (turn === 3 && scenario !== 'guard-after-edit' || turn === 4 && scenario === 'guard-after-edit')) {
-                if (scenario !== 'guard-repetition') await new Promise(resolve => setTimeout(resolve, 1400));
+                (turn === 3 && scenario !== 'guard-after-edit' ||
+                    turn === 4 && (scenario === 'guard-after-edit' || scenario === 'guard-repeat'))) {
                 const content = scenario === 'guard-repetition' ? '/n'.repeat(800) :
                     Array.from({ length: 1000 }, (_, index) => `entry-${index}\n`).join('').slice(0, 6500);
                 response.writeHead(200, { 'content-type': 'text/event-stream' });
-                for (const slice of [content.slice(0, 800), content.slice(800)])
+                for (const slice of [content.slice(0, 3999), content.slice(3999, 4000), content.slice(4000)])
                     response.write('data: ' + JSON.stringify({ id: `guided-${turn}`,
                         object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
                         choices: [{ index: 0, delta: { role: 'assistant', content: slice },
@@ -105,6 +106,8 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                     function: { name, arguments: JSON.stringify(args) } }] });
             const write = (path: string, content: string) =>
                 tool('write', `write-${path}-${turn}`, { path, content });
+            const editReadme = () => tool('edit', `edit-README-${turn}`, { path: 'README.md',
+                edits: [{ oldText: 'stable source', newText: 'checked source' }] });
             const delta = scenario === 'tool-ids' ?
                 turn === 1 ? tool('ls', 'research-list', { path: '.' }) :
                 turn === 2 ? tool('read', 'research-read', { path: 'README.md' }) :
@@ -126,6 +129,16 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                     { role: 'assistant', content: 'Plan: keep reading.' } :
                 turn === 2 ? tool('plan_submit', 'plan-submit',
                     { steps: scenario === 'one-step-plan' ? [attempt28Step] : scenarioSteps }) :
+                scenario === 'guard-after-edit' && turn === 3 ? editReadme() :
+                scenario === 'guard-after-edit' && turn === 5 ?
+                    tool('read', 'inspect-after-edit', { path: 'README.md' }) :
+                scenario === 'guard-after-edit' && turn === 6 ?
+                    { role: 'assistant', content: 'Current step reported done.' } :
+                scenario === 'guard-after-edit' && turn === 7 ? write('RESULT.md', 'confirmed\n') :
+                scenario === 'guard-overgeneration' && turn === 4 ? editReadme() :
+                scenario === 'guard-overgeneration' && turn === 5 ?
+                    { role: 'assistant', content: 'Current step reported done.' } :
+                scenario === 'guard-overgeneration' && turn === 6 ? write('RESULT.md', 'confirmed\n') :
                 turn === 3 && (scenario === 'task-recall' || scenario === 'task-recall-long') ?
                     tool('archive_recall', 'accepted-task-recall', { request: 'accepted-task' }) :
                 turn === 3 && scenario.startsWith('task-recall-') ?
@@ -212,10 +225,6 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
         loadedLocalModels: [{ connectionId: 'local', providerModelKey: model.id,
             contextWindowTokens: model.contextWindow }] };
     const factory = new PiRuntimeFactory();
-    if (['guard-overgeneration', 'guard-after-edit', 'long-tool'].includes(scenario)) {
-        await writeFile(workerPath, `const now = performance.now.bind(performance);\nperformance.now = () => now() * 60;\n${scenario === 'long-tool' ? 'const timer = globalThis.setTimeout; globalThis.setTimeout = (fn, ms, ...args) => timer(fn, ms === 75000 ? 1250 : ms, ...args);' : ''}\nconst { runWorkerStdio } = await import(${JSON.stringify(pathToFileURL(join(process.cwd(), 'packages/pi-runtime/worker.mjs')).href)});\nrunWorkerStdio();\n`);
-        (factory as any).create = () => new PiRuntimeHost(workerPath);
-    }
     if (['reset-failure', 'reset-recovery', 'recall-continuation', 'archive-ahead', 'archive-missing',
         'candidate-missing', 'candidate-changed', 'uncertain-effect', 'denied-recovery', 'inflight-recovery',
         'rule-recovery-drift', 'source-recovery-drift'].includes(scenario)) {
@@ -359,6 +368,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 scenario === 'attempt-20-handoff' ? ['read', 'ls', 'write', 'edit', 'run_validation'] :
                     scenario === 'direct-guard-denied' ? ['read', 'edit'] :
                 scenario === 'no-op' ? ['read', 'edit'] :
+                ['guard-overgeneration', 'guard-after-edit', 'guard-repeat'].includes(scenario) ? ['read', 'edit', 'write'] :
                 scenario.startsWith('lint-repair') ? ['read', 'write', 'edit'] :
                 scenario === 'tool-ids' ? ['read', 'ls', 'edit', 'write'] : ['read', 'write']) });
         if (scenario === 'task-recall-wrong-owner') {
@@ -487,14 +497,46 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
         const ended = await runtime.waitForRun(root, started.id);
         const session = await store.readWorkSession(root, started.id);
         const archive = (await store.readPhaseArchive(root, started.id, { limit: 50 })).records;
-        if (scenario.startsWith('guard-')) {
+        if (scenario === 'guard-overgeneration' || scenario === 'guard-after-edit') {
+            assert.notEqual(ended.status, 'failed');
+            assert.equal(session?.segments[0].stepProgress?.activeIndex, 2);
+            assert.equal(ended.validationResults[0]?.status, 'passed');
+            assert.equal(archive.filter(record => record.recordId.startsWith('generation-guard-')).length, 1);
+            assert.equal(projectInspectorArchive(archive).markers.some(marker =>
+                marker.summary.includes('generation-guard-')), true);
+            assert.ok(JSON.parse(archive.find(record => record.recordId.startsWith('generation-guard-'))!.excerpt!)
+                .durationMs < 75_000);
+            assert.equal(JSON.parse(archive.find(record => record.recordId.startsWith('generation-guard-'))!.excerpt!)
+                .outputBytes, 4000);
+            assert.equal(archive.filter(record => record.phase === 'implementation' &&
+                record.kind === 'failure').length, 0);
+            assert.deepEqual(archive.filter(record => /^implementation-step-[12]$/u.test(record.recordId))
+                .map(record => record.stepId), ['step-1', 'step-2']);
+            const continuation = requests[scenario === 'guard-after-edit' ? 4 : 3];
+            assert.deepEqual(continuation.tools.map((tool: any) => tool.function.name).sort(),
+                requests[2].tools.map((tool: any) => tool.function.name).sort());
+            const context = JSON.stringify(continuation.messages);
+            assert.match(context, /STEP_ONE_SENTINEL|Read README\.md before concluding/);
+            assert.match(context, /DOPE RESEARCH EVIDENCE/);
+            assert.doesNotMatch(context, /entry-0|STEP_TWO_SENTINEL|ORIGINAL_ONLY_SENTINEL/);
+            assert.match(context, scenario === 'guard-after-edit' ?
+                /Inspect the current result.*edit tool only if more change is needed/ :
+                /Make the needed change with the selected edit tool/);
+            const transcript = (await store.readTranscript(root, started.id, 0, 100)).entries;
+            assert.equal(transcript.filter(entry => entry.kind === 'work' && entry.toolName === 'edit' &&
+                entry.phase === 'completed').length, 1);
+            assert.equal(await readFile(join(root, 'README.md'), 'utf8'), 'stable source\n');
+            assert.deepEqual(providerErrors, []);
+            return;
+        }
+        if (scenario === 'guard-repetition' || scenario === 'guard-repeat') {
             const origin = scenario === 'guard-repetition' ? 'repetition' : 'overgeneration';
             assert.equal(ended.status, 'failed');
             assert.equal(session?.status, 'recovery-required');
             assert.equal(session?.segments[0].guided?.phase, 'implementation');
             assert.equal(session?.segments[0].stepProgress?.activeIndex, 0);
             assert.match(ended.outcome?.summary ?? '', new RegExp(`Implementation step-1 incomplete: ${origin}`));
-            assert.equal(requests.length, scenario === 'guard-after-edit' ? 4 : 3);
+            assert.equal(requests.length, scenario === 'guard-repeat' ? 4 : 3);
             assert.equal(archive.filter(record => record.recordId === 'implementation-step-1').length, 0);
             assert.match(archive.find(record => record.recordId.startsWith('implementation-step-1-generation-guard-'))?.excerpt ?? '',
                 new RegExp(origin));
@@ -503,16 +545,9 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             assert.ok(summaries.some(summary => summary?.includes(`Implementation step-1 ${origin}`)),
                 JSON.stringify(summaries));
             assert.equal(transcript.some(entry => entry.kind === 'work' && entry.toolName === 'write' &&
-                entry.phase === 'completed'), scenario === 'guard-after-edit');
+                entry.phase === 'completed'), false);
             assert.equal(archive.some(record => record.phase === 'implementation' &&
-                record.recordId === 'implementation-tool-1'), scenario === 'guard-after-edit');
-            if (scenario === 'guard-after-edit') {
-                assert.equal(ended.candidateDelta?.effects.some(effect => effect.path === 'ARTIFACT.md'), true);
-                const partial = await store.partialCandidateRoot(root, started.id);
-                assert.ok(partial);
-                assert.equal(await readFile(join(partial, 'ARTIFACT.md'), 'utf8'), 'verified\n');
-                await assert.rejects(readFile(join(root, 'ARTIFACT.md'), 'utf8'), /ENOENT/);
-            }
+                record.recordId === 'implementation-tool-1'), false);
             assert.equal(archive.some(record => record.phase === 'verification' && record.kind === 'validation' &&
                 JSON.parse(record.excerpt ?? '{}').status === 'completed'), false);
             return;
@@ -961,7 +996,6 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
         await runtime.dispose();
         factory.dispose();
         provider.closeAllConnections(); provider.close();
-        await rm(workerPath, { force: true });
         await rm(root, { recursive: true, force: true });
     }
 });

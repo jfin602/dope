@@ -6,7 +6,6 @@ import { createServer } from 'node:http';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { AgentStore } from '../../packages/agent-core/lib/node/agent-store.js';
 import { createDefaultExecutionGrant } from '../../packages/agent-core/lib/authority.js';
@@ -16,8 +15,8 @@ import { ExecutionWorkspace } from '../../packages/agent-core/lib/node/execution
 import { makeWorkToolSelection } from '../../packages/agent-core/lib/work-tool-selection.js';
 import { checkedGuidedPlan } from '../../packages/theia-extension/lib/node/guided-plan.js';
 import { PiWorkExecutionAdapter } from '../../packages/theia-extension/lib/node/pi-work-execution.js';
-import { PiRuntimeFactory, PiRuntimeHost } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
-import { GUIDED_GENERATION_MIN_BYTES, GUIDED_GENERATION_MIN_MS,
+import { PiRuntimeFactory } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
+import { GUIDED_GENERATION_MIN_BYTES,
     guidedGenerationOvergenerated, guidedGenerationRepetition } from '../../packages/pi-runtime/worker.mjs';
 import { projectInspectorArchive } from '../../packages/theia-extension/lib/browser/work-inspector-binding.js';
 
@@ -134,19 +133,15 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
                 /Source observation ID: research-plan-tool-1/);
             if ((mode.startsWith('overgen-') || mode.startsWith('repeat-')) &&
                 (turn === 2 || (mode === 'overgen-repeat' || mode === 'repeat-repeat') && turn === 3)) {
-                if (mode.startsWith('overgen-')) await new Promise(resolve => setTimeout(resolve, 1400));
                 const content = mode.startsWith('overgen-') ?
                     Array.from({ length: 1000 }, (_, index) => `entry-${index}\n`).join('').slice(0, 6500) :
                     '/n'.repeat(800);
                 response.writeHead(200, { 'content-type': 'text/event-stream' });
-                response.write('data: ' + JSON.stringify({ id: `guided-${turn}`,
+                for (const [index, slice] of [content.slice(0, 3999), content.slice(3999, 4000),
+                    content.slice(4000)].entries()) response.write('data: ' + JSON.stringify({ id: `guided-${turn}`,
                     object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
-                    choices: [{ index: 0, delta: { role: 'assistant', content: content.slice(0, 800) },
-                        finish_reason: null }] }) + '\n\n');
-                response.write('data: ' + JSON.stringify({ id: `guided-${turn}`,
-                    object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
-                    choices: [{ index: 0, delta: { content: content.slice(800) },
-                        finish_reason: null }] }) + '\n\n');
+                    choices: [{ index: 0, delta: { ...(index === 0 ? { role: 'assistant' } : {}),
+                        content: slice }, finish_reason: null }] }) + '\n\n');
                 return;
             }
             if ((mode.startsWith('overgen-') || mode.startsWith('repeat-')) && turn === 3)
@@ -202,19 +197,13 @@ async function runProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-r
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
         contextWindow: 8192, maxTokens: 512 };
     const events: any[] = [];
-    let workerPath: string | undefined;
-    if (mode.startsWith('overgen-')) {
-        workerPath = join(f.base, 'accelerated-worker.mjs');
-        await writeFile(workerPath, `const now = performance.now.bind(performance);\nperformance.now = () => now() * 60;\nconst { runWorkerStdio } = await import(${JSON.stringify(pathToFileURL(join(process.cwd(), 'packages/pi-runtime/worker.mjs')).href)});\nrunWorkerStdio();\n`);
-    }
     const adapter = new PiWorkExecutionAdapter({ async bind(_selection: unknown, host: any,
         cwd: string, options: { workToolNames: string[] }) {
         const opened = await host.openWorkSession(model, cwd, undefined, undefined, [],
             options.workToolNames);
         assert.deepEqual(opened.tools.sort(), options.workToolNames.slice().sort());
         return { endpoint, registryRevision: 1 };
-    }, async assertWorkSelection() {} } as any, Object.assign(new PiRuntimeFactory(),
-        workerPath ? { create() { return new PiRuntimeHost(workerPath); } } : {}), () => f.workspace, () => [],
+    }, async assertWorkSelection() {} } as any, new PiRuntimeFactory(), () => f.workspace, () => [],
     undefined, undefined, clock);
     return { ...f, ...provider, events, adapter,
         request: { ...f.request, onEvent: (event: unknown) => events.push(event) },
@@ -296,15 +285,12 @@ test('accepted plan_submit ends Research before another model request or denied 
     } finally { await f.close(); }
 });
 
-test('generation guard needs sustained output and time without a tool call', () => {
-    assert.equal(guidedGenerationOvergenerated(GUIDED_GENERATION_MIN_MS - 1,
-        GUIDED_GENERATION_MIN_BYTES, false), false);
-    assert.equal(guidedGenerationOvergenerated(GUIDED_GENERATION_MIN_MS,
-        GUIDED_GENERATION_MIN_BYTES - 1, false), false);
-    assert.equal(guidedGenerationOvergenerated(GUIDED_GENERATION_MIN_MS,
-        GUIDED_GENERATION_MIN_BYTES, true), false);
-    assert.equal(guidedGenerationOvergenerated(GUIDED_GENERATION_MIN_MS,
-        GUIDED_GENERATION_MIN_BYTES, false), true);
+test('generation guard triggers at 4,000 UTF-8 bytes without time and stops after a tool starts', () => {
+    assert.equal(Buffer.byteLength('é'.repeat(1999) + 'a', 'utf8'), 3999);
+    assert.equal(Buffer.byteLength('é'.repeat(2000), 'utf8'), 4000);
+    assert.equal(guidedGenerationOvergenerated(3999, false), false);
+    assert.equal(guidedGenerationOvergenerated(4000, false), true);
+    assert.equal(guidedGenerationOvergenerated(4000, true), false);
 });
 
 test('repetition guard catches long literal, character, and phrase loops but not ordinary repeated terms', () => {
@@ -368,6 +354,13 @@ test('one overgeneration recovers in a fresh Research context and seals only a s
         assert.equal(f.events.filter(event => event.summary?.includes('fresh Pi context')).length, 1);
         assert.equal(f.events.some(event => event.kind === 'agent-message'), false);
         const records = (await f.store.readPhaseArchive(f.project, 'guided-run')).records;
+        assert.equal(records.filter(record => record.recordId.startsWith('generation-guard-')).length, 1);
+        assert.equal(projectInspectorArchive(records).markers.some(marker =>
+            marker.summary.includes('generation-guard-')), true);
+        assert.ok(JSON.parse(records.find(record => record.recordId.startsWith('generation-guard-'))!.excerpt!)
+            .durationMs < 75_000);
+        assert.equal(JSON.parse(records.find(record => record.recordId.startsWith('generation-guard-'))!.excerpt!)
+            .outputBytes, 4000);
         assert.equal(records.filter(record => record.kind === 'tool-result').length, 2);
         assert.equal(records.filter(record => record.kind === 'plan').length, 1);
         assert.equal(records.some(record => record.kind === 'decision' && /entry-0/.test(record.excerpt ?? '')), false);
@@ -387,6 +380,7 @@ test('second overgeneration ends incomplete with durable evidence and no plan',
         assert.equal(f.events.filter(event => event.summary?.includes('overgeneration:')).length, 2);
         assert.equal(f.events.some(event => event.kind === 'agent-message'), false);
         const records = (await f.store.readPhaseArchive(f.project, 'guided-run')).records;
+        assert.equal(records.filter(record => record.recordId.startsWith('generation-guard-')).length, 2);
         assert.equal(records.some(record => record.kind === 'plan'), false);
         assert.match(records.at(-1)?.excerpt ?? '', /overgeneration/);
         assert.equal(await readFile(join(f.project, 'README.md'), 'utf8'), 'stable source\n');

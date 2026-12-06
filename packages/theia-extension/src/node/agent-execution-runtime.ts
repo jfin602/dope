@@ -552,7 +552,9 @@ export class AgentExecutionRuntime {
         const observedSummary = 'summary' in observation ? observation.summary : '';
         const piSummary = (observedSummary === 'Plan Revision Required' ||
             observedSummary === 'Pi plan_submit failed' ||
-            /^Guided Implementation step-[1-9][0-9]* (?:overgeneration: \d+ streamed bytes over \d+ ms|repetition: \d+ repeated characters, pattern \d+ characters \(\d+ streamed bytes\)|incomplete: (?:overgeneration|repetition))$/u.test(observedSummary) ||
+            /^Guided Implementation step-[1-9][0-9]* (?:overgeneration: \d+ streamed bytes \(generation [12]\/2\)|repetition: \d+ repeated characters, pattern \d+ characters \(\d+ streamed bytes\)|incomplete: (?:overgeneration|repetition))$/u.test(observedSummary) ||
+            /^Guided Research overgeneration: \d+ streamed bytes \(generation [12]\/2\)$/u.test(observedSummary) ||
+            /^Guided (?:Research|Implementation step-[1-9][0-9]*) continuation in fresh Pi context [A-Za-z0-9-]{8,80}$/u.test(observedSummary) ||
             /^Guided Research & Planning final answer lacked plan_submit; retry [1-3]\/3$/u.test(observedSummary) ||
             /^Pi (?:session (?:started|ended|settled|aborted)|model turn (?:running|ended)|(?:read|write|edit|ls|bash|dope_(?:read|list|edit|process)) (?:started|ended|failed)|Work tool stopped at (?:request-check|request-parse|workspace-check|model-check|candidate-check|broker-execute))$/u
             .test(observedSummary) ||

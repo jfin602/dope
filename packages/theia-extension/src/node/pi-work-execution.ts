@@ -213,12 +213,13 @@ export function piWorkObservation(event: PiWorkEvent, activeStep?: string):
         case 'context_request': case 'context_request_compact': case 'context_usage': case 'context_omitted':
             return { kind: 'provider-event', summary: 'Pi context observation' };
         case 'overgeneration': return { kind: 'warning', summary: activeStep ?
-            `Guided Implementation ${activeStep} overgeneration: ${event.outputBytes} streamed bytes over ${event.durationMs} ms` :
-            `Guided Research overgeneration: ${event.outputBytes} streamed bytes over ${event.durationMs} ms (generation ${event.attempt}/2)` };
+            `Guided Implementation ${activeStep} overgeneration: ${event.outputBytes} streamed bytes (generation ${event.attempt}/2)` :
+            `Guided Research overgeneration: ${event.outputBytes} streamed bytes (generation ${event.attempt}/2)` };
         case 'repetition': return { kind: 'warning', summary: activeStep ?
             `Guided Implementation ${activeStep} repetition: ${event.repeatedChars} repeated characters, pattern ${event.patternChars} characters (${event.outputBytes} streamed bytes)` :
             `Guided Research repetition: ${event.repeatedChars} repeated characters, pattern ${event.patternChars} characters (${event.outputBytes} streamed bytes; generation ${event.attempt}/2)` };
-        case 'context_reset': return { kind: 'provider-event', summary:
+        case 'context_reset': return { kind: 'provider-event', summary: activeStep ?
+            `Guided Implementation ${activeStep} continuation in fresh Pi context ${event.contextId}` :
             `Guided Research continuation in fresh Pi context ${event.contextId}` };
         case 'agent_start': return { kind: 'status', summary: 'Pi session started' };
         case 'turn_start': return { kind: 'status', summary: 'Pi model turn running' };
@@ -681,6 +682,21 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
             return { records, rules: agents.verifiedSources().map(source =>
                 ({ path: source.path, digest: sha256(source.body) })),
                 projectId: currentRun.projectId };
+        };
+        const guardEvents: { event: PiWorkEvent; contextId: string; turn: number;
+            stepId?: string }[] = [];
+        const archiveGuards = async () => {
+            for (const { event, contextId, turn, stepId } of guardEvents.splice(0))
+                await (implementationStore ?? researchStore)!.appendPhaseArchive(request.projectRoot, request.runId!, {
+                    recordId: `generation-guard-${turn}-${event.attempt}`,
+                    eventId: `generation-guard-${turn}-${event.attempt}`,
+                    phase: stepId ? 'implementation' : 'research-planning',
+                    ...(stepId ? { stepId } : {}),
+                    contextId, kind: 'status', provenance: 'work',
+                    excerpt: JSON.stringify({ guard: event.kind, outputBytes: event.outputBytes,
+                        durationMs: event.durationMs, attempt: event.attempt }),
+                    essential: false, at: new Date().toISOString()
+                });
         };
         const result = (async () => {
             try {
@@ -1511,6 +1527,9 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                             if (!reasoningGap) { reasoningGap = true; request.onEvent({ kind: 'observation-gap' }); }
                         } else {
                             flushReasoning();
+                            if (event.kind === 'overgeneration' || event.kind === 'repetition')
+                                guardEvents.push({ event, contextId: host.currentWorkContextId!, turn: turnCount,
+                                    ...(implementationStore ? { stepId: guidedPlan!.steps[activeStepIndex].id } : {}) });
                             request.onEvent(piWorkObservation(event, implementationStore ?
                                 guidedPlan!.steps[activeStepIndex].id : undefined));
                             if (event.kind === 'tool_execution_end' && event.toolName === 'find' &&
@@ -1524,7 +1543,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     turnMessage.text === promptParts.map(part => part.text).join('') ? promptParts : undefined,
                     researchStore ? { elapsedMs: Math.floor(researchElapsed()), limitMinutes: request.researchPlanLimitMinutes ?? null } : undefined,
                     researchStore ? 'research-planning' : implementationStore ? 'implementation' : undefined,
-                    currentArchiveIndex, currentSidecar);
+                    currentArchiveIndex, currentSidecar, implementationStore ? stepEdited : undefined);
+                await archiveGuards();
                 if (turnMessage.id) {
                     if (!accepted) throw new Error('Pi Work message lacked delivery receipt');
                     await accepted;
@@ -1720,6 +1740,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                 }
                 }
             } catch (error) {
+                await archiveGuards();
                 const generationGuard = implementationStore &&
                     (error as { toolFailure?: { failureOrigin?: string } })?.toolFailure?.failureOrigin;
                 if (generationGuard === 'overgeneration' || generationGuard === 'repetition') {
