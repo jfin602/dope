@@ -10,10 +10,14 @@ export interface LocalSandboxPolicy {
     workspaceRoot: string;
     /** Unversioned Work has no Git control directory to mask. */
     requireGitControl?: boolean;
+    /** Disposable checked copies need no Work control directory. */
+    requireWorkState?: boolean;
     bwrapExecutable?: string;
     unshareExecutable?: string;
     /** Chat investigation only. Work candidates retain their writable mount. */
     readOnlyWorkspace?: boolean;
+    /** A non-Node tool does not need the host Node binary mounted. */
+    withoutNode?: boolean;
     /** Fixed Work find scanner may read ignore rules without exposing other dotfiles. */
     allowGitignore?: boolean;
     /** Any protected input makes the entire project snapshot read-only; /tmp stays writable. */
@@ -170,11 +174,11 @@ export async function launchLocalSandboxedTool(policy: LocalSandboxPolicy, comma
         throw new LocalSandboxUnavailable('workspace root is not canonical');
     const bwrap = await executable(policy.bwrapExecutable ?? '/usr/bin/bwrap', '/usr/bin/bwrap');
     const unshare = await executable(policy.unshareExecutable ?? '/usr/bin/unshare', '/usr/bin/unshare');
-    const { masks } = await protectedEntries(root, !policy.readOnlyWorkspace,
+    const { masks } = await protectedEntries(root, !policy.readOnlyWorkspace && policy.requireWorkState !== false,
         policy.requireGitControl !== false, policy.allowGitignore === true);
     // The current Node runtime is a trusted executable, mounted read-only at a fixed path.
     // No caller-selected host executable or private home is exposed to the namespace.
-    const node = policy.readOnlyWorkspace || command.some(arg => arg.includes('/dope-node')) ?
+    const node = !policy.withoutNode && (policy.readOnlyWorkspace || command.some(arg => arg.includes('/dope-node'))) ?
         await realpath(process.execPath) : undefined;
     if (node && !(await lstat(node)).isFile())
         throw new LocalSandboxUnavailable('Node executable unavailable');

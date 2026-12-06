@@ -1436,6 +1436,7 @@ body.theia-light:not(.dope-dark) {
 .theia-sidepanel-toolbar:has(:is([id="dope.chat.back"], [id="dope.work.back"])) > .lm-TabBar-toolbar > .item { flex: none; pointer-events: auto; }
 .theia-sidepanel-toolbar:has(:is([id="dope.chat.back"], [id="dope.work.back"])) > .lm-TabBar-toolbar > .item:has(:is([id="dope.chat.back"], [id="dope.work.back"])) { margin-right: auto; }
 .theia-right-side-panel.theia-sidepanel-toolbar:has(:is([id="dope.chat.back"], [id="dope.work.back"])) .theia-sidepanel-title { margin-left: 0; margin-right: 43px; }
+.theia-right-side-panel.theia-sidepanel-toolbar:has([id="dope.work.back"]) .theia-sidepanel-title { text-align: right; }
 .theia-right-side-panel.theia-sidepanel-toolbar:has(:is([id="dope.chat.copyTranscript"], [id="dope.work.refresh"], [id="dope.work.details"])) .theia-sidepanel-title { margin-left: 60px; }
 .theia-right-side-panel.theia-sidepanel-toolbar:has(:is([id="dope.chat.back"], [id="dope.work.back"])) > .lm-TabBar-toolbar { flex-direction: row; }
 .theia-right-side-panel.theia-sidepanel-toolbar:has(:is([id="dope.chat.back"], [id="dope.work.back"])) > .lm-TabBar-toolbar > .item:has(:is([id="dope.chat.back"], [id="dope.work.back"])) { margin-left: auto; margin-right: 0; }

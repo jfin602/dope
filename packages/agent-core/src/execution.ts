@@ -48,6 +48,8 @@ export interface AgentExecutionRequest {
     reservedPaths?: readonly string[];
     /** Exact Start Work validation targets; model calls may select only their ordinal ID. */
     validationTargets?: readonly ValidationTarget[];
+    /** Exact per-file command bound by the accepted task at Start Work. */
+    lintCommand?: string;
     /** Prior broker-observed ranges. Adapter must verify current bytes before relying on them. */
     priorDocumentReads?: readonly WorkDocumentRead[];
     /** Checked owner snapshot to retain across native Pi compaction; never a grant. */

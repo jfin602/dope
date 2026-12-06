@@ -1,4 +1,4 @@
-import { AGENT_SCHEMA_VERSION, createDefaultExecutionGrant, createMCPObservationExecutionGrant, parseAgentTask } from '@dope/agent-core';
+import { AGENT_SCHEMA_VERSION, createDefaultExecutionGrant, createMCPObservationExecutionGrant, parseAgentTask, parseWorkLintCommand } from '@dope/agent-core';
 import type { AgentModelPolicy, AgentRun, AgentRunEvent, AgentTask, AgentTaskSequence,
     WorkExecutionStrategy } from '@dope/agent-core';
 import type { WorkMCPObservationScope } from '@dope/agent-core/lib/authority';
@@ -35,6 +35,7 @@ export class AgentRunController {
     instructions = '';
     forkedFromRunId?: string;
     validationCommand = '';
+    lintCommand = '';
     executionMode: 'isolated' | 'direct' = 'direct';
     executionStrategy: WorkExecutionStrategy = 'standard';
     researchPlanLimitMinutes = '';
@@ -48,16 +49,35 @@ export class AgentRunController {
 
     constructor(private readonly runtime: AgentRuntimeService, private readonly registry: AIRegistryService,
         private readonly roles: AIRolePolicyService, private readonly changed: () => void,
-        private readonly tools?: WorkToolPreferences) {}
+        private readonly tools?: WorkToolPreferences,
+        private readonly storage?: Pick<Storage, 'getItem' | 'setItem'>) {}
+
+    private prepareKey(): string { return `dope.work-prepare.v1:${encodeURIComponent(this.project ?? '')}`; }
+    private savePrepare(): void {
+        if (this.project) this.storage?.setItem(this.prepareKey(), JSON.stringify({
+            validation: this.validationCommand, lint: this.lintCommand, researchLimit: this.researchPlanLimitMinutes }));
+    }
+    private loadPrepare(): void {
+        try {
+            const saved = JSON.parse(this.storage?.getItem(this.prepareKey()) ?? 'null');
+            if (saved && typeof saved.validation === 'string' && saved.validation.length <= 160 &&
+                typeof saved.lint === 'string' && saved.lint.length <= 160 &&
+                typeof saved.researchLimit === 'string' && saved.researchLimit.length <= 5) {
+                this.validationCommand = saved.validation; this.lintCommand = saved.lint;
+                this.researchPlanLimitMinutes = saved.researchLimit;
+            }
+        } catch { /* Invalid saved input stays empty until edited. */ }
+    }
 
     async attach(project?: string): Promise<void> {
         const serial = ++this.serial;
         this.project = project; this.handle = undefined; this.runs = []; this.sequences = []; this.selected = undefined;
         this.task = undefined; this.events = []; this.sequence = 0; this.accepted = false; this.hostedProjectDataAuthorized = false;
         this.mcpOffer = undefined; this.mcpAccepted = false; this.pendingMCP = [];
-        this.objective = ''; this.instructions = ''; this.validationCommand = ''; this.executionMode = 'direct';
+        this.objective = ''; this.instructions = ''; this.validationCommand = ''; this.lintCommand = ''; this.executionMode = 'direct';
         this.executionStrategy = 'standard';
         this.researchPlanLimitMinutes = '';
+        if (project) this.loadPrepare();
         this.reasoningLevel = 'off';
         this.worktreeReview = undefined;
         this.forkedFromRunId = undefined;
@@ -159,7 +179,7 @@ export class AgentRunController {
     edit(objective: string, instructions: string): void { this.objective = objective; this.instructions = instructions;
         this.accepted = false; this.worktreeReview = undefined; }
     prepareNewWork(): void {
-        this.objective = ''; this.instructions = ''; this.validationCommand = '';
+        this.objective = ''; this.instructions = '';
         this.executionMode = 'direct'; this.reasoningLevel = 'off'; this.policy = { kind: 'follow-coding-agent' };
         this.executionStrategy = 'standard';
         this.forkedFromRunId = undefined; this.worktreeReview = undefined;
@@ -170,7 +190,9 @@ export class AgentRunController {
         void this.resolveTarget(); this.changed();
     }
     setValidation(command: string, notify = true): void { this.validationCommand = command; this.accepted = false;
-        this.worktreeReview = undefined; if (notify) this.changed(); }
+        this.worktreeReview = undefined; this.savePrepare(); if (notify) this.changed(); }
+    setLint(command: string, notify = true): void { this.lintCommand = command; this.accepted = false;
+        this.worktreeReview = undefined; this.savePrepare(); if (notify) this.changed(); }
     setExecutionMode(mode: 'isolated' | 'direct'): void {
         this.executionMode = mode; this.worktreeReview = undefined; this.changed();
     }
@@ -178,7 +200,8 @@ export class AgentRunController {
         this.executionStrategy = strategy; this.worktreeReview = undefined; this.changed();
     }
     setResearchPlanLimitMinutes(value: string): void {
-        this.researchPlanLimitMinutes = value; this.worktreeReview = undefined; this.changed();
+        this.researchPlanLimitMinutes = value; this.accepted = false;
+        this.worktreeReview = undefined; this.savePrepare(); this.changed();
     }
     setReasoningLevel(level: PiReasoningLevel): void {
         if (!piReasoningLevels.includes(level)) return;
@@ -211,6 +234,7 @@ export class AgentRunController {
     get canStart(): boolean { return Boolean((this.executionMode !== 'direct' ||
         this.resolved?.locality === 'local') &&
         (this.resolved?.locality !== 'hosted' || this.hostedProjectDataAuthorized) && this.handle && this.project && this.resolved &&
+        (!this.lintCommand || this.resolved?.locality === 'local') &&
         (this.resolved?.locality !== 'local' || !this.tools ||
             !this.tools.resolve(this.project ?? '', 'direct', hasApprovedWorkCommand(this.validationCommand),
                 this.mcpAccepted, !!this.validationCommand.trim()).unavailable.length) &&
@@ -219,12 +243,13 @@ export class AgentRunController {
             this.resolved?.locality === 'local' &&
             (this.researchPlanLimitMinutes === '' || /^[1-9]\d*$/u.test(this.researchPlanLimitMinutes) &&
                 Number(this.researchPlanLimitMinutes) <= 35791)) &&
+        (!this.lintCommand || (() => { try { parseWorkLintCommand(this.lintCommand); return true; } catch { return false; } })()) &&
         this.objective.trim() && this.instructions.trim() && !this.busy && !this.runs.some(run =>
             ['pending', 'running', 'blocked', 'cancelling'].includes(run.status))); }
     async start(continueDirty = false): Promise<AgentRun | undefined> {
         if (!this.canStart || !this.handle || !this.project) return;
         const toolChoice = this.tools && JSON.stringify(this.tools.choice(this.project, 'direct'));
-        const approvedDraft = JSON.stringify([this.objective, this.instructions, this.validationCommand,
+        const approvedDraft = JSON.stringify([this.objective, this.instructions, this.validationCommand, this.lintCommand,
             this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy, this.researchPlanLimitMinutes]);
         this.busy = true; this.message = ''; this.changed();
         try {
@@ -247,7 +272,7 @@ export class AgentRunController {
                 throw new Error('Selected Pi reasoning level is unavailable for this model. Review the choice and start again.');
             if (this.tools && toolChoice !== JSON.stringify(this.tools.choice(this.project, 'direct')))
                 throw new Error('Work tool selection changed. Review the tools and start again.');
-            if (approvedDraft !== JSON.stringify([this.objective, this.instructions, this.validationCommand,
+            if (approvedDraft !== JSON.stringify([this.objective, this.instructions, this.validationCommand, this.lintCommand,
                 this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy, this.researchPlanLimitMinutes]))
                 throw new Error('Work task changed. Review the task and start again.');
             let mcpScope: WorkMCPObservationScope | undefined;
@@ -274,13 +299,14 @@ export class AgentRunController {
                 ...(fresh.locality === 'local' ? { executionStrategy: this.executionStrategy } : {}),
                 ...(fresh.locality === 'local' && this.executionStrategy === 'guided' ?
                     { researchPlanLimitMinutes: this.researchPlanLimitMinutes === '' ? null : Number(this.researchPlanLimitMinutes) } : {}),
+                ...(this.lintCommand ? { lintCommand: this.lintCommand } : {}),
                 completion: { validation: this.validationCommand.trim() ?
                     [{ kind: 'test', label: 'Required validation', command: this.validationCommand.trim() }] : [],
                     requireValidationPass: !!this.validationCommand.trim() }, origin: { kind: 'direct' },
                 ...(this.forkedFromRunId ? { forkedFromRunId: this.forkedFromRunId } : {}),
                 reviewPolicy: { kind: 'required' as const } });
             this.task = await this.runtime.createTask(this.handle, task);
-            if (approvedDraft !== JSON.stringify([this.objective, this.instructions, this.validationCommand,
+            if (approvedDraft !== JSON.stringify([this.objective, this.instructions, this.validationCommand, this.lintCommand,
                 this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy, this.researchPlanLimitMinutes]))
                 throw new Error('Work task or strategy changed. Review the setup and start again.');
             if (this.tools && toolChoice !== JSON.stringify(this.tools.choice(this.project, 'direct')))

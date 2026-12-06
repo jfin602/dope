@@ -13,7 +13,7 @@ const execute = promisify(execFile);
 const OUTPUT_LIMIT = 8192;
 const MAX_DURATION_MS = 10 * 60_000;
 
-function sanitized(value: string): string {
+export function sanitized(value: string): string {
     return value.replace(/-----BEGIN [\s\S]*?-----END [^-]+-----/gu, '[redacted]')
         .replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|AKIA[A-Z0-9]{16})\b/gu, '[redacted]')
         .replace(/\b(?:access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|authorization|password|secret)\s*[:=]\s*\S+/giu, '[redacted]')

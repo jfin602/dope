@@ -1,6 +1,6 @@
 # Guided Agent — forward live Implementation and Verification qualification
 
-**Updated 2026-12-05 for the bounded Research evidence handoff.** This is the forward checklist for a separately authorized live qualification. The selected, source-rechecked Research evidence sidecar is allowed in a fresh Implementation request before `archive_recall`; the earlier attached checklist's blanket exclusion of archived file contents is superseded for this run. Earlier checklists, attempt-29, attempt-32 and preflight receipts remain historical evidence; this document does not change their verdicts or authorize a Work run by itself.
+**Owner-accepted 2026-12-05 forward contract for the bounded Research evidence handoff.** Use this checklist for a separately authorized live qualification. The selected, source-rechecked Research evidence sidecar is allowed in a fresh Implementation request before `archive_recall`; the earlier attached checklist's blanket exclusion of archived file contents is superseded for forward runs. Earlier checklists, attempt-29, attempt-32 and preflight receipts remain historical evidence; this document does not change their verdicts or authorize a Work run by itself.
 
 ## Objective
 

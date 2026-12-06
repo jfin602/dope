@@ -9,7 +9,7 @@ import type { AIRegistryService } from '../../packages/contracts/src/ai-registry
 import type { AIRolePolicyService } from '../../packages/contracts/src/ai-role-policy-service.ts';
 import { WorkToolPreferences } from '../../packages/theia-extension/lib/browser/work-tool-preferences.js';
 
-function harness(tools?: WorkToolPreferences) {
+function harness(tools?: WorkToolPreferences, storage?: Pick<Storage, 'getItem' | 'setItem'>) {
     const now = new Date().toISOString();
     const model = { version: 1, connectionId: 'codex', providerModelKey: 'gpt', label: 'GPT', locality: 'hosted',
         enabled: true, state: 'ready', capabilities: { conversationalText: { value: true, source: 'adapter-known' },
@@ -54,7 +54,7 @@ function harness(tools?: WorkToolPreferences) {
         async readEvents() { return { events: [], nextSequence: 0, hasMore: false }; } };
     const controller = new AgentRunController(runtime as unknown as AgentRuntimeService,
         { inventory: async () => inventory } as unknown as AIRegistryService,
-        { list: async () => policy } as unknown as AIRolePolicyService, () => {}, tools);
+        { list: async () => policy } as unknown as AIRolePolicyService, () => {}, tools, storage);
     return { controller, runtime, inventory, policy, get task() { return task; }, get grant() { return grant; },
         get authorized() { return authorized; }, get stopped() { return stopped; },
         get oneShotStarts() { return oneShotStarts - sessionStarts; }, get sessionStarts() { return sessionStarts; },
@@ -73,7 +73,7 @@ test('Prepare Work shows the Direct default and both mode consequences immediate
     assert.match(source, /new Option\('Direct Work — Default', 'direct'\)/);
     assert.match(source, /The agent edits your open project as it works\. Changes appear in the editor immediately\. You can review changes and safely revert agent-owned edits\./);
     assert.match(source, /The agent edits a separate copy\. Your project stays unchanged until you review and accept the candidate\./);
-    assert.match(source, /modeLabel, strategyLabel, guidedNotice/);
+    assert.match(source, /modeLabel, strategyLabel, researchLimitLabel, guidedNotice/);
     assert.match(source, /new Option\('Standard Agent — Default', 'standard'\)/);
     assert.match(source, /new Option\('Guided Agent', 'guided'\)/);
     assert.match(source, /Pi reasoning: /);
@@ -98,10 +98,12 @@ test('each new local Work task saves its approved Pi reasoning level', async () 
     h.controller.setExecutionStrategy('guided');
     assert.equal(h.controller.canStart, true);
     h.controller.setExecutionStrategy('standard');
+    h.controller.setLint('python3 -m tokenize {file}');
     assert.equal(h.controller.canStart, true, `${h.controller.targetMessage}; ${JSON.stringify(h.controller.resolved)}`);
     await h.controller.start();
     assert.deepEqual((h.task as any).controls, { reasoningEffort: 'high' });
     assert.equal((h.task as any).executionStrategy, 'standard');
+    assert.equal((h.task as any).lintCommand, 'python3 -m tokenize {file}');
     assert.equal('reviewedSteps' in (h.task as any), false);
     h.finish('completed');
     h.controller.prepareNewWork();
@@ -125,7 +127,7 @@ test('New Work starts with a fresh draft after a cancelled session', async () =>
     h.controller.prepareNewWork();
     assert.equal(h.controller.instructions, '');
     assert.equal(h.controller.objective, '');
-    assert.equal(h.controller.validationCommand, '');
+    assert.equal(h.controller.validationCommand, 'npm test');
     assert.equal(h.controller.executionMode, 'direct');
     assert.deepEqual(h.controller.policy, { kind: 'follow-coding-agent' });
     assert.equal(h.controller.forkedFromRunId, undefined);
@@ -141,6 +143,35 @@ test('New Work starts with a fresh draft after a cancelled session', async () =>
     const widget = await readFile(new URL('../../packages/theia-extension/src/browser/chat-panel-widget.ts', import.meta.url), 'utf8');
     assert.match(widget, /newWorkFromToolbar\(\)[\s\S]*?this\.prepareNewWork\(''\)/);
     assert.match(widget, /this\.prepareNewWork\(folder\.path\)/);
+});
+
+test('Prepare Work inputs persist per project, including explicit clearing', async () => {
+    const values = new Map<string, string>();
+    const storage = { getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => { values.set(key, value); } };
+    const h = harness(undefined, storage);
+    await h.controller.attach('file:///one');
+    h.controller.setValidation('node --test test/example.test.js');
+    h.controller.setLint('python3 -m tokenize {file}');
+    h.controller.setResearchPlanLimitMinutes('12');
+    h.controller.acceptGrant(true);
+    h.controller.setLint('python3 -m ast {file}');
+    assert.equal(h.controller.accepted, false);
+    h.controller.prepareNewWork();
+    assert.deepEqual([h.controller.validationCommand, h.controller.lintCommand,
+        h.controller.researchPlanLimitMinutes], ['node --test test/example.test.js', 'python3 -m ast {file}', '12']);
+    await h.controller.attach('file:///two');
+    assert.deepEqual([h.controller.validationCommand, h.controller.lintCommand,
+        h.controller.researchPlanLimitMinutes], ['', '', '']);
+    await h.controller.attach('file:///one');
+    assert.equal(h.controller.lintCommand, 'python3 -m ast {file}');
+    h.controller.setValidation(''); h.controller.setLint(''); h.controller.setResearchPlanLimitMinutes('');
+    const reopened = harness(undefined, storage);
+    await reopened.controller.attach('file:///one');
+    assert.deepEqual([reopened.controller.validationCommand, reopened.controller.lintCommand,
+        reopened.controller.researchPlanLimitMinutes], ['', '', '']);
+    await reopened.controller.attach('file:///two');
+    assert.equal(reopened.controller.lintCommand, '');
 });
 
 test('hosted Work requires explicit Isolated selection and consent, then creates a bounded internal grant', async () => {

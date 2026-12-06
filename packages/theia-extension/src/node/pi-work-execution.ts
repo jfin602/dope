@@ -9,6 +9,7 @@ import { preflightLocalToolSandbox } from '@dope/agent-core/lib/node/local-tool-
 import { ExecutionWorkspace } from '@dope/agent-core/lib/node/execution-workspace';
 import { DirectWorkJournal } from '@dope/agent-core/lib/node/direct-work-journal';
 import { CandidateValidationRunner } from '@dope/agent-core/lib/node/candidate-validation';
+import { runWorkLint } from '@dope/agent-core/lib/node/work-lint';
 import { findWorkPaths, parseWorkFind } from '@dope/agent-core/lib/node/work-find';
 import { localWorkspaceBroker } from './local-agent-turn-loop';
 import type { PiFileOperation } from './local-agent-turn-loop';
@@ -279,7 +280,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
             task.objective !== request.acceptedTask.objective ||
             task.instructions !== request.acceptedTask.instructions ||
             (run.researchPlanLimitMinutes ?? null) !== (task.researchPlanLimitMinutes ?? null) ||
-            (request.researchPlanLimitMinutes ?? null) !== (task.researchPlanLimitMinutes ?? null))
+            (request.researchPlanLimitMinutes ?? null) !== (task.researchPlanLimitMinutes ?? null) ||
+            request.lintCommand !== task.lintCommand)
             throw new Error('Guided Research accepted task or run owner changed');
         return this.startInternal(request, store) as Promise<AgentExecutionHandle & {
             sealedPlan: Promise<{ hash: string; recordId: string }>; boundRegistryRevision: number }>;
@@ -607,6 +609,24 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
         let activeStepIndex = request.stepProgress?.activeIndex ?? 0;
         let stepStartFingerprint = initialFingerprint;
         let stepEdited = false;
+        const lintFailures = new Map<string, string>();
+        if (implementationStore && request.lintCommand && request.guidedRecallRunIds) {
+            const stepId = guidedPlan!.steps[activeStepIndex].id;
+            for (const runId of request.guidedRecallRunIds.slice(0, -1)) {
+                let cursor = 0;
+                while (true) {
+                    const page = await implementationStore.readPhaseArchive(request.projectRoot, runId,
+                        { afterSequence: cursor, limit: 50, phase: 'implementation', stepId, kind: 'validation' });
+                    for (const record of page.records) if (record.recordId.startsWith('lint-') && record.path) {
+                        const status = JSON.parse(record.excerpt!) as { status: string };
+                        if (status.status === 'passed') lintFailures.delete(record.path);
+                        else lintFailures.set(record.path, 'Lint failed');
+                    }
+                    cursor = page.nextSequence;
+                    if (!page.hasMore) break;
+                }
+            }
+        }
         const seenTools = new Set<number>();
         let lastPiSequence = 0;
         let pendingReasoning = '';
@@ -1239,6 +1259,40 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                             request.onEvent({ kind: 'file-changed',
                                 summary: request.executionMode === 'direct' ? 'Project file changed through Direct Work broker' :
                                     'Candidate file changed', path: operation.path });
+                            if (request.lintCommand) {
+                                const snapshot = await workspace.fingerprint();
+                                const allowed = checkEffect(grant, { kind: 'workspace-test', scope: 'workspace', path: '.' }).allowed &&
+                                    checkEffect(grant, { kind: 'workspace-process', scope: 'workspace', path: '.' }).allowed;
+                                const lint = allowed ? await runWorkLint({ projectRoot: request.projectRoot,
+                                    executionRoot: workspace.root, fingerprint: snapshot, path: operation.path,
+                                    command: request.lintCommand, signal: abort.signal, lockPolicy: request.lockPolicy }) :
+                                    { status: 'unavailable' as const, durationMs: 0, stdout: '', stderr: '',
+                                        reason: 'Work grant does not permit protected lint execution' };
+                                if (lint.status === 'passed') lintFailures.delete(operation.path);
+                                else lintFailures.set(operation.path, lint.reason ?? lint.stderr ?? 'Lint failed');
+                                if (implementationStore) await implementationStore.appendPhaseArchive(
+                                    request.projectRoot, request.runId!, {
+                                        recordId: `lint-${raw.id}`, eventId: `lint-${raw.id}`,
+                                        phase: 'implementation', stepId: guidedPlan!.steps[activeStepIndex].id,
+                                        contextId: host.currentWorkContextId!, kind: 'validation',
+                                        provenance: 'validator', path: operation.path, sourceHash: snapshot,
+                                        excerpt: JSON.stringify({ status: lint.status }),
+                                        essential: true, at: new Date().toISOString()
+                                    });
+                                await broker.assertActive();
+                                if (await workspace.fingerprint() !== snapshot)
+                                    throw new Error('Lint execution source changed');
+                                const lintOutput = JSON.stringify({ lint: { path: operation.path, status: lint.status,
+                                    exitCode: lint.exitCode ?? null, durationMs: lint.durationMs,
+                                    stdout: lint.stdout.slice(0, 4096), stderr: lint.stderr.slice(0, 4096),
+                                    stdoutTruncated: !!lint.stdoutTruncated || lint.stdout.length > 4096,
+                                    stderrTruncated: !!lint.stderrTruncated || lint.stderr.length > 4096,
+                                    reason: lint.reason ?? null } });
+                                modelOutput = `${response.output}\n${lintOutput}`;
+                                rawOutput = modelOutput;
+                                request.onEvent({ kind: lint.status === 'passed' ? 'status' : 'warning',
+                                    summary: `Lint ${lint.status} for ${operation.path}${lint.reason ? `: ${lint.reason}` : ''}` });
+                            }
                         }
                         const result = { status: response.status, output: modelOutput };
                         if (researchStore && operation.kind === 'read' && response.status === 'completed')
@@ -1583,7 +1637,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     request.onEvent({ kind: 'warning', summary: 'Guided step made no effective workspace edit' });
                 const stepBlocked = stepped &&
                     (!text.trim() || text.trim() === 'STEP_BLOCKED' || answer.textTruncated === true ||
-                        stepEffectFailed || Boolean(revisionRequired) || noEffectiveEdit);
+                        stepEffectFailed || Boolean(revisionRequired) || noEffectiveEdit || lintFailures.size > 0);
                 if (implementationStore && stepBlocked) await implementationStore.appendPhaseArchive(
                     request.projectRoot, request.runId!, {
                         recordId: `implementation-step-${activeStepIndex + 1}-attempt-${turnCount}`,
@@ -1593,6 +1647,7 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                         provenance: 'work', excerpt: revisionRequired ? 'Plan Revision Required' :
                             answer.textTruncated ? 'Truncated model response' :
                             stepEffectFailed ? 'Tool effect failed or was denied' :
+                            lintFailures.size ? `Unresolved lint failures: ${[...lintFailures.keys()].join(', ')}` :
                             text.trim() === 'STEP_BLOCKED' ? 'STEP_BLOCKED' :
                             noEffectiveEdit ? 'No effective workspace edit in this step' :
                             'Empty model response',

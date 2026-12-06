@@ -26,7 +26,7 @@ const attempt28Step = 'Update `game/game.js` to replace the smoke-test scene wit
 const steps = ['STEP_ONE_SENTINEL Write ARTIFACT.md with verified baseline; check the saved file.',
     'STEP_TWO_SENTINEL Write RESULT.md with confirmed baseline; check the saved file.'];
 
-for (const scenario of ['passing', 'sidecar-overflow', 'tool-ids', 'attempt-20-handoff', 'startup-failure', 'foreign-index', 'plan-prose', 'one-step-plan', 'recall', 'recall-stale', 'task-recall', 'task-recall-long', 'task-recall-forged', 'task-recall-budget', 'task-recall-wrong-owner', 'task-recall-cancelled', 'empty-index', 'duplicate-path', 'filtered-index', 'recall-continuation', 'no-target', 'blocked', 'empty', 'queued', 'no-edit', 'no-op',
+for (const scenario of ['passing', 'sidecar-overflow', 'tool-ids', 'attempt-20-handoff', 'startup-failure', 'foreign-index', 'plan-prose', 'one-step-plan', 'recall', 'recall-stale', 'task-recall', 'task-recall-long', 'task-recall-forged', 'task-recall-budget', 'task-recall-wrong-owner', 'task-recall-cancelled', 'empty-index', 'duplicate-path', 'filtered-index', 'recall-continuation', 'no-target', 'blocked', 'lint-failure', 'lint-repair', 'lint-repair-direct', 'empty', 'queued', 'no-edit', 'no-op',
     'archive-failure', 'reset-failure', 'reset-recovery', 'validation-failure',
     'validation-repair', 'archive-ahead', 'archive-missing', 'candidate-missing',
     'candidate-changed',
@@ -159,6 +159,10 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 turn === 3 && scenario === 'no-op' ?
                     tool('edit', 'no-op-edit', { path: 'README.md', edits: [
                         { oldText: 'stable source', newText: 'temporary source' }] }) :
+                turn === 5 && scenario.startsWith('lint-repair') ?
+                    tool('edit', 'lint-repair-edit', { path: 'ARTIFACT.md', edits: [
+                        { oldText: 'verified', newText: 'confirmed' }] }) :
+                turn === 7 && scenario.startsWith('lint-repair') ? write('RESULT.md', 'confirmed\n') :
                 turn === 4 && scenario === 'no-op' ?
                     tool('edit', 'revert-edit', { path: 'README.md', edits: [
                         { oldText: 'temporary source', newText: 'stable source' }] }) :
@@ -309,7 +313,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
     }
     runtime = new AgentExecutionRuntime(store, { async resolve() { throw new Error('Exact model required'); } } as any,
         { async inventory() { return inventory; } } as any, new Map([['local', adapter]]));
-    if (scenario === 'attempt-20-handoff') runtime.registerEditorGuard(root,
+    if (scenario === 'attempt-20-handoff' || scenario === 'lint-repair-direct') runtime.registerEditorGuard(root,
         async () => false, async () => true);
     if (scenario === 'direct-guard-denied') runtime.registerEditorGuard(root,
         async () => { throw new Error('private editor detail'); }, async () => true);
@@ -334,7 +338,9 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 (scenario === 'task-recall-long' ? ' LONG_TASK_SENTINEL'.repeat(500) :
                     scenario === 'task-recall-budget' ? ' LONG_TASK_SENTINEL'.repeat(900) : ''),
             projectRoot: '.', executionStrategy: 'guided',
-            ...(['attempt-20-handoff', 'direct-guard-denied'].includes(scenario) ?
+            ...(scenario === 'lint-failure' || scenario.startsWith('lint-repair') ?
+                { lintCommand: `grep ${scenario === 'lint-failure' ? 'NEVER' : 'confirmed'} {file}` } : {}),
+            ...(['attempt-20-handoff', 'direct-guard-denied', 'lint-repair-direct'].includes(scenario) ?
                 { executionMode: 'direct' as const } : {}),
             modelPolicy: { kind: 'exact', connectionId: 'local', modelId: model.id }, controls: {},
             authority: { profile: 'phase-8b-project' }, origin: { kind: 'direct' },
@@ -349,10 +355,11 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             toolSelection: makeWorkToolSelection({ projectUri: uri, taskId: 'guided-task',
                 grantRevision: 0, connectionId: 'local', modelId: model.id,
                 grantId: 'guided-grant', executionMode:
-                    ['attempt-20-handoff', 'direct-guard-denied'].includes(scenario) ? 'direct' : 'isolated' },
+                    ['attempt-20-handoff', 'direct-guard-denied', 'lint-repair-direct'].includes(scenario) ? 'direct' : 'isolated' },
                 scenario === 'attempt-20-handoff' ? ['read', 'ls', 'write', 'edit', 'run_validation'] :
                     scenario === 'direct-guard-denied' ? ['read', 'edit'] :
                 scenario === 'no-op' ? ['read', 'edit'] :
+                scenario.startsWith('lint-repair') ? ['read', 'write', 'edit'] :
                 scenario === 'tool-ids' ? ['read', 'ls', 'edit', 'write'] : ['read', 'write']) });
         if (scenario === 'task-recall-wrong-owner') {
             const readTask = store.readTask.bind(store);
@@ -403,7 +410,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             await runtime.submitWorkMessage(root, started.id, 'queued-note', 'Confirm the saved result.');
             releaseStepTwo?.();
         }
-        if (scenario === 'blocked' || scenario === 'empty' || scenario === 'no-edit' || scenario === 'no-op' || scenario === 'denied' ||
+        if (scenario === 'blocked' || scenario === 'lint-failure' || scenario.startsWith('lint-repair') || scenario === 'empty' || scenario === 'no-edit' || scenario === 'no-op' || scenario === 'denied' ||
             ['task-recall-forged', 'task-recall-budget', 'task-recall-wrong-owner'].includes(scenario) ||
             scenario === 'direct-guard-denied') {
             for (let n = 0; n < 2000; n++) {
@@ -434,6 +441,35 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 assert.equal(await readFile(join(root, 'README.md'), 'utf8'), 'stable source\n');
                 assert.match(records.find(record => record.kind === 'failure')?.excerpt ?? '',
                     /No effective workspace edit in this step/);
+            }
+            if (scenario === 'lint-failure') {
+                assert.match(records.find(record => record.kind === 'failure')?.excerpt ?? '', /Unresolved lint failures: ARTIFACT.md/);
+                assert.equal(records.find(record => record.recordId.startsWith('lint-'))?.excerpt,
+                    '{"status":"failed"}');
+                assert.equal(requests.length, 4);
+            }
+            if (scenario.startsWith('lint-repair')) {
+                assert.match(records.find(record => record.kind === 'failure')?.excerpt ?? '', /Unresolved lint failures: ARTIFACT.md/);
+                await runtime.submitWorkMessage(root, started.id, 'repair-lint', 'Repair ARTIFACT.md and continue.');
+                let progress = await store.readWorkSession(root, started.id);
+                for (let n = 0; n < 500 && (progress?.segments.at(-1)?.stepProgress?.activeIndex !== 2 ||
+                    progress?.segments.at(-1)?.guided?.status !== 'settled'); n++) {
+                    await new Promise(resolve => setTimeout(resolve, 20));
+                    progress = await store.readWorkSession(root, started.id);
+                }
+                assert.equal(progress?.segments.at(-1)?.stepProgress?.activeIndex, 2);
+                assert.equal(progress?.segments.at(-1)?.guided?.status, 'settled',
+                    JSON.stringify(progress?.segments.at(-1)?.guided));
+                await runtime.finishWorkSession(root, started.id);
+                const ended = await runtime.waitForRun(root, started.id);
+                const final = (await store.readPhaseArchive(root, started.id, { limit: 50 })).records;
+                assert.equal(ended.status, scenario === 'lint-repair-direct' ? 'completed' : 'blocked');
+                if (scenario === 'lint-repair') assert.equal(ended.candidateReview?.state, 'ready');
+                assert.equal(ended.validationResults[0]?.status, 'passed');
+                assert.equal(final.filter(record => /^implementation-step-[12]$/u.test(record.recordId)).length, 2);
+                assert.equal(final.filter(record => record.recordId.startsWith('lint-') &&
+                    record.excerpt === '{"status":"passed"}').length, 2);
+                return;
             }
             if (scenario === 'no-edit') {
                 const read = records.find(record => record.recordId === 'implementation-tool-1');

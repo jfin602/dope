@@ -26,6 +26,20 @@ export interface ValidationTarget { kind: 'test' | 'build' | 'typecheck'; label:
 export interface CompletionPolicy { validation: ValidationTarget[]; requireValidationPass: boolean }
 export type ExecutionMode = 'isolated' | 'direct';
 export type WorkExecutionStrategy = 'standard' | 'guided';
+export function parseWorkLintCommand(value: unknown): string[] {
+    if (typeof value !== 'string' || !value || value.length > 160 || value.trim() !== value)
+        throw new Error('Lint command must be 1–160 characters');
+    const words = value.split(/ +/u);
+    if (words.length < 2 || words.length > 16 || words.filter(word => word === '{file}').length !== 1 ||
+        words.some(word => word !== '{file}' && !/^[A-Za-z0-9_./:=,+-]+$/u.test(word)) ||
+        words.some(word => word !== '{file}' && word.includes('{')) ||
+        words[0] === '{file}' || words[0].startsWith('-') ||
+        ['sh', 'bash', 'dash', 'zsh', 'fish'].includes(words[0].split('/').at(-1)!) ||
+        words.some(word => word.split('/').includes('..')) ||
+        words[0].includes('/') && !words[0].startsWith('./') && !words[0].startsWith('/usr/bin/'))
+        throw new Error('Lint command needs one literal {file} argument and safe command arguments');
+    return words;
+}
 export interface AgentTask {
     version: typeof AGENT_SCHEMA_VERSION; id: string; createdAt: string;
     objective: string; instructions: string; projectRoot: '.';
@@ -37,6 +51,8 @@ export interface AgentTask {
     executionStrategy?: WorkExecutionStrategy;
     /** Guided Research & Planning only; null means no wall-clock limit. */
     researchPlanLimitMinutes?: number | null;
+    /** Exact Start Work per-file lint command; {file} is one literal argument. */
+    lintCommand?: string;
     origin: AgentOrigin; planningMapId?: string; reviewPolicy?: { kind: 'required' };
     /** A new, separately reviewed direct task; no grant or candidate is inherited. */
     forkedFromRunId?: string;
@@ -239,7 +255,7 @@ export function parseAgentModelPolicy(value: unknown): AgentModelPolicy {
 export function parseAgentTask(value: unknown): AgentTask {
     const x = record(value, ['version', 'id', 'createdAt', 'objective', 'instructions', 'projectRoot',
         'projectId', 'modelPolicy', 'controls', 'authority', 'completion', 'origin', 'planningMapId',
-        'phaseStack', 'reviewPolicy', 'forkedFromRunId', 'executionMode', 'executionStrategy', 'researchPlanLimitMinutes']);
+        'phaseStack', 'reviewPolicy', 'forkedFromRunId', 'executionMode', 'executionStrategy', 'researchPlanLimitMinutes', 'lintCommand']);
     const controls = record(x.controls, ['reasoningEffort']);
     const authority = record(x.authority, ['profile']);
     const completion = record(x.completion, ['validation', 'requireValidationPass']);
@@ -282,6 +298,7 @@ export function parseAgentTask(value: unknown): AgentTask {
             (!Number.isSafeInteger(x.researchPlanLimitMinutes) || (x.researchPlanLimitMinutes as number) < 1 ||
                 (x.researchPlanLimitMinutes as number) > 35791)))
         throw new Error('Invalid Guided Research & Planning time limit');
+    if (x.lintCommand !== undefined) parseWorkLintCommand(x.lintCommand);
     return freeze({ version: version(x.version), id: id(x.id), createdAt: timestamp(x.createdAt),
         objective: bounded(x.objective, 1000), instructions: bounded(x.instructions, 20000), projectRoot: '.',
         ...(x.projectId === undefined ? {} : { projectId: id(x.projectId) }),
@@ -293,6 +310,7 @@ export function parseAgentTask(value: unknown): AgentTask {
         ...(x.executionStrategy === undefined ? {} : { executionStrategy: select(x.executionStrategy,
             ['standard', 'guided'] as const) }),
         ...(x.researchPlanLimitMinutes === undefined ? {} : { researchPlanLimitMinutes: x.researchPlanLimitMinutes as number | null }),
+        ...(x.lintCommand === undefined ? {} : { lintCommand: x.lintCommand as string }),
         completion: { validation, requireValidationPass: bool(completion.requireValidationPass) },
         origin: parsedOrigin, ...(x.planningMapId === undefined ? {} : { planningMapId: id(x.planningMapId) }),
         ...(reviewPolicy ? { reviewPolicy: { kind: 'required' as const } } : {}),

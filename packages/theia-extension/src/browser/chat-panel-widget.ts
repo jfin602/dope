@@ -519,7 +519,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         this.panel.mode = this.module;
         window.addEventListener('storage', this.workToolsStorageChanged);
         if (runtime && registry && roles) this.directController = new AgentRunController(runtime, registry, roles,
-            () => this.render(), this.workTools);
+            () => this.render(), this.workTools, window.localStorage);
         if (runtime) this.workController = new WorkSelectionController(runtime, () => this.render(),
             policy => this.directController!.resolvePolicyTarget(policy), 10000, this.workTools);
         if (this.workController) this.workNavigator = new WorkSelectionNavigator(this.panel, this.workController);
@@ -1826,6 +1826,13 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                 !!controller.validationCommand.trim());
             toolSection.replaceWith(next); toolSection = next;
             syncStart(); };
+        const lint = document.createElement('input');
+        lint.value = controller.lintCommand; lint.maxLength = 160;
+        lint.placeholder = 'e.g. python3 -m py_compile {file}';
+        lint.setAttribute('aria-label', 'Lint command (local Pi Work only; use {file})');
+        const lintLabel = document.createElement('label'); lintLabel.className = 'dope-work-validation-label';
+        lintLabel.append('Lint command (local Pi Work only; use {file})', lint);
+        lint.oninput = () => { controller.setLint(lint.value, false); syncStart(); };
         const mcpLabel = document.createElement('label'); mcpLabel.className = 'dope-work-grant';
         const mcp = document.createElement('input'); mcp.type = 'checkbox';
         mcp.checked = controller.mcpAccepted;
@@ -1901,7 +1908,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         form.onsubmit = event => { event.preventDefault(); void submit(); };
         settings.append(...(unavailable ? [readiness] : []), modeLabel, strategyLabel, researchLimitLabel, guidedNotice,
             reasoningLabel, modeDetail,
-            directUnavailable, toolSection, validationLabel,
+            directUnavailable, toolSection, validationLabel, lintLabel,
             ...(controller.mcpOffer ? [mcpLabel] : []),
             ...(controller.resolved?.locality === 'hosted' ? [hostedMode, hostedLabel] : []),
             ...(dirty && !dirty.clean ? [dirtyPanel] : []), ...(unavailable ? [] : [status]));
@@ -1936,6 +1943,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         };
         menuAction('Tools for this Work', 'tools', () => toolSection);
         menuAction('Validation command', 'check', () => validation);
+        menuAction('Lint command', 'check', () => lint);
         const modelPicker = document.createElement('label'); modelPicker.className = 'dope-chat-model-picker';
         const modelIcon = document.createElement('span'); modelIcon.className = codicon('sparkle');
         modelIcon.setAttribute('aria-hidden', 'true'); modelPicker.append(modelIcon, model);

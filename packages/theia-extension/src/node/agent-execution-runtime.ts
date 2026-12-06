@@ -1065,6 +1065,7 @@ export class AgentExecutionRuntime {
                     JSON.stringify(task.controls) !== JSON.stringify(originalTask.controls) ||
                     JSON.stringify(task.authority) !== JSON.stringify(originalTask.authority) ||
                     JSON.stringify(task.completion) !== JSON.stringify(originalTask.completion) ||
+                    task.lintCommand !== originalTask.lintCommand ||
                     JSON.stringify(task.reviewPolicy) !== JSON.stringify(originalTask.reviewPolicy) ||
                     (sourceRun.candidateReview && !sourceRun.reviewDecision) ||
                     (sourceRun.executionMode !== 'direct' && sourceRun.status === 'interrupted' && !followUp.discardUnverifiedCandidate) ||
@@ -1186,6 +1187,8 @@ export class AgentExecutionRuntime {
                     throw new Error('Guided Agent requires an embedded local Pi Work session');
                 internalGuided = true;
             }
+            if (task.lintCommand && selected.adapter.id !== 'pi-local-work')
+                throw new Error('Per-file lint requires the protected local Pi Work runtime');
             const stepProgress: WorkStepProgress | undefined = undefined;
             if (persistentWork && (selected.adapter.id !== 'pi-local-work' || sequence || resume))
                 throw new Error('Persistent Work requires an embedded local Pi session');
@@ -1391,6 +1394,7 @@ export class AgentExecutionRuntime {
                 grant, taskId: task.id, runId: active.run!.id,
                 ...(active.lockPolicy ? { lockPolicy: active.lockPolicy } : {}),
                 validationTargets: task.completion.validation.map(target => ({ ...target })),
+                ...(task.lintCommand ? { lintCommand: task.lintCommand } : {}),
                 workingPaths: task.origin.kind === 'work-item' ? task.origin.scope.workingSet :
                     task.origin.kind === 'phase-stack' ? phaseStackReviewScope(task.instructions)?.delegablePaths : undefined,
                 authorizedPaths: task.origin.kind === 'work-item' ? task.origin.scope.delegablePaths :

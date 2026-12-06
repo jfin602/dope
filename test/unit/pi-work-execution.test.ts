@@ -387,8 +387,18 @@ test(`Pi ${mode} Work finds files and reruns exact approved script after a broke
             const failed = await call('run_validation', { targetId: 'validation-1' });
             assert.equal(failed.status, 'failed');
             assert.match(failed.output, /expected-PASS/);
-            assert.equal((await call('edit', { path: './src/file.txt', edits: [
-                { oldText: 'FAIL', newText: 'PASS' }] })).status, 'completed');
+            const deniedEdit = await call('edit', { path: './src/file.txt', edits: [
+                { oldText: 'MISSING', newText: 'PASS' }] });
+            assert.notEqual(deniedEdit.status, 'completed');
+            assert.doesNotMatch(deniedEdit.output, /"lint":/);
+            const broken = await call('edit', { path: './src/file.txt', edits: [
+                { oldText: 'FAIL', newText: 'BROKEN' }] });
+            assert.equal(broken.status, 'completed');
+            assert.match(broken.output, /"lint":\{"path":"src\/file.txt","status":"failed"/);
+            const edited = await call('edit', { path: './src/file.txt', edits: [
+                { oldText: 'BROKEN', newText: 'PASS' }] });
+            assert.equal(edited.status, 'completed');
+            assert.match(edited.output, /"lint":\{"path":"src\/file.txt","status":"passed"/);
             const delta = await workspace!.delta();
             assert.ok(delta.effects.some(effect => effect.path === 'src/file.txt'));
             if (mode === 'isolated')
@@ -411,6 +421,7 @@ test(`Pi ${mode} Work finds files and reruns exact approved script after a broke
             connectionId: 'local', registrationId: 'local', modelId: 'model',
             validationTargets: [{ kind: 'test', label: 'Required validation', command: 'scripts/check-phase01.sh' },
                 { kind: 'test', label: 'Missing validation', command: 'scripts/missing.sh' }],
+            lintCommand: 'grep PASS {file}',
             prompt: 'Inspect, edit and validate.', onEvent: event => observations.push(event) });
         await run.result;
         assert.equal(await readFile(join(project, 'src/file.txt'), 'utf8'),
