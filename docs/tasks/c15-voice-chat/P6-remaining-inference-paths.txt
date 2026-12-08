@@ -1,0 +1,23 @@
+TASK: Correction 15 / P6 — Remaining provider admission and coverage guard
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed headless T1; runner owns checkpoint.
+
+VERSIONING
+- Required unchanged project version: `0.15.16`.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Verify actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence/unrelated edits; no reset/stash/clean, self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
+Require P5 PASS at its runner checkpoint; reconcile source drift, never skip failed dependencies.
+Ordinary T1 target <=8 min, 10 soft/15 hard. Stop rather than weaken safety.
+
+Scope: VC5, VC7, VC10. Do not implement later responsibilities or claim broad qualification.
+
+IMPLEMENT / OBSERVE
+Close P1 matrix including hosted conversational/agent adapters, opaque Codex App Server turn admission conservatively, Gemini and Software Map synthesis/background if active. One shared owner; avoid nested double-acquire; opaque provider holds through checked terminal/cancel settlement and does not claim control over internal or external requests. Preserve hosted consent, credentials, model/grant routing; no hidden load/substitution. Add permanent coverage guard for registered inference-producing adapters. If critical path cannot safely admit/settle, record BLOCKED before Voice exposure; do not disable existing capabilities to claim cap.
+
+VALIDATE
+Focused cross-adapter mock admission/settlement and routing negatives; build only affected outputs, run applicable codex-agent-execution/provider/synthesis/AI tests and new guard. No hosted live inference. Every P1 route accounted for.
+Write qualification/P6-remaining-inference-paths.md with exact source/changed paths, focused commands/results, dependencies and gaps. git diff --check and unchanged-version coherence. Final response must end with exactly one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven, otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED as applicable. Emit only one verdict line. STOP; return control to runner.

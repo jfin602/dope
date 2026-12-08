@@ -1,0 +1,23 @@
+TASK: Correction 15 / P9 — Hotkey capture and microphone lifecycle
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed headless T1; runner owns checkpoint.
+
+VERSIONING
+- Required unchanged project version: `0.15.16`.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Verify actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence/unrelated edits; no reset/stash/clean, self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
+Require P8 PASS at its runner checkpoint; reconcile source drift, never skip failed dependencies.
+Ordinary T1 target <=8 min, 10 soft/15 hard. Stop rather than weaken safety.
+Read ADR 0016, docs/decisions/0037-human-centered-ui-and-usability.md and docs/ui/chat-panel-visual-contract.md; preserve semantic theme, focus and usability.
+Scope: VC3, VC4, VC9, VC10. Do not implement later responsibilities or claim broad qualification.
+
+IMPLEMENT / OBSERVE
+Reusable scoped push-to-talk controller at existing VoiceRecording boundary with Theia-supported configurable binding per P1. Keydown capture, keyup stops tracks immediately and finalizes at most one nonempty owned utterance. No silence submit or mic between holds. At 30s stop safely; cancel ambiguous hold or require valid release; no continued recording. Repeat keydown, release before permission, focus/visibility loss, switch/project/chat/mode/dispose, stale results and errors. P7 incremental only when supported; unchanged final-only Text dictation. No separate Chat submission owner or global capture.
+
+VALIDATE
+Fake tracks/key events/clock tests: late permission, repeat, missed release, limits, stale final, error/cancel, mic cleanup and final once. Compile extension; voice and new capture tests. UI exposure P14.
+Write qualification/P9-push-to-talk-capture.md with exact source/changed paths, focused commands/results, dependencies and gaps. git diff --check and unchanged-version coherence. Final response must end with exactly one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven, otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED as applicable. Emit only one verdict line. STOP; return control to runner.

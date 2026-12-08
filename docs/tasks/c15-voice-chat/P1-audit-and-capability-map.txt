@@ -1,0 +1,23 @@
+TASK: Correction 15 / P1 — Source audit and inference capability map
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed headless T1 audit; runner owns checkpoint.
+
+VERSIONING
+- Required unchanged project version: `0.15.16`.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Verify actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence/unrelated edits; no reset/stash/clean, self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
+
+Ordinary T1 target <=8 min, 10 soft/15 hard. Stop rather than weaken safety.
+
+Scope: VC1–VC10. Do not implement later responsibilities or claim broad qualification.
+
+IMPLEMENT / OBSERVE
+Map all actual LLM-producing paths. Inspect backend-module.ts, PiRuntimeFactory/pi-runtime-host.ts, worker.mjs fetch/SDK boundary, PiModelBridge.completeAutocomplete, pi-conversation-runtime, pi-work-execution, AIInventoryController generation probes, model-connections, provider adapters, Codex App Server and synthesis/background routes. Include retries, continuations, compaction, all registered clients, exact provider/model/owner identities, admission and terminal/unknown settlement seams; distinguish generation from discovery/health/tool effects. Trace ChatTurnRequest/runTurn/cancelTurn, answer/activity events and existing capture/service owners. Inspect locally available Voice Lab and STT protocol evidence, identify verified incremental transport or explicit unsupported capability; current Dope uses completed WAV only. Select a documented local CPU-preferred TTS protocol candidate, no invented deployed endpoints. Audit configurable scoped shortcut conflicts and actual test/build dependencies. Write factual qualification/P1-audit.md with complete call-site/settlement matrix, safe integration approach, local service evidence and gaps. No fake product change. A critical unknown admission/authority seam blocks P2; unavailable live services/hardware are explicit later T3 gaps.
+
+VALIDATE
+Read-only source and installed capability inspection, git diff --check. No live inference, product build or network egress. PASS requires complete auditable map and safe integration plan.
+Write qualification/P1-audit.md with exact source/changed paths, focused commands/results, dependencies and gaps. git diff --check and unchanged-version coherence. Final response must end with exactly one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven, otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED as applicable. Emit only one verdict line. STOP; return control to runner.

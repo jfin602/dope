@@ -1,0 +1,23 @@
+TASK: Correction 15 / P16 — Independent native Voice and local Gemma closeout
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: yes.
+- Independent manual T3 closeout; never run via --closeout.
+
+VERSIONING
+- Required unchanged project version: `0.15.16`.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Verify actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence/unrelated edits; no reset/stash/clean, self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
+Require P15 PASS at its runner checkpoint; reconcile source drift, never skip failed dependencies.
+P15 exact-source T2 receipt required; separate owner initiation.
+Read ADR 0016, docs/decisions/0037-human-centered-ui-and-usability.md and docs/ui/chat-panel-visual-contract.md; preserve semantic theme, focus and usability.
+Scope: VC1–VC10. Feature-only qualification.
+
+IMPLEMENT / OBSERVE
+Use actual native Dope Electron on owner's Linux Mint and disposable project, exact P15 checkpoint. Connected browser additional UI evidence only, not substitute for native mic/audio/hotkey. Explicit operator consent to microphone/audio/local workload; no cloud or owner project mutation. Build final native/browser candidate only as needed. Record source, backend/model/quantization/context/actual parallel slots, local speech protocols, hardware RAM/GPU split; no mandatory second load, silent backend changes or OOM. Verify existing dictation and Text→Voice→Text history/draft, actual hold/release/mic track state, one send, incremental transport if supported, audio during verified generation, interruption before/during playback, TTS/STT/model failure, switch/focus, shortcut conflict/recovery, normal/narrow/alternate theme and keyboard accessibility. In disposable authorized Work test ask voice during active Work: one-slot queue/cancel and independent Work survival; if preflight safe and owner approves, two slots with concurrent Work and Quill, verify no third Dope-managed request, distinguish external-server limit. Exercise approval/command/source negatives, restart no capture/replay. Measure key release→final STT, queue, admission→first token/first classified phrase, synthesis→audio, end-to-end first substantive audible response, hotkey→audio stop, provider cancellation settlement, RAM/GPU/CPU/throughput. Repeated cold/warm ordinary turns (at least 5 each where safe; report counts, median and p95 or exact small sample), extended mixed history and contention. Targets <=3s warm first audible and <=150ms stop are engineering targets, not guaranteed pass thresholds. Do not count status/ack as substantive answer. Missing real STT streaming/TTS/Gemma/native/dual-slot capacity is GAP/BLOCKED; do not substitute or assert full Green. Missed target records actual performance gap for separate owner disposition. Write qualification/P16-final-closeout.md with exact source/model/settings/fixtures, traces or operator observation and per-VC PASS/FAIL/GAP, explicit scoped GREEN or NOT GREEN. STOP. No unrelated repair/automatic follow-on Run, self-commit or Phase/version award.
+
+VALIDATE
+T3 actual native/local evidence plus exact-source P15 receipt. Repeat final aggregate only if source drift/contract requires, avoid duplicate nested builds. No claims from mock/browser alone.
+Record exact observed qualification and gaps; STOP.

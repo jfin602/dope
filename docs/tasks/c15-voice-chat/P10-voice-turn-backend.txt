@@ -1,0 +1,23 @@
+TASK: Correction 15 / P10 — Voice submission contract and authority
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed headless T1; runner owns checkpoint.
+
+VERSIONING
+- Required unchanged project version: `0.15.16`.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Verify actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence/unrelated edits; no reset/stash/clean, self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
+Require P9 PASS at its runner checkpoint; reconcile source drift, never skip failed dependencies.
+Ordinary T1 target <=8 min, 10 soft/15 hard. Stop rather than weaken safety.
+
+Scope: VC1, VC3, VC7, VC9. Do not implement later responsibilities or claim broad qualification.
+
+IMPLEMENT / OBSERVE
+Extend existing packages/chat/src/service.ts and ChatBackend.runTurn with checked UI-originated per-turn input mode/utterance identity. Validate project/Chat/lease, selected model, exact content, duplicate/stale send, existing context and approvals. No new turn owner/store. Voice is ordinary user content, never trusted slash commands/approval; literal /docs-review or /gen-stack and spoken approvals cannot bypass existing guards. Preserve typed command routing, explicit attachments, hosted consent and authorized investigation. Exact-turn cancellation cannot target newer generation; reuse checked backend lifecycle and terminal settlement. No raw audio; preserve incomplete/final history rules. No UI activation.
+
+VALIDATE
+Focused chat backend/repository/command/skills tests plus voice-turn regression: same-Chat ordinary message, duplicates/stale/foreign denial, literal command safety, hosted consent, typed route unchanged, exact cancel and unrelated Work. Build chat then extension as needed.
+Write qualification/P10-voice-turn-backend.md with exact source/changed paths, focused commands/results, dependencies and gaps. git diff --check and unchanged-version coherence. Final response must end with exactly one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven, otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED as applicable. Emit only one verdict line. STOP; return control to runner.

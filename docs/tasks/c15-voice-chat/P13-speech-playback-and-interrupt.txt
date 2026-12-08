@@ -1,0 +1,23 @@
+TASK: Correction 15 / P13 — Classified phrase playback and push interruption
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed headless T1; runner owns checkpoint.
+
+VERSIONING
+- Required unchanged project version: `0.15.16`.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Verify actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence/unrelated edits; no reset/stash/clean, self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
+Require P12 PASS at its runner checkpoint; reconcile source drift, never skip failed dependencies.
+Ordinary T1 target <=8 min, 10 soft/15 hard. Stop rather than weaken safety.
+
+Scope: VC8, VC9, VC10. Do not implement later responsibilities or claim broad qualification.
+
+IMPLEMENT / OBSERVE
+Bounded cancelable phrase segmentation/TTS/playback from exact P12 classified answer events. Handle split sentences/code fences, skip long structured content deterministically, no duplicate final replay, no model rewrite. Stream as verified; never speak reasoning, raw tools/private diagnostics or unclassified draft. Hotkey stops audio immediately, clears queue, aborts TTS, requests exact active conversation cancel and starts next capture through existing controller. Retain admission until settled; preserve completed text and distinguish unheard/playback interruption without rewriting canonical history. Incomplete remains labeled activity. No unrelated Work cancellation, stale audio, automatic replay; release resources on switch/dispose. TTS failure retains text.
+
+VALIDATE
+Fake synthesis/audio/time tests: ordering, chunk splits, classification, duplicate prevention, interrupt queued/playing, stale completion, exact cancel, completed text, TTS error/recovery. Build extension; new playback tests and chat-activity. Native timing P16.
+Write qualification/P13-speech-playback-and-interrupt.md with exact source/changed paths, focused commands/results, dependencies and gaps. git diff --check and unchanged-version coherence. Final response must end with exactly one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven, otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED as applicable. Emit only one verdict line. STOP; return control to runner.
