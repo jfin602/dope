@@ -1,5 +1,7 @@
 # Chat panel visual and interaction contract
 
+> **2026-12-08 owner-approved Voice Chat forward amendment:** [ADR 0065](../decisions/0065-unified-voice-chat.md) / [VC1–VC10](../planning/p15/voice-chat-contract.md) add Text / Voice modes to the existing fixed composer, shared saved Chat and model controls, hold-hotkey capture/release-to-send/press-to-interrupt, microphone off outside holds, and classified local speech playback. Preserve Text dictation and unsent drafts. No separate panel, history, floating overlay requirement or voice approval path. Keep existing docking, compact theme/accessibility, transcript progress/reviews and response footer/copy semantics; optional replay uses completed answer text only. This is forward design, not shipped or qualified.
+
 **Owner-approved target:** 2026-10-31 interactive Chat UI repair loop, on the existing `0.12.7` ChatPanel. This document records the current browser-visible target for future Chat work and applicable Dope controls. It is a design baseline, not a claim that C12 P4, native Electron, or Phase 12 has passed qualification. Preserve the dated [P4 evidence](../tasks/c12-reasoning-streaming/README.md).
 
 ## Overall layout
