@@ -29,6 +29,32 @@ test('only individual choices resolve and retired command IDs are rejected', () 
     assert.equal(resolveWorkTools({ selected: ['run_command'] }, true).tools.length, 0);
 });
 
+test('Ask Quill is selected only for Reasoning + Autocomplete and freezes the second model', () => {
+    const choice = { selected: ['read', 'ask_quill_for_code'] };
+    for (const strategy of ['standard', 'guided'] as const) {
+        assert.match(resolveWorkTools(choice, true, false, false, strategy).unavailable.join(' '),
+            /available only in Reasoning \+ Autocomplete/u);
+        assert.equal(workToolCatalogFor({ locality: 'local', commandsAvailable: true,
+            externalOffered: false, externalConsent: false, strategy })
+            .some(tool => tool.id === 'ask_quill_for_code'), false);
+    }
+    const model = { connectionId: 'local', modelId: 'quill-model' };
+    const selection = makeWorkToolSelection({ projectUri: project, taskId: 'task-a', grantRevision: 1,
+        ...target, grantId: 'grant-a', executionMode: 'direct',
+        executionStrategy: 'reasoning-autocomplete', autocompleteModel: model }, ['ask_quill_for_code']);
+    assert.deepEqual(selection.autocompleteModel, model);
+    assert.equal(workToolCatalogFor({ locality: 'local', commandsAvailable: true,
+        externalOffered: false, externalConsent: false, strategy: 'reasoning-autocomplete' })
+        .some(tool => tool.id === 'ask_quill_for_code'), true);
+    assert.throws(() => parseWorkToolSelection({ ...selection,
+        autocompleteModel: { ...model, modelId: '' } }), /autocomplete model binding/u);
+    assert.throws(() => parseWorkToolSelection({ ...selection,
+        executionStrategy: 'guided' }), /autocomplete model binding/u);
+    assert.throws(() => makeWorkToolSelection({ projectUri: project, taskId: 'task-a',
+        grantRevision: 1, ...target, grantId: 'grant-a', executionMode: 'direct',
+        executionStrategy: 'standard' }, ['ask_quill_for_code']), /requires Reasoning/u);
+});
+
 test('trusted Work catalog includes the reviewed MCP observation with project and consent reasons', () => {
     const unavailable = workToolCatalogFor({ locality: 'local', commandsAvailable: false,
         externalOffered: false, externalConsent: false });

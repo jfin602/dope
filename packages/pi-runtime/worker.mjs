@@ -432,6 +432,8 @@ function isolatedExtension() {
 // Dope operations; the SDK's raw shell operations are never selected.
 const WORK_TOOLS = {
   run_validation: { targetId: Type.String() },
+  ask_quill_for_code: { path: Type.String(), startLine: Type.Number(),
+    endLine: Type.Number(), intent: Type.String() },
   archive_recall: { request: Type.Optional(Type.Literal('accepted-task')),
     phase: Type.Optional(Type.String()), stepId: Type.Optional(Type.String()),
     path: Type.Optional(Type.String()), symbol: Type.Optional(Type.String()),
@@ -439,7 +441,7 @@ const WORK_TOOLS = {
     offset: Type.Optional(Type.Number()), limit: Type.Optional(Type.Number()) },
   plan_submit: { steps: Type.Array(Type.String()) }
 };
-const WORK_CATALOG_REVISION = 10;
+const WORK_CATALOG_REVISION = 11;
 const PI_WORK_SCHEMA_HASHES = Object.freeze({
   read: '134f19bcabe3e29d63c5cebb38f1d2556759fd08adad6bc90a4b4d3cd1fb8441',
   write: 'e98a2484f667cf7c22d76ca103bf2022bf9113dc63fe38b899e71c328cb1e833',
@@ -450,6 +452,7 @@ const PI_WORK_SCHEMA_HASHES = Object.freeze({
 });
 const WORK_ADAPTER_SCHEMA_HASHES = Object.freeze({
   run_validation: '3ecd3e8c29126bdc98835e6384c945a668733663cbdf478cc259aa0539bc9884',
+  ask_quill_for_code: 'e559438c104cec8a1436c055e7b7630034113fff32a42452ca59951335635b9f',
   plan_submit: 'e62a92b65ffa033fa220cdb3727d70846a78dc631be5ce614ccabed410399153',
   archive_recall: '711d2b48d4bd84adb24580c80dbb0724364e1062cf22a8c37dce7270c0a0519e'
 });
@@ -771,6 +774,8 @@ function workTools() {
         'Submit 2–12 ordered, distinct, self-contained code-change steps as strings, dividing the accepted task into manageable deliverables. Each step is the sole task in a fresh context: name a concrete workspace change, target file, relevant requirements and exact values or API shape, and how to check the result. Put necessary reads within the change step. No single broad task step or standalone read, inspect, validation, or no-op steps. If two meaningful changes are impossible, report planning incomplete. Dope owns final Verification.' :
         name === 'run_validation' ?
         'Run an exact Start Work target by targetId (validation-1, validation-2, etc.) in a fingerprint-verified disposable snapshot. The result is diagnostic; Dope runs independent final validation.' :
+        name === 'ask_quill_for_code' ?
+        'Required before each edit or write in Reasoning + Autocomplete. For one specific function or code span, ask the selected autocomplete model for an unverified candidate. Give path, one-indexed startLine/endLine, and short coding intent; for a new file use line 1 to line 1. Dope supplies bounded current code and accepted task context. Recheck the returned source identity before use; apply useful code only through selected edit or write.' :
         name === 'archive_recall' ?
         'Search this authorized Guided Work archive by phase, step, file path, symbol, evidence kind, or text. Returns bounded source-labeled excerpts; stale source must be reread. For the complete saved accepted task only, call with {request:"accepted-task"} and no other fields.' :
         'Dope Work tool'),

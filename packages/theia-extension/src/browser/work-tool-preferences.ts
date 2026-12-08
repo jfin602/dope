@@ -108,18 +108,20 @@ export class WorkToolPreferences {
         this.write(saved);
     }
     resolve(project: string, task: string, commandsAvailable: boolean, externalAvailable = false,
-        validationAvailable = false) {
+        validationAvailable = false, strategy: 'standard' | 'guided' | 'reasoning-autocomplete' = 'standard') {
         const choice = this.choice(project, task);
-        const resolved = resolveWorkTools(choice, commandsAvailable, externalAvailable, validationAvailable);
+        const resolved = resolveWorkTools(choice, commandsAvailable, externalAvailable, validationAvailable, strategy);
         return resolved;
     }
     snapshot(project: string, task: string, taskId: string, grantRevision: number,
         target: { connectionId: string; modelId: string }, commandsAvailable: boolean,
         externalAvailable = false, grantId?: string, executionMode?: 'direct' | 'isolated',
-        validationAvailable = false) {
-        const resolved = this.resolve(project, task, commandsAvailable, externalAvailable, validationAvailable);
+        validationAvailable = false, strategy: 'standard' | 'guided' | 'reasoning-autocomplete' = 'standard',
+        autocompleteModel?: { connectionId: string; modelId: string }) {
+        const resolved = this.resolve(project, task, commandsAvailable, externalAvailable, validationAvailable, strategy);
         if (resolved.unavailable.length) throw new Error(`Review unavailable Work tools: ${resolved.unavailable.join('; ')}`);
         return makeWorkToolSelection({ projectUri: project, taskId, grantRevision, grantId, executionMode,
-            connectionId: target.connectionId, modelId: target.modelId }, resolved.tools);
+            connectionId: target.connectionId, modelId: target.modelId,
+            executionStrategy: strategy, ...(autocompleteModel ? { autocompleteModel } : {}) }, resolved.tools);
     }
 }

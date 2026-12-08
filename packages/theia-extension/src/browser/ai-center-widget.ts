@@ -10,6 +10,9 @@ import type { MCPServer } from '@dope/ai';
 import type { MCPServerRegistryService } from '@dope/contracts/lib/mcp-server-registry-service';
 import type { MCPProjectActivationService } from '@dope/contracts/lib/mcp-project-activation-service';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
+import { VOICE_LAB_MODEL_ID } from '@dope/contracts/lib/voice-service';
+import type { VoiceProfile, VoiceService } from '@dope/contracts/lib/voice-service';
+import { VoiceRecording } from './voice-recording';
 import { AICenterMCPController } from './ai-center-mcp';
 import { AICenterController, connectionHealth, localPiReadiness, usableModelSummary } from './ai-center-controller';
 import { AICenterRolesController, emptyRoleHard, ROLE_DETAILS, ROLE_REASON_LABELS,
@@ -55,7 +58,10 @@ export class AICenterWidget extends BaseWidget {
     readonly roles: AICenterRolesController;
     readonly mcp: AICenterMCPController;
     private readonly content = element('div');
-    private surface: 'connections' | 'models' | 'roles' | 'mcp' = 'connections';
+    private surface: 'connections' | 'models' | 'roles' | 'mcp' | 'voice' = 'connections';
+    private voiceProfile?: VoiceProfile;
+    private voiceMessage = 'No Voice service configured.';
+    private readonly voiceRecording: VoiceRecording;
     private editing = false;
     private mcpEditing?: string;
     private mcpTokenEditing?: string;
@@ -66,7 +72,7 @@ export class AICenterWidget extends BaseWidget {
 
     constructor(registry: AIRegistryService, credentials: AICredentialService, roles: AIRolePolicyService,
         codex: CodexAuthService, mcpServers: MCPServerRegistryService, mcpActivation: MCPProjectActivationService,
-        private readonly workspaces: WorkspaceService) {
+        private readonly workspaces: WorkspaceService, private readonly voice: VoiceService) {
         super();
         this.id = AI_CENTER_ID;
         this.title.label = this.title.caption = 'AI Center';
@@ -77,6 +83,13 @@ export class AICenterWidget extends BaseWidget {
         this.controller = new AICenterController(registry, credentials, () => this.render(), codex);
         this.roles = new AICenterRolesController(roles, () => this.render());
         this.mcp = new AICenterMCPController(mcpServers, mcpActivation, () => this.render());
+        this.voiceRecording = new VoiceRecording(voice, () => {
+            this.render();
+            if (this.voiceRecording.state !== 'idle') this.content.querySelector<HTMLButtonElement>(
+                '.dope-ai-voice .dope-voice-action:not(:disabled)')?.focus();
+        }, text => {
+            this.voiceMessage = `Test succeeded: ${text}`;
+        });
         this.toDispose.push(workspaces.onWorkspaceChanged(() => void this.refreshMCP()));
         this.toDispose.push(workspaces.onWorkspaceLocationChanged(() => void this.refreshMCP()));
         const serverChanged = mcpServers.onDidChange?.(() => void this.mcp.load());
@@ -87,9 +100,17 @@ export class AICenterWidget extends BaseWidget {
         void this.controller.load();
         void this.roles.load();
         void this.refreshMCP();
+        void this.refreshVoice();
     }
 
-    refresh(): void { void this.controller.load(); void this.roles.load(); void this.refreshMCP(); }
+    refresh(): void { void this.controller.load(); void this.roles.load(); void this.refreshMCP(); void this.refreshVoice(); }
+
+    private async refreshVoice(): Promise<void> {
+        try { this.voiceProfile = await this.voice.read(); this.voiceMessage = this.voiceProfile ?
+            'Configured. Record a test to check this local service.' : 'No Voice service configured.'; }
+        catch (error) { this.voiceMessage = `Voice settings unavailable: ${String(error)}`; }
+        if (!this.isDisposed) this.render();
+    }
 
     private async refreshMCP(): Promise<void> {
         const request = ++this.mcpWorkspaceRequest;
@@ -146,7 +167,7 @@ export class AICenterWidget extends BaseWidget {
             mcpStatus.setAttribute('role', 'status'); mcpStatus.setAttribute('aria-live', 'polite');
             this.content.append(mcpStatus);
         }
-        this.content.append(element('p',
+        if (this.surface !== 'voice') this.content.append(element('p',
             'Local Chat and coding use the Pi runtime bundled with Dope. Pi is checked when used; an installed runtime does not mean the Local server or model is ready. Connect and select a model here once. Codex remains a separate provider.'));
         if (this.returnToChat) this.content.append(button(this.returnLabel, () => {
             const action = this.returnToChat;
@@ -155,13 +176,15 @@ export class AICenterWidget extends BaseWidget {
             action?.();
         }));
         const tabs = element('nav', undefined, 'dope-ai-tabs'); tabs.setAttribute('aria-label', 'AI Center sections');
-        for (const surface of ['connections', 'models', 'roles', 'mcp'] as const) {
+        for (const surface of ['connections', 'models', 'roles', 'mcp', 'voice'] as const) {
             const tab = button(surface === 'mcp' ? 'MCP Servers' : surface[0].toUpperCase() + surface.slice(1), () => {
+                if (this.surface === 'voice' && surface !== 'voice') this.voiceRecording.cancel();
                 this.surface = surface; this.render();
             });
             tab.setAttribute('aria-current', String(this.surface === surface)); tabs.append(tab);
         }
         this.content.append(tabs);
+        if (this.surface === 'voice') { this.renderVoice(); return; }
         if (this.surface === 'mcp') { this.renderMCP(); return; }
         if (this.surface === 'roles') { this.renderRoles(); return; }
         if (this.surface === 'models') { this.renderModels(); return; }
@@ -191,6 +214,55 @@ export class AICenterWidget extends BaseWidget {
         if (selected) this.renderDetail(detail, selected);
         else this.renderForm(detail);
         layout.append(list, detail); this.content.append(layout);
+    }
+
+    private renderVoice(): void {
+        const section = element('section', undefined, 'dope-ai-voice');
+        section.setAttribute('aria-label', 'Voice');
+        section.append(element('h3', 'Voice'), element('p',
+            'Local speech-to-text for Chat dictation. Voice services are separate from Chat and coding models. Recordings are sent only to the configured localhost endpoint.'));
+        if (this.voiceProfile?.type === 'voice-lab') section.append(element('p',
+            'Load Balanced in Voice Lab before recording. Its current service cannot report which model is loaded, so a successful test verifies transcription only.'));
+        const form = element('form');
+        const type = element('select'); type.name = 'type'; type.setAttribute('aria-label', 'Voice service type');
+        type.append(new Option('OpenAI-compatible audio transcription', 'openai'),
+            new Option('Voice Lab Balanced (Moonshine English Small Streaming)', 'voice-lab'));
+        type.value = this.voiceProfile?.type ?? 'openai';
+        const typeLabel = element('label', 'Service type / protocol'); typeLabel.append(type); form.append(typeLabel);
+        const endpoint = field(form, 'Localhost endpoint', 'endpoint', this.voiceProfile?.endpoint ??
+            'http://127.0.0.1:8765/v1/audio/transcriptions');
+        const model = field(form, 'Transcription model ID', 'model', this.voiceProfile?.model ?? '');
+        type.onchange = () => {
+            endpoint.value = type.value === 'voice-lab' ? 'http://127.0.0.1:8765/api/transcribe' :
+                'http://127.0.0.1:8765/v1/audio/transcriptions';
+            model.value = type.value === 'voice-lab' ? VOICE_LAB_MODEL_ID : '';
+        };
+        const save = button('Save Voice setup', () => {
+            void this.voice.save({ type: type.value as VoiceProfile['type'], endpoint: endpoint.value.trim(),
+                model: model.value.trim() }).then(() => this.refreshVoice(), error => {
+                this.voiceMessage = String(error); this.render();
+            });
+        });
+        save.disabled = ['requesting', 'recording', 'processing'].includes(this.voiceRecording.state);
+        form.onsubmit = event => { event.preventDefault(); save.click(); };
+        form.append(save); section.append(form);
+        const status = element('p', this.voiceMessage, 'dope-ai-message');
+        status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); section.append(status);
+        const capture = this.voiceRecording;
+        if (this.voiceProfile) {
+            const actions = capture.state === 'recording' ?
+                [button('Stop test recording', () => capture.stop()), button('Cancel test recording', () => capture.cancel())] :
+                capture.state === 'requesting' || capture.state === 'processing' ?
+                    [button('Cancel test', () => capture.cancel())] :
+                    [button('Record test', () => void capture.start())];
+            for (const action of actions) action.classList.add('dope-voice-action');
+            section.append(...actions);
+            const state = element('p', capture.state === 'requesting' ? 'Waiting for microphone access…' :
+                capture.state === 'recording' ? 'Recording… (30 seconds maximum)' :
+                capture.state === 'processing' ? 'Processing recording…' : capture.error);
+            state.setAttribute('role', 'status'); state.setAttribute('aria-live', 'polite'); section.append(state);
+        }
+        this.content.append(section);
     }
 
     private renderModels(): void {
@@ -758,4 +830,5 @@ export class AICenterWidget extends BaseWidget {
 
     protected override onActivateRequest(msg: Message): void { super.onActivateRequest(msg); this.node.focus(); }
     protected override onAfterAttach(msg: Message): void { super.onAfterAttach(msg); this.refresh(); }
+    override dispose(): void { this.voiceRecording.dispose(); super.dispose(); }
 }

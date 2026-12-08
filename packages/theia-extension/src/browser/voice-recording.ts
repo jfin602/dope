@@ -1,0 +1,129 @@
+import type { VoiceService } from '@dope/contracts/lib/voice-service';
+
+export type RecordingState = 'idle' | 'requesting' | 'recording' | 'processing' | 'error';
+
+export function appendDictation(draft: string, transcript: string): string {
+    const text = transcript.trim();
+    return text ? `${draft}${draft && !/\s$/u.test(draft) ? ' ' : ''}${text}` : draft;
+}
+
+export function dictationDraftForChat(owner: { workspace: string; chatId: string } | undefined,
+    current: { workspace?: string; chatId?: string }, draft: string, transcript: string): string | undefined {
+    return owner && owner.workspace === current.workspace && owner.chatId === current.chatId ?
+        appendDictation(draft, transcript) : undefined;
+}
+
+async function wavBase64(blob: Blob): Promise<string> {
+    const context = new AudioContext();
+    try {
+        const audio = await context.decodeAudioData(await blob.arrayBuffer());
+        if (audio.duration > 30.5) throw new Error('Recording exceeded 30 seconds. Try again.');
+        const rate = 16_000;
+        const frames = Math.min(Math.floor(audio.duration * rate), 30 * rate);
+        if (!frames) throw new Error('Recording is empty. Try again.');
+        const bytes = new ArrayBuffer(44 + frames * 2);
+        const view = new DataView(bytes);
+        const label = (offset: number, value: string) => { for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)); };
+        label(0, 'RIFF'); view.setUint32(4, bytes.byteLength - 8, true); label(8, 'WAVE');
+        label(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true); view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true);
+        view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+        label(36, 'data'); view.setUint32(40, frames * 2, true);
+        const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
+        for (let i = 0; i < frames; i++) {
+            const source = Math.min(audio.length - 1, Math.floor(i * audio.sampleRate / rate));
+            const sample = Math.max(-1, Math.min(1, channels.reduce((sum, channel) => sum + channel[source], 0) / channels.length));
+            view.setInt16(44 + i * 2, sample < 0 ? sample * 32768 : sample * 32767, true);
+        }
+        const raw = new Uint8Array(bytes);
+        let binary = '';
+        for (let i = 0; i < raw.length; i += 8192) binary += String.fromCharCode(...raw.subarray(i, i + 8192));
+        return btoa(binary);
+    } finally { await context.close(); }
+}
+
+export class VoiceRecording {
+    state: RecordingState = 'idle';
+    error = '';
+    private recorder?: MediaRecorder;
+    private stream?: MediaStream;
+    private timer?: ReturnType<typeof setTimeout>;
+    private generation = 0;
+
+    constructor(private readonly service: VoiceService, private readonly changed: () => void,
+        private readonly completed: (text: string) => void) {}
+
+    async start(): Promise<void> {
+        if (this.state === 'requesting' || this.state === 'recording' || this.state === 'processing') return;
+        this.error = '';
+        const generation = ++this.generation;
+        this.state = 'requesting'; this.changed();
+        try {
+            if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined')
+                throw new Error('Microphone recording is unavailable in this browser.');
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            if (generation !== this.generation) { stream.getTracks().forEach(track => track.stop()); return; }
+            this.stream = stream;
+            const recorder = new MediaRecorder(stream);
+            this.recorder = recorder;
+            const chunks: Blob[] = [];
+            let size = 0;
+            recorder.ondataavailable = event => {
+                if (generation !== this.generation) return;
+                size += event.data.size;
+                if (size > 6_000_000) { this.cancel(); this.fail('Recording is too large. Try a shorter recording.'); }
+                else chunks.push(event.data);
+            };
+            recorder.onerror = () => { if (generation === this.generation) {
+                this.cancel(); this.fail('Microphone capture failed. Try again.'); } };
+            recorder.onstop = () => { stream.getTracks().forEach(track => track.stop());
+                if (this.stream === stream) this.stream = undefined;
+                if (generation === this.generation && this.state === 'recording') {
+                    if (this.timer) clearTimeout(this.timer);
+                    this.fail('Microphone capture stopped unexpectedly. Try again.'); return;
+                }
+                if (generation !== this.generation || this.state !== 'processing') return;
+                void this.finish(new Blob(chunks, { type: recorder.mimeType }), generation);
+            };
+            recorder.start(1000);
+            this.state = 'recording'; this.changed();
+            this.timer = setTimeout(() => this.stop(), 30_000);
+        } catch (error) {
+            if (generation === this.generation) {
+                this.stream?.getTracks().forEach(track => track.stop()); this.stream = undefined;
+                this.fail(error instanceof DOMException && error.name === 'NotAllowedError' ?
+                'Microphone access was denied. Allow microphone access and try again.' :
+                error instanceof DOMException && error.name === 'NotFoundError' ?
+                    'No microphone was found. Connect one and try again.' : String(error));
+            }
+        }
+    }
+    stop(): void {
+        if (this.state !== 'recording') return;
+        if (this.timer) clearTimeout(this.timer);
+        this.state = 'processing'; this.changed();
+        try { this.recorder?.stop(); }
+        catch { this.cancel(); this.fail('Microphone capture stopped unexpectedly. Try again.'); }
+    }
+    cancel(notify = true): void {
+        ++this.generation;
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = undefined;
+        if (this.recorder?.state === 'recording') this.recorder.stop();
+        this.stream?.getTracks().forEach(track => track.stop());
+        this.stream = undefined; this.recorder = undefined;
+        this.state = 'idle'; this.error = ''; if (notify) this.changed();
+    }
+    dispose(): void { this.cancel(false); }
+    private async finish(blob: Blob, generation: number): Promise<void> {
+        try {
+            if (!blob.size) throw new Error('Recording is empty. Try again.');
+            const wav = await wavBase64(blob);
+            if (generation !== this.generation) return;
+            const text = await this.service.transcribe(wav);
+            if (generation !== this.generation) return;
+            this.state = 'idle'; this.completed(text); this.changed();
+        } catch (error) { if (generation === this.generation) this.fail(String(error)); }
+    }
+    private fail(message: string): void { this.state = 'error'; this.error = message; this.changed(); }
+}

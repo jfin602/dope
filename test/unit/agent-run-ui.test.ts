@@ -73,10 +73,47 @@ test('Prepare Work shows the Direct default and both mode consequences immediate
     assert.match(source, /new Option\('Direct Work — Default', 'direct'\)/);
     assert.match(source, /The agent edits your open project as it works\. Changes appear in the editor immediately\. You can review changes and safely revert agent-owned edits\./);
     assert.match(source, /The agent edits a separate copy\. Your project stays unchanged until you review and accept the candidate\./);
-    assert.match(source, /modeLabel, strategyLabel, researchLimitLabel, guidedNotice/);
+    assert.match(source, /modeLabel, strategyLabel, autocompleteLabel, researchLimitLabel, guidedNotice/);
     assert.match(source, /new Option\('Standard Agent — Default', 'standard'\)/);
     assert.match(source, /new Option\('Guided Agent', 'guided'\)/);
+    assert.match(source, /new Option\('Reasoning \+ Autocomplete', 'reasoning-autocomplete'\)/);
     assert.match(source, /Pi reasoning: /);
+});
+
+test('Prepare Work freezes exact reasoning and autocomplete models with the selected tool', async () => {
+    const values = new Map<string, string>();
+    const tools = new WorkToolPreferences({ getItem(key) { return values.get(key) ?? null; },
+        setItem(key, value) { values.set(key, value); } });
+    const h = harness(tools);
+    h.inventory.registry.connections.push({ version: 1, id: 'local', alias: 'LM Studio', lifecycle: 'enabled',
+        config: { type: 'local', runtime: 'lm-studio', endpoint: 'http://127.0.0.1:1234/v1' } } as any);
+    h.inventory.observations.push({ connectionId: 'local', health: 'ready' });
+    for (const modelId of ['reasoning-model', 'autocomplete-model']) h.inventory.registry.models.push({
+        ...h.inventory.registry.models[0], connectionId: 'local', providerModelKey: modelId,
+        locality: 'local', capabilities: { ...h.inventory.registry.models[0].capabilities,
+            localReasoning: { source: 'provider-reported', value: { values: ['off'], default: 'off', format: 'effort' } } }
+    } as any);
+    (h.inventory as any).loadedLocalModels = ['reasoning-model', 'autocomplete-model'].map(modelId => ({
+        connectionId: 'local', providerModelKey: modelId, contextWindowTokens: 8192 }));
+    h.policy.policies.find(item => item.roleId === 'coding-agent')!.preferred =
+        { type: 'exact', target: { connectionId: 'local', modelId: 'reasoning-model' } };
+    const project = 'file:///tmp/reasoning-autocomplete-ui';
+    await h.controller.attach(project);
+    h.controller.setPolicy({ kind: 'exact', connectionId: 'local', modelId: 'reasoning-model' });
+    await h.controller.resolveTarget();
+    h.controller.setExecutionStrategy('reasoning-autocomplete');
+    h.controller.setAutocompleteModel(h.controller.exactAutocompleteTargets.find(target =>
+        target.modelId === 'autocomplete-model'));
+    tools.saveChoice(project, 'direct', { selected: ['read', 'edit', 'write', 'ask_quill_for_code'] });
+    h.controller.edit('Implement answer', 'Use the current source.');
+    assert.equal(h.controller.canStart, true);
+    await h.controller.start();
+    assert.deepEqual((h.task as any).autocompleteModel,
+        { connectionId: 'local', modelId: 'autocomplete-model' });
+    assert.deepEqual((h.grant as any).toolSelection.autocompleteModel,
+        { connectionId: 'local', modelId: 'autocomplete-model' });
+    assert.deepEqual((h.grant as any).toolSelection.tools.map((tool: { id: string }) => tool.id),
+        ['read', 'write', 'edit', 'ask_quill_for_code']);
 });
 
 test('each new local Work task saves its approved Pi reasoning level', async () => {

@@ -2214,6 +2214,10 @@ test('Pi Work registers only selected tools and rejects stale or dependent choic
       workToolNames: ['run_validation'] });
     assert.deepEqual(validation.tools, ['run_validation']);
     await dispatch({ type: 'close' });
+    const paired = await dispatch({ type: 'open', mode: 'work', cwd, model,
+      workToolNames: ['ask_quill_for_code'] });
+    assert.deepEqual(paired.tools, ['ask_quill_for_code']);
+    await dispatch({ type: 'close' });
     await assert.rejects(dispatch({ type: 'open', mode: 'work', cwd, model,
       workToolNames: ['inspect_repository'] }), /Invalid Pi Work tool selection/);
     await assert.rejects(dispatch({ type: 'open', mode: 'work', cwd, model,

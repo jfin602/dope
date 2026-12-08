@@ -29,6 +29,73 @@ const unavailable = (message: string) => new ModelRuntimeFailure(message, 'model
 export class PiModelBridge {
     constructor(private readonly dependencies: PiModelBridgeDependencies) {}
 
+    /** A second, exact local model may return text only; it never receives Work tools. */
+    async assertAutocompleteReady(selection: { connectionId: string; modelId: string }): Promise<{
+        endpoint: string; registryRevision: number; loadedContextTokens: number }> {
+        const state = await this.dependencies.inventory();
+        const connection = state.registry.connections.find(item => item.id === selection.connectionId);
+        const model = state.registry.models.find(item => item.connectionId === selection.connectionId &&
+            item.providerModelKey === selection.modelId);
+        const loaded = state.loadedLocalModels?.find(item => item.connectionId === selection.connectionId &&
+            item.providerModelKey === selection.modelId)?.contextWindowTokens;
+        if (!connection || connection.lifecycle !== 'enabled' || connection.config.type !== 'local' ||
+            connection.config.runtime !== 'lm-studio' || !model || !model.enabled ||
+            model.state !== 'ready' || model.locality !== 'local' ||
+            model.capabilities.conversationalText?.value !== true ||
+            state.observations.find(item => item.connectionId === selection.connectionId)?.health !== 'ready' ||
+            !loaded || loaded < 2048)
+            throw unavailable('Selected autocomplete model changed or is unavailable');
+        providerSetup(connection);
+        const credential = await this.dependencies.credential(selection.connectionId);
+        if (connection.credential && !credential) throw unavailable('Autocomplete credential unavailable');
+        return { endpoint: connection.config.endpoint, registryRevision: state.registry.revision,
+            loadedContextTokens: loaded };
+    }
+
+    async completeAutocomplete(selection: { connectionId: string; modelId: string },
+        prompt: string, signal: AbortSignal, bound: { endpoint: string; registryRevision: number;
+            loadedContextTokens: number }): Promise<string> {
+        if (Buffer.byteLength(prompt, 'utf8') > 12_000 || signal.aborted)
+            throw unavailable('Autocomplete request unavailable');
+        if (JSON.stringify(await this.assertAutocompleteReady(selection)) !== JSON.stringify(bound))
+            throw unavailable('Autocomplete model binding changed since Start Work');
+        const state = await this.dependencies.inventory();
+        const connection = state.registry.connections.find(item => item.id === selection.connectionId);
+        if (!connection || connection.config.type !== 'local') throw unavailable('Autocomplete connection changed');
+        const credential = await this.dependencies.credential(selection.connectionId);
+        const body = JSON.stringify({ model: selection.modelId, stream: false, temperature: 0,
+            max_tokens: 512, messages: [
+                { role: 'system', content: 'Return only a candidate code completion. You have no Work tools, file access, approval authority, or verified-source status.' },
+                { role: 'user', content: prompt }] });
+        const timed = AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
+        const endpoint = bound.endpoint.replace(/\/$/u, '');
+        const response = await fetch(`${endpoint.endsWith('/v1') ? endpoint : `${endpoint}/v1`}/chat/completions`,
+            { method: 'POST', redirect: 'error', signal: timed,
+                headers: { 'Content-Type': 'application/json', ...(credential ? { Authorization: `Bearer ${credential}` } : {}) }, body });
+        if (!response.ok || !response.body) {
+            await response.body?.cancel().catch(() => undefined);
+            throw unavailable('Autocomplete model request failed');
+        }
+        const chunks: Uint8Array[] = []; let bytes = 0;
+        for await (const chunk of response.body) {
+            bytes += chunk.byteLength;
+            if (timed.aborted || bytes > 24_000) {
+                await response.body.cancel().catch(() => undefined);
+                throw unavailable('Autocomplete response cancelled or exceeded limit');
+            }
+            chunks.push(chunk);
+        }
+        if (timed.aborted) throw unavailable('Autocomplete request cancelled or timed out');
+        const result = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+            model?: string; choices?: { message?: { content?: unknown; tool_calls?: unknown } }[] };
+        const content = result.choices?.[0]?.message?.content;
+        if (result.model !== selection.modelId || result.choices?.length !== 1 ||
+            result.choices[0].message?.tool_calls || typeof content !== 'string' ||
+            !content.trim() || Buffer.byteLength(content, 'utf8') > 8_000)
+            throw unavailable('Autocomplete response had changed model or invalid content');
+        return content;
+    }
+
     /** A Work tool invocation must still use the exact approved Local selection. */
     async assertWorkSelection(selection: PiLocalSelection, endpoint: string): Promise<void> {
         const state = await this.dependencies.inventory();

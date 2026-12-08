@@ -1,5 +1,7 @@
 # Work tool selection — single authorization and horizontal filters
 
+**Current source addition, 2026-12-06:** `Reasoning + Autocomplete` uses the Standard Agent Work lifecycle with a separately selected, read-only `ask_quill_for_code` tool. Start Work freezes the exact autocomplete model alongside the reasoning model, task, execution mode and selected tool. The broker now requires a fresh suggestion for the target file before each `edit` or `write`, including a new file; it refuses direct writes without one. Suggestions carry source/model provenance and are unverified candidates. Gemma may reject the candidate, but it alone applies any change through normal brokered `edit`/`write`; independent validation remains authoritative. The earlier live attempt without a Quill call remains NOT GREEN. This correction has source/mock checks only, with no real-model or Phase 15 pass claim.
+
 **Current owner-approved design, 2026-11-30. Documentation only.** See [ADR 0060](../../decisions/0060-pi-native-work-tools-dope-controlled-operations.md), [Direct/Isolated Work ADR 0059](../../decisions/0059-direct-and-isolated-work-execution-modes.md), [alpha clean-removal policy](../../PRINCIPLES.md), and actual source. Approval of this document does not implement tools, authorize a Work run, bump product version or award qualifications.
 
 ## Current source and objective

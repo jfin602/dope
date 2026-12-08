@@ -22,6 +22,8 @@ import { ChatContextComposer } from './chat-context-composer';
 import { ChatProjectGrounder } from './chat-project-grounder';
 import { modelConnectionsServicePath, type ModelConnectionsClient } from '@dope/contracts/lib/model-connections-service';
 import { ModelConnectionsBackend, ModelConnectionsRegistry } from './model-connections';
+import { voiceServicePath } from '@dope/contracts/lib/voice-service';
+import { VoiceBackend } from './voice-backend';
 import { aiRegistryServicePath, type AIRegistryClient } from '@dope/contracts/lib/ai-registry-service';
 import { AIRegistryStore } from './ai-registry-store';
 import { MCPServerRegistryStore } from './mcp-server-registry-store';
@@ -74,6 +76,9 @@ import { RoadmapPlanningLinks } from './roadmap-planning-links';
 
 export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     bind(PiRuntimeFactory).toSelf().inSingletonScope();
+    bind(VoiceBackend).toSelf().inSingletonScope();
+    bind(ConnectionHandler).toDynamicValue(context => new RpcConnectionHandler(voiceServicePath,
+        () => context.container.get(VoiceBackend))).inSingletonScope();
     bind(PiModelBridge).toDynamicValue(context => {
         const inventory = context.container.get(AIInventoryController);
         const credentials = context.container.get(AICredentialManager);

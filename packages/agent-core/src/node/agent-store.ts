@@ -33,7 +33,8 @@ function initialStepsMatchTask(segment: WorkSessionSegment, task: AgentTask,
     continuation = false): boolean {
     const strategy = task.executionStrategy ?? 'standard';
     if ((segment.executionStrategy ?? 'standard') !== strategy) return false;
-    if (strategy === 'standard') return !segment.stepProgress && !segment.guided;
+    if (strategy === 'standard' || strategy === 'reasoning-autocomplete')
+        return !segment.stepProgress && !segment.guided;
     if (strategy !== 'guided') return false;
     return !segment.stepProgress && segment.guided?.phase === 'research-planning' &&
         segment.guided.phaseIndex === 0 && segment.guided.planRevision === 0 &&

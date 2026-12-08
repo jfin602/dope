@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { VoiceBackend, validateVoiceProfile, voiceText } from '../../packages/theia-extension/lib/node/voice-backend.js';
+import { dictationDraftForChat, VoiceRecording } from '../../packages/theia-extension/lib/browser/voice-recording.js';
+
+const openai = { type: 'openai' as const, endpoint: 'http://127.0.0.1:1234/v1/audio/transcriptions', model: 'whisper-1' };
+const lab = { type: 'voice-lab' as const, endpoint: 'http://127.0.0.1:8765/api/transcribe',
+    model: 'Moonshine English Small Streaming' };
+const wav = () => {
+    const data = Buffer.alloc(44 + 320);
+    data.write('RIFF'); data.writeUInt32LE(data.length - 8, 4); data.write('WAVE', 8);
+    data.write('fmt ', 12); data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20);
+    data.writeUInt16LE(1, 22); data.writeUInt32LE(16_000, 24); data.writeUInt32LE(32_000, 28);
+    data.writeUInt16LE(2, 32); data.writeUInt16LE(16, 34);
+    data.write('data', 36); data.writeUInt32LE(320, 40);
+    return data.toString('base64');
+};
+
+test('Voice setup allows only local transcription protocols and a fixed Voice Lab route', () => {
+    assert.deepEqual(validateVoiceProfile(openai), openai);
+    assert.deepEqual(validateVoiceProfile(lab), lab);
+    for (const endpoint of ['https://127.0.0.1:1234/v1/audio/transcriptions',
+        'http://example.com:1234/v1/audio/transcriptions', 'http://localhost:1234/redirect',
+        'http://127.0.0.1:1234/v1/audio/transcriptions?next=evil',
+        'http://user:pass@127.0.0.1:1234/v1/audio/transcriptions'])
+        assert.throws(() => validateVoiceProfile({ ...openai, endpoint }));
+    assert.throws(() => validateVoiceProfile({ ...lab, model: 'ultra' }));
+    assert.throws(() => validateVoiceProfile({ ...lab, endpoint: 'http://127.0.0.1:8765/api/load' }));
+    assert.throws(() => voiceText('openai', { text: '' }), /No speech/);
+    assert.throws(() => voiceText('voice-lab', { partial: 'not final' }), /no valid transcript/);
+});
+
+test('Voice routes WAV to each protocol, rejects redirects, and keeps only settings', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'dope-voice-'));
+    try {
+        const requests: { url: string; init: RequestInit }[] = [];
+        let response = new Response(JSON.stringify({ text: 'hello' }), { headers: { 'content-type': 'application/json' } });
+        const backend = new VoiceBackend(directory, async (url, init) => {
+            requests.push({ url: String(url), init: init! }); return response;
+        });
+        await backend.save(openai);
+        assert.equal(await backend.transcribe(wav()), 'hello');
+        assert.equal(requests[0].url, openai.endpoint);
+        assert.equal(requests[0].init.redirect, 'manual');
+        assert.equal((requests[0].init.body as FormData).get('model'), 'whisper-1');
+        assert.equal((requests[0].init.body as FormData).get('file') instanceof Blob, true);
+        await backend.save(lab);
+        response = new Response(JSON.stringify({ final: 'done', partial: 'ignored' }));
+        assert.equal(await backend.transcribe(wav()), 'done');
+        assert.equal(requests[1].url, lab.endpoint);
+        assert.equal(requests[1].init.headers && (requests[1].init.headers as Record<string, string>)['Content-Type'], 'audio/wav');
+        response = new Response(null, { status: 302, headers: { location: 'https://example.com/audio' } });
+        await assert.rejects(backend.transcribe(wav()), /redirected/);
+        response = new Response(JSON.stringify({ error: 'Load a configuration first' }), { status: 400 });
+        await assert.rejects(backend.transcribe(wav()), /Load a configuration first/);
+        response = new Response(JSON.stringify({ final: '' }));
+        await assert.rejects(backend.transcribe(wav()), /No speech/);
+        response = new Response('x'.repeat(65_000));
+        await assert.rejects(backend.transcribe(wav()), /too large/);
+        await assert.rejects(backend.transcribe('bad'), /invalid/);
+        assert.deepEqual(JSON.parse(await readFile(backend.path, 'utf8')), lab);
+    } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('dictation appends to the latest draft only in the same Chat', () => {
+    const owner = { workspace: 'project-a', chatId: 'chat-a' };
+    assert.equal(dictationDraftForChat(owner, owner, 'typed while processing', 'spoken'), 'typed while processing spoken');
+    assert.equal(dictationDraftForChat(owner, owner, 'typed\n', ' spoken '), 'typed\nspoken');
+    assert.equal(dictationDraftForChat(owner, { workspace: 'project-a', chatId: 'chat-b' }, 'draft', 'spoken'), undefined);
+    assert.equal(dictationDraftForChat(owner, { workspace: 'project-b', chatId: 'chat-a' }, 'draft', 'spoken'), undefined);
+    assert.equal(dictationDraftForChat(undefined, owner, 'draft', 'spoken'), undefined);
+});
+
+test('cancel while microphone permission is pending releases a late stream', async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    let release!: (stream: MediaStream) => void;
+    const pending = new Promise<MediaStream>(resolve => { release = resolve; });
+    let stopped = 0;
+    const stream = { getTracks: () => [{ stop: () => { stopped++; } }] } as unknown as MediaStream;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true,
+        value: { mediaDevices: { getUserMedia: () => pending } } });
+    const recorder = Object.getOwnPropertyDescriptor(globalThis, 'MediaRecorder');
+    Object.defineProperty(globalThis, 'MediaRecorder', { configurable: true, value: class {} });
+    try {
+        const capture = new VoiceRecording({ read: async () => undefined, save: async () => {},
+            transcribe: async () => { throw new Error('must not transcribe'); } }, () => {}, () => {});
+        const started = capture.start();
+        assert.equal(capture.state, 'requesting');
+        capture.cancel(); release(stream); await started;
+        assert.equal(capture.state, 'idle');
+        assert.equal(stopped, 1);
+    } finally {
+        if (original) Object.defineProperty(globalThis, 'navigator', original);
+        else Reflect.deleteProperty(globalThis, 'navigator');
+        if (recorder) Object.defineProperty(globalThis, 'MediaRecorder', recorder);
+        else Reflect.deleteProperty(globalThis, 'MediaRecorder');
+    }
+});

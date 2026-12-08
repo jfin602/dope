@@ -188,7 +188,7 @@ export function parseWorkSession(value: unknown): WorkSession {
             ...(s.sourceKind === undefined ? {} : { sourceKind: select(s.sourceKind, ['git', 'folder'] as const) }),
             ...(s.executionMode === undefined ? {} : { executionMode: select(s.executionMode, ['direct', 'isolated'] as const) }),
             ...(s.executionStrategy === undefined ? {} : { executionStrategy: select(s.executionStrategy,
-                ['standard', 'guided'] as const) }),
+                ['standard', 'guided', 'reasoning-autocomplete'] as const) }),
             ...(s.researchPlanLimitMinutes === undefined ? {} : { researchPlanLimitMinutes: s.researchPlanLimitMinutes as number | null }),
             ...(stepProgress ? { stepProgress } : {}),
             ...(s.guided === undefined ? {} : { guided: parseGuidedPhaseState(s.guided) }),

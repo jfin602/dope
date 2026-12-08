@@ -17,6 +17,8 @@ import { CHAT_COLORS, type ChatSettings, type ChatModelSelection, type ChatAssis
 import type { ChatContextSelection, ChatEvent, ChatPlanningProposal } from '@dope/chat/lib/service';
 import { SoftwareMapController } from './software-map-controller';
 import type { ModelConnectionsService, ModelConnectionsSnapshot } from '@dope/contracts/lib/model-connections-service';
+import type { VoiceService } from '@dope/contracts/lib/voice-service';
+import { dictationDraftForChat, VoiceRecording } from './voice-recording';
 import { AICenterContribution } from './ai-center-contribution';
 import { ChatOpenOwners, ChatPanelController, chatTree } from './chat-panel-controller';
 import type { ChatConnection, ChatTree } from './chat-panel-controller';
@@ -96,6 +98,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
     private workFolderCreateError = '';
     private workNewParent = '';
     private composerResizeObserver?: ResizeObserver;
+    private voiceRecording?: VoiceRecording;
+    private voiceOwner?: { workspace: string; chatId: string };
     private interactiveRenderPending = false;
     private selectChangeInProgress = false;
     private toolbarState = '';
@@ -471,8 +475,22 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         private readonly openStagedReview?: (uri: string, owner: ChatPanelController, progress: ChatProposalProgress,
             paths: string[]) => Promise<void>,
         private readonly syncStagedTabs?: (progress: ChatProposalProgress) => void,
-        private readonly openWorkGitDiff?: (project: string, path: string) => Promise<void>) {
+        private readonly openWorkGitDiff?: (project: string, path: string) => Promise<void>,
+        private readonly voice?: VoiceService) {
         super();
+        if (voice) this.voiceRecording = new VoiceRecording(voice, () => {
+            if (!this.isDisposed) {
+                this.render();
+                if (this.voiceRecording?.state !== 'idle') this.content.querySelector<HTMLButtonElement>(
+                    '.dope-chat-composer .dope-voice-action:not(:disabled)')?.focus();
+            }
+        }, text => {
+            const draft = dictationDraftForChat(this.voiceOwner, this.controller, this.controller.draft, text);
+            if (draft === undefined || this.panel.mode !== 'chat') return;
+            this.controller.setDraft(draft);
+            this.render();
+            this.content.querySelector<HTMLTextAreaElement>('.dope-chat-composer textarea')?.focus();
+        });
         this.module = panelModule(options);
         this.id = chatPanelWidgetId(options);
         this.title.label = this.title.caption = this.id === workLauncherIds.left || this.id === workLauncherIds.right ?
@@ -1607,7 +1625,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
     }
     private renderWorkTools(project: string, taskKey: string, locality: 'local' | 'hosted' | undefined,
         commandsAvailable: boolean, externalOffered = false, externalAvailable = false,
-        validationAvailable = false, followUp?: { selected: WorkToolId[]; update: (ids: WorkToolId[]) => void }): HTMLElement {
+        validationAvailable = false, followUp?: { selected: WorkToolId[]; update: (ids: WorkToolId[]) => void },
+        strategy: 'standard' | 'guided' | 'reasoning-autocomplete' = 'standard'): HTMLElement {
         const section = document.createElement('section'); section.className = 'dope-work-tools';
         section.tabIndex = -1;
         const heading = document.createElement('h3'); heading.textContent = 'Tools for this Work'; section.append(heading);
@@ -1617,11 +1636,11 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             section.append(note); return section;
         }
         const resolved = followUp ? resolveWorkTools({ selected: followUp.selected }, commandsAvailable,
-            externalAvailable, validationAvailable) :
-            this.workTools.resolve(project, taskKey, commandsAvailable, externalAvailable, validationAvailable);
+            externalAvailable, validationAvailable, strategy) :
+            this.workTools.resolve(project, taskKey, commandsAvailable, externalAvailable, validationAvailable, strategy);
         const choice = followUp ? { selected: followUp.selected } : this.workTools.choice(project, taskKey);
         const catalog = workToolCatalogFor({ locality, commandsAvailable, validationAvailable,
-            externalOffered, externalConsent: externalAvailable });
+            externalOffered, externalConsent: externalAvailable, strategy });
         const filters = workToolFilters(catalog, this.workTools.groups());
         const strip = document.createElement('div'); strip.className = 'dope-work-tool-groups';
         strip.setAttribute('role', 'toolbar'); strip.setAttribute('aria-label', 'Filter Work tools');
@@ -1760,19 +1779,29 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         const strategy = document.createElement('select');
         strategy.setAttribute('aria-label', 'Agent strategy');
         strategy.append(new Option('Standard Agent — Default', 'standard'),
-            new Option('Guided Agent', 'guided'));
+            new Option('Guided Agent', 'guided'),
+            new Option('Reasoning + Autocomplete', 'reasoning-autocomplete'));
         strategy.value = controller.executionStrategy;
         strategy.disabled = controller.resolved?.locality === 'hosted';
         const strategyLabel = document.createElement('label'); strategyLabel.className = 'dope-work-validation-label';
         strategyLabel.append('Agent strategy', strategy);
         const guidedNotice = document.createElement('p'); guidedNotice.className = 'dope-work-prepare-warning';
         guidedNotice.textContent = controller.executionStrategy === 'guided' ?
-            'Research and Planning use read-only tools before isolated implementation steps.' : '';
+            'Research and Planning use read-only tools before isolated implementation steps.' :
+            controller.executionStrategy === 'reasoning-autocomplete' ?
+                'Select exact reasoning and autocomplete models, then select Ask Quill for code. This mode requires a fresh Quill candidate before each edit or write.' : '';
         strategy.onchange = () => {
-            if (!['standard', 'guided'].includes(strategy.value)) { strategy.value = controller.executionStrategy; return; }
+            if (!['standard', 'guided', 'reasoning-autocomplete'].includes(strategy.value)) { strategy.value = controller.executionStrategy; return; }
             controller.setExecutionStrategy(strategy.value as typeof controller.executionStrategy);
+            autocompleteLabel.hidden = controller.executionStrategy !== 'reasoning-autocomplete';
+            const next = this.renderWorkTools(controller.project ?? '', 'direct', controller.resolved?.locality,
+                hasApprovedWorkCommand(controller.validationCommand), !!controller.mcpOffer, controller.mcpAccepted,
+                !!controller.validationCommand.trim(), undefined, controller.executionStrategy);
+            toolSection.replaceWith(next); toolSection = next;
             guidedNotice.textContent = controller.executionStrategy === 'guided' ?
-                'Research and Planning use read-only tools before isolated implementation steps.' : '';
+                'Research and Planning use read-only tools before isolated implementation steps.' :
+                controller.executionStrategy === 'reasoning-autocomplete' ?
+                    'Select exact reasoning and autocomplete models, then select Ask Quill for code. This mode requires a fresh Quill candidate before each edit or write.' : '';
             researchLimitLabel.hidden = controller.executionStrategy !== 'guided';
             syncStart();
         };
@@ -1786,6 +1815,19 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         researchLimitLabel.className = 'dope-work-validation-label';
         researchLimitLabel.append('Research & Planning time limit (minutes)', researchLimit);
         researchLimitLabel.hidden = controller.executionStrategy !== 'guided';
+        const autocomplete = document.createElement('select');
+        autocomplete.setAttribute('aria-label', 'Autocomplete model');
+        autocomplete.append(new Option('Select exact autocomplete model', ''));
+        for (const target of controller.exactAutocompleteTargets) autocomplete.append(
+            new Option(target.label, `${target.connectionId}\u0000${target.modelId}`));
+        autocomplete.value = controller.autocompleteModel ?
+            `${controller.autocompleteModel.connectionId}\u0000${controller.autocompleteModel.modelId}` : '';
+        autocomplete.onchange = () => { controller.setAutocompleteModel(controller.exactAutocompleteTargets.find(target =>
+            `${target.connectionId}\u0000${target.modelId}` === autocomplete.value)); syncStart(); };
+        const autocompleteLabel = document.createElement('label');
+        autocompleteLabel.className = 'dope-work-validation-label';
+        autocompleteLabel.append('Autocomplete model', autocomplete);
+        autocompleteLabel.hidden = controller.executionStrategy !== 'reasoning-autocomplete';
         const reasoning = document.createElement('select'); reasoning.setAttribute('aria-label', 'Pi reasoning level');
         for (const level of ['off', 'low', 'medium', 'high'] as const) {
             const option = new Option(level[0].toUpperCase() + level.slice(1), level);
@@ -1819,11 +1861,11 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         validationLabel.append('Validation command (optional)', validation);
         let toolSection = this.renderWorkTools(controller.project ?? '', 'direct', controller.resolved?.locality,
             hasApprovedWorkCommand(controller.validationCommand), !!controller.mcpOffer, controller.mcpAccepted,
-            !!controller.validationCommand.trim());
+            !!controller.validationCommand.trim(), undefined, controller.executionStrategy);
         validation.oninput = () => { controller.setValidation(validation.value, false);
             const next = this.renderWorkTools(controller.project ?? '', 'direct', controller.resolved?.locality,
                 hasApprovedWorkCommand(controller.validationCommand), !!controller.mcpOffer, controller.mcpAccepted,
-                !!controller.validationCommand.trim());
+                !!controller.validationCommand.trim(), undefined, controller.executionStrategy);
             toolSection.replaceWith(next); toolSection = next;
             syncStart(); };
         const lint = document.createElement('input');
@@ -1906,7 +1948,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             dirtyPanel.append(title, detail, paths, ...(dirty.sourceKind === 'folder' ? [] : [commit]), actions);
         }
         form.onsubmit = event => { event.preventDefault(); void submit(); };
-        settings.append(...(unavailable ? [readiness] : []), modeLabel, strategyLabel, researchLimitLabel, guidedNotice,
+        settings.append(...(unavailable ? [readiness] : []), modeLabel, strategyLabel, autocompleteLabel, researchLimitLabel, guidedNotice,
             reasoningLabel, modeDetail,
             directUnavailable, toolSection, validationLabel, lintLabel,
             ...(controller.mcpOffer ? [mcpLabel] : []),
@@ -2782,6 +2824,9 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                         controller.selectedTask?.id === run.taskId ? controller.selectedTask : undefined);
                     values.textContent = `Model: ${currentSegment?.connectionId ?? session.connectionId} / ` +
                         `${currentSegment?.modelId ?? session.modelId} · ` +
+                        `${run.toolSelection?.autocompleteModel ? `Autocomplete model: ${
+                            run.toolSelection.autocompleteModel.connectionId} / ${
+                            run.toolSelection.autocompleteModel.modelId} · ` : ''}` +
                         `Tools: ${run.toolSelection?.tools.map(tool => tool.id).join(', ') ?? 'selection unavailable'} · ` +
                         `Mode: ${sealedMode.mode ?? 'unavailable/unknown'} · ${sealedMode.description} · ` +
                         `Strategy: ${currentSegment?.executionStrategy ?? run.executionStrategy ?? 'standard'} · ` +
@@ -2997,7 +3042,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                                 false, false,
                                 controller.selectedTask?.completion.validation.some(item => !!item.command?.trim()) ?? false,
                                 { selected: controller.followUpToolIds,
-                                    update: ids => { controller.followUpToolIds = ids; } });
+                                    update: ids => { controller.followUpToolIds = ids; } },
+                                controller.selectedTask?.executionStrategy ?? 'standard');
                             follow.append(title, facts, model, refreshModels, modelStatus, modeLabel,
                                 modeDescription, tools);
                             const verifiedNoEffect = verifiedNoEffectWorkSegment(run, session);
@@ -3194,7 +3240,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                     section.append(this.renderWorkTools(controller.project ?? '', `resume:${run.id}`,
                         controller.resumeTarget?.locality,
                         resume.task.completion.validation.some(item => hasApprovedWorkCommand(item.command)),
-                        false, false, resume.task.completion.validation.some(item => !!item.command?.trim())));
+                        false, false, resume.task.completion.validation.some(item => !!item.command?.trim()),
+                        undefined, resume.task.executionStrategy ?? 'standard'));
                     if (controller.resumeTarget?.locality === 'hosted') {
                         const hostedApproval = document.createElement('label'); hostedApproval.className = 'dope-work-grant';
                         const hosted = document.createElement('input'); hosted.type = 'checkbox';
@@ -4671,8 +4718,13 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         return list;
     }
     private render(): void {
-        if (this.deferInteractiveRender()) return;
         const state = this.controller;
+        if (this.voiceOwner && (this.panel.mode !== 'chat' || state.mode !== 'chat' ||
+            this.voiceOwner.workspace !== state.workspace || this.voiceOwner.chatId !== state.chatId)) {
+            this.voiceOwner = undefined;
+            this.voiceRecording?.cancel();
+        }
+        if (this.deferInteractiveRender()) return;
         if (this.transcriptTouchChatId && (this.transcriptTouchChatId !== state.chatId ||
             this.panel.mode !== 'chat' || state.mode !== 'chat')) {
             if (this.transcriptTouchSettleTimer) clearTimeout(this.transcriptTouchSettleTimer);
@@ -5750,8 +5802,39 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             updateSkillPopup();
             updateSkillHighlight();
         };
+        let voiceNotice: HTMLElement | undefined;
+        if (this.voiceRecording) {
+            const capture = this.voiceRecording;
+            const mic = this.button('', () => {
+                if (capture.state === 'recording') capture.stop();
+                else { this.voiceOwner = { workspace: state.workspace!, chatId: state.chatId! }; void capture.start(); }
+            });
+            mic.className = 'dope-chat-composer-submit dope-voice-action';
+            mic.dataset.recording = String(capture.state === 'recording');
+            mic.append(document.createElement('span'));
+            mic.firstElementChild!.className = codicon(capture.state === 'recording' ? 'stop' : 'mic');
+            mic.title = capture.state === 'recording' ? 'Stop recording and transcribe' : 'Record voice message';
+            mic.setAttribute('aria-label', mic.title);
+            mic.disabled = capture.state === 'requesting' || capture.state === 'processing';
+            toolbar.append(mic);
+            if (capture.state === 'requesting' || capture.state === 'recording' || capture.state === 'processing') {
+                const cancel = this.button('', () => { this.voiceOwner = undefined; capture.cancel(); });
+                cancel.className = 'dope-chat-composer-submit dope-voice-action';
+                cancel.title = 'Cancel recording'; cancel.setAttribute('aria-label', cancel.title);
+                const icon = document.createElement('span'); icon.className = codicon('close');
+                icon.setAttribute('aria-hidden', 'true'); cancel.append(icon); toolbar.append(cancel);
+            }
+            if (capture.state !== 'idle') {
+                voiceNotice = document.createElement('p'); voiceNotice.setAttribute('role', 'status');
+                voiceNotice.setAttribute('aria-live', 'polite'); voiceNotice.className = 'dope-chat-voice-status';
+                voiceNotice.textContent = capture.state === 'requesting' ? 'Waiting for microphone access…' :
+                    capture.state === 'recording' ? 'Recording…' :
+                    capture.state === 'processing' ? 'Transcribing…' : capture.error;
+            }
+        }
         toolbar.append(more, modelPicker, commandLabel, submitButton);
         composer.append(skillPopup, inputWrap, toolbar);
+        if (voiceNotice) composer.append(voiceNotice);
         updateSkillPopup();
         updateSkillHighlight();
         const responseNotices = document.createElement('div');
@@ -5929,6 +6012,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         }
         this.copyMenu.close(false);
         this.composerResizeObserver?.disconnect();
+        this.voiceOwner = undefined;
+        this.voiceRecording?.dispose();
         this.liveReasoning = undefined;
         this.liveAnswerVisible = undefined;
         this.liveAnswerReveal.reset();

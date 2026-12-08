@@ -12,7 +12,7 @@ import { updateInspector } from './work-inspector-update';
 
 export const WORK_INSPECTOR_ID = 'dope-work-inspector';
 type Binding = ({ kind: 'run' } & WorkInspectorBinding) | { kind: 'draft'; workspace: string;
-    handle: string; panelId: string; strategy: 'standard' | 'guided' };
+    handle: string; panelId: string; strategy: 'standard' | 'guided' | 'reasoning-autocomplete' };
 type Request = { at: string; observation: WorkContextObservation;
     measurement: 'pending' | 'provider-reported' | 'unavailable'; inputTokens?: number; outputTokens?: number };
 type Archive = PhaseArchiveRecord & { freshness: 'current' | 'stale' | 'unknown' };
@@ -265,6 +265,28 @@ export class WorkInspectorWidget extends BaseWidget {
         information.append(el('p', '', `Run ${run.status} · elapsed ${elapsed === undefined ? 'unavailable' :
             `${Math.floor(elapsed / 60_000)}m ${Math.floor(elapsed / 1000) % 60}s`} · validation ${run.validationResults?.length ?
                 `${run.validationResults.length} results recorded` : 'pending or unavailable'}`));
+        if (run.executionStrategy === 'reasoning-autocomplete') {
+            const model = run.toolSelection?.autocompleteModel;
+            information.append(el('p', '', `Reasoning model: ${run.provenance?.connectionId ?? 'unavailable'}/${
+                run.provenance?.modelId ?? 'unavailable'} · Autocomplete model: ${model ?
+                `${model.connectionId}/${model.modelId}` : 'unavailable'} · suggestions are unverified candidates`));
+            const calls = this.entries.filter((entry): entry is Extract<AgentTranscriptEntry, { kind: 'work' }> =>
+                entry.kind === 'work' && entry.toolName === 'ask_quill_for_code');
+            if (calls.length) {
+                const list = el('ol', '');
+                for (const call of calls.slice(-24)) {
+                    const item = el('li', '', `${call.at} · ${call.phase}${call.code ? ` · ${call.code}` : ''}`);
+                    if (call.detail) {
+                        const detail = el('details', 'dope-work-inspector-archive');
+                        detail.append(el('summary', '', 'Request or result detail'),
+                            el('pre', 'dope-work-inspector-card', call.detail));
+                        item.append(detail);
+                    }
+                    list.append(item);
+                }
+                information.append(el('h3', '', 'Ask Quill for code · unverified'), list);
+            }
+        }
         const summary = keyed(el('section', 'dope-work-inspector-summary'), 'summary');
         const progress = session.segments.find(segment => segment.runId === run.id)?.stepProgress;
         const guided = session.segments.find(segment => segment.runId === run.id)?.guided;

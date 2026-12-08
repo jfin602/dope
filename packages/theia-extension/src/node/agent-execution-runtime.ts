@@ -1210,6 +1210,16 @@ export class AgentExecutionRuntime {
                 grant.toolSelection.connectionId !== selected.provenance.connectionId ||
                 grant.toolSelection.modelId !== selected.provenance.modelId))
                 throw new Error('Work tool selection changed; review tools and start again');
+            if (selected.provenance.runtimeKind === 'local' &&
+                (grant.toolSelection?.executionStrategy ?? 'standard') !== executionStrategy ||
+                executionStrategy === 'reasoning-autocomplete' &&
+                (task.modelPolicy.kind !== 'exact' || !task.autocompleteModel ||
+                    !grant.toolSelection?.tools.some(tool => tool.id === 'ask_quill_for_code') ||
+                    JSON.stringify(grant.toolSelection.autocompleteModel) !== JSON.stringify(task.autocompleteModel)) ||
+                executionStrategy !== 'reasoning-autocomplete' &&
+                (task.autocompleteModel || grant.toolSelection?.autocompleteModel ||
+                    grant.toolSelection?.tools.some(tool => tool.id === 'ask_quill_for_code')))
+                throw new Error('Work strategy, autocomplete model, or selected tool changed');
             if (grant.mcpObservation && selected.provenance.runtimeKind !== 'local')
                 throw new Error('Work MCP observation requires the selected Local Pi agent');
             if (resume && JSON.stringify(selected.provenance) !== JSON.stringify(sourceRun?.provenance))
@@ -1392,6 +1402,7 @@ export class AgentExecutionRuntime {
             const request: AgentExecutionRequest = { projectRoot: root, executionRoot: active.workspace.root,
                 executionMode,
                 executionStrategy,
+                ...(task.autocompleteModel ? { autocompleteModel: task.autocompleteModel } : {}),
                 ...(executionStrategy === 'guided' ? { researchPlanLimitMinutes: task.researchPlanLimitMinutes ?? null } : {}),
                 grant, taskId: task.id, runId: active.run!.id,
                 ...(active.lockPolicy ? { lockPolicy: active.lockPolicy } : {}),

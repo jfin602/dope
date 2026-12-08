@@ -706,7 +706,9 @@ export class WorkSelectionController {
             const grantId = crypto.randomUUID();
             const selection = makeWorkToolSelection({ projectUri: project, taskId: newTask.id,
                 grantRevision: 1, connectionId: target.target.connectionId, modelId: target.target.modelId,
-                grantId, executionMode: selectedMode },
+                grantId, executionMode: selectedMode,
+                executionStrategy: newTask.executionStrategy ?? 'standard',
+                ...(newTask.autocompleteModel ? { autocompleteModel: newTask.autocompleteModel } : {}) },
                 selectedToolIds);
             const base = createDefaultExecutionGrant({ id: grantId, revision: 1,
                 taskId: newTask.id, acceptedAt: new Date().toISOString(), toolSelection: selection });
@@ -936,7 +938,8 @@ export class WorkSelectionController {
                     `resume:${run.id}`, newTask.id, 1, target,
                     newTask.completion.validation.some(item => hasApprovedWorkCommand(item.command, item.kind)), false,
                     grantId, newTask.executionMode ?? 'isolated',
-                    newTask.completion.validation.some(item => !!item.command?.trim())) } : {}) });
+                    newTask.completion.validation.some(item => !!item.command?.trim()),
+                    newTask.executionStrategy ?? 'standard', newTask.autocompleteModel) } : {}) });
             const newRun = await this.runtime.resumeCandidate(handle, project, run.id,
                 preview.candidateFingerprint!, newTask, grant,
                 target.locality === 'hosted' && this.resumeHostedAuthorized);

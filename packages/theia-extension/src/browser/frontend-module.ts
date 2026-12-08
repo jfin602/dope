@@ -55,6 +55,7 @@ import { SmapPresentationState } from './smap-presentation-state';
 import { VisualPlanningService, visualPlanningServicePath } from '@dope/visual-planning/lib/service';
 import { chatServicePath, type ChatService } from '@dope/chat/lib/service';
 import { ModelConnectionsService, modelConnectionsServicePath } from '@dope/contracts/lib/model-connections-service';
+import { VoiceService, voiceServicePath } from '@dope/contracts/lib/voice-service';
 import { AICredentialService, aiCredentialServicePath } from '@dope/contracts/lib/ai-credential-service';
 import { codexAuthServicePath, type CodexAuthService } from '@dope/contracts/lib/codex-auth-service';
 import type { AICredentialClient } from '@dope/contracts/lib/ai-credential-service';
@@ -247,6 +248,8 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
         roadmapLauncherFactory(context.container.get(RoadmapNavigationContribution))).inSingletonScope();
     rebind(SidebarBottomMenuWidget).to(AICenterBottomMenuWidget);
     bind(AICenterContribution).toSelf().inSingletonScope();
+    bind(VoiceService).toDynamicValue(context => ServiceConnectionProvider.createProxy<VoiceService>(
+        context.container, voiceServicePath)).inSingletonScope();
     bind(codexAuthServicePath).toDynamicValue(context =>
         ServiceConnectionProvider.createProxy<CodexAuthService>(context.container, codexAuthServicePath)).inSingletonScope();
     bind(CommandContribution).toService(AICenterContribution);
@@ -288,7 +291,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
         context.container.get(AIRegistryService), context.container.get(AICredentialService),
         context.container.get(AIRolePolicyService), context.container.get<CodexAuthService>(codexAuthServicePath),
         context.container.get(MCPServerRegistryService), context.container.get(MCPProjectActivationService),
-        context.container.get(WorkspaceService)) })).inSingletonScope();
+        context.container.get(WorkspaceService), context.container.get(VoiceService)) })).inSingletonScope();
     bind(ModelConnectionsService).toDynamicValue(context =>
         ServiceConnectionProvider.createProxy<ModelConnectionsService & RpcServer<ModelConnectionsClient>>(
             context.container, modelConnectionsServicePath,
@@ -928,7 +931,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
                 const file = new URI(project).resolve(path);
                 const original = file.withScheme('git').withQuery(JSON.stringify({ path: file.path.fsPath(), ref: 'HEAD' }));
                 await context.container.get(EditorManager).open(DiffUris.encode(original, file, `${path} (Git Diff)`));
-            });
+            }, context.container.get(VoiceService));
     bind(WidgetFactory).toDynamicValue(context => ({ id: CHAT_PANEL_ID, createWidget: (options: ChatPanelOptions) =>
         createChatWidget(context, options) })).inSingletonScope();
     for (const side of ['left', 'right'] as const) bind(WidgetFactory).toDynamicValue(context => ({

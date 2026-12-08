@@ -22,6 +22,7 @@ export class AgentRunController {
     task?: AgentTask;
     events: AgentRunEvent[] = [];
     exactTargets: AgentTarget[] = [];
+    exactAutocompleteTargets: AgentTarget[] = [];
     resolved?: AgentTarget;
     targetMessage = '';
     message = '';
@@ -38,6 +39,7 @@ export class AgentRunController {
     lintCommand = '';
     executionMode: 'isolated' | 'direct' = 'direct';
     executionStrategy: WorkExecutionStrategy = 'standard';
+    autocompleteModel?: AgentTarget;
     researchPlanLimitMinutes = '';
     reasoningLevel: PiReasoningLevel = 'off';
     worktreeReview?: WorktreeReview;
@@ -75,7 +77,7 @@ export class AgentRunController {
         this.task = undefined; this.events = []; this.sequence = 0; this.accepted = false; this.hostedProjectDataAuthorized = false;
         this.mcpOffer = undefined; this.mcpAccepted = false; this.pendingMCP = [];
         this.objective = ''; this.instructions = ''; this.validationCommand = ''; this.lintCommand = ''; this.executionMode = 'direct';
-        this.executionStrategy = 'standard';
+        this.executionStrategy = 'standard'; this.autocompleteModel = undefined;
         this.researchPlanLimitMinutes = '';
         if (project) this.loadPrepare();
         this.reasoningLevel = 'off';
@@ -128,13 +130,26 @@ export class AgentRunController {
             'No eligible Coding Agent target. Configure a ready model in AI Center.';
         return { target, targets, reason };
     }
+    async autocompleteTargets(): Promise<AgentTarget[]> {
+        const state = await this.registry.inventory();
+        return state.registry.models.filter(model => model.locality === 'local' && model.enabled &&
+            model.state === 'ready' && model.capabilities.conversationalText?.value === true &&
+            (state.loadedLocalModels?.find(item => item.connectionId === model.connectionId &&
+                item.providerModelKey === model.providerModelKey)?.contextWindowTokens ?? 0) >= 2048 &&
+            state.registry.connections.some(connection => connection.id === model.connectionId &&
+                connection.lifecycle === 'enabled' && connection.config.type === 'local' &&
+                connection.config.runtime === 'lm-studio' && this.localEndpointReady(connection.config.endpoint)))
+            .map(model => this.labelTarget(state, model.connectionId, model.providerModelKey));
+    }
     async resolveTarget(): Promise<void> {
         const serial = this.serial, policy = this.policy;
         try {
-            const result = await this.resolvePolicyTarget(policy);
+            const [result, autocompleteTargets] = await Promise.all([
+                this.resolvePolicyTarget(policy), this.autocompleteTargets()]);
             if (serial !== this.serial || policy !== this.policy) return;
             const previous = this.resolved;
             this.exactTargets = result.targets;
+            this.exactAutocompleteTargets = autocompleteTargets;
             this.resolved = result.target;
             if (result.target?.locality === 'local' &&
                 !result.target.reasoningLevels.includes(this.reasoningLevel))
@@ -181,7 +196,7 @@ export class AgentRunController {
     prepareNewWork(): void {
         this.objective = ''; this.instructions = '';
         this.executionMode = 'direct'; this.reasoningLevel = 'off'; this.policy = { kind: 'follow-coding-agent' };
-        this.executionStrategy = 'standard';
+        this.executionStrategy = 'standard'; this.autocompleteModel = undefined;
         this.forkedFromRunId = undefined; this.worktreeReview = undefined;
         this.commitMessage = 'Checkpoint before Work'; this.message = '';
         this.accepted = false; this.hostedProjectDataAuthorized = false; this.mcpAccepted = false;
@@ -197,7 +212,16 @@ export class AgentRunController {
         this.executionMode = mode; this.worktreeReview = undefined; this.changed();
     }
     setExecutionStrategy(strategy: WorkExecutionStrategy): void {
-        this.executionStrategy = strategy; this.worktreeReview = undefined; this.changed();
+        this.executionStrategy = strategy; this.autocompleteModel = undefined;
+        if (strategy !== 'reasoning-autocomplete' && this.project && this.tools) {
+            const choice = this.tools.choice(this.project, 'direct');
+            if (choice.selected.includes('ask_quill_for_code')) this.tools.saveChoice(this.project, 'direct',
+                { selected: choice.selected.filter(id => id !== 'ask_quill_for_code') });
+        }
+        this.accepted = false; this.worktreeReview = undefined; this.changed();
+    }
+    setAutocompleteModel(target?: AgentTarget): void {
+        this.autocompleteModel = target; this.accepted = false; this.worktreeReview = undefined; this.changed();
     }
     setResearchPlanLimitMinutes(value: string): void {
         this.researchPlanLimitMinutes = value; this.accepted = false;
@@ -237,9 +261,15 @@ export class AgentRunController {
         (!this.lintCommand || this.resolved?.locality === 'local') &&
         (this.resolved?.locality !== 'local' || !this.tools ||
             !this.tools.resolve(this.project ?? '', 'direct', hasApprovedWorkCommand(this.validationCommand),
-                this.mcpAccepted, !!this.validationCommand.trim()).unavailable.length) &&
+                this.mcpAccepted, !!this.validationCommand.trim(), this.executionStrategy).unavailable.length) &&
         (this.resolved?.locality !== 'local' || this.resolved.reasoningLevels.includes(this.reasoningLevel)) &&
-        (this.executionStrategy === 'standard' || this.executionStrategy === 'guided' &&
+        (this.executionStrategy === 'standard' || this.executionStrategy === 'reasoning-autocomplete' &&
+            this.policy.kind === 'exact' &&
+            this.resolved?.locality === 'local' && this.autocompleteModel?.locality === 'local' &&
+            this.exactAutocompleteTargets.some(target => target.connectionId === this.autocompleteModel?.connectionId &&
+                target.modelId === this.autocompleteModel?.modelId) &&
+            !!this.tools?.choice(this.project ?? '', 'direct').selected.includes('ask_quill_for_code') ||
+            this.executionStrategy === 'guided' &&
             this.resolved?.locality === 'local' &&
             (this.researchPlanLimitMinutes === '' || /^[1-9]\d*$/u.test(this.researchPlanLimitMinutes) &&
                 Number(this.researchPlanLimitMinutes) <= 35791)) &&
@@ -250,7 +280,8 @@ export class AgentRunController {
         if (!this.canStart || !this.handle || !this.project) return;
         const toolChoice = this.tools && JSON.stringify(this.tools.choice(this.project, 'direct'));
         const approvedDraft = JSON.stringify([this.objective, this.instructions, this.validationCommand, this.lintCommand,
-            this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy, this.researchPlanLimitMinutes]);
+            this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy,
+            this.autocompleteModel?.connectionId, this.autocompleteModel?.modelId, this.researchPlanLimitMinutes]);
         this.busy = true; this.message = ''; this.changed();
         try {
             const review = await this.runtime.previewWorktree(this.handle);
@@ -270,10 +301,17 @@ export class AgentRunController {
                 throw new Error('Coding Agent selection changed. Review the target and approve again.');
             if (fresh.locality === 'local' && !fresh.reasoningLevels.includes(this.reasoningLevel))
                 throw new Error('Selected Pi reasoning level is unavailable for this model. Review the choice and start again.');
+            const shownAutocomplete = this.autocompleteModel;
+            if (this.executionStrategy === 'reasoning-autocomplete' && (!shownAutocomplete ||
+                !(await this.autocompleteTargets()).some(target =>
+                    target.connectionId === shownAutocomplete.connectionId &&
+                    target.modelId === shownAutocomplete.modelId)))
+                throw new Error('Autocomplete model changed or is unavailable. Review both models and start again.');
             if (this.tools && toolChoice !== JSON.stringify(this.tools.choice(this.project, 'direct')))
                 throw new Error('Work tool selection changed. Review the tools and start again.');
             if (approvedDraft !== JSON.stringify([this.objective, this.instructions, this.validationCommand, this.lintCommand,
-                this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy, this.researchPlanLimitMinutes]))
+                this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy,
+                this.autocompleteModel?.connectionId, this.autocompleteModel?.modelId, this.researchPlanLimitMinutes]))
                 throw new Error('Work task changed. Review the task and start again.');
             let mcpScope: WorkMCPObservationScope | undefined;
             if (this.mcpAccepted && this.tools?.resolve(this.project, 'direct',
@@ -297,6 +335,9 @@ export class AgentRunController {
                     { reasoningEffort: this.reasoningLevel } : {}, authority: { profile: 'phase-8b-project' },
                 executionMode: this.executionMode,
                 ...(fresh.locality === 'local' ? { executionStrategy: this.executionStrategy } : {}),
+                ...(this.executionStrategy === 'reasoning-autocomplete' && shownAutocomplete ?
+                    { autocompleteModel: { connectionId: shownAutocomplete.connectionId,
+                        modelId: shownAutocomplete.modelId } } : {}),
                 ...(fresh.locality === 'local' && this.executionStrategy === 'guided' ?
                     { researchPlanLimitMinutes: this.researchPlanLimitMinutes === '' ? null : Number(this.researchPlanLimitMinutes) } : {}),
                 ...(this.lintCommand ? { lintCommand: this.lintCommand } : {}),
@@ -307,7 +348,8 @@ export class AgentRunController {
                 reviewPolicy: { kind: 'required' as const } });
             this.task = await this.runtime.createTask(this.handle, task);
             if (approvedDraft !== JSON.stringify([this.objective, this.instructions, this.validationCommand, this.lintCommand,
-                this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy, this.researchPlanLimitMinutes]))
+                this.policy, this.executionMode, this.reasoningLevel, this.executionStrategy,
+                this.autocompleteModel?.connectionId, this.autocompleteModel?.modelId, this.researchPlanLimitMinutes]))
                 throw new Error('Work task or strategy changed. Review the setup and start again.');
             if (this.tools && toolChoice !== JSON.stringify(this.tools.choice(this.project, 'direct')))
                 throw new Error('Work tool selection changed. Review the tools and start again.');
@@ -316,7 +358,8 @@ export class AgentRunController {
                 acceptedAt: new Date().toISOString(), ...(fresh.locality === 'local' && this.tools ?
                     { toolSelection: this.tools.snapshot(this.project, 'direct', task.id, 1, fresh,
                         hasApprovedWorkCommand(this.validationCommand), !!mcpScope, grantId,
-                        task.executionMode ?? 'direct', !!this.validationCommand.trim()) } : {}) };
+                        task.executionMode ?? 'direct', !!this.validationCommand.trim(), this.executionStrategy,
+                        task.autocompleteModel) } : {}) };
             const grant = mcpScope ? createMCPObservationExecutionGrant({ ...grantInput,
                 mcpObservation: mcpScope }) : createDefaultExecutionGrant(grantInput);
             const start = fresh.locality === 'local' ? this.runtime.startWorkSession.bind(this.runtime) :

@@ -25,7 +25,7 @@ export interface ExecutionControls { reasoningEffort?: ReasoningEffort }
 export interface ValidationTarget { kind: 'test' | 'build' | 'typecheck'; label: string; command?: string }
 export interface CompletionPolicy { validation: ValidationTarget[]; requireValidationPass: boolean }
 export type ExecutionMode = 'isolated' | 'direct';
-export type WorkExecutionStrategy = 'standard' | 'guided';
+export type WorkExecutionStrategy = 'standard' | 'guided' | 'reasoning-autocomplete';
 export function parseWorkLintCommand(value: unknown): string[] {
     if (typeof value !== 'string' || !value || value.length > 160 || value.trim() !== value)
         throw new Error('Lint command must be 1–160 characters');
@@ -49,6 +49,7 @@ export interface AgentTask {
     executionMode?: ExecutionMode;
     /** Local Pi only. Missing historical fields use Standard Agent. */
     executionStrategy?: WorkExecutionStrategy;
+    autocompleteModel?: { connectionId: string; modelId: string };
     /** Guided Research & Planning only; null means no wall-clock limit. */
     researchPlanLimitMinutes?: number | null;
     /** Exact Start Work per-file lint command; {file} is one literal argument. */
@@ -255,7 +256,7 @@ export function parseAgentModelPolicy(value: unknown): AgentModelPolicy {
 export function parseAgentTask(value: unknown): AgentTask {
     const x = record(value, ['version', 'id', 'createdAt', 'objective', 'instructions', 'projectRoot',
         'projectId', 'modelPolicy', 'controls', 'authority', 'completion', 'origin', 'planningMapId',
-        'phaseStack', 'reviewPolicy', 'forkedFromRunId', 'executionMode', 'executionStrategy', 'researchPlanLimitMinutes', 'lintCommand']);
+        'phaseStack', 'reviewPolicy', 'forkedFromRunId', 'executionMode', 'executionStrategy', 'autocompleteModel', 'researchPlanLimitMinutes', 'lintCommand']);
     const controls = record(x.controls, ['reasoningEffort']);
     const authority = record(x.authority, ['profile']);
     const completion = record(x.completion, ['validation', 'requireValidationPass']);
@@ -299,6 +300,9 @@ export function parseAgentTask(value: unknown): AgentTask {
                 (x.researchPlanLimitMinutes as number) > 35791)))
         throw new Error('Invalid Guided Research & Planning time limit');
     if (x.lintCommand !== undefined) parseWorkLintCommand(x.lintCommand);
+    if ((x.executionStrategy === 'reasoning-autocomplete') !== (x.autocompleteModel !== undefined))
+        throw new Error('Reasoning + Autocomplete requires one exact autocomplete model');
+    const autocompleteModel = x.autocompleteModel === undefined ? undefined : record(x.autocompleteModel, ['connectionId', 'modelId']);
     return freeze({ version: version(x.version), id: id(x.id), createdAt: timestamp(x.createdAt),
         objective: bounded(x.objective, 1000), instructions: bounded(x.instructions, 20000), projectRoot: '.',
         ...(x.projectId === undefined ? {} : { projectId: id(x.projectId) }),
@@ -308,7 +312,9 @@ export function parseAgentTask(value: unknown): AgentTask {
         authority: { profile: 'phase-8b-project' },
         ...(x.executionMode === undefined ? {} : { executionMode: select(x.executionMode, ['isolated', 'direct'] as const) }),
         ...(x.executionStrategy === undefined ? {} : { executionStrategy: select(x.executionStrategy,
-            ['standard', 'guided'] as const) }),
+            ['standard', 'guided', 'reasoning-autocomplete'] as const) }),
+        ...(autocompleteModel === undefined ? {} : { autocompleteModel: {
+            connectionId: id(autocompleteModel.connectionId), modelId: modelKey(autocompleteModel.modelId) } }),
         ...(x.researchPlanLimitMinutes === undefined ? {} : { researchPlanLimitMinutes: x.researchPlanLimitMinutes as number | null }),
         ...(x.lintCommand === undefined ? {} : { lintCommand: x.lintCommand as string }),
         completion: { validation, requireValidationPass: bool(completion.requireValidationPass) },
@@ -663,7 +669,7 @@ export function parseAgentRun(value: unknown): AgentRun {
         grantId: id(x.grantId), grantRevision: integer(x.grantRevision),
         ...(x.executionMode === undefined ? {} : { executionMode: select(x.executionMode, ['isolated', 'direct'] as const) }),
         ...(x.executionStrategy === undefined ? {} : { executionStrategy: select(x.executionStrategy,
-            ['standard', 'guided'] as const) }),
+            ['standard', 'guided', 'reasoning-autocomplete'] as const) }),
         ...(x.researchPlanLimitMinutes === undefined ? {} : { researchPlanLimitMinutes: x.researchPlanLimitMinutes as number | null }),
         requestedPolicy: parseAgentModelPolicy(x.requestedPolicy), projectRoot: '.',
         ...(x.projectId === undefined ? {} : { projectId: id(x.projectId) }),

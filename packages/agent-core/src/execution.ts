@@ -34,6 +34,7 @@ export interface AgentExecutionRequest {
     projectRoot: string; executionRoot: string; grant: ExecutionGrant; taskId: string;
     executionMode?: 'isolated' | 'direct';
     executionStrategy?: import('./contracts').WorkExecutionStrategy;
+    autocompleteModel?: { connectionId: string; modelId: string };
     /** Exact Dope run owning any pending one-call approval. */
     runId?: string;
     /** Frozen by Dope at Start Work; never sourced from the model. */
