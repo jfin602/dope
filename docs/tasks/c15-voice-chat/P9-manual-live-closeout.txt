@@ -1,0 +1,27 @@
+TASK: Correction 15 / P9 — Live native Voice Chat and Gemma qualification closeout
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: yes.
+- Independent manual T3 closeout; never use --closeout.
+
+VERSIONING
+- Required unchanged project version: `0.15.16`.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Recheck actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence and unrelated edits; no reset/stash/clean/self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
+Require exact-source P8 PASS and runner checkpoint; reconcile drift, never skip dependencies.
+Separate owner initiation required.
+Read ADR 0016, docs/decisions/0037-human-centered-ui-and-usability.md and docs/ui/chat-panel-visual-contract.md; preserve current theme, keyboard, fixed composer and usability.
+Scope: VC1–VC10. Feature-only qualification.
+
+IMPLEMENT / OBSERVE
+Use actual native Dope Electron on owner's Linux Mint and disposable project at exact P8 checkpoint; connected browser additional UI evidence only, not a substitute for native hotkey/mic/audio. Explicit operator consent to microphone/audio/local workload; no cloud or owner project mutation. Build final native/browser candidate only as needed. Record source, backend/model/quantization/context/actual slots, speech protocols, RAM/GPU split. No mandatory second load, silent backend setting change or forced memory exhaustion.
+
+Verify dictation and Text→Voice→Text history/draft, hold/release/mic track state, exact one send, actual incremental transport if supported, speech during positively classified generation, interrupt before/during playback, STT/TTS/model failures, focus/project switch, hotkey conflicts/recovery, normal/narrow/alternate theme and keyboard. With separately authorized disposable Work ask Voice during active Work: one-slot queue/cancel and Work survival; if preflight safe and owner approves, test two slots concurrent Work plus Quill and no third Dope-managed active request. Distinguish external server limit. Exercise approval/command/source negatives and restart no auto capture/replay.
+
+Measure release→STT final, queue, admission→first token and first classified phrase, synthesis→first audio, end-to-end first substantive audible answer, press→audio stop, provider cancellation settlement, RAM/GPU/CPU/throughput. At least five cold and five warm ordinary turns where safe, report counts, median and p95 or exact small samples; extended mixed history and contention. Warm <=3s and interruption <=150ms are targets, not guaranteed thresholds; no status/ack as substantive answer. Missing real incremental STT/TTS/Gemma/native/dual-slot capacity remains GAP/BLOCKED, not full GREEN; missed latency target actual gap for separate owner disposition. Write qualification/P9-final-closeout.md with exact source/model/settings/fixtures, trace/operator evidence and per-VC PASS/FAIL/GAP, explicit feature-only GREEN or NOT GREEN. Stop; no unrelated repair, automatic follow-on Run, self-commit or Phase/version award.
+
+VALIDATE
+T3 actual native/local evidence plus exact-source P8 receipt. Repeat final aggregate only if source drift/contract requires; avoid nested duplicate builds. Mock/browser alone insufficient.
+Record exact source and actual verdict/gaps; STOP.

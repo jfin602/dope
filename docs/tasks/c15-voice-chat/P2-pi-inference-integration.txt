@@ -1,0 +1,25 @@
+TASK: Correction 15 / P2 — Pi inference integration and cancellation
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed headless T1/T2 boundary; runner owns checkpoint.
+
+VERSIONING
+- Required unchanged project version: `0.15.16`.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Recheck actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence and unrelated edits; no reset/stash/clean/self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
+Require exact-source P1 PASS and runner checkpoint; reconcile drift, never skip dependencies.
+Owner-approved condensed scope: estimate 10–15m, exceeds normal <=8m target. At 10m assess remaining work; hard stop 15m, PARTIAL/BLOCKED rather than weaken safety, defer required tests or silently split/advance.
+
+Scope: VC5, VC7, VC9. No later responsibilities or broad qualification.
+
+IMPLEMENT / OBSERVE
+Implement request-level admission and settlement handshake at verified Pi host/worker provider boundary before network generation. Bind each grant to checked host/session/request/selected endpoint/model and host-issued identity; deny stale/duplicate/unsolicited events. Observe actual response body/stream termination, not just headers; handle errors, early close, worker death and remote uncertainty without false release. Preserve worker timing, context observations, tool schemas, provenance and result delivery; no lease held across Quill or other broker callback.
+
+Wire one shared backend admission singleton through backend-module.ts and PiRuntimeFactory production creation paths. Cover ordinary and agentic Chat, protected Docs/Roadmap/planning/prompt generation, Standard/Guided/Reasoning+Autocomplete Work, retries, continuations, compaction and Pi generation probes. Trusted priority metadata and sanitized queue state; same-Chat exclusion and exact cancellation. Preserve all permissions/Work lifecycle, no duplicate scheduler or bypass. No Pi SDK upgrade, no Voice exposure yet.
+
+VALIDATE
+Run check:pi-runtime; compile changed extension once. Focused host/worker mock stream tests (grant before network, body lifetime, retry, forged grant, early close/cancel/worker exit, nested tools) and shared singleton cross-host Chat/Work tests incl. unrelated Work survival. Use directly affected pi-runtime, pi-transport-fault-matrix, pi-conversation-runtime, pi-work-execution or wiring tests by actual test name. Reconcile Pi rows of P1 matrix. Do not start P3 if safety proof fails.
+Write qualification/P2-pi-inference-integration.md with exact source/changed paths, commands/results and gaps. git diff --check, unchanged-version coherence. End final response with one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven; otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED. Emit only one verdict line. STOP and return to runner.

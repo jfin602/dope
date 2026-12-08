@@ -1,0 +1,23 @@
+TASK: Correction 15 / P3 — Remaining inference paths, Quill and concurrency tests
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed headless T2 boundary; runner owns checkpoint.
+
+VERSIONING
+- Required unchanged project version: `0.15.16`.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Recheck actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence and unrelated edits; no reset/stash/clean/self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
+Require exact-source P2 PASS and runner checkpoint; reconcile drift, never skip dependencies.
+Owner-approved condensed scope: estimate 10–15m, exceeds normal <=8m target. At 10m assess remaining work; hard stop 15m, PARTIAL/BLOCKED rather than weaken safety, defer required tests or silently split/advance.
+
+Scope: VC5, VC7, VC9, VC10. No later responsibilities or broad qualification.
+
+IMPLEMENT / OBSERVE
+Route direct local conversational generation, generation-capable probes and PiModelBridge.completeAutocomplete through same owner; preserve exact bound Quill model, source rechecks, response limits, read-only candidate and mandatory broker guards. Acquire Quill capacity only after preceding actual Gemma request settled; no session-level semaphore. Revalidate queued requests before dispatch. Close P1 matrix for hosted conversational/agent adapters (opaque Codex App Server turns conservatively), Gemini, synthesis/background and remaining registered generation routes. Do not count metadata/health or claim control of external clients/provider internals. Avoid nested double acquire; maintain hosted consent, credentials, model/grant routing and unknown settlement recovery. Add permanent guard for all production inference entry paths. If a critical route cannot be safely admitted or settled, BLOCKED, not a hidden disable or fallback. No visible Voice before coverage passes.
+
+VALIDATE
+Mock receiver counts actual concurrent requests: one-slot Gemma→tool→Quill→Gemma, two-slot Chat/Work/Quill with no third, cross-adapter contention, stale queued selection, cancel/timeout/uncertain settlement, Work survival. Compile affected outputs once; run new tests and targeted reasoning-autocomplete, pi-model-bridge, model-connections/ai-inventory, codex-agent-execution and synthesis/provider tests as applicable. All P1 rows accounted for; no real model.
+Write qualification/P3-remaining-inference-and-quill.md with exact source/changed paths, commands/results and gaps. git diff --check, unchanged-version coherence. End final response with one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven; otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED. Emit only one verdict line. STOP and return to runner.

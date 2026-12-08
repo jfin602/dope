@@ -1,0 +1,23 @@
+TASK: Correction 15 / P8 — Integrated regression testing
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed headless T2; runner owns checkpoint.
+
+VERSIONING
+- Required unchanged project version: `0.15.16`.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Recheck actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence and unrelated edits; no reset/stash/clean/self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
+Require exact-source P7 PASS and runner checkpoint; reconcile drift, never skip dependencies.
+Dedicated T2 integration.
+
+Scope: VC1–VC10. No later responsibilities or broad qualification.
+
+IMPLEMENT / OBSERVE
+Reconcile P1 complete route map against final production registrations. Integrated mock receiver across mixed Chat, Work, Guided and Quill: one/two slots, no third/deadlock/stale release, queue priority and same-Chat exclusion, uncertain settlement quarantine and unrelated Work survival. Verify mixed history/draft, one utterance send, reconnect/restart/project switch, command/Docs/Roadmap/MCP/hosted-consent/source negatives, capture, TTS, answer classification, interruption and cleanup. Register new tests and relevant existing voice/reasoning-autocomplete guards in test:product if absent; script registration only, no pins/lockfile/version. Record exact-source VC1–VC10 matrix, command results and live gaps in qualification/P8-integration.md. PASS only headless integration; safety failures block manual handoff.
+
+VALIDATE
+Run npm run test:product once (includes build:extension); only necessary additional unregistered Pi/runtime/restart mock tests. No duplicated nested npm test/check/build:browser/build:electron. No live provider, mic or browser. git diff --check and unchanged version.
+Write qualification/P8-integration.md with exact source/changed paths, commands/results and gaps. git diff --check, unchanged-version coherence. End final response with one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven; otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED. Emit only one verdict line. STOP and return to runner.

@@ -1,0 +1,25 @@
+TASK: Correction 15 / P1 — Source audit and shared inference scheduler
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed headless T1; runner owns checkpoint.
+
+VERSIONING
+- Required unchanged project version: `0.15.16`.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Recheck actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence and unrelated edits; no reset/stash/clean/self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
+Confirm this stack has never been executed locally under the superseded 16-prompt sequence; if old receipts/checkpoints exist, STOP for reconciliation without resetting or rewriting them.
+Owner-approved condensed scope: estimate 10–15m, exceeds normal <=8m target. At 10m assess remaining work; hard stop 15m, PARTIAL/BLOCKED rather than weaken safety, defer required tests or silently split/advance.
+
+Scope: VC5, VC9, VC10. No later responsibilities or broad qualification.
+
+IMPLEMENT / OBSERVE
+Audit actual current provider-producing routes first: PiRuntimeFactory/host and worker.mjs SDK/fetch; direct local generation and probes; PiModelBridge.completeAutocomplete; Chat/Work/Guided/continuation/compaction; hosted Codex/Gemini; synthesis/background and other registered routes. Identify actual request/terminal/unknown settlement seams, owner identities and tests, not discovery/health/tool effects. Record the concise call-site and settlement matrix in qualification/P1-audit.md. Audit existing VoiceService/VoiceBackend/recording, local STT capability, documented TTS candidates, Chat runTurn/cancelTurn/answer classification and configurable shortcut conflicts; unresolved deployed speech capability is a later live gap, but an unknown critical admission/authority seam blocks this prompt. No network egress or real inference.
+
+Implement one backend-owned request admission core: capacity one or two, default one; trusted owner/request/model identity, bounded queue, Interactive priority for free capacity, FIFO within priority, safe resize, queued cancellation, same mutable Chat exclusion, idempotent lease settlement, stale denial and disposal. Differentiate logical session from active inference; never reserve a request slot across broker tool calls. Hold until verified terminal settlement; uncertain provider completion quarantines capacity until safely reconciled, not released merely at abort, headers or worker exit. No visible Voice, new model loading or provider substitution. P2/P3 integrate actual routes.
+
+VALIDATE
+Add focused inference-admission tests for limits, priority/FIFO, cancellation, resize, duplicate/stale release, same-Chat exclusion, nested dependency progression and uncertain settlement. Build affected extension output once; run new tests plus relevant focused existing cases. Audit and core must both pass.
+Write qualification/P1-audit.md with exact source/changed paths, commands/results and gaps. git diff --check, unchanged-version coherence. End final response with one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven; otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED. Emit only one verdict line. STOP and return to runner.

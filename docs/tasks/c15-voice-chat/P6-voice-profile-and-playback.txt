@@ -1,0 +1,25 @@
+TASK: Correction 15 / P6 — Low-latency inference and streaming audio playback
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed headless T1/T2 boundary; runner owns checkpoint.
+
+VERSIONING
+- Required unchanged project version: `0.15.16`.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Recheck actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence and unrelated edits; no reset/stash/clean/self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
+Require exact-source P5 PASS and runner checkpoint; reconcile drift, never skip dependencies.
+Owner-approved condensed scope: estimate 10–15m, exceeds normal <=8m target. At 10m assess remaining work; hard stop 15m, PARTIAL/BLOCKED rather than weaken safety, defer required tests or silently split/advance.
+
+Scope: VC6, VC7, VC8, VC9, VC10. No later responsibilities or broad qualification.
+
+IMPLEMENT / OBSERVE
+Apply per-turn Voice profile through existing Chat context/model owner: compact relevant bounded context, preserve latest utterance/explicit attachments/accepted task/durable history, concise conversational style, minimal/off reasoning only if capability supports it, exact model and permissions. No extra LLM intent/acknowledgment/TTS rewriting, covert source reads or speculative cache reuse. Use verified cache isolation or report disabled/unverified. Inspect actual ConversationEvent/Chat activity semantics; only positively classified answer deltas with exact IDs can reach speech. Ambiguous output speaks only committed final; no premature final history commit.
+
+Build bounded cancelable phrase segmentation/TTS/playback queue, chunked sentence/code-fence handling, skip long structured content deterministically and avoid duplicate final replay. Stream verified answer phrases while generation continues; never speak reasoning/provisional/raw tool results/private diagnostics. Press interruption immediately stops playback, clears queued speech, aborts TTS, requests exact active conversation cancellation and allows next P5 capture; maintain provider slot until verified settlement. Preserve completed text and distinguish interrupted playback/unheard portions from canonical final answer; incomplete output remains labeled activity. No unrelated Work cancellation, stale audio, auto replay or persistence. TTS failure leaves completed text and usable Text mode.
+
+VALIDATE
+Compile changed outputs once. Focused actual outgoing request/profile and Chat context/activity/routing tests; fake synthesis/audio tests for classification, phrase order, split code fences, no duplicate replay, interrupt pending/playing, stale events, exact cancel, completed text and TTS failure. Verify no extra inference and correct history isolation. Native timing deferred P9.
+Write qualification/P6-voice-profile-and-playback.md with exact source/changed paths, commands/results and gaps. git diff --check, unchanged-version coherence. End final response with one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven; otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED. Emit only one verdict line. STOP and return to runner.

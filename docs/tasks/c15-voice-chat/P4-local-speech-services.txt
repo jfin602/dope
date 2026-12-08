@@ -1,0 +1,25 @@
+TASK: Correction 15 / P4 — Local transcription and speech synthesis services
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed headless T1/T2 boundary; runner owns checkpoint.
+
+VERSIONING
+- Required unchanged project version: `0.15.16`.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Recheck actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence and unrelated edits; no reset/stash/clean/self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
+Require exact-source P3 PASS and runner checkpoint; reconcile drift, never skip dependencies.
+Owner-approved condensed scope: estimate 10–15m, exceeds normal <=8m target. At 10m assess remaining work; hard stop 15m, PARTIAL/BLOCKED rather than weaken safety, defer required tests or silently split/advance.
+Read ADR 0016, docs/decisions/0037-human-centered-ui-and-usability.md and docs/ui/chat-panel-visual-contract.md; preserve current theme, keyboard, fixed composer and usability.
+Scope: VC3, VC4, VC8, VC10. No later responsibilities or broad qualification.
+
+IMPLEMENT / OBSERVE
+Extend existing VoiceService/VoiceBackend and AI Center Voice settings for recognition and synthesis; do not create a new owner. Preserve current completed-WAV dictation (both Voice Lab and OpenAI-compatible profiles, 30s cap). Add genuine incremental recognition only where P1 verifies a supported protocol; otherwise expose truthful final-only capability and record live gap. Any new local adapter framing must be documented, bounded, ordered, cancelable, final-once and tested; never assume an existing service implements it. Seal capture/service identity, stop post-cancel chunks, reject empty/stale results.
+
+Implement P1-selected documented local CPU-preferred TTS adapter with independently configured/testable capability and actual supported audio format, bounded text/audio/response validation, cancel and transient playback data. Both services preserve localhost route, no credentials/query/redirect, timeout/size limits, ownership and safe settings persistence. No cloud fallback, automatic installation, arbitrary shell, new model or dependency changes. If real service unavailable, prove adapter with disposable mock and report deployment gap. Use current AI Center Voice UI and semantic tokens, accessible setup and recovery.
+
+VALIDATE
+Compile changed contracts then extension once. Extend voice.test.ts and focused mock service tests for streaming order/final once, malformed/empty/stale/error/timeout/redirect/limit, cancel/settings drift, TTS format and response bounds, no egress or raw retention, independent STT/TTS settings, unchanged dictation and setup presentation. No live mic, model or browser.
+Write qualification/P4-local-speech-services.md with exact source/changed paths, commands/results and gaps. git diff --check, unchanged-version coherence. End final response with one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven; otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED. Emit only one verdict line. STOP and return to runner.

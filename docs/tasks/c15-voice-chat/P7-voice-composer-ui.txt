@@ -1,0 +1,23 @@
+TASK: Correction 15 / P7 — Voice composer UI and interruption controls
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed headless T1; runner owns checkpoint.
+
+VERSIONING
+- Required unchanged project version: `0.15.16`.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Recheck actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence and unrelated edits; no reset/stash/clean/self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
+Require exact-source P6 PASS and runner checkpoint; reconcile drift, never skip dependencies.
+Ordinary <=8m target, 10m soft/15m hard.
+Read ADR 0016, docs/decisions/0037-human-centered-ui-and-usability.md and docs/ui/chat-panel-visual-contract.md; preserve current theme, keyboard, fixed composer and usability.
+Scope: VC1, VC2, VC3, VC4, VC5, VC8, VC9, VC10. No later responsibilities or broad qualification.
+
+IMPLEMENT / OBSERVE
+Integrate P4–P6 into existing ChatPanelWidget and AI Center. Accessible Text/Voice toggle in fixed composer, hold/release/interrupt instructions, microphone off/listening/transcribing/queued/processing/speaking/error status. Longer progress/errors/approvals remain in existing transcript. Keep selected model, Commands, attachments, draft, scroll, Text dictation, docking, keyboard focus and narrow/reduced-motion behavior. Optional completed-answer local replay in existing footer preserving Copy/Info/timestamp; no auto replay. Existing AI Center owns capacity one/two; default one, explicit safe test configuration two only, no automatic enable until qualified or model load. Truthful capability display and recovery. Use --theia/--dope semantic tokens, neutral utility, intentional orange, noncolor state. Human task: toggle existing Chat, hold/release, hear answer, press to interrupt, return to Text with draft and conversation intact. No second panel or mandatory overlay.
+
+VALIDATE
+Build extension once; focused presentation/controller/AI Center tests for toggle, disabled/recovery, queue, focus/narrow behavior, no mic on mount, default/unsupported capacity. Theme test only if central tokens changed. Native visual proof P9.
+Write qualification/P7-voice-composer-ui.md with exact source/changed paths, commands/results and gaps. git diff --check, unchanged-version coherence. End final response with one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven; otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED. Emit only one verdict line. STOP and return to runner.

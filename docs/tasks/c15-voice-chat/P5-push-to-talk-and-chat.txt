@@ -1,0 +1,25 @@
+TASK: Correction 15 / P5 — Push-to-talk and unified Chat submission
+
+MODEL / REASONING / USAGE
+- Recommended configuration: `GPT-6 Sol High`.
+- Browser required: no.
+- Runner-managed headless T1/T2 boundary; runner owns checkpoint.
+
+VERSIONING
+- Required unchanged project version: `0.15.16`.
+
+PREFLIGHT
+Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Recheck actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence and unrelated edits; no reset/stash/clean/self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
+Require exact-source P4 PASS and runner checkpoint; reconcile drift, never skip dependencies.
+Owner-approved condensed scope: estimate 10–15m, exceeds normal <=8m target. At 10m assess remaining work; hard stop 15m, PARTIAL/BLOCKED rather than weaken safety, defer required tests or silently split/advance.
+Read ADR 0016, docs/decisions/0037-human-centered-ui-and-usability.md and docs/ui/chat-panel-visual-contract.md; preserve current theme, keyboard, fixed composer and usability.
+Scope: VC1, VC2, VC3, VC4, VC7, VC9, VC10. No later responsibilities or broad qualification.
+
+IMPLEMENT / OBSERVE
+Reuse VoiceRecording and existing ChatPanelController/ChatBackend/ChatRepository/runTurn, not new Chat/store/runtime. Add testable scoped configurable hold controller using existing Theia shortcut seam: keydown starts exact owner capture, keyup immediately stops tracks and finalizes at most one nonempty utterance. Handle repeat, release before permission, missed release/focus/visibility, 30s cap (stop safely, cancel ambiguous hold), project/Chat/mode switch, disposal, stale callbacks and errors. No mic outside hold, no silence-based submit. Use verified P4 streaming or truthful final-only. Existing Text dictation stays draft-only.
+
+Extend ChatTurnRequest/backend with checked Voice input mode and exact utterance identity, ordinary user content only. Validate workspace/Chat/lease/model, context, duplicate/stale send; command-like transcript or approval words must not accidentally enter trusted slash or approval routes. Preserve typed commands, consent, explicit attachments and existing authorized read-only investigation. Bind exact-turn cancellation to originating execution, not newer turn/Work. Controller preserves unsent text draft/model/history/permissions, snapshots owner/context at release submission, no inserted revision chips or slash prefixes; block/recover from incompatible protected workflow. Queue safely while prior cancellation unsettled; never auto-send after switch or duplicate retry. No visual redesign or raw audio persistence.
+
+VALIDATE
+Build changed contracts/chat/extension only in dependency order once. Fake key/mic/RPC tests for lifecycle, late permission, no leaks, one send, same Chat mixed history/draft, command/approval/foreign/stale negatives, typed commands/hosted consent preserved, protected revisions, switch and exact cancel/queue race. Focused voice, chat backend/repository/command/skills, composer/controller/focus tests. No GUI or live model.
+Write qualification/P5-push-to-talk-and-chat.md with exact source/changed paths, commands/results and gaps. git diff --check, unchanged-version coherence. End final response with one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven; otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED. Emit only one verdict line. STOP and return to runner.
