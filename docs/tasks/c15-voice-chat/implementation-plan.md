@@ -1,39 +1,37 @@
-# Implementation plan — c15-voice-chat (nine prompts)
+# Implementation plan — c15-voice-chat (progression-first)
 
-**Owner-approved revision 2026-12-08:** Nine-prompt sequence supersedes the unexecuted sixteen-prompt draft at [54bcfec](https://github.com/jfin602/dope/commit/54bcfec896b79002566f716ba6e799c7aad53080). Original prompt bytes remain in Git history, not active runner files. Do not run the old stack. No remote implementation checkpoints/evidence were present; local execution state is not accessible from this review. If any old prompt ran locally, stop and reconcile before using the replacement. No scope/contract reduction, version change or qualification.
+> **CURRENT 2026-12-08 — OWNER-APPROVED PROGRESSION-FIRST REVISION:** [Revision record](progression-revision-2026-12-08.md) supersedes prior intermediate qualification gates. P1–P8 implementation-only with minimum direct checks and binary runner PASS/BLOCKED; P9 owns serious testing and sole final qualification. Reported original P1 PARTIAL remains historical; preserve dirty work and retry P1 in place. No automatic Run or qualification claim.
 
-## Dependencies
+Authority ADR 0065 / VC1–VC10, unchanged version 0.15.16. Scope and interfaces unchanged; only verification timing revised.
 
-P1 audit/admission primitive → P2 Pi handshake + singleton → P3 direct/Quill/remaining routes and all-path guard. No voice exposure before shared admission safety. P4 local STT/TTS → P5 hold capture + checked existing Chat turn/controller → P6 compact profile + classified audio/interruption → P7 fixed composer/AI Center controls → P8 headless integration → P9 independent live native and Gemma. Preserve verified cancellation settlement, no third request, no same-Chat competing turns or nested Quill deadlock, no raw audio persistence, no approval bypass or unrelated Work cancellation.
-
-| Prompt | Responsibility | Tier | Execution | Estimate (min) |
-| --- | --- | --- | --- | --- |
-| [P1](P1-audit-and-inference-scheduler.txt) | Source audit and shared inference scheduler | T1 | Runner | 10–15 |
-| [P2](P2-pi-inference-integration.txt) | Pi inference integration and cancellation | T1/T2 boundary | Runner | 10–15 |
-| [P3](P3-remaining-inference-and-quill.txt) | Remaining inference paths, Quill and concurrency tests | T2 boundary | Runner | 10–15 |
-| [P4](P4-local-speech-services.txt) | Local transcription and speech synthesis services | T1/T2 boundary | Runner | 10–15 |
-| [P5](P5-push-to-talk-and-chat.txt) | Push-to-talk and unified Chat submission | T1/T2 boundary | Runner | 10–15 |
-| [P6](P6-voice-profile-and-playback.txt) | Low-latency inference and streaming audio playback | T1/T2 boundary | Runner | 10–15 |
-| [P7](P7-voice-composer-ui.txt) | Voice composer UI and interruption controls | T1 | Runner | 6–8 |
-| [P8](P8-headless-integration.txt) | Integrated regression testing | T2 | Runner | dedicated |
-| [P9](P9-manual-live-closeout.txt) | Live native Voice Chat and Gemma qualification closeout | T3 | Manual | manual |
-
-## Prompt Efficiency Gate / explicit exceptions
-
-Owner chose condensed nine-prompt alternative after review of excessive decomposition. P1–P6 combine closely related seams and may require 10–15 minutes each, exceeding <=8m target and 10m soft ceiling; estimates not measured. This is an explicit authoring exception to normal target, NOT a relaxation of 15m ordinary hard stop. At 10m assess remaining work; stop PARTIAL/BLOCKED at 15m if unsafe/incomplete, preserve evidence, request focused repair/split rather than waive safety or start next prompt. P7 is scoped 6–8m. P8 dedicated T2 and P9 T3 may exceed routine budget. High model recommendations match reviewed condensed table; no XHigh. P2/P3/P4/P5/P6 cross subsystem/authority boundaries and include focused integrated negative tests before advancing.
-
-Compile only changed compiled-lib dependencies in order (contracts/chat/extension as applicable), once per prompt; Pi worker check and focused tests for actual seam. P8 owns one product aggregate (includes build:extension), plus necessary uncovered Pi/runtime/restart mock tests, registers new and relevant existing voice/Quill guards. P9 owns actual browser/native builds and live local audio/model evidence, rerun source-bound aggregate only if invalidated/required; no broad duplicated tests/builds each prompt. No headless real provider, mic or GUI. All safety negatives before exposure. Grammar: contiguous P1–P9 correction 15, unchanged 0.15.16, one recommendation and Browser field per file; P9 sole manual closeout.
-
-UI and Human Usability Gate: P4/P5/P7/P9 follow ADR 0016/0037, Chat visual contract, existing semantic theme tokens, fixed composer, accessible focus, neutral utility, intentional orange, narrow pane and noncolor state. Actual human task: same Chat, toggle, hold/release, hear, interrupt and return to Text/draft, recover from unavailable services and queue. P7 focused visual/presentation tests; P9 real native operator evidence, alternate theme, narrow keyboard. No duplicate panel or palette.
-
-## Qualification coverage
-
-| Contract | Implementation | Proof |
+| Prompt | Responsibility | Gate |
 | --- | --- | --- |
-| VC1/VC2 | P5/P7 | P8 same history/draft; P9 native toggle |
-| VC3/VC4 | P4/P5/P7 | P8 fake capture/local services; P9 live hold/release, actual STT/TTS |
-| VC5 | P1–P3/P7 | P8 no-third/nested/settlement/Work survival; P9 actual one/two slot |
-| VC6/VC7 | P5/P6 | P8 request/authority negatives; P9 ordinary and authorized investigation |
-| VC8/VC9/VC10 | P4–P7 | P8 classified audio/interruption/restart/failure; P9 actual audible answer/stop/recovery |
+| P1 | Audit and admission core (resume existing work) | Minimal implementation |
+| P2 | Pi request admission/cancellation | Minimal implementation |
+| P3 | Direct/Quill/remaining inference routes | Minimal implementation |
+| P4 | Local speech services | Minimal implementation |
+| P5 | Push-to-talk and Chat submission | Minimal implementation |
+| P6 | Voice profile and playback | Minimal implementation |
+| P7 | Composer UI | Minimal implementation |
+| P8 | Assemble integration and register tests | Minimal implementation |
+| P9 | All serious regression, integration, live native/Gemma and performance qualification | Manual T2/T3 |
 
-P9 measures cold/warm STT, queue, TTFT/prefill, classified phrase, synthesis, end-to-end substantive audible answer, stop latency, provider cancel settlement, CPU/RAM/GPU/throughput. <=3s warm and <=150ms stop targets not guarantees. One slot functional, two optional and not default until qualified. Missing support or missed target remains explicit gap. No version, Phase 15/Gate award or automatic follow-on Run.
+## Dependencies and progression
+
+P1 existing core and API → P2 Pi host/worker production admission → P3 remaining providers/Quill; no unsafe enabled route or visible Voice before required admission integration. P4 local speech → P5 existing Chat turn/capture → P6 profile/classification/playback → P7 unified composer → P8 assembly and test registration → P9 full integration and live proof. Preserve all source/permission/approval, privacy, cancellation, no third and same-Chat invariants. Required consumed interfaces and immediate safety checks must pass; broad unrun tests and future capability gaps don't block. P1 retry uses original code/report and new progression receipt; no retroactive PASS. Each implementation prompt gives PASS for its scoped deliverable or BLOCKED for a concrete nonwaivable current blocker; no PARTIAL or NOT GREEN qualification rating. P9 final verdict remains honest.
+
+## Efficiency and UI gates
+
+P1–P8 focus on code, one affected build and narrow direct smoke; reuse verified exact-source output where appropriate. Add focused permanent regression coverage, defer expanded execution to P9. Compile lib-dependent packages only in order. P1–P6 may approach 15m hard stop; do not spend budget on broad evidence or repeated audits. P8 registers tests and prepares complete checklist, no full aggregate. P9 runs product aggregate once (includes build:extension), necessary extra Pi/runtime/restart/mock tests, native/browser candidate and local speech/Gemma verification; repeat only invalidated evidence. UI P4/P5/P7/P9 follow ADR 0016/0037 and Chat visual contract: fixed composer, semantic tokens, narrow/focus/accessibility, recoverable honest feedback; actual human toggle/hold/release/hear/interrupt/return to text test P9. No new palette/owner. Contiguous P1–P9 grammar, sole final browser-required closeout, High, correction version unchanged.
+
+## P9 deferred evidence matrix
+
+| Contract | Required final proof |
+| --- | --- |
+| VC1/2 | Mixed history/draft, one send, native toggle and accessibility |
+| VC3/4 | Fake capture/local endpoint negative matrix, native hold/release and real STT/TTS/capability |
+| VC5 | All-route mock admission, one-slot nested Quill, two-slot no third, cancel settlement, Work survival, actual RAM/GPU/throughput |
+| VC6/7 | Request profile and authority negatives, ordinary and authorized investigation |
+| VC8/9/10 | Classified speech, playback/cancel/failure/restart and native audible response/interrupt/recovery |
+
+Measure cold/warm STT/queue/TTFT/answer phrase/synthesis/end-to-end substantive audio, stop latency, provider settlement and resources. <=3s warm and <=150ms stop targets, not guarantees. Two slots optional and not default until qualified; unsupported or missing evidence remains GAP, never fabricated GREEN. Scope-specific closeout only, no Phase/Gate award.

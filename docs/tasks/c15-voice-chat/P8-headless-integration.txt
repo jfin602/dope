@@ -3,21 +3,25 @@ TASK: Correction 15 / P8 — Integrated regression testing
 MODEL / REASONING / USAGE
 - Recommended configuration: `GPT-6 Sol High`.
 - Browser required: no.
-- Runner-managed headless T2; runner owns checkpoint.
+- Runner-managed headless implementation; runner owns checkpoint.
 
 VERSIONING
 - Required unchanged project version: `0.15.16`.
 
 PREFLIGHT
 Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Recheck actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence and unrelated edits; no reset/stash/clean/self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
-Require exact-source P7 PASS and runner checkpoint; reconcile drift, never skip dependencies.
-Dedicated T2 integration.
+Require prior runner checkpoint and usable consumed interface (P7 implementation PASS), not prior qualification. Reconcile drift; do not reopen prior work solely for deferred P9 evidence.
+Integration assembly and qualification preparation only; broad T2/T3 execution is P9.
 
 Scope: VC1–VC10. No later responsibilities or broad qualification.
 
 IMPLEMENT / OBSERVE
-Reconcile P1 complete route map against final production registrations. Integrated mock receiver across mixed Chat, Work, Guided and Quill: one/two slots, no third/deadlock/stale release, queue priority and same-Chat exclusion, uncertain settlement quarantine and unrelated Work survival. Verify mixed history/draft, one utterance send, reconnect/restart/project switch, command/Docs/Roadmap/MCP/hosted-consent/source negatives, capture, TTS, answer classification, interruption and cleanup. Register new tests and relevant existing voice/reasoning-autocomplete guards in test:product if absent; script registration only, no pins/lockfile/version. Record exact-source VC1–VC10 matrix, command results and live gaps in qualification/P8-integration.md. PASS only headless integration; safety failures block manual handoff.
+Finish assembly and wire existing P1–P7 owners. Reconcile route map against production registrations, check integration boundaries and fix direct blockers. Prepare permanent integrated test fixtures/registration covering mixed Chat/Work/Guided/Quill capacity, no third/deadlock/stale release, queue/same-Chat isolation, uncertain settlement and unrelated Work survival; history/draft/one send, reconnect/restart/project switch, command/Docs/Roadmap/MCP/hosted-consent/source negatives, capture/TTS/classification/interrupt/cleanup. Register new and relevant existing voice/reasoning-autocomplete tests in test:product if absent (script only, no version/pins/lockfile). P8 hands an implementation-ready candidate and explicit test checklist to P9, not a qualified product.
 
-VALIDATE
-Run npm run test:product once (includes build:extension); only necessary additional unregistered Pi/runtime/restart mock tests. No duplicated nested npm test/check/build:browser/build:electron. No live provider, mic or browser. git diff --check and unchanged version.
-Write qualification/P8-integration.md with exact source/changed paths, commands/results and gaps. git diff --check, unchanged-version coherence. End final response with one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven; otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED. Emit only one verdict line. STOP and return to runner.
+PROGRESSION RULE — OWNER-APPROVED 2026-12-08
+This is an implementation prompt, not a qualification/closeout. Complete the specific deliverable below, compile affected outputs once (reuse fresh successful build evidence when applicable), and run the smallest focused smoke/regression check(s) needed to establish the new interface and immediate safety invariants. Do not run broad suites, exhaustive matrices, repeated audits, browser/native/model/audio qualification or performance experiments. Those belong to P9. Add focused permanent tests as part of implementation; unrun expanded cases are P9 obligations, not failures of this prompt. Unknown capabilities or evidence belonging to a later step, optional improvements and missing live environments are explicitly outside this prompt's required acceptance. Record them briefly with the assigned later owner and continue. Do not issue PARTIAL or NOT GREEN ratings for P1–P8; no intermediate qualification rating is requested. The runner's PASS means the scoped implementation is usable by the next prompt, not that Voice Chat is qualified. Only use BLOCKED if the current required deliverable cannot safely be completed (e.g. relevant build/smoke failure, missing consumed interface, actual security/privacy/data-loss/authority problem, or unsafe concurrency). Fix small issues now; never hide a known relevant failure, fake a test, disable safety, or mark incomplete required implementation as PASS. Keep 15m ordinary hard stop; use time for coding, not speculative audit/qualification. Reserve serious testing for P9.
+
+MINIMUM IMPLEMENTATION CHECK / HANDOFF
+Compile final affected extension/dependencies once and run a small integration smoke proving existing Chat, Voice controller/service and shared admission are wired together without unsafe exposure. Ensure new focused tests and relevant voice/Quill guards are registered in test:product and runnable. Do not run full test:product, npm test/check, browser/native build, exhaustive mock matrices or live models here. Prepare the exact-source P9 qualification checklist, record known limitations and list all deferred regression/test commands and fixtures in qualification/P8-integration.md. P9 owns broad integrated mock suite and all live evidence. A known unsafe or nonfunctional core interface must be repaired or blocked; unexecuted broad tests are expected.
+Write a short qualification/P8-progression.md receipt with actual source, changes, exact focused commands/results, next usable interface and named P9 obligations. Do not overwrite earlier attempt records.
+Run git diff --check and confirm unchanged version. Finish with exactly one runner verdict line: PHASE_VERDICT: PASS when the scoped deliverable and minimal required checks are complete; PHASE_VERDICT: BLOCKED only for a genuine unresolved current implementation/safety blocker. No PARTIAL/NOT GREEN qualification ratings. STOP and return to runner.

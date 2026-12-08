@@ -3,14 +3,14 @@ TASK: Correction 15 / P7 — Voice composer UI and interruption controls
 MODEL / REASONING / USAGE
 - Recommended configuration: `GPT-6 Sol High`.
 - Browser required: no.
-- Runner-managed headless T1; runner owns checkpoint.
+- Runner-managed headless implementation; runner owns checkpoint.
 
 VERSIONING
 - Required unchanged project version: `0.15.16`.
 
 PREFLIGHT
 Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Recheck actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence and unrelated edits; no reset/stash/clean/self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
-Require exact-source P6 PASS and runner checkpoint; reconcile drift, never skip dependencies.
+Require prior runner checkpoint and usable consumed interface (P6 implementation PASS), not prior qualification. Reconcile drift; do not reopen prior work solely for deferred P9 evidence.
 Ordinary <=8m target, 10m soft/15m hard.
 Read ADR 0016, docs/decisions/0037-human-centered-ui-and-usability.md and docs/ui/chat-panel-visual-contract.md; preserve current theme, keyboard, fixed composer and usability.
 Scope: VC1, VC2, VC3, VC4, VC5, VC8, VC9, VC10. No later responsibilities or broad qualification.
@@ -18,6 +18,11 @@ Scope: VC1, VC2, VC3, VC4, VC5, VC8, VC9, VC10. No later responsibilities or bro
 IMPLEMENT / OBSERVE
 Integrate P4–P6 into existing ChatPanelWidget and AI Center. Accessible Text/Voice toggle in fixed composer, hold/release/interrupt instructions, microphone off/listening/transcribing/queued/processing/speaking/error status. Longer progress/errors/approvals remain in existing transcript. Keep selected model, Commands, attachments, draft, scroll, Text dictation, docking, keyboard focus and narrow/reduced-motion behavior. Optional completed-answer local replay in existing footer preserving Copy/Info/timestamp; no auto replay. Existing AI Center owns capacity one/two; default one, explicit safe test configuration two only, no automatic enable until qualified or model load. Truthful capability display and recovery. Use --theia/--dope semantic tokens, neutral utility, intentional orange, noncolor state. Human task: toggle existing Chat, hold/release, hear answer, press to interrupt, return to Text with draft and conversation intact. No second panel or mandatory overlay.
 
-VALIDATE
-Build extension once; focused presentation/controller/AI Center tests for toggle, disabled/recovery, queue, focus/narrow behavior, no mic on mount, default/unsupported capacity. Theme test only if central tokens changed. Native visual proof P9.
-Write qualification/P7-voice-composer-ui.md with exact source/changed paths, commands/results and gaps. git diff --check, unchanged-version coherence. End final response with one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven; otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED. Emit only one verdict line. STOP and return to runner.
+
+PROGRESSION RULE — OWNER-APPROVED 2026-12-08
+This is an implementation prompt, not a qualification/closeout. Complete the specific deliverable below, compile affected outputs once (reuse fresh successful build evidence when applicable), and run the smallest focused smoke/regression check(s) needed to establish the new interface and immediate safety invariants. Do not run broad suites, exhaustive matrices, repeated audits, browser/native/model/audio qualification or performance experiments. Those belong to P9. Add focused permanent tests as part of implementation; unrun expanded cases are P9 obligations, not failures of this prompt. Unknown capabilities or evidence belonging to a later step, optional improvements and missing live environments are explicitly outside this prompt's required acceptance. Record them briefly with the assigned later owner and continue. Do not issue PARTIAL or NOT GREEN ratings for P1–P8; no intermediate qualification rating is requested. The runner's PASS means the scoped implementation is usable by the next prompt, not that Voice Chat is qualified. Only use BLOCKED if the current required deliverable cannot safely be completed (e.g. relevant build/smoke failure, missing consumed interface, actual security/privacy/data-loss/authority problem, or unsafe concurrency). Fix small issues now; never hide a known relevant failure, fake a test, disable safety, or mark incomplete required implementation as PASS. Keep 15m ordinary hard stop; use time for coding, not speculative audit/qualification. Reserve serious testing for P9.
+
+MINIMUM IMPLEMENTATION CHECK / HANDOFF
+Build extension once. Run focused composer toggle/draft and microphone-off-on-mount smoke plus capacity setting/default check. Add applicable presentation regressions; visual, alternate-theme, accessibility and native behavior qualification P9. No browser or live microphone. Theme-specific checks only if central tokens changed.
+Write a short qualification/P7-progression.md receipt with actual source, changes, exact focused commands/results, next usable interface and named P9 obligations. Do not overwrite earlier attempt records.
+Run git diff --check and confirm unchanged version. Finish with exactly one runner verdict line: PHASE_VERDICT: PASS when the scoped deliverable and minimal required checks are complete; PHASE_VERDICT: BLOCKED only for a genuine unresolved current implementation/safety blocker. No PARTIAL/NOT GREEN qualification ratings. STOP and return to runner.

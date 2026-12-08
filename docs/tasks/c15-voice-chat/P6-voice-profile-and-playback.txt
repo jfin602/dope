@@ -3,15 +3,15 @@ TASK: Correction 15 / P6 — Low-latency inference and streaming audio playback
 MODEL / REASONING / USAGE
 - Recommended configuration: `GPT-6 Sol High`.
 - Browser required: no.
-- Runner-managed headless T1/T2 boundary; runner owns checkpoint.
+- Runner-managed headless implementation; runner owns checkpoint.
 
 VERSIONING
 - Required unchanged project version: `0.15.16`.
 
 PREFLIGHT
 Read BOOT.md, AGENTS.md, docs/workflow.md, ADR 0065, docs/planning/p15/voice-chat-contract.md and this stack's README/assessment/plan. Recheck actual HEAD/ancestry, git status, coherent 0.15.16 manifests, prior receipts and owner dirty work. Preserve historical evidence and unrelated edits; no reset/stash/clean/self-commit, version/pin/lockfile change, unrelated Work Run, silent provider substitution or Phase/Gate award. Disposable fixtures only; no secrets/raw audio in evidence.
-Require exact-source P5 PASS and runner checkpoint; reconcile drift, never skip dependencies.
-Owner-approved condensed scope: estimate 10–15m, exceeds normal <=8m target. At 10m assess remaining work; hard stop 15m, PARTIAL/BLOCKED rather than weaken safety, defer required tests or silently split/advance.
+Require prior runner checkpoint and usable consumed interface (P5 implementation PASS), not prior qualification. Reconcile drift; do not reopen prior work solely for deferred P9 evidence.
+Owner-approved condensed scope: ordinary hard stop 15m; prioritize implementation and minimal direct smoke. Defer broad proof to P9.
 
 Scope: VC6, VC7, VC8, VC9, VC10. No later responsibilities or broad qualification.
 
@@ -20,6 +20,11 @@ Apply per-turn Voice profile through existing Chat context/model owner: compact 
 
 Build bounded cancelable phrase segmentation/TTS/playback queue, chunked sentence/code-fence handling, skip long structured content deterministically and avoid duplicate final replay. Stream verified answer phrases while generation continues; never speak reasoning/provisional/raw tool results/private diagnostics. Press interruption immediately stops playback, clears queued speech, aborts TTS, requests exact active conversation cancellation and allows next P5 capture; maintain provider slot until verified settlement. Preserve completed text and distinguish interrupted playback/unheard portions from canonical final answer; incomplete output remains labeled activity. No unrelated Work cancellation, stale audio, auto replay or persistence. TTS failure leaves completed text and usable Text mode.
 
-VALIDATE
-Compile changed outputs once. Focused actual outgoing request/profile and Chat context/activity/routing tests; fake synthesis/audio tests for classification, phrase order, split code fences, no duplicate replay, interrupt pending/playing, stale events, exact cancel, completed text and TTS failure. Verify no extra inference and correct history isolation. Native timing deferred P9.
-Write qualification/P6-voice-profile-and-playback.md with exact source/changed paths, commands/results and gaps. git diff --check, unchanged-version coherence. End final response with one canonical verdict line: PHASE_VERDICT: PASS only if assigned exit proven; otherwise PHASE_VERDICT: PARTIAL, PHASE_VERDICT: NOT GREEN or PHASE_VERDICT: BLOCKED. Emit only one verdict line. STOP and return to runner.
+
+PROGRESSION RULE — OWNER-APPROVED 2026-12-08
+This is an implementation prompt, not a qualification/closeout. Complete the specific deliverable below, compile affected outputs once (reuse fresh successful build evidence when applicable), and run the smallest focused smoke/regression check(s) needed to establish the new interface and immediate safety invariants. Do not run broad suites, exhaustive matrices, repeated audits, browser/native/model/audio qualification or performance experiments. Those belong to P9. Add focused permanent tests as part of implementation; unrun expanded cases are P9 obligations, not failures of this prompt. Unknown capabilities or evidence belonging to a later step, optional improvements and missing live environments are explicitly outside this prompt's required acceptance. Record them briefly with the assigned later owner and continue. Do not issue PARTIAL or NOT GREEN ratings for P1–P8; no intermediate qualification rating is requested. The runner's PASS means the scoped implementation is usable by the next prompt, not that Voice Chat is qualified. Only use BLOCKED if the current required deliverable cannot safely be completed (e.g. relevant build/smoke failure, missing consumed interface, actual security/privacy/data-loss/authority problem, or unsafe concurrency). Fix small issues now; never hide a known relevant failure, fake a test, disable safety, or mark incomplete required implementation as PASS. Keep 15m ordinary hard stop; use time for coding, not speculative audit/qualification. Reserve serious testing for P9.
+
+MINIMUM IMPLEMENTATION CHECK / HANDOFF
+Build changed outputs once; run focused tests for verified answer-only speech, no second model call, exact playback/turn cancellation and completed-text retention. Add remaining phrase segmentation, stale events, context and TTS recovery cases for P9. No real latency measurements or broad suite.
+Write a short qualification/P6-progression.md receipt with actual source, changes, exact focused commands/results, next usable interface and named P9 obligations. Do not overwrite earlier attempt records.
+Run git diff --check and confirm unchanged version. Finish with exactly one runner verdict line: PHASE_VERDICT: PASS when the scoped deliverable and minimal required checks are complete; PHASE_VERDICT: BLOCKED only for a genuine unresolved current implementation/safety blocker. No PARTIAL/NOT GREEN qualification ratings. STOP and return to runner.

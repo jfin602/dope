@@ -1,23 +1,19 @@
-# Prompt assessment — c15-voice-chat (condensed)
+# Prompt assessment — c15-voice-chat (progression-first)
 
-**Owner-approved revision 2026-12-08:** Nine-prompt sequence supersedes the unexecuted sixteen-prompt draft at [54bcfec](https://github.com/jfin602/dope/commit/54bcfec896b79002566f716ba6e799c7aad53080). Original prompt bytes remain in Git history, not active runner files. Do not run the old stack. No remote implementation checkpoints/evidence were present; local execution state is not accessible from this review. If any old prompt ran locally, stop and reconcile before using the replacement. No scope/contract reduction, version change or qualification.
+> **CURRENT 2026-12-08 — OWNER-APPROVED PROGRESSION-FIRST REVISION:** [Revision record](progression-revision-2026-12-08.md) supersedes prior intermediate qualification gates. P1–P8 implementation-only with minimum direct checks and binary runner PASS/BLOCKED; P9 owns serious testing and sole final qualification. Reported original P1 PARTIAL remains historical; preserve dirty work and retry P1 in place. No automatic Run or qualification claim.
 
-Reviewed source baseline 54bcfec / 0.15.16; product source unchanged from earlier ADR 0065 review. VC1–VC10 retained. Source evidence: VoiceService/voice-recording/voice-backend provide bounded completed WAV only; AI Center and Chat already own local setup and draft dictation. Chat service/controller/backend own runTurn, leases, draft, permissions and activity. backend-module binds PiRuntimeFactory and PiModelBridge singleton; worker.mjs wraps chat/completions and observes headers, not full stream settlement. PiModelBridge.completeAutocomplete calls a separate generation inside ask_quill_for_code; one-slot session-level admission can deadlock. Direct local provider/probes, Codex/Gemini and synthesis routes require shared admission too. ConversationEvent has distinct thinking/provisional/answer classification; only verified answer speech allowed. Existing tests consume compiled lib; root product aggregate omitted voice and reasoning-autocomplete tests at reviewed baseline.
+The nine responsibilities and VC1–VC10 remain unchanged. Prior stack at 54596d7 authored combined implementation and intermediate exhaustive evidence gates; owner-reported P1 ended PARTIAL despite implementation/build/focused checks. Exact local cause beyond the runner verdict remains unverified; use original local receipt, not inference. Revised prompts narrow P1 acceptance to core and immediate usable seam, future provider details P2/P3, deployed speech support P4/P9, full verification P9. No rating-based stop solely for missing later evidence.
 
-## Consolidation decision
-
-The owner approved reducing 16 to 9 prompts rather than deleting requirements. Old responsibilities map to new as follows:
-
-| New prompt | Previous prompts | Contract |
+| Prompt | Responsibility | Gate |
 | --- | --- | --- |
-| P1 | 1–2 | VC5, VC9, VC10 |
-| P2 | 3–4 | VC5, VC7, VC9 |
-| P3 | 5–6 | VC5, VC7, VC9, VC10 |
-| P4 | 7–8 | VC3, VC4, VC8, VC10 |
-| P5 | 9–11 | VC1, VC2, VC3, VC4, VC7, VC9, VC10 |
-| P6 | 12–13 | VC6, VC7, VC8, VC9, VC10 |
-| P7 | 14 | VC1, VC2, VC3, VC4, VC5, VC8, VC9, VC10 |
-| P8 | 15 | VC1–VC10 |
-| P9 | 16 | VC1–VC10 |
+| P1 | Audit and admission core (resume existing work) | Minimal implementation |
+| P2 | Pi request admission/cancellation | Minimal implementation |
+| P3 | Direct/Quill/remaining inference routes | Minimal implementation |
+| P4 | Local speech services | Minimal implementation |
+| P5 | Push-to-talk and Chat submission | Minimal implementation |
+| P6 | Voice profile and playback | Minimal implementation |
+| P7 | Composer UI | Minimal implementation |
+| P8 | Assemble integration and register tests | Minimal implementation |
+| P9 | All serious regression, integration, live native/Gemma and performance qualification | Manual T2/T3 |
 
-All use GPT-6 Sol High due to architecture/security, integration or combined scope; P7 previously Medium but owner-approved condensed table assigns High. Seven implementation slices, one headless T2 and one manual T3. P1–P6 are deliberate time-budget exceptions (see plan); P7 ordinary. No new provider, extra LLM, duplicate Chat, always-on mic, wake words, cloud fallback or automatic approval. Real local incremental API/TTS deployment, cancellation settlement and dual-slot/latency capability remain unverified. P1 confirms actual protocol and source seams; P9 proves actual behavior. If critical seam cannot be resolved safely, stop; no invented capabilities or fallback.
+Existing source anchors: VoiceService/voice-recording/voice-backend completed WAV and local profiles; Chat service/controller/backend existing runTurn/leases/history/permissions and classified activity; backend-module PiRuntimeFactory/PiModelBridge singleton; worker fetch wrapper observes response headers not full settlement; Quill separate generation inside Work tool, so request-level admission is necessary. Direct/probes, hosted adapters and synthesis routes included. Actual local incremental API, TTS, safe dual-slot and latency not proven. Use local P1 audit for exact source details; no new model owner, cloud speech, always-on mic or authorization bypass. All prompts High as approved, P1–P6 ordinary hard 15m, P7 focused, P8 integration assembly. P9 dedicated final qualification.
