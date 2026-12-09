@@ -18,7 +18,7 @@ import type { ChatContextSelection, ChatEvent, ChatPlanningProposal } from '@dop
 import { SoftwareMapController } from './software-map-controller';
 import type { ModelConnectionsService, ModelConnectionsSnapshot } from '@dope/contracts/lib/model-connections-service';
 import type { VoiceService } from '@dope/contracts/lib/voice-service';
-import { dictationDraftForChat, VoiceHoldController, VoiceRecording } from './voice-recording';
+import { dictationDraftForChat, voiceComposerStatus, VoiceHoldController, VoiceRecording } from './voice-recording';
 import { VoicePlayback } from './voice-playback';
 import { AICenterContribution } from './ai-center-contribution';
 import { ChatOpenOwners, ChatPanelController, chatTree } from './chat-panel-controller';
@@ -490,7 +490,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         if (voice) this.voiceRecording = new VoiceRecording(voice, () => {
             if (!this.isDisposed) {
                 this.render();
-                if (this.voiceRecording?.state !== 'idle') this.content.querySelector<HTMLButtonElement>(
+                if (this.voiceRecording?.state !== 'idle' && !this.voiceMode) this.content.querySelector<HTMLButtonElement>(
                     '.dope-chat-composer .dope-voice-action:not(:disabled)')?.focus();
             }
         }, text => {
@@ -5878,14 +5878,16 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                 this.voiceMode = !this.voiceMode;
                 this.voiceReleaseOwner = undefined;
                 if (!this.voiceMode) {
+                    this.voiceHold?.cancel();
                     this.voicePlayback?.stop(true);
                     if (state.workspace && state.chatId) void state.cancelVoiceTurn({ workspace: state.workspace, chatId: state.chatId });
                 }
                 capture.cancel();
                 this.render();
+                this.content.querySelector<HTMLButtonElement>('.dope-chat-composer .dope-voice-mode')?.focus();
             });
             mode.className = 'dope-voice-mode';
-            mode.setAttribute('aria-label', `Chat input mode: ${this.voiceMode ? 'Voice' : 'Text'}. Switch mode`);
+            mode.setAttribute('aria-label', `Voice mode ${this.voiceMode ? 'on' : 'off'}. Switch between Text and Voice`);
             mode.setAttribute('aria-pressed', String(this.voiceMode));
             toolbar.append(mode);
             const mic = this.button('', () => {
@@ -5897,10 +5899,16 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             mic.dataset.recording = String(capture.state === 'recording');
             mic.append(document.createElement('span'));
             mic.firstElementChild!.className = codicon(capture.state === 'recording' ? 'stop' : 'mic');
-            mic.title = this.voiceMode ? 'Hold Ctrl+Alt+V while Chat is focused; release to send' :
+            mic.title = this.voiceMode ? 'Hold microphone or Ctrl+Alt+V to talk; release to send; press again to interrupt' :
                 capture.state === 'recording' ? 'Stop recording and transcribe' : 'Record voice message';
             mic.setAttribute('aria-label', mic.title);
-            mic.disabled = this.voiceMode || capture.state === 'requesting' || capture.state === 'processing';
+            if (this.voiceMode) mic.onpointerdown = event => {
+                mic.focus();
+                if (event.button !== 0 || !this.voiceHold?.pressPointer(event.pointerId)) return;
+                event.preventDefault();
+            };
+            mic.disabled = capture.state === 'requesting' || capture.state === 'processing' ||
+                this.voiceMode && capture.state === 'recording';
             toolbar.append(mic);
             if (capture.state === 'requesting' || capture.state === 'recording' || capture.state === 'processing') {
                 const cancel = this.button('', () => { this.voiceOwner = undefined; this.voiceReleaseOwner = undefined;
@@ -5910,13 +5918,11 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                 const icon = document.createElement('span'); icon.className = codicon('close');
                 icon.setAttribute('aria-hidden', 'true'); cancel.append(icon); toolbar.append(cancel);
             }
-            if (capture.state !== 'idle' || this.voiceMode && this.voicePlaybackStatus) {
+            if (this.voiceMode || capture.state !== 'idle') {
                 voiceNotice = document.createElement('p'); voiceNotice.setAttribute('role', 'status');
                 voiceNotice.setAttribute('aria-live', 'polite'); voiceNotice.className = 'dope-chat-voice-status';
-                voiceNotice.textContent = capture.state === 'requesting' ? 'Waiting for microphone access…' :
-                    capture.state === 'recording' ? 'Recording…' :
-                    capture.state === 'processing' ? 'Transcribing…' :
-                    capture.state === 'error' ? capture.error : this.voicePlaybackStatus;
+                voiceNotice.textContent = voiceComposerStatus(this.voiceMode ? 'voice' : 'text',
+                    capture.state, state.voiceTurnActive, this.voicePlaybackStatus, capture.error);
             }
         }
         toolbar.append(more, modelPicker, commandLabel, submitButton);

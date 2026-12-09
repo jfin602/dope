@@ -63,6 +63,8 @@ export class AICenterWidget extends BaseWidget {
     private synthesisProfile?: SynthesisProfile;
     private voiceMessage = 'No Voice service configured.';
     private synthesisMessage = 'No speech synthesis configured.';
+    private inferenceCapacity?: { capacity: number; occupied: number; queued: number; uncertain: number };
+    private capacityMessage = '';
     private synthesisRequest?: string;
     private speechAudio?: HTMLAudioElement;
     private speechUrl?: string;
@@ -111,6 +113,9 @@ export class AICenterWidget extends BaseWidget {
     refresh(): void { void this.controller.load(); void this.roles.load(); void this.refreshMCP(); void this.refreshVoice(); }
 
     private async refreshVoice(): Promise<void> {
+        try { this.inferenceCapacity = await this.voice.readInferenceCapacity(); }
+        catch (error) { this.inferenceCapacity = undefined;
+            this.capacityMessage = `Inference capacity unavailable: ${String(error)}`; }
         try { this.voiceProfile = await this.voice.read(); this.voiceMessage = this.voiceProfile ?
             'Configured. Record a test to check this local service.' : 'No Voice service configured.'; }
         catch (error) { this.voiceMessage = `Voice settings unavailable: ${String(error)}`; }
@@ -226,8 +231,32 @@ export class AICenterWidget extends BaseWidget {
     private renderVoice(): void {
         const section = element('section', undefined, 'dope-ai-voice');
         section.setAttribute('aria-label', 'Voice');
+        const capacity = element('section'); capacity.setAttribute('aria-label', 'Dope inference capacity');
+        capacity.append(element('h4', 'Inference capacity'), element('p',
+            `Dope-managed requests: ${this.inferenceCapacity?.capacity ?? 'unknown'} slot(s); ` +
+            `${this.inferenceCapacity?.occupied ?? 'unknown'} occupied, ${this.inferenceCapacity?.queued ?? 'unknown'} queued. ` +
+            'This does not control external model-server clients. One slot is the default.'));
+        const controlled = element('input'); controlled.type = 'checkbox';
+        const testLabel = element('label', ' Controlled two-slot test only'); testLabel.prepend(controlled);
+        const two = button('Use two slots for this test', () => {
+            void this.voice.setInferenceCapacity(2, controlled.checked).then(() => {
+                this.capacityMessage = 'Two slots active for this process only; restart returns to one.';
+                void this.refreshVoice();
+            }, error => { this.capacityMessage = String(error); this.render(); });
+        }, !controlled.checked || !this.inferenceCapacity || !!this.inferenceCapacity.occupied ||
+            !!this.inferenceCapacity.queued || this.inferenceCapacity.capacity === 2);
+        controlled.onchange = () => { two.disabled = !controlled.checked || !this.inferenceCapacity ||
+            !!this.inferenceCapacity.occupied || !!this.inferenceCapacity.queued || this.inferenceCapacity.capacity === 2; };
+        const one = button('Return to one slot', () => {
+            void this.voice.setInferenceCapacity(1, false).then(() => {
+                this.capacityMessage = 'One slot active.'; void this.refreshVoice();
+            }, error => { this.capacityMessage = String(error); this.render(); });
+        }, this.inferenceCapacity?.capacity !== 2 || !!this.inferenceCapacity.occupied || !!this.inferenceCapacity.queued);
+        const capacityStatus = element('p', this.capacityMessage, 'dope-ai-message');
+        capacityStatus.setAttribute('role', 'status'); capacityStatus.setAttribute('aria-live', 'polite');
+        capacity.append(testLabel, two, one, capacityStatus); section.append(capacity);
         section.append(element('h3', 'Voice'), element('p',
-            'Local speech-to-text for Chat dictation. Voice services are separate from Chat and coding models. Recordings are sent only to the configured localhost endpoint.'));
+            'Local speech-to-text for Chat dictation and conversation. Voice services are separate from Chat and coding models. Recordings are sent only to the configured localhost endpoint.'));
         section.append(element('p', 'Recognition: final-only after a complete recording. Incremental transcription is unavailable for these verified protocols.'));
         if (this.voiceProfile?.type === 'voice-lab') section.append(element('p',
             'Load Balanced in Voice Lab before recording. Its current service cannot report which model is loaded, so a successful test verifies transcription only.'));

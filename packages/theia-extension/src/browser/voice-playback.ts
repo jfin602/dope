@@ -120,6 +120,7 @@ export class VoicePlayback {
     private async drain(): Promise<void> {
         if (this.playing || !this.queue.length) return;
         this.playing = true;
+        this.status('Preparing speech…');
         const generation = this.generation;
         try {
             while (generation === this.generation && this.queue.length) {
@@ -133,6 +134,7 @@ export class VoicePlayback {
                 const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
                 this.url = url;
                 const audio = new Audio(url); this.audio = audio;
+                this.status('Speaking…');
                 await new Promise<void>((resolve, reject) => {
                     this.finishAudio = resolve;
                     audio.onended = () => resolve();
@@ -153,7 +155,10 @@ export class VoicePlayback {
                 this.status('Speech unavailable; Chat text remains available.');
             }
         } finally {
-            if (generation === this.generation) this.playing = false;
+            if (generation === this.generation) {
+                this.playing = false;
+                if (!this.speechLimited) this.status('Ready to speak again.');
+            }
         }
     }
 }

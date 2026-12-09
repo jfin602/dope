@@ -13,6 +13,8 @@ export type SynthesisProfile = { type: 'piper'; endpoint: string };
 export type VoiceCapabilities = { recognition: 'final-only'; synthesis: 'piper-wav' | 'unconfigured' };
 
 export interface VoiceService {
+    readInferenceCapacity(): Promise<{ capacity: number; occupied: number; queued: number; uncertain: number }>;
+    setInferenceCapacity(capacity: 1 | 2, controlledTest: boolean): Promise<void>;
     read(): Promise<VoiceProfile | undefined>;
     save(profile: VoiceProfile): Promise<void>;
     transcribe(wavBase64: string, requestId?: string): Promise<string>;

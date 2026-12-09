@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { VOICE_LAB_MODEL_ID } from '@dope/contracts/lib/voice-service';
 import type { SynthesisProfile, VoiceCapabilities, VoiceProfile, VoiceService } from '@dope/contracts/lib/voice-service';
 import { aiConfigDirectory } from './ai-config-directory';
+import type { InferenceAdmission } from './inference-admission';
 
 const MAX_WAV = 3_000_000;
 const MAX_REPLY = 64_000;
@@ -68,9 +69,22 @@ export class VoiceBackend implements VoiceService {
     private synthesis?: SynthesisProfile;
     private readonly synthesisRequests = new Map<string, AbortController>();
     private readonly transcriptionRequests = new Map<string, AbortController>();
-    constructor(directory = aiConfigDirectory(), private readonly request: typeof fetch = fetch) {
+    constructor(directory = aiConfigDirectory(), private readonly request: typeof fetch = fetch,
+        private readonly admission?: InferenceAdmission) {
         this.path = join(directory, 'voice.json');
         this.synthesisPath = join(directory, 'voice-synthesis.json');
+    }
+    async readInferenceCapacity(): Promise<{ capacity: number; occupied: number; queued: number; uncertain: number }> {
+        if (!this.admission) throw new Error('Inference admission unavailable');
+        return this.admission.snapshot;
+    }
+    async setInferenceCapacity(capacity: 1 | 2, controlledTest: boolean): Promise<void> {
+        if (!this.admission || (capacity !== 1 && capacity !== 2) ||
+            (capacity === 2 && controlledTest !== true) ||
+            this.admission.snapshot.occupied || this.admission.snapshot.queued)
+            throw new Error('Change inference capacity only while idle; two slots require a controlled test.');
+        // Test-only setting is process-local and returns to one slot on restart.
+        this.admission.resize(capacity);
     }
     async read(): Promise<VoiceProfile | undefined> {
         if (this.profile) return this.profile;

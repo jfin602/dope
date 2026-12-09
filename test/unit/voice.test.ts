@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { VoiceBackend, validateSynthesisProfile, validateVoiceProfile, voiceText } from '../../packages/theia-extension/lib/node/voice-backend.js';
-import { dictationDraftForChat, VoiceHoldController, VoiceRecording } from '../../packages/theia-extension/lib/browser/voice-recording.js';
+import { dictationDraftForChat, voiceComposerStatus, VoiceHoldController, VoiceRecording } from '../../packages/theia-extension/lib/browser/voice-recording.js';
 import { VoicePlayback } from '../../packages/theia-extension/lib/browser/voice-playback.js';
+import { InferenceAdmission } from '../../packages/theia-extension/lib/node/inference-admission.js';
 
 const openai = { type: 'openai' as const, endpoint: 'http://127.0.0.1:1234/v1/audio/transcriptions', model: 'whisper-1' };
 const lab = { type: 'voice-lab' as const, endpoint: 'http://127.0.0.1:8765/api/transcribe',
@@ -19,6 +20,38 @@ const wav = () => {
     data.write('data', 36); data.writeUInt32LE(320, 40);
     return data.toString('base64');
 };
+
+test('Voice P7 composer stays microphone-off until hold and preserves the Text draft', () => {
+    let access = 0;
+    const recording = new VoiceRecording({} as never, () => { access++; }, () => {});
+    assert.equal(recording.state, 'idle');
+    assert.equal(access, 0);
+    const draft = 'Unsent Text draft';
+    assert.equal(dictationDraftForChat({ workspace: 'project', chatId: 'chat' },
+        { workspace: 'project', chatId: 'chat' }, draft, ''), draft);
+    assert.match(voiceComposerStatus('voice', recording.state, false, '', ''), /Microphone off.*release to send/u);
+    assert.match(voiceComposerStatus('voice', 'recording', false, '', ''), /Listening.*Release to send/u);
+    assert.match(voiceComposerStatus('voice', 'processing', false, '', ''), /Microphone off.*Transcribing/u);
+    assert.match(voiceComposerStatus('voice', 'idle', true, '', ''), /queued or processing.*interrupt/u);
+    assert.match(voiceComposerStatus('voice', 'idle', false, 'Speaking…', ''), /Speaking/u);
+    recording.dispose();
+});
+
+test('Voice P7 capacity defaults to one and two needs an idle controlled test', async () => {
+    const gate = new InferenceAdmission();
+    const backend = new VoiceBackend(undefined, fetch, gate);
+    assert.equal((await backend.readInferenceCapacity()).capacity, 1);
+    await assert.rejects(backend.setInferenceCapacity(2, false), /controlled test/u);
+    await assert.rejects(backend.setInferenceCapacity(3 as never, true), /while idle/u);
+    const lease = await gate.acquire({ ownerId: 'owner', requestId: 'request', connectionId: 'local',
+        modelId: 'model', priority: 'interactive' });
+    await assert.rejects(backend.setInferenceCapacity(2, true), /while idle/u);
+    gate.settle(lease, 'verified');
+    await backend.setInferenceCapacity(2, true);
+    assert.equal((await backend.readInferenceCapacity()).capacity, 2);
+    await backend.setInferenceCapacity(1, false);
+    assert.equal((await backend.readInferenceCapacity()).capacity, 1);
+});
 
 test('Voice P6 queues classified phrases, cancels exact synthesis and retains text on audio failure', async () => {
     const oldAudio = Object.getOwnPropertyDescriptor(globalThis, 'Audio');
@@ -235,6 +268,11 @@ test('Voice P5 hold releases one utterance and cancels an ambiguous hold', () =>
         assert.deepEqual(calls.slice(3), ['start', 'cancel']);
         key('keydown'); focused = false; documentEvents.dispatchEvent(new Event('focusin')); key('keyup');
         assert.deepEqual(calls.slice(5), ['start', 'cancel']);
+        focused = true;
+        assert.equal(hold.pressPointer(7), true);
+        const up = new Event('pointerup'); Object.assign(up, { pointerId: 7 });
+        documentEvents.dispatchEvent(up);
+        assert.deepEqual(calls.slice(7), ['start', 'release', 'stop']);
         hold.dispose();
     } finally {
         if (oldDocument) Object.defineProperty(globalThis, 'document', oldDocument);

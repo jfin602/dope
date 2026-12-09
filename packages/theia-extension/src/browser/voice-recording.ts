@@ -2,6 +2,18 @@ import type { VoiceService } from '@dope/contracts/lib/voice-service';
 
 export type RecordingState = 'idle' | 'requesting' | 'recording' | 'processing' | 'error';
 
+export function voiceComposerStatus(mode: 'text' | 'voice', capture: RecordingState,
+    activeTurn: boolean, playback: string, error: string): string {
+    if (capture === 'requesting') return 'Waiting for microphone access…';
+    if (capture === 'recording') return 'Listening… Release to send.';
+    if (capture === 'processing') return 'Microphone off. Transcribing…';
+    if (capture === 'error') return `Microphone off. ${error}`;
+    if (mode === 'text') return 'Microphone off.';
+    if (playback) return `Microphone off. ${playback}`;
+    if (activeTurn) return 'Microphone off. Answer queued or processing… Press and hold to interrupt.';
+    return 'Microphone off. Hold Ctrl+Alt+V or hold the mic to talk; release to send. Press again to interrupt.';
+}
+
 export function appendDictation(draft: string, transcript: string): string {
     const text = transcript.trim();
     return text ? `${draft}${draft && !/\s$/u.test(draft) ? ' ' : ''}${text}` : draft;
@@ -143,6 +155,7 @@ export class VoiceRecording {
 export class VoiceHoldController {
     private held = false;
     private enabled = false;
+    private pointerId?: number;
     constructor(private readonly recording: VoiceRecording, private readonly started: () => boolean,
         private readonly released: () => void, private readonly key = 'KeyV',
         private readonly focusValid = () => true) {
@@ -156,23 +169,46 @@ export class VoiceHoldController {
         if (this.enabled === enabled) return;
         this.enabled = enabled; if (!enabled) this.cancel();
     }
+    press(): boolean {
+        if (!this.enabled || this.held || this.recording.state !== 'idle' && this.recording.state !== 'error' ||
+            !this.started()) return false;
+        this.held = true;
+        void this.recording.start(true);
+        return true;
+    }
+    release(): void {
+        if (!this.held) return;
+        this.clearPointer();
+        this.held = false;
+        if (this.recording.state !== 'recording') { this.recording.cancel(); return; }
+        try { this.released(); } finally { this.recording.stop(); }
+    }
+    pressPointer(pointerId: number): boolean {
+        if (!this.press()) return false;
+        this.pointerId = pointerId;
+        document.addEventListener('pointerup', this.pointerUp, true);
+        document.addEventListener('pointercancel', this.pointerCancel, true);
+        return true;
+    }
+    private clearPointer(): void {
+        this.pointerId = undefined;
+        document.removeEventListener('pointerup', this.pointerUp, true);
+        document.removeEventListener('pointercancel', this.pointerCancel, true);
+    }
+    private pointerUp = (event: PointerEvent) => { if (event.pointerId === this.pointerId) this.release(); };
+    private pointerCancel = (event: PointerEvent) => { if (event.pointerId === this.pointerId) this.cancel(); };
     private matches = (event: KeyboardEvent) => event.code === this.key && event.ctrlKey && event.altKey && !event.metaKey;
     private down = (event: KeyboardEvent) => {
-        if (!this.enabled || !this.matches(event) || event.repeat || this.held) return;
-        if (this.recording.state !== 'idle' && this.recording.state !== 'error') return;
-        if (!this.started()) return;
-        event.preventDefault(); this.held = true;
-        void this.recording.start(true);
+        if (!this.matches(event) || event.repeat || !this.press()) return;
+        event.preventDefault();
     };
     private up = (event: KeyboardEvent) => {
         if (!this.held || event.code !== this.key) return;
-        event.preventDefault(); this.held = false;
-        if (this.recording.state !== 'recording') { this.recording.cancel(); return; }
-        try { this.released(); } finally { this.recording.stop(); }
+        event.preventDefault(); this.release();
     };
     private visibility = () => { if (document.hidden) this.cancel(); };
     private focus = () => { if (this.held && !this.focusValid()) this.cancel(); };
-    cancel = () => { this.held = false; this.recording.cancel(); };
+    cancel = () => { this.clearPointer(); this.held = false; this.recording.cancel(); };
     dispose(): void {
         this.cancel(); document.removeEventListener('keydown', this.down, true);
         document.removeEventListener('keyup', this.up, true);

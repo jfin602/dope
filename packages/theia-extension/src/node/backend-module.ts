@@ -81,7 +81,8 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     bind(InferenceAdmission).toSelf().inSingletonScope();
     bind(PiRuntimeFactory).toDynamicValue(context => new PiRuntimeFactory(
         context.container.get(InferenceAdmission))).inSingletonScope();
-    bind(VoiceBackend).toSelf().inSingletonScope();
+    bind(VoiceBackend).toDynamicValue(context => new VoiceBackend(undefined, fetch,
+        context.container.get(InferenceAdmission))).inSingletonScope();
     bind(ConnectionHandler).toDynamicValue(context => new RpcConnectionHandler(voiceServicePath,
         () => context.container.get(VoiceBackend))).inSingletonScope();
     bind(PiModelBridge).toDynamicValue(context => {
