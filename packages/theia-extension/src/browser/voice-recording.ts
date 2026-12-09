@@ -49,6 +49,7 @@ export class VoiceRecording {
     private stream?: MediaStream;
     private timer?: ReturnType<typeof setTimeout>;
     private generation = 0;
+    private transcriptionRequest?: string;
 
     constructor(private readonly service: VoiceService, private readonly changed: () => void,
         private readonly completed: (text: string) => void) {}
@@ -107,6 +108,8 @@ export class VoiceRecording {
     }
     cancel(notify = true): void {
         ++this.generation;
+        if (this.transcriptionRequest) void this.service.cancelTranscription(this.transcriptionRequest);
+        this.transcriptionRequest = undefined;
         if (this.timer) clearTimeout(this.timer);
         this.timer = undefined;
         if (this.recorder?.state === 'recording') this.recorder.stop();
@@ -120,10 +123,14 @@ export class VoiceRecording {
             if (!blob.size) throw new Error('Recording is empty. Try again.');
             const wav = await wavBase64(blob);
             if (generation !== this.generation) return;
-            const text = await this.service.transcribe(wav);
+            const requestId = crypto.randomUUID();
+            this.transcriptionRequest = requestId;
+            const text = await this.service.transcribe(wav, requestId);
             if (generation !== this.generation) return;
+            this.transcriptionRequest = undefined;
             this.state = 'idle'; this.completed(text); this.changed();
-        } catch (error) { if (generation === this.generation) this.fail(String(error)); }
+        } catch (error) { if (generation === this.generation) {
+            this.transcriptionRequest = undefined; this.fail(String(error)); } }
     }
     private fail(message: string): void { this.state = 'error'; this.error = message; this.changed(); }
 }

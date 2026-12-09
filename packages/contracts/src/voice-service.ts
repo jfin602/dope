@@ -8,8 +8,18 @@ export type VoiceProfile = {
     model: string;
 };
 
+/** Piper's local HTTP /synthesize route returns a complete PCM WAV. */
+export type SynthesisProfile = { type: 'piper'; endpoint: string };
+export type VoiceCapabilities = { recognition: 'final-only'; synthesis: 'piper-wav' | 'unconfigured' };
+
 export interface VoiceService {
     read(): Promise<VoiceProfile | undefined>;
     save(profile: VoiceProfile): Promise<void>;
-    transcribe(wavBase64: string): Promise<string>;
+    transcribe(wavBase64: string, requestId?: string): Promise<string>;
+    cancelTranscription(requestId: string): Promise<void>;
+    capabilities(): Promise<VoiceCapabilities>;
+    readSynthesis(): Promise<SynthesisProfile | undefined>;
+    saveSynthesis(profile: SynthesisProfile): Promise<void>;
+    synthesize(text: string, requestId: string): Promise<string>;
+    cancelSynthesis(requestId: string): Promise<void>;
 }

@@ -11,7 +11,7 @@ import type { MCPServerRegistryService } from '@dope/contracts/lib/mcp-server-re
 import type { MCPProjectActivationService } from '@dope/contracts/lib/mcp-project-activation-service';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import { VOICE_LAB_MODEL_ID } from '@dope/contracts/lib/voice-service';
-import type { VoiceProfile, VoiceService } from '@dope/contracts/lib/voice-service';
+import type { SynthesisProfile, VoiceProfile, VoiceService } from '@dope/contracts/lib/voice-service';
 import { VoiceRecording } from './voice-recording';
 import { AICenterMCPController } from './ai-center-mcp';
 import { AICenterController, connectionHealth, localPiReadiness, usableModelSummary } from './ai-center-controller';
@@ -60,7 +60,12 @@ export class AICenterWidget extends BaseWidget {
     private readonly content = element('div');
     private surface: 'connections' | 'models' | 'roles' | 'mcp' | 'voice' = 'connections';
     private voiceProfile?: VoiceProfile;
+    private synthesisProfile?: SynthesisProfile;
     private voiceMessage = 'No Voice service configured.';
+    private synthesisMessage = 'No speech synthesis configured.';
+    private synthesisRequest?: string;
+    private speechAudio?: HTMLAudioElement;
+    private speechUrl?: string;
     private readonly voiceRecording: VoiceRecording;
     private editing = false;
     private mcpEditing?: string;
@@ -109,6 +114,8 @@ export class AICenterWidget extends BaseWidget {
         try { this.voiceProfile = await this.voice.read(); this.voiceMessage = this.voiceProfile ?
             'Configured. Record a test to check this local service.' : 'No Voice service configured.'; }
         catch (error) { this.voiceMessage = `Voice settings unavailable: ${String(error)}`; }
+        try { this.synthesisProfile = await this.voice.readSynthesis(); }
+        catch (error) { this.synthesisMessage = `Speech settings unavailable: ${String(error)}`; }
         if (!this.isDisposed) this.render();
     }
 
@@ -221,6 +228,7 @@ export class AICenterWidget extends BaseWidget {
         section.setAttribute('aria-label', 'Voice');
         section.append(element('h3', 'Voice'), element('p',
             'Local speech-to-text for Chat dictation. Voice services are separate from Chat and coding models. Recordings are sent only to the configured localhost endpoint.'));
+        section.append(element('p', 'Recognition: final-only after a complete recording. Incremental transcription is unavailable for these verified protocols.'));
         if (this.voiceProfile?.type === 'voice-lab') section.append(element('p',
             'Load Balanced in Voice Lab before recording. Its current service cannot report which model is loaded, so a successful test verifies transcription only.'));
         const form = element('form');
@@ -262,7 +270,60 @@ export class AICenterWidget extends BaseWidget {
                 capture.state === 'processing' ? 'Processing recording…' : capture.error);
             state.setAttribute('role', 'status'); state.setAttribute('aria-live', 'polite'); section.append(state);
         }
+        const speech = element('section'); speech.setAttribute('aria-label', 'Local speech synthesis');
+        speech.append(element('h4', 'Speech synthesis'), element('p',
+            'Optional local Piper HTTP service. Configure its /synthesize route separately. Piper returns WAV audio; setup does not confirm that the service is running.'));
+        const speechForm = element('form');
+        const speechEndpoint = field(speechForm, 'Piper localhost /synthesize endpoint', 'synthesisEndpoint',
+            this.synthesisProfile?.endpoint ?? 'http://127.0.0.1:5000/synthesize');
+        const speechSave = button('Save speech synthesis setup', () => {
+            void this.voice.saveSynthesis({ type: 'piper', endpoint: speechEndpoint.value.trim() })
+                .then(() => { this.synthesisMessage = 'Piper configured; service availability untested.'; void this.refreshVoice(); },
+                    error => { this.synthesisMessage = String(error); this.render(); });
+        });
+        speechForm.onsubmit = event => { event.preventDefault(); speechSave.click(); };
+        speechForm.append(speechSave); speech.append(speechForm);
+        const speechStatus = element('p', this.synthesisMessage, 'dope-ai-message');
+        speechStatus.setAttribute('role', 'status'); speechStatus.setAttribute('aria-live', 'polite'); speech.append(speechStatus);
+        if (this.synthesisProfile) {
+            speech.append(button('Test speech', () => void this.testSpeech(), !!this.synthesisRequest));
+            if (this.synthesisRequest || this.speechAudio) speech.append(button('Stop speech test', () => this.stopSpeech()));
+        }
+        section.append(speech);
         this.content.append(section);
+    }
+
+    private stopSpeech(): void {
+        const request = this.synthesisRequest;
+        this.synthesisRequest = undefined;
+        if (request) void this.voice.cancelSynthesis(request);
+        this.speechAudio?.pause(); this.speechAudio = undefined;
+        if (this.speechUrl) URL.revokeObjectURL(this.speechUrl);
+        this.speechUrl = undefined;
+        this.synthesisMessage = 'Speech test stopped.';
+        if (!this.isDisposed) this.render();
+    }
+
+    private async testSpeech(): Promise<void> {
+        this.stopSpeech();
+        const request = crypto.randomUUID(); this.synthesisRequest = request;
+        this.synthesisMessage = 'Synthesizing a local test phrase…'; this.render();
+        try {
+            const encoded = await this.voice.synthesize('This is a local speech test.', request);
+            if (this.synthesisRequest !== request || this.isDisposed) return;
+            const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+            this.speechUrl = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+            const audio = new Audio(this.speechUrl); this.speechAudio = audio;
+            audio.onended = () => { if (this.speechAudio === audio) this.stopSpeech(); };
+            audio.onerror = () => { if (this.speechAudio === audio) {
+                this.stopSpeech(); this.synthesisMessage = 'Speech playback failed. Check the audio device.'; this.render(); } };
+            await audio.play();
+            if (this.synthesisRequest === request) { this.synthesisRequest = undefined;
+                this.synthesisMessage = 'Piper test audio is playing.'; this.render(); }
+        } catch (error) {
+            if (this.synthesisRequest === request) { this.stopSpeech();
+                this.synthesisMessage = `Speech test unavailable: ${String(error)}`; this.render(); }
+        }
     }
 
     private renderModels(): void {
@@ -830,5 +891,5 @@ export class AICenterWidget extends BaseWidget {
 
     protected override onActivateRequest(msg: Message): void { super.onActivateRequest(msg); this.node.focus(); }
     protected override onAfterAttach(msg: Message): void { super.onAfterAttach(msg); this.refresh(); }
-    override dispose(): void { this.voiceRecording.dispose(); super.dispose(); }
+    override dispose(): void { this.voiceRecording.dispose(); this.stopSpeech(); super.dispose(); }
 }

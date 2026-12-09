@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { VoiceBackend, validateVoiceProfile, voiceText } from '../../packages/theia-extension/lib/node/voice-backend.js';
+import { VoiceBackend, validateSynthesisProfile, validateVoiceProfile, voiceText } from '../../packages/theia-extension/lib/node/voice-backend.js';
 import { dictationDraftForChat, VoiceRecording } from '../../packages/theia-extension/lib/browser/voice-recording.js';
 
 const openai = { type: 'openai' as const, endpoint: 'http://127.0.0.1:1234/v1/audio/transcriptions', model: 'whisper-1' };
@@ -62,6 +62,55 @@ test('Voice routes WAV to each protocol, rejects redirects, and keeps only setti
         await assert.rejects(backend.transcribe(wav()), /too large/);
         await assert.rejects(backend.transcribe('bad'), /invalid/);
         assert.deepEqual(JSON.parse(await readFile(backend.path, 'utf8')), lab);
+    } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('Piper synthesis is local, bounded WAV, transient and exactly cancelable', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'dope-piper-'));
+    const profile = { type: 'piper' as const, endpoint: 'http://127.0.0.1:5000/synthesize' };
+    try {
+        assert.deepEqual(validateSynthesisProfile(profile), profile);
+        for (const endpoint of ['https://127.0.0.1:5000/synthesize', 'http://example.com:5000/synthesize',
+            'http://127.0.0.1:5000/synthesize?x=1', 'http://user:pass@localhost:5000/synthesize',
+            'http://localhost:5000/redirect'])
+            assert.throws(() => validateSynthesisProfile({ ...profile, endpoint }));
+        let seen!: RequestInit;
+        const audio = Buffer.from(wav(), 'base64');
+        const backend = new VoiceBackend(directory, async (_url, init) => {
+            seen = init!; return new Response(audio, { headers: { 'content-type': 'audio/wav' } });
+        });
+        assert.deepEqual(await backend.capabilities(), { recognition: 'final-only', synthesis: 'unconfigured' });
+        await backend.saveSynthesis(profile);
+        assert.deepEqual(await backend.capabilities(), { recognition: 'final-only', synthesis: 'piper-wav' });
+        assert.equal(await backend.synthesize('Hello.', 'one'), audio.toString('base64'));
+        assert.equal(seen.redirect, 'manual');
+        assert.equal(seen.method, 'POST');
+        assert.deepEqual(JSON.parse(String(seen.body)), { text: 'Hello.' });
+        assert.deepEqual(JSON.parse(await readFile(backend.synthesisPath, 'utf8')), profile);
+        const canceled = new VoiceBackend(directory, async (_url, init) => new Promise<Response>((_resolve, reject) => {
+            init!.signal!.addEventListener('abort', () => reject(new Error('canceled')), { once: true });
+        }));
+        const pending = canceled.synthesize('Cancel me.', 'exact');
+        await new Promise(resolve => setImmediate(resolve));
+        await canceled.cancelSynthesis('other');
+        await canceled.cancelSynthesis('exact');
+        await assert.rejects(pending, /canceled/);
+        await assert.rejects(backend.synthesize('', 'empty'), /Speech text/);
+    } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('final transcription cancellation aborts only its capture request', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'dope-stt-cancel-'));
+    try {
+        const backend = new VoiceBackend(directory, async (_url, init) => new Promise<Response>((_resolve, reject) => {
+            init!.signal!.addEventListener('abort', () => reject(new Error('capture canceled')), { once: true });
+        }));
+        await backend.save(lab);
+        const pending = backend.transcribe(wav(), 'capture-one');
+        await new Promise(resolve => setImmediate(resolve));
+        await backend.cancelTranscription('another-capture');
+        await backend.cancelTranscription('capture-one');
+        await assert.rejects(pending, /capture canceled/);
     } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
