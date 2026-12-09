@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { VoiceBackend, validateSynthesisProfile, validateVoiceProfile, voiceText } from '../../packages/theia-extension/lib/node/voice-backend.js';
-import { dictationDraftForChat, VoiceRecording } from '../../packages/theia-extension/lib/browser/voice-recording.js';
+import { dictationDraftForChat, VoiceHoldController, VoiceRecording } from '../../packages/theia-extension/lib/browser/voice-recording.js';
 
 const openai = { type: 'openai' as const, endpoint: 'http://127.0.0.1:1234/v1/audio/transcriptions', model: 'whisper-1' };
 const lab = { type: 'voice-lab' as const, endpoint: 'http://127.0.0.1:8765/api/transcribe',
@@ -146,5 +146,42 @@ test('cancel while microphone permission is pending releases a late stream', asy
         else Reflect.deleteProperty(globalThis, 'navigator');
         if (recorder) Object.defineProperty(globalThis, 'MediaRecorder', recorder);
         else Reflect.deleteProperty(globalThis, 'MediaRecorder');
+    }
+});
+
+test('Voice P5 hold releases one utterance and cancels an ambiguous hold', () => {
+    const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const documentEvents = new EventTarget();
+    const windowEvents = new EventTarget();
+    Object.defineProperty(globalThis, 'document', { configurable: true,
+        value: Object.assign(documentEvents, { hidden: false }) });
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: windowEvents });
+    const calls: string[] = [];
+    const capture = { state: 'idle', start: () => { calls.push('start'); capture.state = 'recording'; },
+        stop: () => { calls.push('stop'); capture.state = 'processing'; },
+        cancel: () => { calls.push('cancel'); capture.state = 'idle'; } } as unknown as VoiceRecording;
+    const key = (type: string, repeat = false) => {
+        const event = new Event(type, { cancelable: true });
+        Object.assign(event, { code: 'KeyV', ctrlKey: true, altKey: true, metaKey: false, repeat });
+        documentEvents.dispatchEvent(event);
+    };
+    try {
+        let focused = true;
+        const hold = new VoiceHoldController(capture, () => true, () => calls.push('release'),
+            'KeyV', () => focused);
+        hold.setEnabled(true);
+        key('keydown'); key('keydown', true); key('keyup'); key('keyup');
+        assert.deepEqual(calls, ['start', 'release', 'stop']);
+        capture.state = 'idle'; key('keydown'); windowEvents.dispatchEvent(new Event('blur')); key('keyup');
+        assert.deepEqual(calls.slice(3), ['start', 'cancel']);
+        key('keydown'); focused = false; documentEvents.dispatchEvent(new Event('focusin')); key('keyup');
+        assert.deepEqual(calls.slice(5), ['start', 'cancel']);
+        hold.dispose();
+    } finally {
+        if (oldDocument) Object.defineProperty(globalThis, 'document', oldDocument);
+        else Reflect.deleteProperty(globalThis, 'document');
+        if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow);
+        else Reflect.deleteProperty(globalThis, 'window');
     }
 });

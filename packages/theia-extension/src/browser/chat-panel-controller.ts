@@ -102,6 +102,19 @@ export class ChatPanelController {
     toolProgress?: { messageId: string; events: { name: NonNullable<import('@dope/chat').ChatExecution['toolEvents']>[number]['name'];
         status: 'running' | 'completed' | 'failed' | 'denied'; truncated?: boolean; detail?: string; target?: string }[] };
     running = false;
+    get voiceTurnActive(): boolean { return !!this.voiceRun && this.running; }
+    voiceContextToken(): string {
+        return JSON.stringify({ context: this.context, planning: this.activePlanning,
+            planningMode: this.planningMode, generation: this.planningGeneration });
+    }
+    voiceOwnerToken(): string | undefined {
+        const lease = this.lease;
+        return lease && JSON.stringify({ workspace: this.workspace, chatId: this.chatId,
+            lease: lease.token, generation: this.generation, selection: this.selection });
+    }
+    private voiceRun?: { owner: { workspace: string; chatId: string }; voice: { utteranceId: string;
+        content: string; contextToken: string; cancelled?: boolean };
+        lease: NonNullable<ChatPanelController['lease']>; promise: Promise<boolean> };
     outputLimitDecisionPending = false;
     private outputLimitDecisionOwner?: object;
     private outputLimitDecided?: string;
@@ -624,10 +637,17 @@ export class ChatPanelController {
         return [current, ...this.context];
     }
     async runTurn(model?: ChatModelSelection, retryMessageId?: string,
-        confirmHosted?: () => boolean, bridgeBranchIds?: string[]): Promise<boolean> {
+        confirmHosted?: () => boolean, bridgeBranchIds?: string[],
+        voice?: { utteranceId: string; content: string; contextToken: string; cancelled?: boolean }): Promise<boolean> {
         const lease = this.lease;
         if (!lease || this.running || this.pending || !this.chat ||
-            !retryMessageId && !hasSendableChatDraft(this.draft)) return false;
+            !retryMessageId && !hasSendableChatDraft(voice?.content ?? this.draft)) return false;
+        if (voice && (this.documentationRevision || this.promptStackRevision || this.promptDraftChip ||
+            this.context.some(item => item.kind === 'roadmap' && item.elementKind))) {
+            this.error = 'Finish or clear the protected review before sending Voice.';
+            this.changed(); return false;
+        }
+        if (voice && voice.contextToken !== this.voiceContextToken()) return false;
         if (!retryMessageId && this.context.some(item => item.kind === 'roadmap' && item.elementKind) &&
             !/^\/roadmap(?=\s|$)/.test(this.draft)) {
             this.error = 'Selected Roadmap elements require /roadmap at the start of the message.';
@@ -665,7 +685,7 @@ export class ChatPanelController {
                 this.changed(); return false;
             }
         }
-        const content = this.draft;
+        const content = voice?.content ?? this.draft;
         const generation = this.generation, chatId = this.chatId;
         let completed = false;
         this.running = true; this.runStartedAt = new Date().toISOString();
@@ -678,7 +698,7 @@ export class ChatPanelController {
         this.planningProposalErrorMessageId = undefined;
         if (!retryMessageId && chatId) this.transientUser = { chatId, content,
             previousIds: new Set(this.chat?.messages.filter(message => message.role === 'user').map(message => message.id)) };
-        if (!retryMessageId) {
+        if (!retryMessageId && !voice) {
             const roadmapSkill = /^\/roadmap(?=\s|$)/u.test(content);
             this.draft = roadmapSkill ? '/roadmap ' : this.documentationRevision ? '/docs-review ' : '';
             if (roadmapSkill) this.autoRoadmapPrefix = false;
@@ -686,12 +706,16 @@ export class ChatPanelController {
         this.changed();
         try {
             const context = await this.turnContext();
+            if (voice?.cancelled) throw new Error('Voice turn cancelled before submission');
+            if (voice && voice.contextToken !== this.voiceContextToken())
+                throw new Error('Chat context changed before Voice submission');
             const bridgeProposal = bridgeBranchIds ?
                 this.planning?.bridge(this.workspace!, bridgeBranchIds) : undefined;
             if (generation !== this.generation || chatId !== this.chatId || lease !== this.lease)
                 throw new Error('Chat changed while resolving planning selection');
             const request = { projectHandle: lease.handle, chatId: lease.chatId, leaseToken: lease.token,
                 ...(model ? { selectedModel: model } : {}), context,
+                ...(voice ? { input: { mode: 'voice' as const, utteranceId: voice.utteranceId } } : {}),
                 ...(this.documentationRevision && !retryMessageId ?
                     { documentationRevision: this.documentationRevision } : {}),
                 ...(this.promptStackRevision && !retryMessageId ?
@@ -718,14 +742,14 @@ export class ChatPanelController {
             this.planningProposalError = result.proposalError;
             this.planningProposalErrorMessageId = result.proposalError ? result.proposal?.messageId : undefined;
             completed = true;
-            this.context = [];
+            if (!voice) this.context = [];
             if (!retryMessageId && this.documentationRevision) {
                 this.documentationRevision = undefined;
                 if (this.draft === '/docs-review ') this.draft = '';
             }
             if (!retryMessageId && this.promptStackRevision) this.promptStackRevision = undefined;
             if (!retryMessageId) this.promptDraftChip = undefined;
-            this.autoRoadmapPrefix = false;
+            if (!voice) this.autoRoadmapPrefix = false;
             return true;
         } catch (error) {
             if (!this.disposed && generation === this.generation && chatId === this.chatId) {
@@ -742,11 +766,38 @@ export class ChatPanelController {
                 this.changed();
                 await this.refresh(true);
                 if (!completed && this.transientUser?.chatId === chatId) {
-                    if (this.error && !retryMessageId) this.draft = content;
+                    if (this.error && !retryMessageId && !voice) this.draft = content;
                     this.transientUser = undefined;
                     this.changed();
                 }
             }
+        }
+    }
+    async runVoiceTurn(owner: { workspace: string; chatId: string }, content: string,
+        model: ChatModelSelection, contextToken = this.voiceContextToken(),
+        confirmHosted?: () => boolean, ownerToken = this.voiceOwnerToken()): Promise<boolean> {
+        const generation = this.generation, selection = this.selection, lease = this.lease;
+        if (this.voiceRun) await this.voiceRun.promise;
+        if (this.disposed || owner.workspace !== this.workspace || owner.chatId !== this.chatId ||
+            this.mode !== 'chat' || this.running || this.pending || generation !== this.generation ||
+            selection !== this.selection || lease !== this.lease || !lease ||
+            ownerToken !== this.voiceOwnerToken() ||
+            contextToken !== this.voiceContextToken()) return false;
+        const voice = { utteranceId: crypto.randomUUID(), content, contextToken,
+            cancelled: false };
+        const promise = this.runTurn(model, undefined, confirmHosted, undefined, voice);
+        const active = { owner, voice, lease, promise };
+        this.voiceRun = active;
+        try { return await promise; }
+        finally { if (this.voiceRun === active) this.voiceRun = undefined; }
+    }
+    async cancelVoiceTurn(owner: { workspace: string; chatId: string }): Promise<void> {
+        const active = this.voiceRun;
+        if (active?.owner.workspace === owner.workspace && active.owner.chatId === owner.chatId &&
+            active.lease === this.lease && this.running) {
+            active.voice.cancelled = true;
+            await active.lease.connection.cancelTurn(active.lease.handle, active.lease.chatId,
+                active.lease.token, active.voice.utteranceId).catch(() => {});
         }
     }
     async decidePlanningProposal(approve: boolean): Promise<void> {

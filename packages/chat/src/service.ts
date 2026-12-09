@@ -65,6 +65,7 @@ export interface ChatDeltaRequest { projectHandle: string; chatId: ChatId; messa
 export interface ChatTurnRequest { projectHandle: string; chatId: ChatId; leaseToken: string;
     selectedModel?: ChatModelSelection; hostedProjectDataAuthorized?: boolean;
     content?: string; retryMessageId?: string; context?: ChatContextSelection[];
+    input?: { mode: 'voice'; utteranceId: string };
     /** Card-selected pending candidate. Resolved against the current saved Chat, never trusted as proposal bytes. */
     documentationRevision?: { proposalId: string; revision: number; digest: string };
     promptStackRevision?: { proposalId: string; revision: number; digest: string; filePath?: string;
@@ -214,5 +215,6 @@ export interface ChatService {
     decideNativeRoadmap(projectHandle: string, chatId: ChatId, leaseToken: string, proposalId: string,
         operationIds: string[], decision: 'apply' | 'reject', token: string):
         Promise<{ revision?: number; changedIds: string[]; proposal?: ChatPlanningProposal }>;
-    cancelTurn(projectHandle: string, chatId: ChatId, leaseToken: string): Promise<void>;
+    cancelTurn(projectHandle: string, chatId: ChatId, leaseToken: string,
+        expectedVoiceUtteranceId?: string): Promise<void>;
 }

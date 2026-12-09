@@ -14,6 +14,39 @@ import type { ChatCollection } from '../../packages/chat/lib/index.js';
 import type { ChatClient } from '../../packages/chat/lib/service.js';
 import type { ChatConnection } from '../../packages/theia-extension/src/browser/chat-panel-controller.js';
 
+test('Voice P5 sends into the same Chat while preserving the typed draft', async () => {
+    const controller = new ChatPanelController(() => { throw new Error('unused'); }, () => {});
+    const calls: Array<Record<string, unknown>> = [];
+    const cancelled: string[] = [];
+    const connection = { runTurn: async (request: Record<string, unknown>) => {
+        calls.push(request); return {};
+    }, cancelTurn: async (_handle: string, _chatId: string, _token: string, utteranceId: string) => {
+        cancelled.push(utteranceId);
+    } };
+    const owner = { workspace: '/project', chatId: 'chat-a' };
+    const model = { connectionId: 'local', modelId: 'chat' };
+    Object.assign(controller, { workspace: owner.workspace, chatId: owner.chatId, mode: 'chat',
+        snapshot: { chats: [{ id: owner.chatId, messages: [] }] }, draft: 'typed draft',
+        lease: { ...owner, handle: 'project-handle', token: 'lease', connection }, refresh: async () => {} });
+    assert.equal(await controller.runVoiceTurn({ workspace: '/project', chatId: 'chat-b' }, 'spoken', model), false);
+    assert.equal(await controller.runVoiceTurn(owner, 'spoken', model, controller.voiceContextToken(),
+        undefined, 'stale-lease'), false);
+    assert.equal(await controller.runVoiceTurn(owner, 'spoken', model, controller.voiceContextToken()), true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].content, 'spoken');
+    assert.deepEqual(calls[0].input, { mode: 'voice', utteranceId: (calls[0].input as { utteranceId: string }).utteranceId });
+    assert.equal(controller.draft, 'typed draft');
+    let releaseContext!: (value: []) => void;
+    Object.assign(controller, { turnContext: () => new Promise<[]>(resolve => { releaseContext = resolve; }) });
+    const pending = controller.runVoiceTurn(owner, 'cancel me', model);
+    await controller.cancelVoiceTurn(owner);
+    releaseContext([]);
+    assert.equal(await pending, false);
+    assert.equal(calls.length, 1);
+    assert.equal(cancelled.length, 1);
+    controller.dispose();
+});
+
 test('Revise Proposal selects one pending card in the composer and preserves an unsent draft', () => {
     let changes = 0;
     const controller = new ChatPanelController(() => { throw new Error('unused'); }, () => { changes++; });

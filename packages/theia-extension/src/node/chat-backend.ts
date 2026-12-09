@@ -116,7 +116,9 @@ export class ChatBackend implements ChatService {
     private attaching = 0;
     private readonly unlisten: () => void;
     private readonly unlistenPlanningConflicts?: () => void;
-    private readonly turns = new Map<string, { token: string; abort: AbortController }>();
+    private readonly turns = new Map<string, { token: string; abort: AbortController; voiceUtteranceId?: string }>();
+    private readonly voiceUtterances = new Set<string>();
+    private readonly pendingVoiceCancel = new Set<string>();
     private readonly pendingOutputLimits = new Map<string, { root: string; leaseToken: string;
         messageId: string; executionId: string; segment: number; cursor: number;
         selectedModel: ChatModelSelection; actualModel: ChatModelProvenance; sourceBasis?: string;
@@ -487,6 +489,7 @@ export class ChatBackend implements ChatService {
         presentation?: { sandbox: string; effect: string }): Promise<'granted' | 'denied' | 'expired'> {
         if (typeof command !== 'string' || !command.trim() || Buffer.byteLength(command, 'utf8') > 2048 ||
             /[\x00-\x08\x0b-\x1f\x7f]/u.test(command)) throw new Error('Command request denied');
+        if (request.input) return 'denied';
         if (this.commandModes.get(request.chatId) === 'allow') return 'granted';
         if (this.commandModes.get(request.chatId) !== 'ask' || this.pendingCommands.has(request.chatId))
             throw new Error('Command request unavailable');
@@ -1899,6 +1902,18 @@ export class ChatBackend implements ChatService {
 
     async runTurn(request: ChatTurnRequest): Promise<ChatTurnResult> {
         const root = this.active(request.projectHandle);
+        if (request.input !== undefined) {
+            const text = request.content?.trim() ?? '';
+            if (!request.input || request.input.mode !== 'voice' ||
+                !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(request.input.utteranceId) ||
+                !text || !request.selectedModel || request.retryMessageId || request.documentationRevision || request.promptStackRevision ||
+                request.promptDraftTarget || request.bridgeProposal || request.planningSteps ||
+                /^\//u.test(text) || /^(?:yes|approve|accept|allow|confirm|do it|go ahead)(?:[\s,.!?]|$)/iu.test(text))
+                throw new Error('Voice text cannot submit a protected command or approval');
+            if (this.voiceUtterances.has(request.input.utteranceId)) throw new Error('Voice utterance already submitted');
+            this.voiceUtterances.add(request.input.utteranceId);
+            if (this.voiceUtterances.size > 512) this.voiceUtterances.delete(this.voiceUtterances.values().next().value!);
+        }
         const command = !request.retryMessageId ? roadmapGenerationCommand(request.content ?? '') : { kind: 'none' as const };
         if (command.kind === 'usage') throw new Error('Usage: /gen-roadmap <roadmap prompt>');
         if (command.kind === 'ready') return this.runGenerationCommand(root, request, command.body);
@@ -1911,6 +1926,8 @@ export class ChatBackend implements ChatService {
         const snapshot = await this.repository.read(root);
         const chat = snapshot.chats.find(item => item.id === request.chatId);
         if (!chat) throw new Error('Chat not found');
+        if (request.input && chat.messages.some(message => message.id === request.input!.utteranceId))
+            throw new Error('Voice utterance already saved');
         if (chat.messages.some(message => message.role === 'assistant' &&
             ['pending', 'streaming', 'paused-output-limit'].includes(message.execution.status)))
             throw new Error('Resolve the active Chat execution before sending another turn');
@@ -2016,7 +2033,7 @@ export class ChatBackend implements ChatService {
         if (request.promptStackRevision && !directRevision && (promptStage?.stage !== 'prompt-write' || retryIndex >= 0))
             throw new Error('Prompt revision requires a fresh protected /prompt-write turn');
         const userMessageId = directInitial ? directContinuation!.identity.userMessageId :
-            retryIndex >= 0 ? chat.messages[retryIndex - 1].id : randomUUID();
+            retryIndex >= 0 ? chat.messages[retryIndex - 1].id : request.input?.utteranceId ?? randomUUID();
         const namedDraft = promptStage?.stage === 'prompt-ass' && !assessmentRevision ?
             retryIndex >= 0 ? await (async () => {
                 const draft = verifyPromptDraftIdentity(
@@ -2358,7 +2375,9 @@ export class ChatBackend implements ChatService {
         if (this.turns.has(request.chatId)) throw new Error('Chat turn already active');
         const key = request.chatId;
         const abort = new AbortController();
-        this.turns.set(key, { token: request.leaseToken, abort });
+        this.turns.set(key, { token: request.leaseToken, abort,
+            ...(request.input ? { voiceUtteranceId: request.input.utteranceId } : {}) });
+        if (request.input && this.pendingVoiceCancel.has(request.input.utteranceId)) abort.abort();
         let leaseRenewalFailed = false;
         const leaseHeartbeat = setInterval(() => {
             void this.repository.renew(root, key, request.leaseToken).catch(() => {
@@ -3982,6 +4001,7 @@ export class ChatBackend implements ChatService {
             this.pendingOutputLimits.delete(key);
             if (activityTimer) clearTimeout(activityTimer);
             if (this.turns.get(key)?.abort === abort) this.turns.delete(key);
+            if (request.input) this.pendingVoiceCancel.delete(request.input.utteranceId);
             if (this.pendingCancel.get(key) === request.leaseToken) this.pendingCancel.delete(key);
         }
     }
@@ -4061,12 +4081,21 @@ export class ChatBackend implements ChatService {
         this.pendingOutputLimits.delete(chatId);
         pending.resolve(decision);
     }
-    async cancelTurn(projectHandle: string, chatId: string, leaseToken: string): Promise<void> {
+    async cancelTurn(projectHandle: string, chatId: string, leaseToken: string,
+        expectedVoiceUtteranceId?: string): Promise<void> {
         const root = this.active(projectHandle);
         const turn = this.turns.get(chatId);
         const generation = this.generationControllers.get(chatId);
         const preparation = this.roadmapPreparations.get(chatId);
         const proposal = this.proposals.get(chatId);
+        if (expectedVoiceUtteranceId && turn?.voiceUtteranceId !== expectedVoiceUtteranceId) {
+            if (!turn) {
+                this.pendingVoiceCancel.add(expectedVoiceUtteranceId);
+                if (this.pendingVoiceCancel.size > 512)
+                    this.pendingVoiceCancel.delete(this.pendingVoiceCancel.values().next().value!);
+            }
+            return;
+        }
         if (turn && turn.token !== leaseToken) throw new Error('Chat turn is not owned by this panel');
         if (generation && generation.token !== leaseToken) throw new Error('Roadmap generation is not owned by this panel');
         if (preparation && preparation.token !== leaseToken) throw new Error('Roadmap preparation is not owned by this panel');
@@ -4079,7 +4108,7 @@ export class ChatBackend implements ChatService {
             await this.retirePending(root, chatId, leaseToken, 'cancelled');
             this.clearProposal(chatId);
         }
-        else this.pendingCancel.set(chatId, leaseToken);
+        else if (!expectedVoiceUtteranceId) this.pendingCancel.set(chatId, leaseToken);
     }
     dispose(): void {
         if (this.disposed) return;

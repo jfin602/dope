@@ -1599,6 +1599,11 @@ body.theia-light:not(.dope-dark) {
 .dope-chat-composer textarea { box-sizing: border-box; width: 100%; resize: none; overflow-y: auto; border: 0; outline: 0; color: var(--theia-input-foreground); background: transparent; }
 .dope-chat-composer-toolbar { display: flex; flex: none; align-items: center; gap: 4px; min-width: 0; padding-top: 4px; }
 .dope-chat-composer .dope-voice-action[data-recording="true"] { color: var(--theia-errorForeground); }
+.dope-chat-composer .dope-voice-mode { border: 1px solid var(--theia-input-border); border-radius: 4px;
+    background: var(--theia-button-secondaryBackground); color: var(--theia-button-secondaryForeground);
+    min-height: 28px; padding: 2px 6px; cursor: pointer; }
+.dope-chat-composer .dope-voice-mode:focus-visible { outline: 1px solid var(--theia-focusBorder); }
+.dope-chat-composer .dope-voice-mode[aria-pressed="true"] { border-color: var(--dope-primary); }
 .dope-chat-voice-status { margin: 3px 0 0; font-size: 11px; color: var(--theia-descriptionForeground); overflow-wrap: anywhere; }
 .dope-chat-model-picker { position: relative; display: block; flex: 3 1 0; min-width: 0; }
 .dope-chat-model-picker .codicon, .dope-chat-command-mode .codicon { position: absolute; top: 50%; left: 8px; z-index: 1; transform: translateY(-50%); pointer-events: none; font-size: 14px; }

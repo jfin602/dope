@@ -54,7 +54,7 @@ export class VoiceRecording {
     constructor(private readonly service: VoiceService, private readonly changed: () => void,
         private readonly completed: (text: string) => void) {}
 
-    async start(): Promise<void> {
+    async start(cancelAtLimit = false): Promise<void> {
         if (this.state === 'requesting' || this.state === 'recording' || this.state === 'processing') return;
         this.error = '';
         const generation = ++this.generation;
@@ -88,7 +88,10 @@ export class VoiceRecording {
             };
             recorder.start(1000);
             this.state = 'recording'; this.changed();
-            this.timer = setTimeout(() => this.stop(), 30_000);
+            this.timer = setTimeout(() => {
+                if (cancelAtLimit) { this.cancel(); this.fail('Hold exceeded 30 seconds. Try again.'); }
+                else this.stop();
+            }, 30_000);
         } catch (error) {
             if (generation === this.generation) {
                 this.stream?.getTracks().forEach(track => track.stop()); this.stream = undefined;
@@ -105,6 +108,7 @@ export class VoiceRecording {
         this.state = 'processing'; this.changed();
         try { this.recorder?.stop(); }
         catch { this.cancel(); this.fail('Microphone capture stopped unexpectedly. Try again.'); }
+        finally { this.stream?.getTracks().forEach(track => track.stop()); }
     }
     cancel(notify = true): void {
         ++this.generation;
@@ -133,4 +137,47 @@ export class VoiceRecording {
             this.transcriptionRequest = undefined; this.fail(String(error)); } }
     }
     private fail(message: string): void { this.state = 'error'; this.error = message; this.changed(); }
+}
+
+/** Owns one keyboard hold; the caller binds its result to the released Chat owner. */
+export class VoiceHoldController {
+    private held = false;
+    private enabled = false;
+    constructor(private readonly recording: VoiceRecording, private readonly started: () => boolean,
+        private readonly released: () => void, private readonly key = 'KeyV',
+        private readonly focusValid = () => true) {
+        document.addEventListener('keydown', this.down, true);
+        document.addEventListener('keyup', this.up, true);
+        document.addEventListener('focusin', this.focus);
+        window.addEventListener('blur', this.cancel);
+        document.addEventListener('visibilitychange', this.visibility);
+    }
+    setEnabled(enabled: boolean): void {
+        if (this.enabled === enabled) return;
+        this.enabled = enabled; if (!enabled) this.cancel();
+    }
+    private matches = (event: KeyboardEvent) => event.code === this.key && event.ctrlKey && event.altKey && !event.metaKey;
+    private down = (event: KeyboardEvent) => {
+        if (!this.enabled || !this.matches(event) || event.repeat || this.held) return;
+        if (this.recording.state !== 'idle' && this.recording.state !== 'error') return;
+        if (!this.started()) return;
+        event.preventDefault(); this.held = true;
+        void this.recording.start(true);
+    };
+    private up = (event: KeyboardEvent) => {
+        if (!this.held || event.code !== this.key) return;
+        event.preventDefault(); this.held = false;
+        if (this.recording.state !== 'recording') { this.recording.cancel(); return; }
+        try { this.released(); } finally { this.recording.stop(); }
+    };
+    private visibility = () => { if (document.hidden) this.cancel(); };
+    private focus = () => { if (this.held && !this.focusValid()) this.cancel(); };
+    cancel = () => { this.held = false; this.recording.cancel(); };
+    dispose(): void {
+        this.cancel(); document.removeEventListener('keydown', this.down, true);
+        document.removeEventListener('keyup', this.up, true);
+        document.removeEventListener('focusin', this.focus);
+        window.removeEventListener('blur', this.cancel);
+        document.removeEventListener('visibilitychange', this.visibility);
+    }
 }

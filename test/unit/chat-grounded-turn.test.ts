@@ -54,6 +54,32 @@ async function open(service: ChatBackend, root: string) {
   return { projectHandle, chatId, leaseToken: lease.token };
 }
 
+test('Voice P5 saves one ordinary utterance identity and rejects literal protected commands', async () => {
+  const root = await fixture();
+  const { service } = setup(root);
+  try {
+    const turn = await open(service, root);
+    const utteranceId = randomUUID();
+    const request = { ...turn, selectedModel: target, context: [],
+      input: { mode: 'voice' as const, utteranceId } };
+    for (const content of ['/roadmap edit', '/gen-roadmap create', 'yes, create the roadmap', 'approve'])
+      await assert.rejects(service.runTurn({ ...request, input: { ...request.input, utteranceId: randomUUID() },
+        content }), /Voice text cannot submit/);
+    await service.runTurn({ ...request, content: 'What is in this project?' });
+    const saved = await service.read(turn.projectHandle);
+    assert.equal(saved.chats.find(chat => chat.id === turn.chatId)?.messages.find(message =>
+      message.id === utteranceId)?.content, 'What is in this project?');
+    await assert.rejects(service.runTurn({ ...request, content: 'What is in this project?' }),
+      /Voice utterance already submitted/);
+    await service.cancelTurn(turn.projectHandle, turn.chatId, turn.leaseToken, utteranceId);
+    const nextUtteranceId = randomUUID();
+    await service.runTurn({ ...request, input: { mode: 'voice', utteranceId: nextUtteranceId },
+      content: 'What changed?' });
+    assert.equal((await service.read(turn.projectHandle)).chats.find(chat => chat.id === turn.chatId)?.
+      messages.find(message => message.id === nextUtteranceId)?.content, 'What changed?');
+  } finally { service.dispose(); await rm(root, { recursive: true, force: true }); }
+});
+
 test('Pi Chat sends workspace identity without automatic source and retains explicit file context', async () => {
   const root = await fixture();
   const { service, sent } = setup(root);
