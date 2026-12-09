@@ -47,6 +47,42 @@ test('Voice P5 sends into the same Chat while preserving the typed draft', async
     controller.dispose();
 });
 
+test('Voice P6 speaks only exact classified answer activity and keeps completed text', async () => {
+    let client: ChatClient | undefined;
+    const spoken: string[] = [], completed: string[] = [];
+    const owner = { workspace: 'project', chatId: 'chat' };
+    const connection = { setClient(value: ChatClient | undefined) { client = value; }, dispose() {},
+        attach: async () => ({ projectHandle: 'project', snapshot: { schemaVersion: 1, revision: 0, folders: [], chats: [] } }),
+        runTurn: async (request: { input: { utteranceId: string } }) => {
+            const event = { projectHandle: 'project', chatId: 'chat', messageId: 'answer', executionId: 'execution' };
+            client!.notifyChatEvent({ ...event, kind: 'assistant-delta', sequence: 0, revision: 1, delta: 'Provisional' });
+            client!.notifyChatEvent({ ...event, kind: 'assistant-activity', sequence: 1,
+                activityKind: 'thinking', text: 'private reasoning' });
+            client!.notifyChatEvent({ ...event, kind: 'assistant-activity', sequence: 2,
+                voiceUtteranceId: request.input.utteranceId,
+                activityKind: 'answer', text: 'Hello.' });
+            client!.notifyChatEvent({ ...event, kind: 'assistant-activity', sequence: 3,
+                voiceUtteranceId: 'stale', activityKind: 'answer', text: ' stale' });
+            Object.assign(controller, { snapshot: { chats: [{ id: 'chat', messages: [
+                { role: 'user', id: request.input.utteranceId },
+                { role: 'assistant', id: 'answer', content: 'Hello.', execution: { status: 'complete' } }
+            ] }] } });
+            return {};
+        }, cancelTurn: async () => {} } as unknown as ChatConnection;
+    const controller = new ChatPanelController(() => connection, () => {});
+    controller.voiceSpeech = { answer: (_id, _message, _execution, text) => spoken.push(text),
+        complete: (_id, text) => completed.push(text), stop: () => {} };
+    try {
+        await controller.attach('project');
+        Object.assign(controller, { mode: 'chat', chatId: 'chat', snapshot: { chats: [{ id: 'chat', messages: [] }] },
+            lease: { ...owner, handle: 'project', token: 'lease', connection }, refresh: async () => {} });
+        assert.equal(await controller.runVoiceTurn(owner, 'Hi', { connectionId: 'local', modelId: 'chat' }), true);
+        assert.deepEqual(spoken, ['Hello.']);
+        assert.deepEqual(completed, ['Hello.']);
+        assert.equal(controller.chat?.messages[1]?.role, 'assistant');
+    } finally { controller.dispose(); }
+});
+
 test('Revise Proposal selects one pending card in the composer and preserves an unsent draft', () => {
     let changes = 0;
     const controller = new ChatPanelController(() => { throw new Error('unused'); }, () => { changes++; });

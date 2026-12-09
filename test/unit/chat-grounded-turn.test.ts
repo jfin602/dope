@@ -56,7 +56,7 @@ async function open(service: ChatBackend, root: string) {
 
 test('Voice P5 saves one ordinary utterance identity and rejects literal protected commands', async () => {
   const root = await fixture();
-  const { service } = setup(root);
+  const { service, sent } = setup(root);
   try {
     const turn = await open(service, root);
     const utteranceId = randomUUID();
@@ -66,6 +66,9 @@ test('Voice P5 saves one ordinary utterance identity and rejects literal protect
       await assert.rejects(service.runTurn({ ...request, input: { ...request.input, utteranceId: randomUUID() },
         content }), /Voice text cannot submit/);
     await service.runTurn({ ...request, content: 'What is in this project?' });
+    assert.equal(sent.length, 1, 'Voice profile and answer use the existing Chat model call');
+    assert.ok(sent[0].messages.some(message => message.role === 'system' &&
+      message.content.includes('Reply concisely in natural conversational language')));
     const saved = await service.read(turn.projectHandle);
     assert.equal(saved.chats.find(chat => chat.id === turn.chatId)?.messages.find(message =>
       message.id === utteranceId)?.content, 'What is in this project?');
@@ -75,6 +78,8 @@ test('Voice P5 saves one ordinary utterance identity and rejects literal protect
     const nextUtteranceId = randomUUID();
     await service.runTurn({ ...request, input: { mode: 'voice', utteranceId: nextUtteranceId },
       content: 'What changed?' });
+    assert.ok(sent[1].messages.some(message => message.role === 'user' &&
+      message.content === 'What is in this project?'), 'completed history remains available to the next Voice turn');
     assert.equal((await service.read(turn.projectHandle)).chats.find(chat => chat.id === turn.chatId)?.
       messages.find(message => message.id === nextUtteranceId)?.content, 'What changed?');
   } finally { service.dispose(); await rm(root, { recursive: true, force: true }); }

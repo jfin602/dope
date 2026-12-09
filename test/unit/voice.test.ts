@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { VoiceBackend, validateSynthesisProfile, validateVoiceProfile, voiceText } from '../../packages/theia-extension/lib/node/voice-backend.js';
 import { dictationDraftForChat, VoiceHoldController, VoiceRecording } from '../../packages/theia-extension/lib/browser/voice-recording.js';
+import { VoicePlayback } from '../../packages/theia-extension/lib/browser/voice-playback.js';
 
 const openai = { type: 'openai' as const, endpoint: 'http://127.0.0.1:1234/v1/audio/transcriptions', model: 'whisper-1' };
 const lab = { type: 'voice-lab' as const, endpoint: 'http://127.0.0.1:8765/api/transcribe',
@@ -18,6 +19,63 @@ const wav = () => {
     data.write('data', 36); data.writeUInt32LE(320, 40);
     return data.toString('base64');
 };
+
+test('Voice P6 queues classified phrases, cancels exact synthesis and retains text on audio failure', async () => {
+    const oldAudio = Object.getOwnPropertyDescriptor(globalThis, 'Audio');
+    const oldCreate = URL.createObjectURL, oldRevoke = URL.revokeObjectURL;
+    const synthesized: string[] = [], cancelled: string[] = [], statuses: string[] = [];
+    let finish: (() => void) | undefined;
+    let fail = false;
+    class FakeAudio {
+        onended?: () => void;
+        onerror?: () => void;
+        pause() { finish?.(); }
+        async play() { finish = () => this.onended?.(); }
+    }
+    Object.defineProperty(globalThis, 'Audio', { configurable: true, value: FakeAudio });
+    URL.createObjectURL = () => 'blob:fake'; URL.revokeObjectURL = () => {};
+    let pending!: (value: string) => void;
+    const service = { synthesize: async (text: string) => {
+        synthesized.push(text);
+        if (fail) throw new Error('Piper unavailable');
+        return new Promise<string>(resolve => { pending = resolve; });
+    }, cancelSynthesis: async (id: string) => { cancelled.push(id); } };
+    try {
+        const playback = new VoicePlayback(service as never, message => statuses.push(message));
+        playback.answerDelta('turn-1', 'answer', 'execution', 'Hello. ');
+        assert.deepEqual(synthesized, ['Hello.']);
+        playback.answerDelta('turn-1', 'other', 'execution', 'wrong turn.');
+        assert.deepEqual(synthesized, ['Hello.']);
+        playback.stop();
+        assert.equal(cancelled.length, 1);
+        pending(wav());
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.deepEqual(synthesized, ['Hello.']);
+        playback.complete('turn-2', 'Final answer.');
+        assert.deepEqual(synthesized, ['Hello.', 'Final answer.']);
+        pending(wav());
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.ok(finish);
+        finish();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.ok(!statuses.some(message => /completed answer.*differed/u.test(message)));
+        playback.stop(true);
+        fail = true;
+        playback.complete('turn-3', 'Text survives.');
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.ok(statuses.some(message => message.includes('Speech unavailable')));
+        fail = false;
+        playback.answerDelta('turn-4', 'answer', 'execution', 'Hello. ');
+        const beforeFinal = synthesized.length;
+        playback.complete('turn-4', 'Hello.');
+        assert.equal(synthesized.length, beforeFinal, 'the committed final does not replay a classified phrase');
+        playback.stop(true);
+    } finally {
+        if (oldAudio) Object.defineProperty(globalThis, 'Audio', oldAudio);
+        else Reflect.deleteProperty(globalThis, 'Audio');
+        URL.createObjectURL = oldCreate; URL.revokeObjectURL = oldRevoke;
+    }
+});
 
 test('Voice setup allows only local transcription protocols and a fixed Voice Lab route', () => {
     assert.deepEqual(validateVoiceProfile(openai), openai);

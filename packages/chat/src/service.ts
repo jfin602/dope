@@ -135,7 +135,8 @@ export type ChatEvent =
     | { projectHandle: string; revision: number; kind: 'assistant-reset'; chatId: ChatId;
         messageId: string; executionId: string; sequence: number }
     | { projectHandle: string; kind: 'assistant-activity'; chatId: ChatId;
-        messageId: string; executionId: string; sequence: number; activityKind: ChatActivityKind; text: string }
+        messageId: string; executionId: string; sequence: number; activityKind: ChatActivityKind; text: string;
+        voiceUtteranceId?: string }
     | { projectHandle: string; kind: 'command-pending'; chatId: ChatId; preview: ChatCommandPreview }
     | { projectHandle: string; kind: 'command-settled'; chatId: ChatId; id: string }
     | { projectHandle: string; kind: 'tool-progress'; chatId: ChatId; messageId: string;

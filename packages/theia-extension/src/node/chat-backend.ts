@@ -2294,7 +2294,12 @@ export class ChatBackend implements ChatService {
         if ((draft || bridge) && connection.providerId !== 'local') throw new Error('Planning requires a selected local model');
         if (connection.providerId !== 'local' && request.hostedProjectDataAuthorized !== true)
             throw new Error('Chat hosted project-data confirmation required');
-        const controls = chat.settings.reasoningControls ?? {};
+        const controls = { ...chat.settings.reasoningControls };
+        if (request.input && controls['reasoning.effort'] === undefined) {
+            const effort = model.capabilities.reasoningControls?.find(control => control.id === 'reasoning.effort');
+            const minimal = ['off', 'minimal', 'low'].find(value => effort?.values.includes(value));
+            if (minimal) controls['reasoning.effort'] = minimal;
+        }
         for (const [id, value] of Object.entries(controls))
             if (!model.capabilities.reasoningControls?.some(control => control.id === id && control.values.includes(value)))
                 throw new ModelRuntimeFailure(id === 'reasoning.effort' && value === 'off' &&
@@ -2304,7 +2309,7 @@ export class ChatBackend implements ChatService {
         if (!this.composer) throw new Error('Context composer unavailable');
         if (publicationIntent && connection.providerId !== 'local') throw new Error('Roadmap publication Chat requires a selected local model');
         const localRoadmap = roadmapTurn && connection.providerId === 'local' && !publicationIntent;
-        const operationPolicy = resolveOperationContextPolicy(chat.settings.contextMode, directContinuation ?
+        const operationPolicy = resolveOperationContextPolicy(request.input ? 'managed' : chat.settings.contextMode, directContinuation ?
             'gen-stack' : trustedOperationForTurn({
             promptStage: promptStage?.stage, docsReview, roadmapEdit: !!roadmapSkill,
             investigation: !roadmapTurn && (!!skill || !!helpTurn) || !!opportunity || !!bridge
@@ -2323,8 +2328,10 @@ export class ChatBackend implements ChatService {
         const nativeCandidate = roadmapSkill && !greenfieldSkill && connection.providerId === 'local' &&
             !publicationIntent && !initialNative;
         const roadmapPromptMode = nativeCandidate ? 'native-roadmap-edit' as const : 'ordinary' as const;
-        const turnPrompt = nativeCandidate ? planningPrompt : skillInstruction ?
+        const basePrompt = nativeCandidate ? planningPrompt : skillInstruction ?
             { text: planningPrompt ? `${planningPrompt.text}\n\n${skillInstruction}` : skillInstruction } : planningPrompt;
+        // Voice changes presentation only; existing Chat context, tools, and approvals remain authoritative.
+        const turnPrompt = request.input ? { text: `${basePrompt?.text ? `${basePrompt.text}\n\n` : ''}Reply concisely in natural conversational language. Keep project facts and uncertainty accurate.` } : basePrompt;
         const ordinaryChat = !roadmapTurn && !docsReview && !skill;
         const boundOperationPolicy = { commandId: randomUUID(), modelId: selectedModel.modelId,
             snapshot: operationPolicy };
@@ -2332,6 +2339,9 @@ export class ChatBackend implements ChatService {
             model.capabilities, budget, turnPrompt, grounding, !!bridge, opportunity,
             connection.providerId === 'local', roadmapSkill,
             roadmapPromptMode, ordinaryChat, !!skill || roadmapTurn, operationPolicy);
+        if (request.input && selections.some(source => composed.diagnostics.some(diagnostic =>
+            diagnostic.source === `${source.kind}:${source.id}` && diagnostic.kind !== 'history')))
+            throw new Error('Selected Voice attachment does not fit the model context; shorten the selection or choose a larger model');
         if (bridge) composed.refs.push(bridge.reference);
         if (selections.some(item => item.kind === 'roadmap-checkpoint' || item.kind === 'roadmap') &&
             !composed.refs.some(ref => ref.kind === 'roadmap-checkpoint' || ref.kind === 'roadmap'))
@@ -2426,7 +2436,8 @@ export class ChatBackend implements ChatService {
             for (const item of recorded) try {
                 this.client.notifyChatEvent({ projectHandle: request.projectHandle, kind: 'assistant-activity',
                     chatId: key, messageId: assistant.id, executionId: assistant.execution.id,
-                    sequence: ++activitySequence, activityKind: item.kind, text: item.text });
+                    sequence: ++activitySequence, activityKind: item.kind, text: item.text,
+                    ...(request.input ? { voiceUtteranceId: request.input.utteranceId } : {}) });
             } catch { /* Diagnostic display cannot control execution. */ }
         };
         let output = '';
@@ -3408,7 +3419,7 @@ export class ChatBackend implements ChatService {
                     for (const [id, value] of Object.entries(controls))
                         if (!resolvedModel.capabilities.reasoningControls?.some(control => control.id === id && control.values.includes(value)))
                             throw new ModelRuntimeFailure('Role target does not support the saved reasoning control', 'unsupported-capability');
-                    const nextPolicy = resolveOperationContextPolicy(chat.settings.contextMode,
+                    const nextPolicy = resolveOperationContextPolicy(request.input ? 'managed' : chat.settings.contextMode,
                         operationPolicy.operation, resolvedModel.capabilities, controls);
                     const nextOutput = nextPolicy.discretionary?.modelOutputTokens ??
                         resolvedModel.capabilities.maxOutputTokens ?? resolvedModel.capabilities.contextWindowTokens ?? 0;
@@ -3426,6 +3437,9 @@ export class ChatBackend implements ChatService {
                             grounding ?? await this.grounder?.ground(root, content),
                         !!bridge, opportunity, resolvedConnection?.providerId === 'local', roadmapSkill,
                         roadmapPromptMode, ordinaryChat, !!skill || roadmapTurn, nextPolicy);
+                    if (request.input && selections.some(source => next.diagnostics.some(diagnostic =>
+                        diagnostic.source === `${source.kind}:${source.id}` && diagnostic.kind !== 'history')))
+                        throw new Error('Selected Voice attachment does not fit the routed model context');
                     if (bridge) next.refs.push(bridge.reference);
                     if (!sameRefIdentities(next.refs, preview.refs))
                         throw new Error('Fallback evidence differs; choose a model explicitly');

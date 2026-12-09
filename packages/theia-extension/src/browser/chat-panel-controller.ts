@@ -115,6 +115,8 @@ export class ChatPanelController {
     private voiceRun?: { owner: { workspace: string; chatId: string }; voice: { utteranceId: string;
         content: string; contextToken: string; cancelled?: boolean };
         lease: NonNullable<ChatPanelController['lease']>; promise: Promise<boolean> };
+    voiceSpeech?: { answer: (utteranceId: string, messageId: string, executionId: string, text: string) => void;
+        complete: (utteranceId: string, content: string) => void; stop: (utteranceId: string) => void };
     outputLimitDecisionPending = false;
     private outputLimitDecisionOwner?: object;
     private outputLimitDecided?: string;
@@ -316,6 +318,13 @@ export class ChatPanelController {
                         content: current?.content ?? '', sequence: current?.sequence ?? -1,
                         answerStartedAt: current?.answerStartedAt,
                         activitySequence: event.sequence, events };
+                    const voiceRun = this.voiceRun;
+                    if (event.activityKind === 'answer' && voiceRun && !voiceRun.voice.cancelled &&
+                        event.voiceUtteranceId === voiceRun.voice.utteranceId &&
+                        voiceRun.owner.workspace === this.workspace && voiceRun.owner.chatId === event.chatId &&
+                        voiceRun.lease === this.lease)
+                        this.voiceSpeech?.answer(voiceRun.voice.utteranceId, event.messageId,
+                            event.executionId, event.text);
                     this.changed('activity'); return;
                 }
                 if (event.kind === 'lease-changed' && event.chatId === this.retryChatId) {
@@ -788,7 +797,18 @@ export class ChatPanelController {
         const promise = this.runTurn(model, undefined, confirmHosted, undefined, voice);
         const active = { owner, voice, lease, promise };
         this.voiceRun = active;
-        try { return await promise; }
+        try {
+            const succeeded = await promise;
+            if (succeeded && !voice.cancelled && this.lease === lease &&
+                this.workspace === owner.workspace && this.chatId === owner.chatId) {
+                const messages = this.chat?.messages ?? [];
+                const index = messages.findIndex(message => message.role === 'user' && message.id === voice.utteranceId);
+                const answer = index >= 0 ? messages[index + 1] : undefined;
+                if (answer?.role === 'assistant' && answer.execution.status === 'complete')
+                    this.voiceSpeech?.complete(voice.utteranceId, answer.content);
+            }
+            return succeeded;
+        }
         finally { if (this.voiceRun === active) this.voiceRun = undefined; }
     }
     async cancelVoiceTurn(owner: { workspace: string; chatId: string }): Promise<void> {
@@ -796,6 +816,7 @@ export class ChatPanelController {
         if (active?.owner.workspace === owner.workspace && active.owner.chatId === owner.chatId &&
             active.lease === this.lease && this.running) {
             active.voice.cancelled = true;
+            this.voiceSpeech?.stop(active.voice.utteranceId);
             await active.lease.connection.cancelTurn(active.lease.handle, active.lease.chatId,
                 active.lease.token, active.voice.utteranceId).catch(() => {});
         }

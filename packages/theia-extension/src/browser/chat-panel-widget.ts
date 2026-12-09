@@ -19,6 +19,7 @@ import { SoftwareMapController } from './software-map-controller';
 import type { ModelConnectionsService, ModelConnectionsSnapshot } from '@dope/contracts/lib/model-connections-service';
 import type { VoiceService } from '@dope/contracts/lib/voice-service';
 import { dictationDraftForChat, VoiceHoldController, VoiceRecording } from './voice-recording';
+import { VoicePlayback } from './voice-playback';
 import { AICenterContribution } from './ai-center-contribution';
 import { ChatOpenOwners, ChatPanelController, chatTree } from './chat-panel-controller';
 import type { ChatConnection, ChatTree } from './chat-panel-controller';
@@ -99,6 +100,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
     private workNewParent = '';
     private composerResizeObserver?: ResizeObserver;
     private voiceRecording?: VoiceRecording;
+    private voicePlayback?: VoicePlayback;
+    private voicePlaybackStatus = '';
     private voiceHold?: VoiceHoldController;
     private voiceMode = false;
     private voiceOwner?: { workspace: string; chatId: string };
@@ -553,6 +556,21 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                 onRoadmapStage?.(event, workspace);
                 this.updateLiveStageNotice();
             });
+        if (voice) {
+            this.voicePlayback = new VoicePlayback(voice, message => {
+                this.voicePlaybackStatus = message;
+                if (!this.isDisposed) this.render();
+            });
+            this.controller.voiceSpeech = {
+                answer: (utterance, messageId, executionId, text) => {
+                    if (this.voiceMode) this.voicePlayback?.answerDelta(utterance, messageId, executionId, text);
+                },
+                complete: (utterance, content) => {
+                    if (this.voiceMode) this.voicePlayback?.complete(utterance, content);
+                },
+                stop: () => this.voicePlayback?.stop()
+            };
+        }
         this.panel = new SharedPanelState(workOwners, this.id,
             () => { this.panel.setMode('work'); void this.shell.activateWidget(this.id); }, () => this.render());
         this.panel.mode = this.module;
@@ -582,6 +600,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             const owner = { workspace: state.workspace, chatId: state.chatId };
             this.voiceOwner = owner;
             this.voiceReleaseOwner = undefined;
+            this.voicePlaybackStatus = '';
+            this.voicePlayback?.stop(true);
             if (state.voiceTurnActive) void state.cancelVoiceTurn(owner);
             return true;
         }, () => {
@@ -4770,6 +4790,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             this.voiceOwner.workspace !== state.workspace || this.voiceOwner.chatId !== state.chatId)) {
             this.voiceOwner = undefined;
             this.voiceReleaseOwner = undefined;
+            this.voicePlayback?.stop(true);
             this.voiceRecording?.cancel();
         }
         if (this.deferInteractiveRender()) return;
@@ -5856,6 +5877,10 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             const mode = this.button(this.voiceMode ? 'Voice' : 'Text', () => {
                 this.voiceMode = !this.voiceMode;
                 this.voiceReleaseOwner = undefined;
+                if (!this.voiceMode) {
+                    this.voicePlayback?.stop(true);
+                    if (state.workspace && state.chatId) void state.cancelVoiceTurn({ workspace: state.workspace, chatId: state.chatId });
+                }
                 capture.cancel();
                 this.render();
             });
@@ -5885,12 +5910,13 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                 const icon = document.createElement('span'); icon.className = codicon('close');
                 icon.setAttribute('aria-hidden', 'true'); cancel.append(icon); toolbar.append(cancel);
             }
-            if (capture.state !== 'idle') {
+            if (capture.state !== 'idle' || this.voiceMode && this.voicePlaybackStatus) {
                 voiceNotice = document.createElement('p'); voiceNotice.setAttribute('role', 'status');
                 voiceNotice.setAttribute('aria-live', 'polite'); voiceNotice.className = 'dope-chat-voice-status';
                 voiceNotice.textContent = capture.state === 'requesting' ? 'Waiting for microphone access…' :
                     capture.state === 'recording' ? 'Recording…' :
-                    capture.state === 'processing' ? 'Transcribing…' : capture.error;
+                    capture.state === 'processing' ? 'Transcribing…' :
+                    capture.state === 'error' ? capture.error : this.voicePlaybackStatus;
             }
         }
         toolbar.append(more, modelPicker, commandLabel, submitButton);
@@ -6074,6 +6100,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         this.copyMenu.close(false);
         this.composerResizeObserver?.disconnect();
         this.voiceOwner = undefined;
+        this.voicePlayback?.stop(true);
+        this.controller.voiceSpeech = undefined;
         this.voiceHold?.dispose();
         this.voiceRecording?.dispose();
         this.liveReasoning = undefined;
