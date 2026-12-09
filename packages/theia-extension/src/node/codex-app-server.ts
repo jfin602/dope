@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { RpcProcess, providerFailure } from './codex-rpc-process';
 import { ModelRuntimeFailure } from '@dope/contracts/lib/model-runtime';
 import type { CodexAuthManager } from './codex-auth-manager';
+import { admittedInference } from './admitted-inference';
+import type { InferenceAdmission } from './inference-admission';
 
 type Failure = ModelRuntimeFailure['failureClass'];
 const failure = (message: string, kind: Failure) => new ModelRuntimeFailure(message, kind);
@@ -51,7 +53,8 @@ export class CodexAppServer {
     private readonly idleMs: number;
     private disposed = false;
 
-    constructor(private readonly auth: Pick<CodexAuthManager, 'accessToken'>, options: CodexProcessOptions = {}) {
+    constructor(private readonly auth: Pick<CodexAuthManager, 'accessToken'>, options: CodexProcessOptions = {},
+        private readonly admission?: InferenceAdmission) {
         this.executable = options.executable ?? 'codex';
         this.spawnChild = options.spawnChild ?? spawn;
         this.version = options.version ?? (executable => new Promise((resolve, reject) =>
@@ -150,7 +153,9 @@ export class CodexAppServer {
             const thread = await rpc.request('thread/start', { model, cwd: scratch, approvalPolicy: 'never', sandbox: 'read-only' });
             const threadId = object(thread)?.thread?.id;
             if (typeof threadId !== 'string' || !threadId) throw failure('Invalid Codex thread', 'invalid-json');
-            return { threadId, text: await this.turn(rpc, threadId, scratch) };
+            return { threadId, text: await admittedInference(this.admission, { ownerId: 'codex-test',
+                connectionId, modelId: model, priority: 'background' }, undefined,
+            () => rpc.alive, () => this.turn(rpc, threadId, scratch)) };
         } catch (error) { this.close(connectionId); throw error; }
         finally { await rm(scratch, { recursive: true, force: true }); }
     }

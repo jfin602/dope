@@ -18,6 +18,7 @@ import type { ArchitectureViolation, Evidence, GraphNode, SoftwareMapPage, Softw
     TargetedRefinementInput, TargetedRefinementResult, SynthesisDryRunReport, FlowQuery, FlowQueryResult } from '@dope/software-map';
 import { LmStudioSynthesisProvider } from './lmstudio-synthesis-provider';
 import { GeminiSynthesisProvider } from './gemini-synthesis-provider';
+import type { InferenceAdmission } from './inference-admission';
 
 function synthesisAnalysisError(error: unknown): Error | undefined {
     const message = error instanceof Error ? error.message : '';
@@ -50,8 +51,10 @@ export class SoftwareMapBackend implements SoftwareMapService {
 
     constructor(private readonly index: SoftwareMapIndex, private readonly client: SoftwareMapClient,
         provider?: SynthesisProvider,
-        private readonly makeGemini = (apiKey: string) => new GeminiSynthesisProvider({ apiKey }),
-        private readonly registry?: AIRegistryStore, private readonly credentials?: AICredentialManager) {
+        private readonly makeGemini = (apiKey: string, connectionId?: string, admission?: InferenceAdmission,
+            validate?: () => Promise<void>) => new GeminiSynthesisProvider({ apiKey, connectionId, admission, validate }),
+        private readonly registry?: AIRegistryStore, private readonly credentials?: AICredentialManager,
+        private readonly admission?: InferenceAdmission) {
         this.provider = provider;
         this.unlisten = index.onChange((root, status) => {
             if (!this.disposed && this.initialized && root === this.root) client.notifySoftwareMapChanged(status);
@@ -147,16 +150,21 @@ export class SoftwareMapBackend implements SoftwareMapService {
             item.providerModelKey === options.modelId && item.enabled && item.state !== 'unavailable' && item.state !== 'disabled');
         if (!connection || !model) throw new Error('Selected AI Center target is unavailable');
         const credential = await this.credentials?.readForExecution(connection.id);
+        const validate = async () => {
+            if (run !== this.run || this.disposed) throw new Error('Superseded synthesis setup');
+            await this.assertSelectedTarget();
+        };
         let provider: LmStudioSynthesisProvider | GeminiSynthesisProvider;
         if (connection.config.type === 'local') {
             const capacity = options.contextWindowTokens ?? (model.limits.contextWindowTokens.source === 'configured' ?
                 model.limits.contextWindowTokens.value : undefined);
             if (!capacity || capacity < 8192) throw new Error('Synthesis context capacity must be configured or known');
             provider = new LmStudioSynthesisProvider({ endpoint: connection.config.endpoint,
-                contextWindowTokens: capacity, token: credential });
+                contextWindowTokens: capacity, token: credential, connectionId: connection.id,
+                admission: this.admission, validate });
         } else if (connection.config.type === 'gemini') {
             if (!credential) throw new Error('AI Center Gemini credential required');
-            try { provider = this.makeGemini(credential); }
+            try { provider = this.makeGemini(credential, connection.id, this.admission, validate); }
             catch { throw new Error('Gemini configuration failed'); }
         } else throw new Error('Selected AI Center provider does not support Software Map synthesis');
         const models = await provider.discoverModels();

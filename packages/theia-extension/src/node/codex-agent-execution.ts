@@ -7,6 +7,8 @@ import { parseExecutionGrant } from '@dope/agent-core';
 import { ModelRuntimeFailure } from '@dope/contracts/lib/model-runtime';
 import type { CodexAuthManager } from './codex-auth-manager';
 import { RpcProcess, providerFailure } from './codex-rpc-process';
+import { admittedInference } from './admitted-inference';
+import type { InferenceAdmission } from './inference-admission';
 
 const appVersion: string = require('../../package.json').version;
 const ADAPTER_ID = 'codex-app-server-execution';
@@ -219,7 +221,8 @@ export class CodexAgentExecutionAdapter implements AgentExecutionAdapter {
     private readonly active = new Set<RpcProcess>();
     private disposed = false;
     constructor(private readonly auth: Pick<CodexAuthManager, 'accessToken'>,
-        private readonly options: CodexExecutionOptions = {}) {}
+        private readonly options: CodexExecutionOptions = {},
+        private readonly admission?: InferenceAdmission) {}
 
     async start(request: AgentExecutionRequest): Promise<AgentExecutionHandle> {
         if (this.disposed) throw fail('Codex execution adapter disposed', 'connection-unavailable');
@@ -303,15 +306,21 @@ export class CodexAgentExecutionAdapter implements AgentExecutionAdapter {
                 !Array.isArray(thread.runtimeWorkspaceRoots) ||
                 thread.runtimeWorkspaceRoots.length !== 1 || thread.runtimeWorkspaceRoots[0] !== root)
                 throw fail('Codex did not apply the accepted execution configuration');
-            const running = this.turn(rpc, request, root, threadId);
             const currentRpc = rpc;
-            const result = running.result.finally(async () => {
+            const admissionAbort = new AbortController();
+            let running: ReturnType<CodexAgentExecutionAdapter['turn']> | undefined;
+            const result = admittedInference(this.admission, { ownerId: request.taskId,
+                connectionId: request.connectionId, modelId: request.modelId, priority: 'background' },
+            admissionAbort.signal, async () => !this.disposed && currentRpc.alive &&
+                await realpath(root).catch(() => undefined) === root,
+            async () => { running = this.turn(currentRpc, request, root, threadId); return running.result; }).finally(async () => {
                 currentRpc.stop(); this.active.delete(currentRpc);
                 await rm(home, { recursive: true, force: true }).catch(() => {});
             });
             result.catch(() => {});
             return { recovery: { adapterId: ADAPTER_ID, handle: threadId }, result,
-                cancel: running.cancel, terminate: () => currentRpc.stop() };
+                cancel: async () => { admissionAbort.abort(); await running?.cancel(); },
+                terminate: () => { admissionAbort.abort(); currentRpc.stop(); } };
         } catch (error) {
             rpc?.stop(); if (rpc) this.active.delete(rpc);
             await rm(home, { recursive: true, force: true }).catch(() => {});

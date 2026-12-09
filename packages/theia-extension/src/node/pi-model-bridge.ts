@@ -3,6 +3,8 @@ import { ModelRuntimeFailure, type ConversationRequest } from '@dope/contracts/l
 import { providerSetup } from './provider-setup';
 import type { PiRuntimeHost } from './pi-runtime-host';
 import { WORK_TOOL_CATALOG_REVISION } from '@dope/agent-core/lib/work-tool-selection';
+import { randomUUID } from 'node:crypto';
+import type { InferenceAdmission } from './inference-admission';
 
 export interface PiLocalSelection { connectionId: string; modelId: string; registryRevision?: number; loadedContextTokens?: number }
 export interface PiLocalBinding {
@@ -27,7 +29,8 @@ const unavailable = (message: string) => new ModelRuntimeFailure(message, 'model
 
 /** Exact, explicit AI Center selection. A fresh LM Studio probe is required for every binding. */
 export class PiModelBridge {
-    constructor(private readonly dependencies: PiModelBridgeDependencies) {}
+    constructor(private readonly dependencies: PiModelBridgeDependencies,
+        private readonly admission?: InferenceAdmission) {}
 
     /** A second, exact local model may return text only; it never receives Work tools. */
     async assertAutocompleteReady(selection: { connectionId: string; modelId: string }): Promise<{
@@ -69,31 +72,44 @@ export class PiModelBridge {
                 { role: 'user', content: prompt }] });
         const timed = AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
         const endpoint = bound.endpoint.replace(/\/$/u, '');
-        const response = await fetch(`${endpoint.endsWith('/v1') ? endpoint : `${endpoint}/v1`}/chat/completions`,
-            { method: 'POST', redirect: 'error', signal: timed,
-                headers: { 'Content-Type': 'application/json', ...(credential ? { Authorization: `Bearer ${credential}` } : {}) }, body });
-        if (!response.ok || !response.body) {
-            await response.body?.cancel().catch(() => undefined);
-            throw unavailable('Autocomplete model request failed');
-        }
-        const chunks: Uint8Array[] = []; let bytes = 0;
-        for await (const chunk of response.body) {
-            bytes += chunk.byteLength;
-            if (timed.aborted || bytes > 24_000) {
-                await response.body.cancel().catch(() => undefined);
-                throw unavailable('Autocomplete response cancelled or exceeded limit');
+        const lease = await this.admission?.acquire({ ownerId: 'quill', requestId: randomUUID(),
+            connectionId: selection.connectionId, modelId: selection.modelId, priority: 'background' }, timed);
+        let verified = false;
+        let dispatched = false;
+        try {
+            if (timed.aborted || JSON.stringify(await this.assertAutocompleteReady(selection)) !== JSON.stringify(bound) ||
+                await this.dependencies.credential(selection.connectionId) !== credential || timed.aborted) {
+                verified = true; // The queued request was never dispatched.
+                throw unavailable('Autocomplete model binding changed before dispatch');
             }
-            chunks.push(chunk);
-        }
-        if (timed.aborted) throw unavailable('Autocomplete request cancelled or timed out');
-        const result = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
-            model?: string; choices?: { message?: { content?: unknown; tool_calls?: unknown } }[] };
-        const content = result.choices?.[0]?.message?.content;
-        if (result.model !== selection.modelId || result.choices?.length !== 1 ||
-            result.choices[0].message?.tool_calls || typeof content !== 'string' ||
-            !content.trim() || Buffer.byteLength(content, 'utf8') > 8_000)
-            throw unavailable('Autocomplete response had changed model or invalid content');
-        return content;
+            dispatched = true;
+            const response = await fetch(`${endpoint.endsWith('/v1') ? endpoint : `${endpoint}/v1`}/chat/completions`,
+                { method: 'POST', redirect: 'error', signal: timed,
+                    headers: { 'Content-Type': 'application/json', ...(credential ? { Authorization: `Bearer ${credential}` } : {}) }, body });
+            if (!response.ok || !response.body) {
+                await response.body?.cancel().catch(() => undefined);
+                throw unavailable('Autocomplete model request failed');
+            }
+            const chunks: Uint8Array[] = []; let bytes = 0;
+            for await (const chunk of response.body) {
+                bytes += chunk.byteLength;
+                if (timed.aborted || bytes > 24_000) {
+                    await response.body.cancel().catch(() => undefined);
+                    throw unavailable('Autocomplete response cancelled or exceeded limit');
+                }
+                chunks.push(chunk);
+            }
+            verified = true;
+            if (timed.aborted) throw unavailable('Autocomplete request cancelled or timed out');
+            const result = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+                model?: string; choices?: { message?: { content?: unknown; tool_calls?: unknown } }[] };
+            const content = result.choices?.[0]?.message?.content;
+            if (result.model !== selection.modelId || result.choices?.length !== 1 ||
+                result.choices[0].message?.tool_calls || typeof content !== 'string' ||
+                !content.trim() || Buffer.byteLength(content, 'utf8') > 8_000)
+                throw unavailable('Autocomplete response had changed model or invalid content');
+            return content;
+        } finally { if (lease) this.admission!.settle(lease, verified || !dispatched ? 'verified' : 'uncertain'); }
     }
 
     /** A Work tool invocation must still use the exact approved Local selection. */

@@ -2,6 +2,8 @@ import { GoogleGenAI } from '@google/genai';
 import { ModelRuntimeFailure } from '@dope/contracts/lib/model-runtime';
 import type { StructuredGenerationRequest, ModelCapabilities, ModelGenerationExecution } from '@dope/contracts/lib/model-runtime';
 import { count, discoverGeminiModels, sanitizedGeminiFailure as sanitized } from './provider-transport';
+import { admittedInference } from './admitted-inference';
+import type { InferenceAdmission } from './inference-admission';
 
 const DEFAULT_TIMEOUT_MS = 900_000;
 const schemaKeywords = new Set(['type', 'enum', 'items', 'minItems', 'maxItems', 'minimum', 'maximum',
@@ -33,15 +35,22 @@ export class GeminiSynthesisProvider {
     get runtimeIdentity(): string { return this.kind; }
     get isReady(): boolean { return this.probed; }
 
-    constructor(options: { apiKey: string; timeoutMs?: number; fetch?: typeof globalThis.fetch }) {
+    constructor(options: { apiKey: string; timeoutMs?: number; fetch?: typeof globalThis.fetch;
+        connectionId?: string; admission?: InferenceAdmission; validate?: () => Promise<void> }) {
         if (typeof options.apiKey !== 'string' || !options.apiKey.trim() || /\s/.test(options.apiKey))
             throw new Error('Invalid Gemini API key');
         if (options.timeoutMs !== undefined && (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1))
             throw new Error('Invalid Gemini synthesis timeout');
         this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+        this.connectionId = options.connectionId;
+        this.admission = options.admission;
+        this.validate = options.validate;
         this.client = new GoogleGenAI({ apiKey: options.apiKey,
             ...(options.fetch ? { httpOptions: { fetch: options.fetch } } : {}) });
     }
+    private readonly connectionId?: string;
+    private readonly admission?: InferenceAdmission;
+    private readonly validate?: () => Promise<void>;
 
     async discoverModels(): Promise<string[]> {
         this.models = [];
@@ -74,12 +83,16 @@ export class GeminiSynthesisProvider {
         this.probed = false;
         await this.capabilities();
         try {
-            const response = await this.client.models.generateContent({ model,
+            const signal = AbortSignal.timeout(this.timeoutMs);
+            const response = await admittedInference(this.admission, { ownerId: 'software-map-probe',
+                connectionId: this.connectionId ?? 'gemini-synthesis', modelId: model, priority: 'background' },
+            signal, async () => { await this.validate?.(); return this.model === model; },
+            () => this.client.models.generateContent({ model,
                 contents: 'Return readiness for this synthetic request.', config: {
                     systemInstruction: 'Return only {"ready":true}.', responseMimeType: 'application/json',
                     responseJsonSchema: { type: 'object', properties: { ready: { type: 'boolean' } },
                         required: ['ready'], additionalProperties: false }, maxOutputTokens: 1024,
-                    abortSignal: AbortSignal.timeout(this.timeoutMs) } });
+                    abortSignal: signal } }));
             let ready: unknown;
             try { ready = JSON.parse(response.text ?? '')?.ready; } catch { throw new Error('Invalid readiness response'); }
             if (ready !== true) throw new Error('Invalid readiness response');
@@ -117,8 +130,11 @@ export class GeminiSynthesisProvider {
         const abortSignal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
         let response;
         try {
-            response = await this.client.models.generateContent({ ...body,
-                config: { ...body.config, abortSignal } });
+            response = await admittedInference(this.admission, { ownerId: 'software-map',
+                connectionId: this.connectionId ?? 'gemini-synthesis', modelId: model, priority: 'background' },
+            abortSignal, async () => { await this.validate?.(); return this.model === model && this.probed; },
+            () => this.client.models.generateContent({ ...body,
+                config: { ...body.config, abortSignal } }));
         } catch (error) { throw sanitized(error, abortSignal.aborted); }
         if (abortSignal.aborted) throw sanitized(undefined, true);
         if (response.candidates?.[0]?.finishReason === 'MAX_TOKENS')

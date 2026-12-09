@@ -57,6 +57,8 @@ import { PiWorkExecutionAdapter } from './pi-work-execution';
 import { WorkMCPObservationAuthority } from './mcp-work-observation';
 import { PiRuntimeFactory } from './pi-runtime-host';
 import { InferenceAdmission } from './inference-admission';
+import { LocalAgentCapabilityProbe } from './local-agent-capability';
+import { LocalToolTurnTransport } from './local-tool-turn';
 import { PiModelBridge } from './pi-model-bridge';
 import type { AgentExecutionAdapter } from '@dope/agent-core';
 import { historyServicePath, historyFocusServicePath, historyPlanningServicePath } from '@dope/contracts/lib/history-service';
@@ -88,10 +90,14 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
         return new PiModelBridge({ inventory: () => inventory.inventory(),
             refreshModels: id => inventory.refreshModels(id),
             credential: id => credentials.readForExecution(id),
-            verifyLocalAgentExecution: (id, modelId) => inventory.verifyLocalAgentExecution(id, modelId) });
+            verifyLocalAgentExecution: (id, modelId) => inventory.verifyLocalAgentExecution(id, modelId) },
+            context.container.get(InferenceAdmission));
     }).inSingletonScope();
     bind(BackendApplicationContribution).toDynamicValue(context => ({
-        onStop: () => context.container.get(PiRuntimeFactory).dispose()
+        onStop: () => {
+            context.container.get(PiRuntimeFactory).dispose();
+            context.container.get(InferenceAdmission).dispose();
+        }
     })).inSingletonScope();
     bind(NoteStore).toSelf().inSingletonScope();
     bind(ProjectMindStore).toSelf().inSingletonScope();
@@ -100,7 +106,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     bind(ConnectionHandler).toDynamicValue(context => new RpcConnectionHandler(changeLockExplorerServicePath,
         () => new ChangeLockExplorerBackend(context.container.get(ChangeLockAuthority)))).inSingletonScope();
     bind(CodexAgentExecutionAdapter).toDynamicValue(context => new CodexAgentExecutionAdapter(
-        context.container.get(CodexAuthManager))).inSingletonScope();
+        context.container.get(CodexAuthManager), {}, context.container.get(InferenceAdmission))).inSingletonScope();
     bind(WorkMCPObservationAuthority).toDynamicValue(context => new WorkMCPObservationAuthority(
         context.container.get(MCPServerRegistryStore), context.container.get(MCPProjectPreferencesStore))).inSingletonScope();
     bind(AgentExecutionRuntime).toDynamicValue(context => {
@@ -422,7 +428,8 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     })).inSingletonScope();
     bind(AICredentialManager).toDynamicValue(context => new AICredentialManager(context.container.get(AIRegistryStore))).inSingletonScope();
     bind(CodexAuthManager).toDynamicValue(context => new CodexAuthManager(context.container.get(AIRegistryStore))).inSingletonScope();
-    bind(CodexAppServer).toDynamicValue(context => new CodexAppServer(context.container.get(CodexAuthManager))).inSingletonScope();
+    bind(CodexAppServer).toDynamicValue(context => new CodexAppServer(context.container.get(CodexAuthManager), {},
+        context.container.get(InferenceAdmission))).inSingletonScope();
     bind(BackendApplicationContribution).toDynamicValue(context => ({
         onStop: () => context.container.get(CodexAppServer).dispose()
     })).inSingletonScope();
@@ -436,10 +443,12 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     bind(ModelConnectionsRegistry).toDynamicValue(context => new ModelConnectionsRegistry(undefined,
         context.container.get(AIRegistryStore), context.container.get(AICredentialManager),
         () => ({ bridge: context.container.get(PiModelBridge),
-            factory: context.container.get(PiRuntimeFactory) }))).inSingletonScope();
+            factory: context.container.get(PiRuntimeFactory) }),
+        context.container.get(InferenceAdmission))).inSingletonScope();
     bind(AIInventoryController).toDynamicValue(context => new AIInventoryController(context.container.get(AIRegistryStore),
         context.container.get(ModelConnectionsRegistry), context.container.get(AICredentialManager),
-        context.container.get(CodexAppServer))).inSingletonScope();
+        context.container.get(CodexAppServer), new LocalAgentCapabilityProbe(
+            new LocalToolTurnTransport(globalThis.fetch, context.container.get(InferenceAdmission))))).inSingletonScope();
     bind(ConnectionHandler).toDynamicValue(context => new RpcConnectionHandler<AIRegistryClient>(aiRegistryServicePath, client => {
         const backend = new AIRegistryBackend(context.container.get(AIRegistryStore), client, undefined,
             context.container.get(AIInventoryController));
@@ -472,7 +481,8 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     })).inSingletonScope();
     bind(ConnectionHandler).toDynamicValue(context => new RpcConnectionHandler<SoftwareMapClient>(softwareMapServicePath, client => {
         const backend = new SoftwareMapBackend(context.container.get(SoftwareMapIndex), client, undefined, undefined,
-            context.container.get(AIRegistryStore), context.container.get(AICredentialManager));
+            context.container.get(AIRegistryStore), context.container.get(AICredentialManager),
+            context.container.get(InferenceAdmission));
         client.onDidCloseConnection(() => backend.dispose());
         return backend;
     })).inSingletonScope();

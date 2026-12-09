@@ -2,6 +2,8 @@ import type { StructuredGenerationRequest, ModelCapabilities, ModelGenerationExe
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { localModelIds, normalizeSynthesisEndpoint } from './provider-transport';
+import { randomUUID } from 'node:crypto';
+import type { InferenceAdmission } from './inference-admission';
 export { normalizeSynthesisEndpoint } from './provider-transport';
 
 export const DEFAULT_SYNTHESIS_TIMEOUT_MS = 900_000;
@@ -28,7 +30,8 @@ export class LmStudioSynthesisProvider {
     private warmPromise?: Promise<void>;
     private readonly contextWindowTokens?: number;
 
-    constructor(options: { endpoint?: string; token?: string; timeoutMs?: number; contextWindowTokens?: number } = {}) {
+    constructor(options: { endpoint?: string; token?: string; timeoutMs?: number; contextWindowTokens?: number;
+        connectionId?: string; admission?: InferenceAdmission; validate?: () => Promise<void> } = {}) {
         this.endpoint = normalizeSynthesisEndpoint(options.endpoint);
         if (options.token !== undefined && !/^[^\s]+$/.test(options.token)) throw new Error('Invalid synthesis token');
         if (options.timeoutMs !== undefined && (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1)) throw new Error('Invalid synthesis timeout');
@@ -38,7 +41,13 @@ export class LmStudioSynthesisProvider {
         if (options.contextWindowTokens !== undefined && (!Number.isSafeInteger(options.contextWindowTokens) || options.contextWindowTokens < 8192))
             throw new Error('Invalid synthesis context capacity');
         this.contextWindowTokens = options.contextWindowTokens;
+        this.connectionId = options.connectionId;
+        this.admission = options.admission;
+        this.validate = options.validate;
     }
+    private readonly connectionId?: string;
+    private readonly admission?: InferenceAdmission;
+    private readonly validate?: () => Promise<void>;
 
     get selectedModel(): string | undefined { return this.modelId; }
     get isProbed(): boolean { return this.probed; }
@@ -187,36 +196,52 @@ export class LmStudioSynthesisProvider {
 
     private async request(path: string, body?: object, timeoutMs = this.timeoutMs): Promise<unknown> {
         let response: { status: number; text: string };
+        const model = (body as { model?: string } | undefined)?.model;
+        const signal = AbortSignal.timeout(timeoutMs);
+        const lease = model && this.admission ? await this.admission.acquire({
+            ownerId: 'software-map', requestId: randomUUID(), connectionId: this.connectionId ?? this.endpoint,
+            modelId: model, priority: 'background' }, signal) : undefined;
+        let ended = false;
+        let dispatched = false;
         try {
-            const url = new URL(`${this.endpoint}${path}`);
-            response = await new Promise((resolve, reject) => {
-                const request = (url.protocol === 'https:' ? httpsRequest : httpRequest)(url, {
-                    method: body ? 'POST' : 'GET',
-                    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
-                    signal: AbortSignal.timeout(timeoutMs),
-                }, incoming => {
-                    const chunks: Buffer[] = [];
-                    incoming.on('data', chunk => chunks.push(Buffer.from(chunk)));
-                    incoming.on('end', () => resolve({ status: incoming.statusCode ?? 0, text: Buffer.concat(chunks).toString() }));
-                    incoming.on('error', reject);
+            if (lease && (model !== this.modelId || signal.aborted)) {
+                ended = true; throw new Error('Queued synthesis model changed');
+            }
+            if (lease) await this.validate?.();
+            if (signal.aborted) throw new Error('Synthesis request cancelled');
+            try {
+                const url = new URL(`${this.endpoint}${path}`);
+                dispatched = true;
+                response = await new Promise((resolve, reject) => {
+                    const request = (url.protocol === 'https:' ? httpsRequest : httpRequest)(url, {
+                        method: body ? 'POST' : 'GET',
+                        headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
+                        signal,
+                    }, incoming => {
+                        const chunks: Buffer[] = [];
+                        incoming.on('data', chunk => chunks.push(Buffer.from(chunk)));
+                        incoming.on('end', () => { ended = true; resolve({ status: incoming.statusCode ?? 0, text: Buffer.concat(chunks).toString() }); });
+                        incoming.on('close', () => { if (!ended) reject(new Error('Synthesis response closed early')); });
+                        incoming.on('error', reject);
+                    });
+                    request.on('error', reject);
+                    request.end(body ? JSON.stringify(body) : undefined);
                 });
-                request.on('error', reject);
-                request.end(body ? JSON.stringify(body) : undefined);
-            });
-        } catch {
-            this.invalidateWarmState();
-            this.probed = false;
-            throw new Error('Synthesis connection failed or timed out');
-        }
-        if (response.status < 200 || response.status >= 300) {
-            this.invalidateWarmState();
-            this.probed = false;
-            throw new Error(`Synthesis HTTP ${response.status}`);
-        }
-        try { return JSON.parse(response.text); } catch {
-            this.invalidateWarmState();
-            this.probed = false;
-            throw new Error('Invalid synthesis HTTP JSON');
-        }
+            } catch {
+                this.invalidateWarmState();
+                this.probed = false;
+                throw new Error('Synthesis connection failed or timed out');
+            }
+            if (response.status < 200 || response.status >= 300) {
+                this.invalidateWarmState();
+                this.probed = false;
+                throw new Error(`Synthesis HTTP ${response.status}`);
+            }
+            try { return JSON.parse(response.text); } catch {
+                this.invalidateWarmState();
+                this.probed = false;
+                throw new Error('Invalid synthesis HTTP JSON');
+            }
+        } finally { if (lease) this.admission!.settle(lease, ended || !dispatched ? 'verified' : 'uncertain'); }
     }
 }

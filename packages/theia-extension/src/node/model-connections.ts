@@ -15,6 +15,7 @@ import { providerSetup, providerSetupAdapters } from './provider-setup';
 import { piConversation } from './pi-conversation-runtime';
 import type { PiModelBridge } from './pi-model-bridge';
 import type { PiRuntimeFactory } from './pi-runtime-host';
+import type { InferenceAdmission } from './inference-admission';
 
 export interface ModelConnectionStore {
     read(): Promise<ModelConnectionMetadata[]>;
@@ -77,7 +78,8 @@ export class ModelConnectionsRegistry implements ModelConnectionsService {
     constructor(store?: ModelConnectionStore,
         private readonly globalStore: AIRegistryStore | undefined = store ? undefined : new AIRegistryStore(),
         private readonly credentialManager?: AICredentialManager,
-        private readonly pi?: () => { bridge: PiModelBridge; factory: PiRuntimeFactory }) {
+        private readonly pi?: () => { bridge: PiModelBridge; factory: PiRuntimeFactory },
+        private readonly admission?: InferenceAdmission) {
         this.store = store ?? new FileModelConnectionStore();
         credentialManager?.onChange(id => this.disconnect(id));
         if (globalStore) {
@@ -280,18 +282,36 @@ export class ModelConnectionsRegistry implements ModelConnectionsService {
             const pi = connection.providerId === 'local' ? this.pi?.() : undefined;
             if (request.projectTools && !pi)
                 throw new ModelRuntimeFailure('Local Pi project discovery unavailable', 'unsupported-capability');
-            const events = pi ? piConversation(selection, request, pi.bridge, pi.factory) :
-                live.runtime.generateConversation({ ...request, modelId: selection.modelId });
-            for await (const event of events) {
-                if (this.live.get(selection.connectionId) !== live || !live.ready)
-                    throw new ModelRuntimeFailure('Connection changed during generation', 'connection-unavailable');
-                if (guard?.localOnly && this.connections.get(selection.connectionId)?.providerId !== 'local')
-                    throw new ModelRuntimeFailure('Local-only connection changed', 'connection-unavailable');
-                if (request.signal?.aborted) throw new ModelRuntimeFailure('Conversation cancelled', 'cancelled');
-                yield event.type === 'complete' ? { ...event, provenance: { connectionId: connection.id,
-                    modelId: event.actualModelId ?? model.id, providerId: connection.providerId,
-                    modelLabel: event.actualModelId ?? model.label } } : event;
-            }
+            const lease = !pi && this.admission ? await this.admission.acquire({
+                ownerId: request.admissionOwnerId ?? 'conversation', requestId: randomUUID(),
+                connectionId: selection.connectionId, modelId: selection.modelId,
+                priority: 'interactive', chatId: request.admissionChatId }, request.signal) : undefined;
+            let verified = false;
+            try {
+                if (lease && (request.signal?.aborted || this.live.get(selection.connectionId) !== live || !live.ready ||
+                    this.connections.get(selection.connectionId) !== connection ||
+                    this.globalStore && !(await this.list()).connections.find(item => item.id === selection.connectionId)
+                        ?.models.some(item => item.id === selection.modelId && item.usable))) {
+                    verified = true; // No provider request was dispatched.
+                    throw new ModelRuntimeFailure('Queued model selection changed', 'connection-unavailable');
+                }
+                const events = pi ? piConversation(selection, request, pi.bridge, pi.factory) :
+                    live.runtime.generateConversation({ ...request, modelId: selection.modelId });
+                for await (const event of events) {
+                    if (this.live.get(selection.connectionId) !== live || !live.ready)
+                        throw new ModelRuntimeFailure('Connection changed during generation', 'connection-unavailable');
+                    if (guard?.localOnly && this.connections.get(selection.connectionId)?.providerId !== 'local')
+                        throw new ModelRuntimeFailure('Local-only connection changed', 'connection-unavailable');
+                    if (request.signal?.aborted) throw new ModelRuntimeFailure('Conversation cancelled', 'cancelled');
+                    if (lease && event.type === 'complete') {
+                        verified = true;
+                        this.admission!.settle(lease, 'verified');
+                    }
+                    yield event.type === 'complete' ? { ...event, provenance: { connectionId: connection.id,
+                        modelId: event.actualModelId ?? model.id, providerId: connection.providerId,
+                        modelLabel: event.actualModelId ?? model.label } } : event;
+                }
+            } finally { if (lease) this.admission!.settle(lease, verified ? 'verified' : 'uncertain'); }
         } catch (error) {
             for (const listener of this.executionListeners) listener(selection.connectionId, error);
             throw error;
