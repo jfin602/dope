@@ -86,6 +86,9 @@ export interface ConversationRequest {
     maxOutputTokens?: number;
     controls?: Readonly<Record<string, string>>;
     signal?: AbortSignal;
+    /** Trusted backend owner for Pi inference admission; never sent to the provider. */
+    admissionOwnerId?: string;
+    admissionChatId?: string;
     /** Backend-only authority for eligible local Pi project discovery. Never serialized to a provider. */
     projectTools?: { root: string; roadmapTools?: boolean; roadmapGeneration?: boolean; proposalTools?: boolean;
         directProposalTools?: boolean;

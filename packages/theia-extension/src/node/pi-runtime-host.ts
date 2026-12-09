@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ConversationRequest } from '@dope/contracts/lib/model-runtime';
@@ -8,6 +8,7 @@ import { WORK_TOOL_REGISTRY, WORK_TOOL_CATALOG_REVISION, WORK_PI_VERSION,
     GUIDED_ARCHIVE_RECALL_SCHEMA_HASH } from '@dope/agent-core/lib/work-tool-selection';
 import type { WorkContextObservation } from '@dope/agent-core/lib/transcript';
 import type { ContextRequestMetric } from '@dope/agent-core/lib/context-utilization';
+import { InferenceAdmission, type InferenceLease } from './inference-admission';
 
 export interface PiRuntimeDiagnostics {
     version: string;
@@ -207,6 +208,10 @@ export function resolvePiWorkerPath(runtimeDir = __dirname, resourcesPath = proc
 }
 
 export class PiRuntimeHost {
+    private inferenceBinding?: { sessionId: string; endpoint: string; modelId: string;
+        connectionId: string; ownerId: string; priority: 'interactive' | 'background'; chatId?: string };
+    private readonly inference = new Map<number, { requestId: number; grant: string;
+        lease?: InferenceLease; abort: AbortController }>();
     private workContextId?: string;
     private child?: ChildProcessWithoutNullStreams;
     private nextId = 0;
@@ -223,7 +228,15 @@ export class PiRuntimeHost {
     private registeredWorkSessionTools?: Set<string>;
 
     constructor(private readonly workerPath = resolvePiWorkerPath(),
-        private readonly executable = process.execPath) {}
+        private readonly executable = process.execPath,
+        private readonly admission?: InferenceAdmission) {}
+
+    bindInference(binding: { endpoint: string; modelId: string; connectionId: string;
+        ownerId: string; priority: 'interactive' | 'background'; chatId?: string }): void {
+        if (!this.admission || !this.inferenceBinding?.sessionId || this.inference.size)
+            throw new Error('Pi inference session unavailable');
+        this.inferenceBinding = { ...binding, sessionId: this.inferenceBinding.sessionId };
+    }
 
     async start(): Promise<PiRuntimeDiagnostics> {
         if (this.child) throw new Error('Pi runtime already started');
@@ -270,7 +283,10 @@ export class PiRuntimeHost {
         Promise<{ version: string; tools: string[]; resources: string }> {
         this.workSessionTools = undefined;
         this.registeredWorkSessionTools = undefined;
-        return this.request({ type: 'open', model, cwd, ...(credential ? { credential } : {}), thinkingLevel });
+        return this.request<{ version: string; tools: string[]; resources: string; sessionId: string }>(
+            { type: 'open', model, cwd, ...(credential ? { credential } : {}), thinkingLevel })
+            .then(result => { this.inferenceBinding = { sessionId: result.sessionId } as typeof this.inferenceBinding;
+                return result; });
     }
 
     openWorkSession(model: { baseUrl: string; [key: string]: unknown }, cwd: string, credential?: string,
@@ -291,13 +307,14 @@ export class PiRuntimeHost {
         this.registeredWorkSessionTools = new Set([...(workToolNames ?? []),
             ...mcpTools.map(tool => tool.name)]);
         return this.request<{ version: string; tools: string[]; resources: string;
-            workCatalogRevision: number; contextId: string }>({ type: 'open', mode: 'work', model, cwd,
+            workCatalogRevision: number; contextId: string; sessionId: string }>({ type: 'open', mode: 'work', model, cwd,
             ...(credential ? { credential } : {}), thinkingLevel,
             ...(workToolNames ? { workToolNames } : {}), initialStepIndex,
             ...(mcpTools.length ? { mcpTools } : {}) }).then(result => {
                 if (!/^[A-Za-z0-9-]{8,80}$/u.test(result.contextId))
                     throw new PiWorkerFailure('worker_protocol');
                 this.workContextId = result.contextId;
+                this.inferenceBinding = { sessionId: result.sessionId } as typeof this.inferenceBinding;
                 return result;
             });
     }
@@ -329,6 +346,7 @@ export class PiRuntimeHost {
             !/^[A-Za-z0-9-]{8,80}$/u.test(result.contextId) || result.contextId === previous)
             throw new PiWorkerFailure('worker_protocol');
         this.workContextId = result.contextId;
+        if (this.inferenceBinding) this.inferenceBinding.sessionId = result.contextId;
         return result.contextId;
     }
 
@@ -346,11 +364,15 @@ export class PiRuntimeHost {
             new Set(mcpTools.map(tool => tool.name)).size !== mcpTools.length)
             return Promise.reject(new Error('Invalid MCP Chat manifest'));
         this.mcpToolNames = new Set(mcpTools.map(tool => tool.name));
-        return this.request({ type: 'open', mode: 'chat-tools', model, cwd, roadmapTools, roadmapGeneration,
+        return this.request<{ version: string; tools: string[]; resources: string; sessionId: string }>(
+            { type: 'open', mode: 'chat-tools', model, cwd, roadmapTools, roadmapGeneration,
             proposalTools, assessmentTools, planTools, directProposalTools,
             ...(mcpTools.length ? { mcpTools } : {}),
             ...(operationPolicy ? { operationPolicy } : {}),
-            ...(credential ? { credential } : {}), thinkingLevel });
+            ...(credential ? { credential } : {}), thinkingLevel }).then(result => {
+                this.inferenceBinding = { sessionId: result.sessionId } as typeof this.inferenceBinding;
+                return result;
+            });
     }
 
     async runWork(prompt: string, onTool: NonNullable<Pending['onTool']>, onEvent?: (event: PiWorkEvent) => void,
@@ -536,12 +558,20 @@ export class PiRuntimeHost {
                     failedToolStart?: unknown; modelCallStage?: unknown; providerSubcause?: unknown;
                     lastProviderResponseStatus?: unknown; providerUsage?: unknown;
                     lastToolReceipt?: PiToolFailureDetail['lastConfirmed'];
+                    inference?: { stage: string; inferenceId: number; sessionId?: string;
+                        endpoint?: string; modelId?: string; grant?: string; outcome?: string };
                     event?: { type: 'delta'; text: string } | { type: 'reset' } |
                         { type: 'activity'; kind: 'thinking' | 'provisional'; text: string } | PiWorkEvent;
                     tool?: { id: number; name: string; arguments: unknown;
                         piCallIdHash?: string; argumentError?: boolean; recoveryPreflight?: boolean;
                         contract?: { revision: number; schemaHash: string; piVersion: string } } };
                 const pending = this.pending.get(record.id);
+                if (record.inference) {
+                    this.acceptInference(record as typeof record & { inference: {
+                        stage: string; inferenceId: number; sessionId?: string; endpoint?: string;
+                        modelId?: string; grant?: string; outcome?: string } });
+                    continue;
+                }
                 if (!pending) throw new PiWorkerFailure(this.toolReplyRequestIds.has(record.id) ?
                     'tool_reply_duplicate' : 'tool_reply_unmatched');
                 const resultEvent = record.event as unknown as { type?: string; sequence?: number;
@@ -720,7 +750,10 @@ export class PiRuntimeHost {
                                 event.summaryBytes !== undefined || event.summarizationTokensReported !== undefined))
                             throw new Error('Invalid Pi Work event');
                         pending.lastWorkSequence = event.sequence;
-                        if (event.kind === 'context_reset') this.workContextId = event.contextId;
+                        if (event.kind === 'context_reset') {
+                            this.workContextId = event.contextId;
+                            if (this.inferenceBinding) this.inferenceBinding.sessionId = event.contextId!;
+                        }
                     } else if (record.event.type === 'reset' ?
                         Object.keys(record.event).length !== 1 : (record.event.type !== 'delta' &&
                         !(record.event.type === 'activity' &&
@@ -769,7 +802,55 @@ export class PiRuntimeHost {
         }
     }
 
+    private acceptInference(record: { id: number; inference: { stage: string; inferenceId: number;
+        sessionId?: string; endpoint?: string; modelId?: string; grant?: string; outcome?: string } }): void {
+        const frame = record.inference;
+        const binding = this.inferenceBinding;
+        if (!this.admission || !this.pending.has(record.id) ||
+            !Number.isSafeInteger(frame.inferenceId) || frame.inferenceId < 1 ||
+            !binding?.connectionId || !binding.sessionId)
+            throw new PiWorkerFailure('worker_protocol');
+        if (frame.stage === 'admit') {
+            const expected = `${binding.endpoint.replace(/\/$/u, '')}${binding.endpoint.endsWith('/v1') ? '' : '/v1'}/chat/completions`;
+            if (this.inference.has(frame.inferenceId) || frame.sessionId !== binding.sessionId ||
+                frame.endpoint !== expected || frame.modelId !== binding.modelId)
+                throw new PiWorkerFailure('worker_protocol');
+            const item = { requestId: record.id, grant: randomUUID(), abort: new AbortController() } as {
+                requestId: number; grant: string; lease?: InferenceLease; abort: AbortController };
+            this.inference.set(frame.inferenceId, item);
+            void this.admission.acquire({ ownerId: binding.ownerId,
+                requestId: `${record.id}:${frame.inferenceId}:${item.grant}`,
+                connectionId: binding.connectionId, modelId: binding.modelId,
+                priority: binding.priority, ...(binding.chatId ? { chatId: binding.chatId } : {}) },
+                item.abort.signal).then(lease => {
+                    if (this.inference.get(frame.inferenceId) !== item) {
+                        this.admission?.settle(lease, 'uncertain'); return;
+                    }
+                    item.lease = lease;
+                    this.child?.stdin.write(`${JSON.stringify({ id: record.id, type: 'inference-grant',
+                        inferenceId: frame.inferenceId, grant: item.grant })}\n`);
+                }, () => {
+                    if (this.inference.get(frame.inferenceId) !== item) return;
+                    this.inference.delete(frame.inferenceId);
+                    this.child?.stdin.write(`${JSON.stringify({ id: record.id, type: 'inference-grant',
+                        inferenceId: frame.inferenceId })}\n`);
+                });
+            return;
+        }
+        const item = this.inference.get(frame.inferenceId);
+        if (frame.stage !== 'settle' || !item?.lease || item.requestId !== record.id ||
+            item.grant !== frame.grant || !['verified', 'uncertain'].includes(frame.outcome ?? '') ||
+            !this.admission.settle(item.lease, frame.outcome as 'verified' | 'uncertain'))
+            throw new PiWorkerFailure('worker_protocol');
+        this.inference.delete(frame.inferenceId);
+    }
+
     private fail(error: Error): void {
+        for (const item of this.inference.values()) {
+            item.abort.abort();
+            if (item.lease) this.admission?.settle(item.lease, 'uncertain');
+        }
+        this.inference.clear();
         if (error instanceof PiWorkerFailure && !error.toolFailure)
             error = new PiWorkerFailure(error.code, error.httpStatus, this.toolDetail(error.code));
         this.paused = undefined;
@@ -851,8 +932,10 @@ export class PiRuntimeHost {
 export class PiRuntimeFactory {
     private readonly hosts = new Set<PiRuntimeHost>();
 
+    constructor(readonly admission: InferenceAdmission = new InferenceAdmission()) {}
+
     create(): PiRuntimeHost {
-        const host = new PiRuntimeHost();
+        const host = new PiRuntimeHost(resolvePiWorkerPath(), process.execPath, this.admission);
         this.hosts.add(host);
         return host;
     }

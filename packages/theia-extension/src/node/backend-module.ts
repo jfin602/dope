@@ -56,6 +56,7 @@ import { CodexAgentExecutionAdapter } from './codex-agent-execution';
 import { PiWorkExecutionAdapter } from './pi-work-execution';
 import { WorkMCPObservationAuthority } from './mcp-work-observation';
 import { PiRuntimeFactory } from './pi-runtime-host';
+import { InferenceAdmission } from './inference-admission';
 import { PiModelBridge } from './pi-model-bridge';
 import type { AgentExecutionAdapter } from '@dope/agent-core';
 import { historyServicePath, historyFocusServicePath, historyPlanningServicePath } from '@dope/contracts/lib/history-service';
@@ -75,7 +76,9 @@ import { createRoadmapActionRuntime } from './roadmap-action-runtime';
 import { RoadmapPlanningLinks } from './roadmap-planning-links';
 
 export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
-    bind(PiRuntimeFactory).toSelf().inSingletonScope();
+    bind(InferenceAdmission).toSelf().inSingletonScope();
+    bind(PiRuntimeFactory).toDynamicValue(context => new PiRuntimeFactory(
+        context.container.get(InferenceAdmission))).inSingletonScope();
     bind(VoiceBackend).toSelf().inSingletonScope();
     bind(ConnectionHandler).toDynamicValue(context => new RpcConnectionHandler(voiceServicePath,
         () => context.container.get(VoiceBackend))).inSingletonScope();

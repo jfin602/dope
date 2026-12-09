@@ -41,6 +41,9 @@ let workInitialStepIndex = 0;
 const workAcceptedIds = new Set();
 let nextToolId = 0;
 let activeRequest = false;
+let activeInferenceRequestId;
+let inferenceSequence = 0;
+const pendingInference = new Map();
 let sessionConsumed = false;
 let pausedChatTurn;
 let resumeInProgress = false;
@@ -273,6 +276,23 @@ const roadmapResultShape = output => {
       maxOutputTokens: body?.max_tokens, bodyBytes: Buffer.byteLength(String(options?.body ?? ''), 'utf8') });
     roadmapTrace('lm-request', { messages: body?.messages?.length, tools: body?.tools?.length,
       outputBudget: body?.max_tokens, requestBytes: Buffer.byteLength(String(options?.body ?? ''), 'utf8') });
+    if (!activeInferenceRequestId || !session?.sessionId || !session?.model?.id)
+      throw new Error('Pi inference request has no active session');
+    const inferenceId = ++inferenceSequence;
+    const requestId = activeInferenceRequestId;
+    const grant = await new Promise((resolve, reject) => {
+      pendingInference.set(inferenceId, { resolve, reject });
+      process.stdout.write(`${JSON.stringify({ id: requestId, inference: {
+        stage: 'admit', inferenceId, sessionId: session.sessionId,
+        endpoint, modelId: session.model.id } })}\n`);
+    });
+    let settled = false;
+    const settle = outcome => {
+      if (settled) return;
+      settled = true;
+      process.stdout.write(`${JSON.stringify({ id: requestId, inference: {
+        stage: 'settle', inferenceId, grant, outcome } })}\n`);
+    };
     modelCallStage = 'request';
     try {
       const response = await originalFetch(url, options);
@@ -282,8 +302,9 @@ const roadmapResultShape = output => {
         { kind: 'http', status: response.status };
       trace('model-response-headers', { status: response.status, elapsedMs: Date.now() - started });
       roadmapTrace('lm-response-headers', { status: response.status, elapsedMs: Date.now() - started });
-      return response;
+      return observeProviderBody(response, settle);
     } catch (error) {
+      settle('uncertain');
       if (workMode && workObservationEmit && observedRequestIndex !== undefined) {
         const pendingIndex = workPendingObservations.findIndex(item => item.requestIndex === observedRequestIndex);
         if (pendingIndex >= 0) {
@@ -301,6 +322,29 @@ const roadmapResultShape = output => {
       throw error;
     }
   };
+}
+export function observeProviderBody(response, settle) {
+  if (!response.body) { settle('uncertain'); return response; }
+  const reader = response.body.getReader();
+  let tail = '';
+  let terminalMarker = false;
+  const body = new ReadableStream({
+    async pull(controller) {
+      try {
+        const chunk = await reader.read();
+        if (chunk.done) { settle('verified'); controller.close(); }
+        else {
+          const observed = tail + Buffer.from(chunk.value).toString('utf8');
+          if (/(?:^|\n)data: ?\[DONE\]\r?\n\r?\n/u.test(observed)) terminalMarker = true;
+          tail = observed.slice(-128);
+          controller.enqueue(chunk.value);
+        }
+      } catch (error) { settle('uncertain'); controller.error(error); }
+    },
+    async cancel(reason) { settle(terminalMarker ? 'verified' : 'uncertain'); await reader.cancel(reason); }
+  });
+  return new Response(body, { status: response.status, statusText: response.statusText,
+    headers: response.headers });
 }
 const hash = value => createHash('sha256').update(value).digest('hex');
 function normalized(value) {
@@ -975,6 +1019,8 @@ function assertLocalModel(model) {
 }
 
 async function dispose() {
+  for (const pending of pendingInference.values()) pending.reject(new Error('Pi session closed'));
+  pendingInference.clear();
   workMode = false;
   workTurnCount = 0;
   workInitialStepIndex = 0;
@@ -1141,7 +1187,7 @@ export async function dispatch(message) {
         if (JSON.stringify(tools.slice().sort()) !== JSON.stringify((workMode ? selectedWorkToolNames.concat(mcpChatTools.map(tool => tool.name)) :
           chatToolsMode ? chatToolNames : []).sort()))
           throw new Error('Pi opened with unexpected tools');
-        return { version, tools, resources: 'isolated', ...(workMode ? {
+        return { version, tools, resources: 'isolated', sessionId: session.sessionId, ...(workMode ? {
           workCatalogRevision: WORK_CATALOG_REVISION, contextId: session.sessionId } : {}) };
       } catch (error) {
         await dispose();
@@ -1965,8 +2011,18 @@ export async function accept(line) {
   try {
     message = JSON.parse(line);
     id = message.id;
+    if (message.type === 'inference-grant') {
+      const pending = pendingInference.get(message.inferenceId);
+      if (!pending || !activeRequest || id !== activeInferenceRequestId)
+        throw new Error('Unmatched Pi inference grant');
+      pendingInference.delete(message.inferenceId);
+      if (typeof message.grant === 'string' && /^[a-f0-9-]{36}$/u.test(message.grant))
+        pending.resolve(message.grant);
+      else pending.reject(new Error('Pi inference admission denied'));
+      return;
+    }
     if (activeRequest && message.type !== 'tool-result') throw new Error('Pi worker busy');
-    if (message.type !== 'tool-result') { activeRequest = true; claimed = true; }
+    if (message.type !== 'tool-result') { activeRequest = true; claimed = true; activeInferenceRequestId = id; }
     const data = await dispatch({ ...message, emit: event => {
       for (const frame of frameStreamEvent(event))
         process.stdout.write(`${JSON.stringify({ id, event: frame })}\n`);
@@ -2020,7 +2076,7 @@ export async function accept(line) {
       ...(lastToolReceipt ? { lastToolReceipt } : {}),
       ...(errorCode === 'provider_http' ? { httpStatus: provider.status } : {}) })}\n`);
   } finally {
-    if (claimed) activeRequest = false;
+    if (claimed) { activeRequest = false; activeInferenceRequestId = undefined; }
   }
 }
 export function runWorkerStdio() {

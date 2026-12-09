@@ -594,6 +594,8 @@ export class PiWorkExecutionAdapter implements AgentExecutionAdapter {
                     initialStepIndex: implementationStore ? request.stepProgress!.activeIndex : 0,
                     reasoningMode: request.reasoningEffort,
                     ...(mcpObservation ? { mcpTools: mcpObservation.descriptors } : {}) });
+            host.bindInference({ endpoint: binding.endpoint, connectionId: request.connectionId,
+                modelId: request.modelId, ownerId: request.runId ?? 'work', priority: 'background' });
             endpoint = binding.endpoint;
             boundRegistryRevision = binding.registryRevision;
             if (researchStore) await host.setActiveWorkTools([

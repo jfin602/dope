@@ -1646,6 +1646,7 @@ export class ChatBackend implements ChatService {
                 let firstProviderOutput = false;
                 for await (const event of this.models!.generate(selection!, {
                     messages, controls: chat.settings.reasoningControls, signal: input.signal,
+                    admissionOwnerId: input.identity.generationId, admissionChatId: request.chatId,
                     projectTools: tools,
                     ...(operationPolicy.mode === 'managed' ? { maxOutputTokens: outputBudget } : {}) },
                     { localOnly: true })) {
@@ -3416,11 +3417,13 @@ export class ChatBackend implements ChatService {
                     preview = { refs: next.refs, diagnostics: next.diagnostics,
                         usedTokens: next.usedTokens, budgetTokens: next.budgetTokens };
                     return { messages: withRetryInstruction(this.withDraft(next.messages, turnPrompt), retryInstruction), controls, signal: abort.signal,
+                        admissionOwnerId: assistant!.id, admissionChatId: key,
                         ...(resolvedConnection?.providerId === 'local' && projectTools ? { projectTools } : {}),
                         ...(nextPolicy.mode === 'managed' ?
                         { maxOutputTokens: nextBudget?.output ?? nextPolicy.discretionary!.modelOutputTokens } : {}) };
                 } }) : this.models!.generate(selectedModel!,
                 { messages: withRetryInstruction(this.withDraft(composed.messages, turnPrompt), retryInstruction), controls, signal: abort.signal,
+                    admissionOwnerId: assistant!.id, admissionChatId: key,
                     ...(connection.providerId === 'local' && projectTools ? { projectTools } : {}),
                     ...(operationPolicy.mode === 'managed' ?
                         { maxOutputTokens: budget?.output ?? operationPolicy.discretionary!.modelOutputTokens } : {}) },
@@ -3994,7 +3997,8 @@ export class ChatBackend implements ChatService {
             let response = '';
             for await (const event of this.models.generate({ connectionId: actual.connectionId, modelId: actual.modelId }, {
                 messages: [{ role: 'user', content: `Write a short title (at most 80 characters) for this exchange. Return only the title.\nUser: ${user.content.slice(0, 300)}\nAssistant: ${answer.slice(0, 300)}` }],
-                signal: AbortSignal.timeout(10_000),
+                signal: AbortSignal.timeout(10_000), admissionOwnerId: assistantId,
+                admissionChatId: chatId,
             })) {
                 if (event.type === 'delta') response += event.text;
                 else if (event.type === 'reset') response = '';

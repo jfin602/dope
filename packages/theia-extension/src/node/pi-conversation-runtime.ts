@@ -249,6 +249,9 @@ export async function* piConversation(selection: ModelSelection, request: Omit<C
                 ...(request.projectTools?.mcpTools ? { mcpTools: request.projectTools.mcpTools } : {}),
                 operationPolicy: request.projectTools?.operationPolicy,
                 reasoningMode: request.controls?.['reasoning.effort'] });
+        host.bindInference({ endpoint: binding.endpoint, connectionId: selection.connectionId,
+            modelId: selection.modelId, ownerId: request.admissionOwnerId ?? 'chat',
+            priority: 'interactive', chatId: request.admissionChatId });
         if (request.signal?.aborted) throw new ModelRuntimeFailure('Conversation cancelled', 'cancelled');
         const inputBytes = Buffer.byteLength(JSON.stringify(request.messages), 'utf8');
         const immutableBytes = Buffer.byteLength(JSON.stringify(request.messages.filter(item => item.role === 'system')),
