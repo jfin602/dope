@@ -76,7 +76,8 @@ async function fixture(limit?: number | null, task = acceptedTask) {
         taskId: 'guided-task', acceptedAt: new Date().toISOString(),
         toolSelection: makeWorkToolSelection({ projectUri: 'file://' + project,
             taskId: 'guided-task', grantRevision: 0, connectionId: 'local',
-            modelId: 'fixture-model', grantId: 'guided-grant', executionMode: 'isolated' },
+            modelId: 'fixture-model', grantId: 'guided-grant', executionMode: 'isolated',
+            executionStrategy: 'guided' },
         ['read', 'write']) });
     const request = { projectRoot: project, executionRoot: workspace.root, grant,
         taskId: 'guided-task', runId: 'guided-run', executionStrategy: 'guided' as const,
@@ -137,11 +138,12 @@ function mockProvider(mode: 'valid' | 'post-plan-read' | 'prose' | 'prose-recove
                     Array.from({ length: 1000 }, (_, index) => `entry-${index}\n`).join('').slice(0, 6500) :
                     '/n'.repeat(800);
                 response.writeHead(200, { 'content-type': 'text/event-stream' });
-                for (const [index, slice] of [content.slice(0, 3999), content.slice(3999, 4000),
-                    content.slice(4000)].entries()) response.write('data: ' + JSON.stringify({ id: `guided-${turn}`,
+                const streamed = [content.slice(0, 3999), content.slice(3999, 4000),
+                    content.slice(4000)].map((slice, index) => 'data: ' + JSON.stringify({ id: `guided-${turn}`,
                     object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
                     choices: [{ index: 0, delta: { ...(index === 0 ? { role: 'assistant' } : {}),
-                        content: slice }, finish_reason: null }] }) + '\n\n');
+                        content: slice }, finish_reason: null }] }) + '\n\n').join('');
+                response.end(streamed + 'data: [DONE]\n\n');
                 return;
             }
             if ((mode.startsWith('overgen-') || mode.startsWith('repeat-')) && turn === 3)

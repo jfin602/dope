@@ -2719,7 +2719,7 @@ export class RoadmapCanvasWidget extends BaseWidget {
         this.root.render(React.createElement(ReactFlow, {
             id: 'dope-roadmap-flow', nodes, edges, nodeTypes: roadmapNodeTypes, edgeTypes: roadmapEdgeTypes,
             defaultViewport: this.displayedViewport ?? { x: 20, y: 20, zoom: 1 }, minZoom: 0.2, maxZoom: 2,
-            ...roadmapGestures(this.arranging), elementsSelectable: true,
+            ...roadmapGestures(this.arranging), panActivationKeyCode: null, elementsSelectable: true,
             nodesFocusable: false, edgesFocusable: false,
             zoomOnDoubleClick: false, nodeDragThreshold: 5,
             onNodeClick: (_event: React.MouseEvent, node: Node) => this.select(node.id),

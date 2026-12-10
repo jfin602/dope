@@ -18,7 +18,7 @@ import type { ChatContextSelection, ChatEvent, ChatPlanningProposal } from '@dop
 import { SoftwareMapController } from './software-map-controller';
 import type { ModelConnectionsService, ModelConnectionsSnapshot } from '@dope/contracts/lib/model-connections-service';
 import type { VoiceService } from '@dope/contracts/lib/voice-service';
-import { dictationDraftForChat, voiceComposerStatus, VoiceHoldController, VoiceRecording } from './voice-recording';
+import { dictationDraftForChat, normalizeVoiceHotkey, updateVoiceKeys, voiceComposerStatus, VoiceHoldController, VoiceRecording } from './voice-recording';
 import { VoicePlayback } from './voice-playback';
 import { AICenterContribution } from './ai-center-contribution';
 import { ChatOpenOwners, ChatPanelController, chatTree } from './chat-panel-controller';
@@ -104,6 +104,8 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
     private voicePlaybackStatus = '';
     private voiceHold?: VoiceHoldController;
     private voiceMode = false;
+    private voiceHotkeyCapture?: AbortController;
+    private voiceHotkey = normalizeVoiceHotkey(window.localStorage.getItem('dope.voiceHotkey'));
     private voiceOwner?: { workspace: string; chatId: string };
     private voiceReleaseOwner?: { workspace: string; chatId: string };
     private voiceReleaseContext?: string;
@@ -492,6 +494,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                 this.render();
                 if (this.voiceRecording?.state !== 'idle' && !this.voiceMode) this.content.querySelector<HTMLButtonElement>(
                     '.dope-chat-composer .dope-voice-action:not(:disabled)')?.focus();
+                if (this.voiceMode) this.content.querySelector<HTMLButtonElement>('.dope-voice-record-button')?.focus();
             }
         }, text => {
             if (this.voiceMode) {
@@ -514,6 +517,11 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             this.controller.setDraft(draft);
             this.render();
             this.content.querySelector<HTMLTextAreaElement>('.dope-chat-composer textarea')?.focus();
+        }, level => {
+            this.content.querySelector<HTMLElement>('.dope-voice-level')?.setAttribute('aria-valuenow', String(Math.round(level * 100)));
+            this.content.querySelectorAll<HTMLElement>('.dope-voice-level-bar').forEach((bar, index) => {
+                bar.style.height = `${4 + Math.round(level * (12 + 16 * Math.abs(Math.sin(index * 1.7))))}px`;
+            });
         });
         this.module = panelModule(options);
         this.id = chatPanelWidgetId(options);
@@ -609,7 +617,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             this.voiceReleaseToken = this.controller.voiceOwnerToken();
             this.voiceReleaseContext = this.controller.voiceContextToken();
             this.voiceReleaseModel = this.selectedModel();
-        }, 'KeyV', () => this.node.contains(document.activeElement));
+        }, this.voiceHotkey, () => this.node.contains(document.activeElement));
         this.content.addEventListener('change', event => {
             if (!(event.target instanceof HTMLSelectElement)) return;
             this.selectChangeInProgress = true;
@@ -4785,6 +4793,13 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
     }
     private render(): void {
         const state = this.controller;
+        this.voiceHotkeyCapture?.abort();
+        this.voiceHotkeyCapture = undefined;
+        const storedHotkey = normalizeVoiceHotkey(window.localStorage.getItem('dope.voiceHotkey'));
+        if (storedHotkey !== this.voiceHotkey) {
+            this.voiceHotkey = storedHotkey;
+            this.voiceHold?.setKey(storedHotkey);
+        }
         this.voiceHold?.setEnabled(this.voiceMode && this.panel.mode === 'chat' && state.mode === 'chat');
         if (this.voiceOwner && (this.panel.mode !== 'chat' || state.mode !== 'chat' ||
             this.voiceOwner.workspace !== state.workspace || this.voiceOwner.chatId !== state.chatId)) {
@@ -5836,7 +5851,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             const canSend = Boolean(selected || chat.settings.modelPolicy.type === 'follow-interactive' && !state.turnModel);
             const confirmHosted = () => window.confirm('Send this Chat message, history and selected project context to the hosted model chosen by Interactive?');
             const submit = () => {
-                if (!canSend || state.pending || !hasSendableChatDraft(state.draft)) return;
+                if (this.voiceMode || !canSend || state.pending || !hasSendableChatDraft(state.draft)) return;
                 const previousTop = scroll.scrollTop;
                 void state.runTurn(state.turnModel, undefined, confirmHosted);
                 const current = this.content.querySelector<HTMLElement>('.dope-chat-scroll');
@@ -5844,7 +5859,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
                 this.scrollToLatest();
             };
             submitButton = this.composerActionButton(submit, 'send', 'Send',
-                !canSend || state.pending || !hasSendableChatDraft(state.draft));
+                this.voiceMode || !canSend || state.pending || !hasSendableChatDraft(state.draft));
             input.onkeydown = event => {
                 if (!event.isComposing && !skillPopup.hidden) {
                     if (event.key === 'Escape') { skillPopup.hidden = true; event.preventDefault(); return; }
@@ -5865,68 +5880,126 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
             state.setDraft(input.value);
             if (input.value !== state.draft) input.value = state.draft;
             if (!state.running) submitButton.disabled =
-                !(selected || chat.settings.modelPolicy.type === 'follow-interactive' && !state.turnModel) ||
+                this.voiceMode || !(selected || chat.settings.modelPolicy.type === 'follow-interactive' && !state.turnModel) ||
                 state.pending || !hasSendableChatDraft(state.draft);
             resizeChatInput(input);
             updateSkillPopup();
             updateSkillHighlight();
         };
         let voiceNotice: HTMLElement | undefined;
+        let voiceContent: HTMLElement | undefined;
         if (this.voiceRecording) {
             const capture = this.voiceRecording;
-            const mode = this.button(this.voiceMode ? 'Voice' : 'Text', () => {
-                this.voiceMode = !this.voiceMode;
-                this.voiceReleaseOwner = undefined;
-                if (!this.voiceMode) {
-                    this.voiceHold?.cancel();
-                    this.voicePlayback?.stop(true);
-                    if (state.workspace && state.chatId) void state.cancelVoiceTurn({ workspace: state.workspace, chatId: state.chatId });
+            composer.classList.toggle('dope-chat-voice-composer', this.voiceMode);
+            const tabs = document.createElement('div'); tabs.className = 'dope-chat-mode-tabs';
+            tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', 'Chat input mode');
+            for (const [voice, icon, label] of [[false, 'symbol-text', 'Text'], [true, 'mic', 'Voice']] as const) {
+                const tab = this.button('', () => {
+                    if (this.voiceMode === voice) return;
+                    this.voiceMode = voice;
+                    this.voiceReleaseOwner = undefined;
+                    if (!voice) {
+                        this.voiceHold?.cancel();
+                        this.voicePlayback?.stop(true);
+                        if (state.workspace && state.chatId) void state.cancelVoiceTurn({ workspace: state.workspace, chatId: state.chatId });
+                    }
+                    capture.cancel();
+                    this.render();
+                    this.content.querySelector<HTMLButtonElement>(`.dope-chat-mode-tab[data-mode="${label.toLowerCase()}"]`)?.focus();
+                });
+                tab.className = 'dope-chat-mode-tab'; tab.dataset.mode = label.toLowerCase();
+                tab.title = `${label} input`; tab.setAttribute('aria-label', `${label} input`);
+                tab.setAttribute('aria-pressed', String(this.voiceMode === voice));
+                const glyph = document.createElement('span'); glyph.className = codicon(icon);
+                glyph.setAttribute('aria-hidden', 'true'); tab.append(glyph); tabs.append(tab);
+            }
+            composer.append(tabs);
+            inputWrap.hidden = this.voiceMode;
+            if (this.voiceMode) {
+                voiceContent = document.createElement('div'); voiceContent.className = 'dope-chat-voice-content';
+                const level = document.createElement('div'); level.className = 'dope-voice-level';
+                level.setAttribute('role', 'meter'); level.setAttribute('aria-label', 'Microphone input level');
+                level.setAttribute('aria-valuemin', '0'); level.setAttribute('aria-valuemax', '100');
+                level.setAttribute('aria-valuenow', String(Math.round(capture.level * 100)));
+                for (let i = 0; i < 25; i++) {
+                    const bar = document.createElement('span'); bar.className = 'dope-voice-level-bar';
+                    bar.setAttribute('aria-hidden', 'true'); level.append(bar);
                 }
-                capture.cancel();
-                this.render();
-                this.content.querySelector<HTMLButtonElement>('.dope-chat-composer .dope-voice-mode')?.focus();
-            });
-            mode.className = 'dope-voice-mode';
-            mode.setAttribute('aria-label', `Voice mode ${this.voiceMode ? 'on' : 'off'}. Switch between Text and Voice`);
-            mode.setAttribute('aria-pressed', String(this.voiceMode));
-            toolbar.append(mode);
-            const mic = this.button('', () => {
-                if (this.voiceMode) return;
-                if (capture.state === 'recording') capture.stop();
-                else { this.voiceOwner = { workspace: state.workspace!, chatId: state.chatId! }; void capture.start(); }
-            });
-            mic.className = 'dope-chat-composer-submit dope-voice-action';
-            mic.dataset.recording = String(capture.state === 'recording');
-            mic.append(document.createElement('span'));
-            mic.firstElementChild!.className = codicon(capture.state === 'recording' ? 'stop' : 'mic');
-            mic.title = this.voiceMode ? 'Hold microphone or Ctrl+Alt+V to talk; release to send; press again to interrupt' :
-                capture.state === 'recording' ? 'Stop recording and transcribe' : 'Record voice message';
-            mic.setAttribute('aria-label', mic.title);
-            if (this.voiceMode) mic.onpointerdown = event => {
-                mic.focus();
-                if (event.button !== 0 || !this.voiceHold?.pressPointer(event.pointerId)) return;
-                event.preventDefault();
-            };
-            mic.disabled = capture.state === 'requesting' || capture.state === 'processing' ||
-                this.voiceMode && capture.state === 'recording';
-            toolbar.append(mic);
+                const mic = this.button('', () => {});
+                mic.className = 'dope-voice-record-button';
+                const micIcon = document.createElement('span'); micIcon.className = codicon(capture.state === 'recording' ? 'mic-filled' : 'mic');
+                micIcon.setAttribute('aria-hidden', 'true'); mic.append(micIcon);
+                mic.title = `Hold microphone or ${this.voiceHold?.hotkey} to talk; release to send; press again to interrupt`;
+                mic.setAttribute('aria-label', mic.title);
+                mic.onpointerdown = event => {
+                    mic.focus();
+                    if (event.button !== 0 || !this.voiceHold?.pressPointer(event.pointerId)) return;
+                    event.preventDefault();
+                };
+                mic.onkeydown = event => { if ((event.code === 'Space' || event.code === 'Enter') && !event.repeat) {
+                    event.preventDefault(); this.voiceHold?.press(); } };
+                mic.onkeyup = event => { if (event.code === 'Space' || event.code === 'Enter') {
+                    event.preventDefault(); this.voiceHold?.release(); } };
+                const prompt = document.createElement('strong'); prompt.textContent = capture.state === 'recording' ?
+                    'Listening… release to send' : `Hold ${this.voiceHold?.hotkey} to speak`;
+                const detail = document.createElement('span'); detail.className = 'dope-chat-voice-hint';
+                detail.textContent = 'Release to send · Press again to interrupt';
+                const hotkey = this.button('Set hotkey', () => {
+                    const captureKey = new AbortController();
+                    const pressed = new Set<string>();
+                    this.voiceHotkeyCapture = captureKey;
+                    this.voiceHold?.setEnabled(false);
+                    hotkey.textContent = 'Press keys…';
+                    hotkey.title = 'Press and release keys to save · click away to cancel';
+                    const finish = () => {
+                        captureKey.abort(); this.voiceHotkeyCapture = undefined;
+                        this.voiceHold?.setEnabled(this.voiceMode && this.panel.mode === 'chat' && state.mode === 'chat');
+                        hotkey.textContent = 'Set hotkey'; hotkey.title = 'Set microphone hotkey';
+                    };
+                    window.addEventListener('keydown', event => {
+                        event.preventDefault(); event.stopImmediatePropagation();
+                        if (!updateVoiceKeys(pressed, event)) hotkey.textContent = 'Key unavailable here';
+                    }, { capture: true, signal: captureKey.signal });
+                    window.addEventListener('keyup', event => {
+                        event.preventDefault(); event.stopImmediatePropagation();
+                        const keys = [...pressed];
+                        const released = updateVoiceKeys(pressed, event);
+                        if (!released || !keys.includes(released)) return;
+                        this.voiceHotkey = keys.join('+');
+                        window.localStorage.setItem('dope.voiceHotkey', this.voiceHotkey);
+                        this.voiceHold?.setKey(this.voiceHotkey);
+                        finish(); this.render();
+                        this.content.querySelector<HTMLButtonElement>('.dope-voice-hotkey')?.focus();
+                    }, { capture: true, signal: captureKey.signal });
+                    hotkey.addEventListener('blur', finish, { once: true, signal: captureKey.signal });
+                });
+                hotkey.className = 'dope-voice-hotkey'; hotkey.title = 'Set microphone hotkey';
+                voiceContent.append(level, mic, prompt, detail, hotkey);
+            }
             if (capture.state === 'requesting' || capture.state === 'recording' || capture.state === 'processing') {
                 const cancel = this.button('', () => { this.voiceOwner = undefined; this.voiceReleaseOwner = undefined;
                     this.voiceHold?.cancel(); capture.cancel(); });
                 cancel.className = 'dope-chat-composer-submit dope-voice-action';
                 cancel.title = 'Cancel recording'; cancel.setAttribute('aria-label', cancel.title);
                 const icon = document.createElement('span'); icon.className = codicon('close');
-                icon.setAttribute('aria-hidden', 'true'); cancel.append(icon); toolbar.append(cancel);
+                icon.setAttribute('aria-hidden', 'true'); cancel.append(icon); voiceContent?.append(cancel);
             }
             if (this.voiceMode || capture.state !== 'idle') {
                 voiceNotice = document.createElement('p'); voiceNotice.setAttribute('role', 'status');
                 voiceNotice.setAttribute('aria-live', 'polite'); voiceNotice.className = 'dope-chat-voice-status';
                 voiceNotice.textContent = voiceComposerStatus(this.voiceMode ? 'voice' : 'text',
-                    capture.state, state.voiceTurnActive, this.voicePlaybackStatus, capture.error);
+                    capture.state, state.voiceTurnActive, this.voicePlaybackStatus, capture.error, this.voiceHold?.hotkey);
+                if (this.voiceMode) {
+                    voiceNotice.hidden = capture.state === 'idle' && !state.voiceTurnActive && !this.voicePlaybackStatus;
+                    voiceContent?.append(voiceNotice);
+                    voiceNotice = undefined;
+                }
             }
         }
         toolbar.append(more, modelPicker, commandLabel, submitButton);
-        composer.append(skillPopup, inputWrap, toolbar);
+        composer.append(skillPopup, inputWrap);
+        if (voiceContent) composer.append(voiceContent);
+        composer.append(toolbar);
         if (voiceNotice) composer.append(voiceNotice);
         updateSkillPopup();
         updateSkillHighlight();
@@ -6106,6 +6179,7 @@ export class ChatPanelWidget extends BaseWidget implements StatefulWidget {
         this.copyMenu.close(false);
         this.composerResizeObserver?.disconnect();
         this.voiceOwner = undefined;
+        this.voiceHotkeyCapture?.abort();
         this.voicePlayback?.stop(true);
         this.controller.voiceSpeech = undefined;
         this.voiceHold?.dispose();

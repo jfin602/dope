@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { VoiceBackend, validateSynthesisProfile, validateVoiceProfile, voiceText } from '../../packages/theia-extension/lib/node/voice-backend.js';
-import { dictationDraftForChat, voiceComposerStatus, VoiceHoldController, VoiceRecording } from '../../packages/theia-extension/lib/browser/voice-recording.js';
+import { dictationDraftForChat, normalizeVoiceHotkey, updateVoiceKeys, voiceComposerStatus, voiceHotkeyLabel, VoiceHoldController, VoiceRecording } from '../../packages/theia-extension/lib/browser/voice-recording.js';
 import { VoicePlayback } from '../../packages/theia-extension/lib/browser/voice-playback.js';
 import { InferenceAdmission } from '../../packages/theia-extension/lib/node/inference-admission.js';
 
@@ -240,6 +240,44 @@ test('cancel while microphone permission is pending releases a late stream', asy
     }
 });
 
+test('Voice input level follows the recording and resets when capture ends', async () => {
+    const originals = ['navigator', 'MediaRecorder', 'AudioContext', 'requestAnimationFrame', 'cancelAnimationFrame']
+        .map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
+    let closed = 0, stopped = 0, frameCanceled = 0;
+    const levels: number[] = [];
+    const stream = { getTracks: () => [{ stop: () => { stopped++; } }] } as unknown as MediaStream;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true,
+        value: { mediaDevices: { getUserMedia: async () => stream } } });
+    Object.defineProperty(globalThis, 'MediaRecorder', { configurable: true, value: class {
+        state = 'recording'; start() {} stop() { this.state = 'inactive'; }
+    } });
+    Object.defineProperty(globalThis, 'AudioContext', { configurable: true, value: class {
+        createMediaStreamSource() { return { connect() {} }; }
+        createAnalyser() { return { fftSize: 256, getByteTimeDomainData(samples: Uint8Array) { samples.fill(148); } }; }
+        async close() { closed++; }
+    } });
+    Object.defineProperty(globalThis, 'requestAnimationFrame', { configurable: true, value: () => 1 });
+    Object.defineProperty(globalThis, 'cancelAnimationFrame', { configurable: true,
+        value: () => { frameCanceled++; } });
+    try {
+        const capture = new VoiceRecording({} as never, () => {}, () => {}, level => levels.push(level));
+        await capture.start();
+        assert.equal(capture.state, 'recording');
+        assert.ok(capture.level > 0);
+        capture.cancel();
+        assert.equal(capture.level, 0);
+        assert.equal(closed, 1);
+        assert.equal(frameCanceled, 1);
+        assert.equal(stopped, 1);
+        assert.ok(levels.some(level => level > 0));
+    } finally {
+        for (const [key, descriptor] of originals) {
+            if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+            else Reflect.deleteProperty(globalThis, key);
+        }
+    }
+});
+
 test('Voice P5 hold releases one utterance and cancels an ambiguous hold', () => {
     const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
     const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -252,9 +290,10 @@ test('Voice P5 hold releases one utterance and cancels an ambiguous hold', () =>
     const capture = { state: 'idle', start: () => { calls.push('start'); capture.state = 'recording'; },
         stop: () => { calls.push('stop'); capture.state = 'processing'; },
         cancel: () => { calls.push('cancel'); capture.state = 'idle'; } } as unknown as VoiceRecording;
-    const key = (type: string, repeat = false) => {
+    const key = (type: string, repeat = false, code = 'KeyV', modifiers: Partial<Pick<KeyboardEvent,
+        'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>> = {}) => {
         const event = new Event(type, { cancelable: true });
-        Object.assign(event, { code: 'KeyV', ctrlKey: true, altKey: true, metaKey: false, repeat });
+        Object.assign(event, { code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, repeat }, modifiers);
         documentEvents.dispatchEvent(event);
     };
     try {
@@ -273,6 +312,28 @@ test('Voice P5 hold releases one utterance and cancels an ambiguous hold', () =>
         const up = new Event('pointerup'); Object.assign(up, { pointerId: 7 });
         documentEvents.dispatchEvent(up);
         assert.deepEqual(calls.slice(7), ['start', 'release', 'stop']);
+        capture.state = 'idle'; hold.setKey('KeyM');
+        assert.equal(hold.hotkey, 'M');
+        const before = calls.length;
+        key('keydown'); key('keydown', false, 'KeyM'); key('keyup', false, 'KeyM');
+        assert.deepEqual(calls.slice(before), ['start', 'release', 'stop']);
+        capture.state = 'idle'; hold.setKey('Ctrl+Alt+F23');
+        assert.equal(hold.hotkey, 'Ctrl+Alt+F23');
+        const aiBefore = calls.length;
+        key('keydown', false, 'F23', { ctrlKey: true, altKey: true });
+        key('keyup', false, 'F23', { ctrlKey: true, altKey: true });
+        assert.deepEqual(calls.slice(aiBefore), ['start', 'release', 'stop']);
+        capture.state = 'idle'; hold.setKey('KeyA+KeyB');
+        const chordBefore = calls.length;
+        key('keydown', false, 'KeyA'); key('keydown', false, 'KeyB'); key('keyup', false, 'KeyA');
+        assert.deepEqual(calls.slice(chordBefore), ['start', 'release', 'stop']);
+        capture.state = 'idle'; hold.setKey('Shift');
+        const modifierBefore = calls.length;
+        key('keydown', false, 'ShiftLeft', { shiftKey: true }); key('keyup', false, 'ShiftLeft');
+        assert.deepEqual(calls.slice(modifierBefore), ['start', 'release', 'stop']);
+        const idleBefore = calls.length;
+        hold.setEnabled(false);
+        assert.equal(calls.length, idleBefore);
         hold.dispose();
     } finally {
         if (oldDocument) Object.defineProperty(globalThis, 'document', oldDocument);
@@ -280,4 +341,18 @@ test('Voice P5 hold releases one utterance and cancels an ambiguous hold', () =>
         if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow);
         else Reflect.deleteProperty(globalThis, 'window');
     }
+});
+
+test('Voice hotkeys accept one physical key or a bounded key chord', () => {
+    assert.equal(normalizeVoiceHotkey('KeyM'), 'KeyM');
+    assert.equal(normalizeVoiceHotkey('Meta+Shift+F23'), 'Meta+Shift+F23');
+    assert.equal(normalizeVoiceHotkey(''), 'KeyV');
+    assert.equal(voiceHotkeyLabel('KeyM'), 'M');
+    assert.equal(voiceHotkeyLabel('Meta+Shift+F23'), 'Meta+Shift+F23');
+    assert.equal(voiceHotkeyLabel('F23+Shift+Meta'), 'Meta+Shift+F23');
+    const keys = new Set<string>();
+    const aiKey = Object.assign(new Event('keydown'), { code: 'F23', key: 'F23', keyCode: 0,
+        ctrlKey: false, altKey: false, shiftKey: true, metaKey: true }) as KeyboardEvent;
+    assert.equal(updateVoiceKeys(keys, aiKey), 'F23');
+    assert.deepEqual([...keys], ['F23', 'Shift', 'Meta']);
 });

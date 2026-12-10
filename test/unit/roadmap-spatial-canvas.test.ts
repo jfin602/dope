@@ -155,7 +155,7 @@ test('Roadmap mounts React Flow with selection, pan, zoom and fit but no graph m
     assert.match(backend, /discoverTasks: async \(uri\) => \{/);
     assert.match(backend, /return await discoverRoadmapTaskStacks\(root\)/);
     assert.match(widget, /onNodeClick: .*this\.select\(node\.id\)/);
-    assert.match(widget, /\.\.\.roadmapGestures\(this\.arranging\)/);
+    assert.match(widget, /\.\.\.roadmapGestures\(this\.arranging\), panActivationKeyCode: null/);
     assert.match(widget, /draggable: !this\.history && this\.arranging/);
     assert.match(widget, /this\.intentionalCamera\(flow => flow\.zoomIn\(\)\)/);
     assert.match(widget, /this\.intentionalCamera\(flow => flow\.zoomOut\(\)\)/);

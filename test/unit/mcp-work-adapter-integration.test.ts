@@ -105,7 +105,7 @@ for line in sys.stdin:
         workspace = await ExecutionWorkspace.create(root);
         let openedTools: string[] = [];
         let callResult: unknown;
-        const host: any = { async start() {}, async openWorkSession(_model: unknown, _cwd: string,
+        const host: any = { bindInference() {}, async start() {}, async openWorkSession(_model: unknown, _cwd: string,
             _credential: unknown, _thinking: unknown, _process: unknown, mcpTools: any[]) {
             openedTools = mcpTools.map(tool => tool.name);
             return { version: '1.4.0', resources: 'isolated', tools: [
@@ -159,7 +159,7 @@ for line in sys.stdin:
             input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
             contextWindow: 8192, maxTokens: 512 };
         let modelTurns = 0;
-        const realHost: any = { async start() {},
+        const realHost: any = { bindInference() {}, async start() {},
             openWorkSession(model: unknown, cwd: string, _credential: unknown, _thinking: unknown,
                 _process: unknown, mcpTools: unknown[]) {
                 return dispatch({ type: 'open', mode: 'work', model, cwd, mcpTools });

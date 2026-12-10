@@ -326,7 +326,13 @@ test('composer keeps actions in the popover and only controls on the footer', as
     assert.match(css, /button\.dope-chat-composer-more[^\n]+background: transparent/);
     assert.match(source, /scroll\.append\(responseNotices\)/);
     assert.doesNotMatch(source, /composer\.append\((?:progress|planning|notice|selectedContext|review|note|preview|details)\)/);
-    assert.match(source, /this\.button\('', submit,/);
+    assert.match(source, /this\.composerActionButton\(submit,/);
+    assert.match(source, /composer\.append\(tabs\)/);
+    assert.match(source, /tab\.setAttribute\('aria-pressed', String\(this\.voiceMode === voice\)\)/);
+    assert.match(source, /inputWrap\.hidden = this\.voiceMode/);
+    assert.match(source, /if \(this\.voiceMode \|\| !canSend \|\| state\.pending/);
+    assert.match(source, /toolbar\.append\(more, modelPicker, commandLabel, submitButton\)/);
+    assert.doesNotMatch(source, /toolbar\.append\(mic\)/);
     assert.match(source, /if \(!shouldSendChatInput\(event\)\) return;[\s\S]*?submit\(\)/);
     assert.match(source, /modelSelector\.onchange = \(\) => \{[\s\S]*?state\.turnModel = [^;]+;/);
     assert.match(css, /\.dope-chat-composer \{[^}]*max-width: 940px/);

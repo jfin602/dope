@@ -9,6 +9,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { observeWorkRequest } from '../../packages/pi-runtime/request-observation.mjs';
 import { PiRuntimeHost } from '../../packages/theia-extension/lib/node/pi-runtime-host.js';
+import { InferenceAdmission } from '../../packages/theia-extension/lib/node/inference-admission.js';
 import { prepareAgentTranscriptRecord } from '../../packages/agent-core/lib/transcript.js';
 import { archiveBelongsToSegment, chooseWorkInspectorBinding, projectInspectorArchive } from '../../packages/theia-extension/lib/browser/work-inspector-binding.js';
 
@@ -455,7 +456,7 @@ test('Standard mock-provider Work request has zero card and continuous context',
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const cwd = await mkdtemp(join(tmpdir(), 'dope-work-inspector-'));
-  const host = new PiRuntimeHost();
+  const host = new PiRuntimeHost(undefined, undefined, new InferenceAdmission());
   const model = { id: 'offline-fixture', name: 'Offline Fixture', api: 'openai-completions',
     provider: 'dope-local', baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
     reasoning: false, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -463,6 +464,8 @@ test('Standard mock-provider Work request has zero card and continuous context',
   try {
     await host.start();
     await host.openWorkSession(model, cwd, undefined, undefined, [], []);
+    host.bindInference({ endpoint: model.baseUrl, connectionId: 'fixture', modelId: model.id,
+      ownerId: 'fixture-work', priority: 'background' });
     const events = [];
     await host.runWork('Original accepted task.', async () => { throw new Error('No tool selected'); },
       event => events.push(event));

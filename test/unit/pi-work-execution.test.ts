@@ -59,7 +59,7 @@ test('Standard Pi Work sends continuous prompts without a Work Card or changing 
         const cards: any[] = [];
         const prompts: string[] = [];
         const events: any[] = [];
-        const host: any = { async start() {}, async runWork(prompt: string, _tool: unknown,
+        const host: any = { bindInference() {}, async start() {}, async runWork(prompt: string, _tool: unknown,
             stream: (event: unknown) => void, _recovery: unknown, messageId: string | undefined, card: unknown) {
             prompts.push(prompt); cards.push(card);
             if (messageId) stream({ sequence: 1, kind: 'message_accepted', messageId });
@@ -111,7 +111,7 @@ test('native Bash adapter binds selected Pi calls to one bounded broker receipt'
             'commit', '-qm', 'basis'], { cwd: project });
         workspace = await ExecutionWorkspace.create(project);
         const grant = selectedGrant(project, 'bash-grant', 'bash-task', 'model', ['bash']);
-        const host: any = { async start() {}, async runWork(_prompt: string,
+        const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string,
             onTool: (call: any) => Promise<any>) {
             const run = async (id: number, command: string) => {
                 const response = await brokerCall(onTool, { id, name: 'bash',
@@ -170,7 +170,7 @@ test('Direct Work Bash keeps canonical files unchanged after denied shell writes
         const grant = selectedGrant(project, 'bash-direct', 'bash-direct-task', 'model', ['bash'], 'direct');
         const journal = await DirectWorkJournal.create(project, head, 'bash-direct-task', 'bash-direct-run', grant);
         workspace.bindDirectBasis(journal);
-        const host: any = { async start() {}, async runWork(_prompt: string,
+        const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string,
             onTool: (call: any) => Promise<any>) {
             const reply = await brokerCall(onTool, { id: 1, name: 'bash',
                 piCallIdHash: 'b'.repeat(64), arguments: { command: 'echo changed > /work/file.txt' } });
@@ -210,7 +210,7 @@ test('Pi Work lifetime tool budget spans turns and records the first refused cal
         await execute('git', ['-C', project, '-c', 'user.name=Fixture',
             '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture']);
         workspace = await ExecutionWorkspace.create(project);
-        const host: any = { async start() {}, async runWork(_prompt: string, tool: (call: any) => Promise<any>,
+        const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string, tool: (call: any) => Promise<any>,
             stream: (event: any) => void, _recovery: unknown, messageId?: string) {
             turn++;
             if (messageId) stream({ sequence: 1, kind: 'message_accepted', messageId });
@@ -311,7 +311,7 @@ test('Pi Find terminal broker JSON precedes its correlated worker model result',
             'commit', '-qm', 'basis'], { cwd: project });
         workspace = await ExecutionWorkspace.create(project);
         const grant = selectedGrant(project, 'find-grant', 'find-task', 'model', ['find']);
-        const host: any = { currentWorkContextId: 'find-context', async start() {}, async runWork(_prompt: string,
+        const host: any = { bindInference() {}, currentWorkContextId: 'find-context', async start() {}, async runWork(_prompt: string,
             onTool: (call: any) => Promise<any>, stream: (event: any) => void) {
             const result = await brokerCall(onTool, { id: 1, name: 'find',
                 arguments: { pattern: '*.sh', path: 'scripts/' } });
@@ -363,7 +363,7 @@ test(`Pi ${mode} Work finds files and reruns exact approved script after a broke
         const journal = mode === 'direct' ? await DirectWorkJournal.create(project, head,
             `repository-task-${mode}`, `repository-run-${mode}`, grant) : undefined;
         if (journal) workspace.bindDirectBasis(journal);
-        const host: any = { async start() {}, async runWork(prompt: string,
+        const host: any = { bindInference() {}, async start() {}, async runWork(prompt: string,
             onTool: (call: any) => Promise<any>) {
             assert.doesNotMatch(prompt, /inspect_repository/);
             assert.match(prompt, /run_validation with only the targetId on a fingerprint-verified snapshot/);
@@ -450,7 +450,7 @@ test('Pi Work denies retired inspection and forged validation or file arguments'
         workspace = await ExecutionWorkspace.create(project);
         const grant = selectedGrant(project, 'denial-grant', 'denial-task', 'model',
             ['run_validation', 'read', 'ls', 'write', 'edit']);
-        const host: any = { async start() {}, async runWork(_prompt: string,
+        const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string,
             onTool: (call: any) => Promise<any>) {
             for (const [id, name, args] of [
                 [1, 'inspect_repository', { operation: 'status' }],
@@ -501,7 +501,7 @@ test('Pi ls trailing slash reaches the broker with the same listing', async () =
             'commit', '-qm', 'basis'], { cwd: project });
         workspace = await ExecutionWorkspace.create(project);
         const grant = selectedGrant(project, 'list-grant', 'list-task', 'model', ['ls', 'read', 'write']);
-        const host: any = { async start() {}, async runWork(_prompt: string,
+        const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string,
             onTool: (call: any) => Promise<any>) {
             const call = (id: number, name: string, path: string, extra = {}) =>
                 brokerCall(onTool, { id, name, arguments: { path, ...extra } });
@@ -551,7 +551,7 @@ test('Pi ls trailing slash cannot list through a symlink', async () => {
             'commit', '-qm', 'basis'], { cwd: project });
         workspace = await ExecutionWorkspace.create(project);
         const grant = selectedGrant(project, 'link-grant', 'link-task', 'model', ['ls']);
-        const host: any = { async start() {}, async runWork(_prompt: string,
+        const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string,
             onTool: (call: any) => Promise<any>) {
             await symlink('/tmp', join(workspace!.root, 'scripts', 'escape'));
             const response = await brokerCall(onTool, { id: 1, name: 'ls', arguments: {
@@ -591,7 +591,7 @@ test('Pi Work Direct write updates canonical source only through the broker', as
         const grant = selectedGrant(project, 'grant-direct', 'task-direct', 'model', ['write'], 'direct');
         const journal = await DirectWorkJournal.create(project, head, 'task-direct', 'run-direct', grant);
         workspace.bindDirectBasis(journal);
-        const host: any = { async start() {}, async runWork(_prompt: string,
+        const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string,
             onTool: (call: any) => Promise<any>) {
             const result = await brokerCall(onTool, { id: 1, name: 'write', arguments: {
                 path: 'src/file.txt', content: 'direct\n' }, contract: {
@@ -630,7 +630,7 @@ test('Pi Work serializes parallel Direct write and edit calls in Pi call order',
             ['write', 'edit'], 'direct');
         const journal = await DirectWorkJournal.create(project, head, 'task-parallel', 'run-parallel', grant);
         workspace.bindDirectBasis(journal);
-        const host: any = { async start() {}, async runWork(_prompt: string,
+        const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string,
             onTool: (call: any) => Promise<any>) {
             const [written, edited] = await Promise.all([
                 brokerCall(onTool, { id: 1, name: 'write', arguments: {
@@ -685,7 +685,7 @@ test(`Pi native selected file calls traverse the ${mode} Work bridge`, async () 
         };
         const observations: any[] = [];
         let savedEditorRefreshes = 0;
-        const host: any = { async start() {}, async runWork(_prompt: string,
+        const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string,
             onTool: (call: any) => Promise<any>) {
             let id = 0;
             const call = (name: keyof typeof hashes, args: unknown) => brokerCall(onTool, { id: ++id, name,
@@ -771,7 +771,7 @@ test('Pi Work broker rejects a forged unselected edit before candidate mutation'
         const grant = createDefaultExecutionGrant({ id: 'selected-grant', revision: 1,
             taskId: 'selected-task', acceptedAt: new Date().toISOString(), toolSelection: selection });
         const events: any[] = [];
-        const host: any = { async start() {}, async runWork(_prompt: string,
+        const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string,
             onTool: (call: any) => Promise<any>) {
             await assert.rejects(brokerCall(onTool, { id: 2, name: 'inspect_repository',
                 arguments: { operation: 'search', query: 'forged' } }), /denied/);
@@ -808,7 +808,7 @@ test('Pi Work rejects a revoked callback and ignores late Pi events after cancel
     let stream: ((event: any) => void) | undefined;
     let rejectTurn: ((error: Error) => void) | undefined;
     let revoked = false;
-    const host: any = { async start() {}, runWork(_prompt: string, tool: typeof callTool, event: typeof stream) {
+    const host: any = { bindInference() {}, async start() {}, runWork(_prompt: string, tool: typeof callTool, event: typeof stream) {
         callTool = tool; stream = event; toolReady();
         return new Promise((_resolve, reject) => { rejectTurn = reject; });
     }, dispose() { rejectTurn?.(new Error('Pi session cancelled')); } };
@@ -887,7 +887,7 @@ test('Pi Direct Work reports a protected developer edit as source drift before a
             /Concurrent or dirty owner source changes/);
         await writeFile(join(project, 'implementation.js'), 'unchanged\n');
         const events: any[] = [];
-        const host: any = { async start() {}, async runWork(_prompt: string,
+        const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string,
             onTool: (call: any) => Promise<any>) {
             await writeFile(join(project, 'acceptance.test.js'), 'developer edit\n');
             await assert.rejects(brokerCall(onTool, { id: 1, name: 'ls', arguments: { path: '.' } }),
@@ -924,7 +924,7 @@ test('Pi Work returns broker denials to the model and permits a corrected tool c
     let listDenied: any;
     let listRetry: any;
     let parseReply: any;
-    const host: any = { async start() {}, async runWork(_prompt: string, tool: (call: any) => Promise<any>) {
+    const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string, tool: (call: any) => Promise<any>) {
         reply = await brokerCall(tool, { id: 1, name: 'read', arguments: {
             path: 'missing-source.txt' } });
         listDenied = await brokerCall(tool, { id: 2, name: 'ls', arguments: {
@@ -992,7 +992,7 @@ test('Direct edit guard denial and exact follow-up have truthful model and termi
         const journal = await DirectWorkJournal.create(project, head, 'direct-feedback-task',
             'direct-feedback-run', grant);
         workspace.bindDirectBasis(journal);
-        const host: any = { async start() {}, async runWork(_prompt: string,
+        const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string,
             tool: (call: any) => Promise<any>) {
             reply = await brokerCall(tool, { id: 1, name: 'edit', arguments: { path: 'game.js',
                 edits: [{ oldText: original, newText: replacement }] } });
@@ -1061,7 +1061,7 @@ test('Direct edit applied without a model mirror stops with a truthful terminal 
             await symlink('/tmp', join(workspace!.root, 'game.js'));
             return change;
         };
-        const host: any = { async start() {}, async runWork(_prompt: string,
+        const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string,
             tool: (call: any) => Promise<any>) {
             await assert.rejects(brokerCall(tool, { id: 1, name: 'edit', arguments: { path: 'game.js',
                 edits: [{ oldText: 'engineInit();', newText: 'engineInit(true);' }] } }),
@@ -1094,7 +1094,7 @@ test('Pi Work native read ranges return candidate content and retain emitted rea
     const project = join(parent, 'project');
     let workspace: ExecutionWorkspace | undefined;
     const observed: any[] = [];
-    const host: any = { async start() {}, async runWork(_prompt: string, tool: (call: any) => Promise<any>, stream: (event: any) => void) {
+    const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string, tool: (call: any) => Promise<any>, stream: (event: any) => void) {
         stream({ type: 'work', sequence: 1, kind: 'reasoning', text: 'Check the candidate range. password=' });
         stream({ type: 'work', sequence: 2, kind: 'reasoning', text: 'hiddenvalue ' });
         const first = await brokerCall(tool, { id: 1, name: 'read', arguments: { path: 'CANDIDATE.txt', offset: 1, limit: 5 } });
@@ -1218,7 +1218,7 @@ test('Pi Work native list handles missing and file targets before a directory re
     const project = join(parent, 'project');
     let workspace: ExecutionWorkspace | undefined;
     const replies: any[] = [];
-    const host: any = { async start() {}, async runWork(_prompt: string, tool: (call: any) => Promise<any>) {
+    const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string, tool: (call: any) => Promise<any>) {
         replies.push(await brokerCall(tool, { id: 1, name: 'ls', arguments: { path: 'missing-directory', limit: 20 } }));
         replies.push(await brokerCall(tool, { id: 2, name: 'ls', arguments: { path: 'README.md', limit: 20 } }));
         replies.push(await brokerCall(tool, { id: 3, name: 'ls', arguments: { path: '.', limit: 20 } }));

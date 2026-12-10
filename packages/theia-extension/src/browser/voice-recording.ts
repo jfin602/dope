@@ -2,8 +2,51 @@ import type { VoiceService } from '@dope/contracts/lib/voice-service';
 
 export type RecordingState = 'idle' | 'requesting' | 'recording' | 'processing' | 'error';
 
+const voiceModifiers = [['Ctrl', 'ctrlKey'], ['Alt', 'altKey'], ['Shift', 'shiftKey'], ['Meta', 'metaKey']] as const;
+
+export function voiceKeyToken(event: KeyboardEvent): string | undefined {
+    const code = event.code && event.code !== 'Unidentified' && !event.code.includes('+') ? event.code : undefined;
+    if (code && /^(Control|Alt|Shift|Meta|OS)(Left|Right)?$/u.test(code)) {
+        return code.startsWith('Control') ? 'Ctrl' : code.startsWith('OS') ? 'Meta' : code.replace(/(Left|Right)$/u, '');
+    }
+    if (code) return code;
+    if (event.key && event.key !== 'Unidentified') return `key:${encodeURIComponent(event.key)}`;
+    return event.keyCode ? `code:${event.keyCode}` : undefined;
+}
+
+export function updateVoiceKeys(pressed: Set<string>, event: KeyboardEvent): string | undefined {
+    const token = voiceKeyToken(event);
+    if (token) {
+        if (event.type === 'keyup') pressed.delete(token);
+        else pressed.add(token);
+    }
+    for (const [modifier, flag] of voiceModifiers) {
+        if (event.type === 'keyup' && token === modifier || !event[flag]) pressed.delete(modifier);
+        else pressed.add(modifier);
+    }
+    return token;
+}
+
+export function normalizeVoiceHotkey(value: string | null): string {
+    const keys = value?.split('+');
+    return keys?.length && keys.length <= 16 && keys.every(key => key.length > 0 && key.length <= 80 && !/\s/u.test(key)) ?
+        value! : 'KeyV';
+}
+
+export function voiceHotkeyLabel(value: string): string {
+    const keys = value.split('+');
+    const modifiers = ['Ctrl', 'Alt', 'Meta', 'Shift'];
+    return [...modifiers.filter(key => keys.includes(key)), ...keys.filter(key => !modifiers.includes(key))].map(key => {
+        if (key.startsWith('key:')) {
+            try { return decodeURIComponent(key.slice(4)); } catch { return key.slice(4); }
+        }
+        return key.startsWith('code:') ? `Key ${key.slice(5)}` : key.replace(/^Key([A-Z])$/u, '$1')
+            .replace(/^Digit([0-9])$/u, '$1');
+    }).join('+');
+}
+
 export function voiceComposerStatus(mode: 'text' | 'voice', capture: RecordingState,
-    activeTurn: boolean, playback: string, error: string): string {
+    activeTurn: boolean, playback: string, error: string, hotkey = 'V'): string {
     if (capture === 'requesting') return 'Waiting for microphone access…';
     if (capture === 'recording') return 'Listening… Release to send.';
     if (capture === 'processing') return 'Microphone off. Transcribing…';
@@ -11,7 +54,7 @@ export function voiceComposerStatus(mode: 'text' | 'voice', capture: RecordingSt
     if (mode === 'text') return 'Microphone off.';
     if (playback) return `Microphone off. ${playback}`;
     if (activeTurn) return 'Microphone off. Answer queued or processing… Press and hold to interrupt.';
-    return 'Microphone off. Hold Ctrl+Alt+V or hold the mic to talk; release to send. Press again to interrupt.';
+    return `Microphone off. Hold ${hotkey} or hold the mic to talk; release to send. Press again to interrupt.`;
 }
 
 export function appendDictation(draft: string, transcript: string): string {
@@ -62,9 +105,13 @@ export class VoiceRecording {
     private timer?: ReturnType<typeof setTimeout>;
     private generation = 0;
     private transcriptionRequest?: string;
+    private levelContext?: AudioContext;
+    private levelFrame?: number;
+    level = 0;
 
     constructor(private readonly service: VoiceService, private readonly changed: () => void,
-        private readonly completed: (text: string) => void) {}
+        private readonly completed: (text: string) => void,
+        private readonly levelChanged: (level: number) => void = () => {}) {}
 
     async start(cancelAtLimit = false): Promise<void> {
         if (this.state === 'requesting' || this.state === 'recording' || this.state === 'processing') return;
@@ -77,6 +124,7 @@ export class VoiceRecording {
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
             if (generation !== this.generation) { stream.getTracks().forEach(track => track.stop()); return; }
             this.stream = stream;
+            this.startLevelMeter(stream);
             const recorder = new MediaRecorder(stream);
             this.recorder = recorder;
             const chunks: Blob[] = [];
@@ -118,12 +166,14 @@ export class VoiceRecording {
         if (this.state !== 'recording') return;
         if (this.timer) clearTimeout(this.timer);
         this.state = 'processing'; this.changed();
+        this.stopLevelMeter();
         try { this.recorder?.stop(); }
         catch { this.cancel(); this.fail('Microphone capture stopped unexpectedly. Try again.'); }
         finally { this.stream?.getTracks().forEach(track => track.stop()); }
     }
     cancel(notify = true): void {
         ++this.generation;
+        this.stopLevelMeter();
         if (this.transcriptionRequest) void this.service.cancelTranscription(this.transcriptionRequest);
         this.transcriptionRequest = undefined;
         if (this.timer) clearTimeout(this.timer);
@@ -148,16 +198,44 @@ export class VoiceRecording {
         } catch (error) { if (generation === this.generation) {
             this.transcriptionRequest = undefined; this.fail(String(error)); } }
     }
-    private fail(message: string): void { this.state = 'error'; this.error = message; this.changed(); }
+    private fail(message: string): void { this.stopLevelMeter(); this.state = 'error'; this.error = message; this.changed(); }
+    private startLevelMeter(stream: MediaStream): void {
+        try {
+            const context = new AudioContext();
+            this.levelContext = context;
+            const source = context.createMediaStreamSource(stream);
+            const analyser = context.createAnalyser();
+            analyser.fftSize = 256;
+            source.connect(analyser);
+            const samples = new Uint8Array(analyser.fftSize);
+            const sample = () => {
+                analyser.getByteTimeDomainData(samples);
+                const mean = samples.reduce((sum, value) => sum + (value - 128) ** 2, 0) / samples.length;
+                this.level = Math.min(1, Math.sqrt(mean) / 40);
+                this.levelChanged(this.level);
+                this.levelFrame = requestAnimationFrame(sample);
+            };
+            sample();
+        } catch { this.stopLevelMeter(); }
+    }
+    private stopLevelMeter(): void {
+        if (this.levelFrame !== undefined) cancelAnimationFrame(this.levelFrame);
+        this.levelFrame = undefined;
+        if (this.levelContext) void this.levelContext.close();
+        this.levelContext = undefined;
+        this.level = 0;
+        this.levelChanged(0);
+    }
 }
 
 /** Owns one keyboard hold; the caller binds its result to the released Chat owner. */
 export class VoiceHoldController {
     private held = false;
     private enabled = false;
+    private readonly pressed = new Set<string>();
     private pointerId?: number;
     constructor(private readonly recording: VoiceRecording, private readonly started: () => boolean,
-        private readonly released: () => void, private readonly key = 'KeyV',
+        private readonly released: () => void, private key = 'KeyV',
         private readonly focusValid = () => true) {
         document.addEventListener('keydown', this.down, true);
         document.addEventListener('keyup', this.up, true);
@@ -167,8 +245,11 @@ export class VoiceHoldController {
     }
     setEnabled(enabled: boolean): void {
         if (this.enabled === enabled) return;
-        this.enabled = enabled; if (!enabled) this.cancel();
+        this.enabled = enabled;
+        if (!enabled) { if (this.held) this.cancel(); else this.pressed.clear(); }
     }
+    get hotkey(): string { return voiceHotkeyLabel(this.key); }
+    setKey(key: string): void { if (this.held) this.cancel(); else this.pressed.clear(); this.key = normalizeVoiceHotkey(key); }
     press(): boolean {
         if (!this.enabled || this.held || this.recording.state !== 'idle' && this.recording.state !== 'error' ||
             !this.started()) return false;
@@ -179,6 +260,7 @@ export class VoiceHoldController {
     release(): void {
         if (!this.held) return;
         this.clearPointer();
+        this.pressed.clear();
         this.held = false;
         if (this.recording.state !== 'recording') { this.recording.cancel(); return; }
         try { this.released(); } finally { this.recording.stop(); }
@@ -197,18 +279,23 @@ export class VoiceHoldController {
     }
     private pointerUp = (event: PointerEvent) => { if (event.pointerId === this.pointerId) this.release(); };
     private pointerCancel = (event: PointerEvent) => { if (event.pointerId === this.pointerId) this.cancel(); };
-    private matches = (event: KeyboardEvent) => event.code === this.key && event.ctrlKey && event.altKey && !event.metaKey;
+    private matches = () => this.key.split('+').every(key => this.pressed.has(key));
     private down = (event: KeyboardEvent) => {
-        if (!this.matches(event) || event.repeat || !this.press()) return;
-        event.preventDefault();
+        if (!this.enabled) return;
+        updateVoiceKeys(this.pressed, event);
+        if (!this.matches()) return;
+        if (this.held) { event.preventDefault(); return; }
+        if (!event.repeat && this.press()) event.preventDefault();
     };
     private up = (event: KeyboardEvent) => {
-        if (!this.held || event.code !== this.key) return;
+        if (!this.enabled) return;
+        updateVoiceKeys(this.pressed, event);
+        if (!this.held || this.matches()) return;
         event.preventDefault(); this.release();
     };
     private visibility = () => { if (document.hidden) this.cancel(); };
     private focus = () => { if (this.held && !this.focusValid()) this.cancel(); };
-    cancel = () => { this.clearPointer(); this.held = false; this.recording.cancel(); };
+    cancel = () => { this.clearPointer(); this.pressed.clear(); this.held = false; this.recording.cancel(); };
     dispose(): void {
         this.cancel(); document.removeEventListener('keydown', this.down, true);
         document.removeEventListener('keyup', this.up, true);

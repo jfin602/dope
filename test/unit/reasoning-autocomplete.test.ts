@@ -49,7 +49,7 @@ async function runCall(options: { strategy?: 'standard' | 'reasoning-autocomplet
     const journal = head ? await DirectWorkJournal.create(f.project, head, 'task', 'run', grant) : undefined;
     if (journal) f.workspace.bindDirectBasis(journal);
     const results: any[] = []; const events: any[] = []; const prompts: string[] = [];
-    const host: any = { async start() {}, async runWork(_prompt: string, tool: (call: any) => Promise<any>) {
+    const host: any = { bindInference() {}, async start() {}, async runWork(_prompt: string, tool: (call: any) => Promise<any>) {
         let id = 0;
         const invoke = (name: 'ask_quill_for_code' | 'edit' | 'write', args: unknown) => tool({
             id: ++id, name, arguments: args, contract: { revision: WORK_TOOL_CATALOG_REVISION,

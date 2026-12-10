@@ -91,13 +91,14 @@ test('eligible Local Chat uses Pi by default and never falls back to direct Loca
         models: [{ connectionId: 'desk', providerModelKey: 'chat', enabled: true, state: 'ready' }] };
     let directCalls = 0, piCalls = 0;
     const store = { async read() { return snapshot; }, onChange() { return () => {}; } };
-    const host = { start: async () => ({}), async *streamTurn() {
+    const host = { start: async () => ({}), bindInference() {}, async *streamTurn() {
         piCalls++;
         yield { type: 'complete', result: { text: 'Pi answer', modelId: 'chat', segmentIndex: 1,
             finishReason: 'stop', usage: { tokenMeasurement: 'unavailable' } } };
     } };
     const registry = new ModelConnectionsRegistry(undefined, store as never, undefined,
-        () => ({ bridge: { bind: async () => ({ contextWindowTokens: 8192, maxOutputTokens: 2048 }) } as never,
+        () => ({ bridge: { bind: async () => ({ endpoint: 'http://localhost:1234/v1',
+            contextWindowTokens: 8192, maxOutputTokens: 2048 }) } as never,
             factory: { create: () => host, release: () => {} } as never }));
     await registry.connect('desk', { async discoverModels() { return [model('chat')]; },
         async *generateConversation() { directCalls++; yield { type: 'complete' as const, text: 'Direct answer' }; } });

@@ -1560,6 +1560,19 @@ body.theia-light:not(.dope-dark) {
 .dope-chat-error-bubble { display: grid; gap: 8px; margin: 8px 0; padding: 10px 12px !important; border: 1px solid var(--theia-errorForeground); border-radius: 8px; background: color-mix(in srgb, var(--theia-errorForeground) 15%, var(--theia-sideBar-background)); color: var(--theia-errorForeground); overflow-wrap: anywhere; }
 .dope-chat-error-bubble button { justify-self: start; background: var(--theia-errorForeground); border-color: var(--theia-errorForeground); color: white; font-weight: 700; }
 .dope-chat-composer { position: relative; box-sizing: border-box; display: flex; flex-direction: column; flex: none; max-height: 33%; width: calc(100% - 24px); max-width: 940px; min-width: 0; margin: 8px auto 12px; padding: 8px; border: 1px solid var(--theia-widget-border); border-radius: 10px; background: var(--theia-input-background); }
+.dope-chat-composer:has(.dope-chat-mode-tabs) { margin-top: 29px; border-top-right-radius: 0; }
+.dope-chat-composer.dope-chat-voice-composer { max-height: 45%; }
+.dope-chat-mode-tabs { position: absolute; z-index: 2; right: -1px; bottom: 100%; display: flex; border: 1px solid var(--theia-widget-border); border-bottom: 0; border-radius: 7px 7px 0 0; }
+.dope-chat-panel .dope-chat-composer .dope-chat-mode-tab { position: relative; display: grid; place-items: center; width: 34px; height: 25px;
+    padding: 0; border: 0; border-radius: 0; color: var(--theia-descriptionForeground);
+    background: color-mix(in srgb, var(--theia-input-background) 85%, black); cursor: pointer; }
+.dope-chat-panel .dope-chat-composer .dope-chat-mode-tab:first-child { border-top-left-radius: 6px; }
+.dope-chat-panel .dope-chat-composer .dope-chat-mode-tab:last-child { border-top-right-radius: 6px; }
+.dope-chat-panel .dope-chat-composer .dope-chat-mode-tab + .dope-chat-mode-tab { border-left: 1px solid var(--theia-widget-border); }
+.dope-chat-panel .dope-chat-composer .dope-chat-mode-tab[aria-pressed="true"] { color: var(--theia-input-foreground); background: var(--theia-input-background); }
+.dope-chat-panel .dope-chat-composer .dope-chat-mode-tab[aria-pressed="true"]::after { content: ''; position: absolute; right: 0; bottom: -2px; left: 0; height: 3px; background: var(--theia-input-background); pointer-events: none; }
+.dope-chat-panel .dope-chat-composer .dope-chat-mode-tab:hover { color: var(--dope-primary, var(--theia-focusBorder)); }
+.dope-chat-panel .dope-chat-composer .dope-chat-mode-tab:focus-visible { outline: 0; box-shadow: inset 0 2px 0 var(--theia-focusBorder); }
 .dope-chat-skill-popup { position: absolute; z-index: 5; bottom: calc(100% + 5px); left: 0; right: 0; max-height: min(45vh, 280px); overflow-y: auto; border: 1px solid var(--theia-widget-border); border-radius: 8px; background: var(--theia-editorWidget-background); box-shadow: 0 4px 16px #0005; }
 .dope-chat-skill-popup[hidden] { display: none; }
 .dope-chat-panel .dope-chat-skill-option, .dope-chat-panel .dope-chat-skill-add { display: flex; flex-wrap: wrap; align-items: baseline;
@@ -1572,6 +1585,7 @@ body.theia-light:not(.dope-dark) {
 .dope-chat-panel .dope-chat-skill-add:hover { background: var(--theia-list-activeSelectionBackground, var(--theia-list-hoverBackground)); }
 .dope-chat-skill-add { border-top: 1px solid var(--theia-widget-border) !important; }
 .dope-chat-input-wrap { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; min-height: 0; font: inherit; }
+.dope-chat-input-wrap[hidden] { display: none; }
 .dope-chat-input-mirror { box-sizing: border-box; position: absolute; inset: 0; overflow: auto; padding: 2px;
     white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: normal; color: var(--theia-input-foreground);
     pointer-events: none; scrollbar-width: none; }
@@ -1596,16 +1610,33 @@ body.theia-light:not(.dope-dark) {
     box-shadow: var(--dope-tooltip-shadow); font-size: var(--dope-tooltip-font-size); pointer-events: none; }
 .dope-chat-skill-tooltip[hidden] { display: none; }
 .dope-chat-composer:focus-within { border-color: var(--theia-focusBorder); box-shadow: 0 0 0 1px var(--theia-focusBorder); }
+.dope-chat-composer:focus-within .dope-chat-mode-tabs { border-color: var(--theia-focusBorder); }
+.dope-chat-composer:focus-within .dope-chat-mode-tabs::before { content: ''; position: absolute; inset: -2px -2px 0; border: 1px solid var(--theia-focusBorder); border-bottom: 0; border-radius: 8px 8px 0 0; pointer-events: none; }
 .dope-chat-composer textarea { box-sizing: border-box; width: 100%; resize: none; overflow-y: auto; border: 0; outline: 0; color: var(--theia-input-foreground); background: transparent; }
 .dope-chat-composer-toolbar { display: flex; flex: none; align-items: center; gap: 4px; min-width: 0; padding-top: 4px; }
-.dope-chat-composer-toolbar:has(.dope-voice-mode) { flex-wrap: wrap; }
+.dope-chat-voice-composer .dope-chat-composer-toolbar { border-top: 1px solid var(--theia-widget-border); padding-top: 8px; }
 .dope-chat-composer .dope-voice-action[data-recording="true"] { color: var(--theia-errorForeground); }
-.dope-chat-composer .dope-voice-mode { border: 1px solid var(--theia-input-border); border-radius: 4px;
-    background: var(--theia-button-secondaryBackground); color: var(--theia-button-secondaryForeground);
-    min-height: 28px; padding: 2px 6px; cursor: pointer; }
-.dope-chat-composer .dope-voice-mode:focus-visible { outline: 1px solid var(--theia-focusBorder); }
-.dope-chat-composer .dope-voice-mode[aria-pressed="true"] { border-color: var(--dope-primary); }
+.dope-chat-voice-content { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; min-height: 160px; padding: 8px 0 12px; text-align: center; }
+.dope-voice-level { display: flex; align-items: center; justify-content: center; gap: 3px; height: 32px; max-width: 100%; overflow: hidden; }
+.dope-voice-level-bar { display: block; flex: none; width: 3px; height: 4px; border-radius: 2px;
+    background: var(--dope-primary, var(--theia-focusBorder)); transition: height 80ms ease; }
+.dope-chat-panel .dope-chat-composer button.dope-voice-record-button { display: grid; place-items: center; width: 38px; height: 38px;
+    padding: 0; border: 0; border-radius: 50%; color: var(--theia-input-foreground); background: transparent; cursor: pointer; }
+.dope-voice-record-button .codicon { font-size: 30px; }
+.dope-chat-panel .dope-chat-composer button.dope-voice-record-button:hover { color: var(--dope-primary, var(--theia-focusBorder)); }
+.dope-chat-panel .dope-chat-composer button.dope-voice-record-button:focus-visible,
+.dope-chat-panel .dope-chat-composer button.dope-voice-hotkey:focus-visible { outline: 2px solid var(--theia-focusBorder); }
+.dope-chat-voice-content strong { font-size: 13px; }
+.dope-chat-voice-hint { color: var(--theia-descriptionForeground); font-size: 11px; }
+.dope-chat-panel .dope-chat-composer button.dope-voice-hotkey { position: absolute; right: 0; bottom: 4px;
+    padding: 2px 5px; border: 1px solid var(--theia-widget-border); border-radius: 4px;
+    color: var(--theia-descriptionForeground); background: transparent; font-size: 10px; cursor: pointer; }
+.dope-chat-panel .dope-chat-composer button.dope-voice-hotkey:hover { color: var(--theia-input-foreground); }
+.dope-chat-panel .dope-chat-composer .dope-voice-action { position: absolute; top: 0; right: 0; }
 .dope-chat-voice-status { margin: 3px 0 0; font-size: 11px; color: var(--theia-descriptionForeground); overflow-wrap: anywhere; }
+.dope-chat-voice-status[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .dope-voice-level-bar { transition: none; } }
 .dope-chat-model-picker { position: relative; display: block; flex: 3 1 0; min-width: 0; }
 .dope-chat-model-picker .codicon, .dope-chat-command-mode .codicon { position: absolute; top: 50%; left: 8px; z-index: 1; transform: translateY(-50%); pointer-events: none; font-size: 14px; }
 .dope-chat-model-picker select { width: 100%; padding-left: 27px !important; }

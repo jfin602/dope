@@ -101,12 +101,13 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                         Array.from({ length: 10000 }, (_, index) => `oversized-draft-${index}\n`).join('') :
                         Array.from({ length: 1000 }, (_, index) => `entry-${index}\n`).join('').slice(0, 6500);
                 response.writeHead(200, { 'content-type': 'text/event-stream' });
-                for (const slice of scenario === 'guard-oversized' ? [content] :
+                const streamed = (scenario === 'guard-oversized' ? [content] :
                     [content.slice(0, 3999), content.slice(3999, 4000), content.slice(4000)])
-                    response.write('data: ' + JSON.stringify({ id: `guided-${turn}`,
+                    .map(slice => 'data: ' + JSON.stringify({ id: `guided-${turn}`,
                         object: 'chat.completion.chunk', created: 1, model: 'fixture-model',
                         choices: [{ index: 0, delta: { role: 'assistant', content: slice },
-                            finish_reason: null }] }) + '\n\n');
+                            finish_reason: null }] }) + '\n\n').join('');
+                response.end(streamed + 'data: [DONE]\n\n');
                 return;
             }
             if (scenario === 'queued' && turn === 4 ||
@@ -396,7 +397,7 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
             taskId: 'guided-task', acceptedAt: new Date().toISOString(),
             toolSelection: makeWorkToolSelection({ projectUri: uri, taskId: 'guided-task',
                 grantRevision: 0, connectionId: 'local', modelId: model.id,
-                grantId: 'guided-grant', executionMode:
+                grantId: 'guided-grant', executionStrategy: 'guided', executionMode:
                     ['attempt-20-handoff', 'direct-guard-denied', 'lint-repair-direct', 'guard-stale'].includes(scenario) ? 'direct' : 'isolated' },
                 scenario === 'attempt-20-handoff' ? ['read', 'ls', 'write', 'edit', 'run_validation'] :
                     scenario === 'direct-guard-denied' ? ['read', 'edit'] :
@@ -788,7 +789,8 @@ test(`Guided Work ${scenario} retains phase and validation truth`,
                 taskId: 'guided-task-2', acceptedAt: new Date().toISOString(),
                 toolSelection: makeWorkToolSelection({ projectUri: uri, taskId: 'guided-task-2',
                     grantRevision: 0, connectionId: 'local', modelId: model.id,
-                    grantId: 'guided-grant-2', executionMode: 'isolated' }, ['read', 'write']) });
+                    grantId: 'guided-grant-2', executionMode: 'isolated',
+                    executionStrategy: 'guided' }, ['read', 'write']) });
             const head = (await execute('git', ['-C', root, 'rev-parse', 'HEAD'])).stdout.trim();
             if (['archive-missing', 'candidate-missing', 'candidate-changed', 'uncertain-effect', 'denied-recovery',
                 'inflight-recovery',
